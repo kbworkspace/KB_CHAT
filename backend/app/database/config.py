@@ -61,6 +61,7 @@ class Settings(BaseSettings):
     OPENROUTER_API_KEY: str = ""
     OLLAMA_API_KEY: str = ""
     OLLAMA_BASE_URL: str = "https://ollama.com"
+    OPENCODE_API_KEY: str = ""
     # Text-to-image backends (dashboard-managed secrets — never commit values).
     # Cloudflare Workers AI (free 10k neurons/day). Account ID + API token
     # with Workers AI permission. Separate from the TURN credentials below.

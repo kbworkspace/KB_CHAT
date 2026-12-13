@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 from typing import AsyncIterator, Dict, Any, List, Optional
+import asyncio
 import httpx
 import json
 from app.database.config import settings
@@ -901,6 +902,131 @@ class OpenAICompatibleProvider(AIProvider):
             return await ServiceProvider().chat(messages, context)
 
 
+class RevChatGPTProvider(AIProvider):
+    """Uses your ChatGPT web account (no OpenAI API key needed) via revChatGPT.
+
+    Auth: session access_token (preferred) or email + password.
+    revChatGPT is synchronous, so all calls run via asyncio.to_thread().
+    """
+
+    def __init__(
+        self,
+        access_token: Optional[str] = None,
+        email: Optional[str] = None,
+        password: Optional[str] = None,
+        model: Optional[str] = None,
+    ):
+        self.access_token = access_token or settings.REVCHATGPT_ACCESS_TOKEN
+        self.email = email or settings.REVCHATGPT_EMAIL
+        self.password = password or settings.REVCHATGPT_PASSWORD
+        self.model = model or settings.REVCHATGPT_MODEL
+        self._bot = None  # lazily initialized ChatGPT instance
+        self._conversation_id: Optional[str] = None
+
+    def _ensure_bot(self):
+        """Lazily create the revChatGPT ChatGPT instance (runs in a thread).
+
+        revChatGPT 6.x exposes the access_token/email-password web client as
+        revChatGPT.V1.Chatbot — the old top-level ChatGPT/ChatGPTPlus names
+        no longer exist. V1 has no model argument; the web tier decides.
+        """
+        if self._bot is not None:
+            return
+        from revChatGPT.V1 import Chatbot
+
+        config: Dict[str, Any] = {}
+        if self.access_token:
+            config["access_token"] = self.access_token
+        elif self.email and self.password:
+            config["email"] = self.email
+            config["password"] = self.password
+        else:
+            raise RuntimeError(
+                "revChatGPT not configured: set REVCHATGPT_ACCESS_TOKEN "
+                "or REVCHATGPT_EMAIL + REVCHATGPT_PASSWORD"
+            )
+        self._bot = Chatbot(config)
+
+    async def _ask(self, message: str) -> str:
+        """Run a single revChatGPT ask in a thread, returning the final reply."""
+        self._ensure_bot()
+
+        def _run():
+            chunks = []
+            for data in self._bot.ask(message, conversation_id=self._conversation_id):
+                if isinstance(data, dict) and data.get("message"):
+                    chunks.append(data["message"])
+                # Track conversation_id for continuity
+                if isinstance(data, dict) and data.get("conversation_id"):
+                    self._conversation_id = data["conversation_id"]
+            return "".join(chunks)
+
+        return await asyncio.to_thread(_run)
+
+    async def chat(
+        self, messages: List[Dict[str, Any]], context: Dict[str, Any] = None
+    ) -> str:
+        if not messages:
+            return "Hi! I'm your revChatGPT assistant. How can I help?"
+
+        user_msg = messages[-1].get("content", "").strip()
+        if not user_msg:
+            return "Hi! I'm your revChatGPT assistant. How can I help?"
+
+        try:
+            return await self._ask(user_msg)
+        except Exception as e:
+            return self._handle_ai_error(str(e))
+
+    async def chat_stream(
+        self, messages: List[Dict[str, Any]], context: Dict[str, Any] = None
+    ) -> AsyncIterator[str]:
+        """Yield revChatGPT reply progressively. Default: one chunk (full reply)."""
+        yield await self.chat(messages, context)
+
+    @staticmethod
+    def _handle_ai_error(error: str) -> str:
+        error_lower = error.lower()
+        if (
+            "recursive json schema" in error_lower
+            or "recursive json_schema" in error_lower
+            or "invalid_request_error" in error_lower
+        ):
+            return (
+                "I'm having trouble processing your request right now. "
+                "This might be a temporary issue with the AI service. "
+                "Please try again in a moment, or ask me about:\n\n"
+                "• **'How do I create a group?'**\n"
+                "• **'How do video calls work?'**\n"
+                "• **'How do I mute notifications?'**\n"
+                "• **'Troubleshoot issues'**\n"
+                "• **'Tips and tricks'**"
+            )
+        return f"Sorry, I encountered an error: {error[:100]}..."
+
+    async def code_action(
+        self, code: str, language: str, action: str, instruction: str = ""
+    ) -> str:
+        prompts = {
+            "explain": f"Explain what this {language} code does:\n\n```{language}\n{code}\n```",
+            "fix": f"Find bugs and fix this {language} code. Return only the fixed code:\n\n```{language}\n{code}\n```",
+            "improve": f"Suggest improvements for this {language} code:\n\n```{language}\n{code}\n```",
+            "tests": f"Write unit tests for this {language} code:\n\n```{language}\n{code}\n```",
+            "translate": f"Translate this code to {instruction or 'Python'}:\n\n```{language}\n{code}\n```",
+            "rewrite": f"Rewrite this {language} code to be cleaner:\n\n```{language}\n{code}\n```",
+            "reply": f"Generate a reply for this message:\n\n{code}",
+            "extract-tasks": f"Extract tasks from this text:\n\n{code}",
+            "unread-summary": f"Summarize these unread messages:\n\n{code}",
+        }
+        prompt = prompts.get(
+            action, f"Analyze this {language} code:\n\n```{language}\n{code}\n```"
+        )
+        try:
+            return await self._ask(prompt)
+        except Exception as e:
+            return self._handle_ai_error(str(e))
+
+
 # Named third-party backends for the in-app model picker. Keys come from
 # dashboard-managed env only — the client picks a *name*, never a key.
 PROVIDER_PRESETS: Dict[str, Dict[str, Any]] = {
@@ -922,6 +1048,12 @@ PROVIDER_PRESETS: Dict[str, Dict[str, Any]] = {
         "key": lambda: settings.OLLAMA_API_KEY,
         "default_model": "gemma4:31b-cloud",
     },
+    "opencode": {
+        "label": "OpenCode",
+        "base_url": "https://opencode.ai/inference/openai/v1",
+        "key": lambda: settings.OPENCODE_API_KEY,
+        "default_model": "deepseek-v4.1-flash-free",
+    },
 }
 
 
@@ -939,6 +1071,16 @@ def configured_providers() -> List[Dict[str, Any]]:
                     "default_model": preset["default_model"],
                 }
             )
+    if settings.REVCHATGPT_ACCESS_TOKEN or (
+        settings.REVCHATGPT_EMAIL and settings.REVCHATGPT_PASSWORD
+    ):
+        out.append(
+            {
+                "name": "revchatgpt",
+                "label": "ChatGPT (web account)",
+                "default_model": settings.REVCHATGPT_MODEL,
+            }
+        )
     return out
 
 
@@ -949,7 +1091,15 @@ def resolve_provider(
     Raises ValueError when the named backend has no key configured."""
     if not name:
         return get_ai_provider()
-    preset = PROVIDER_PRESETS.get(name.strip().lower())
+    low = name.strip().lower()
+    if low == "revchatgpt":
+        if not (
+            settings.REVCHATGPT_ACCESS_TOKEN
+            or (settings.REVCHATGPT_EMAIL and settings.REVCHATGPT_PASSWORD)
+        ):
+            raise ValueError("revChatGPT is not configured on this server")
+        return RevChatGPTProvider()
+    preset = PROVIDER_PRESETS.get(low)
     if not preset:
         raise ValueError(f"Unknown provider: {name}")
     key = preset["key"]()
@@ -978,4 +1128,6 @@ def get_ai_provider() -> AIProvider:
     name = (settings.AI_PROVIDER or "mock").strip().lower()
     if name in ("", "mock", "none", "off", "disabled"):
         return ServiceProvider()
+    if name == "revchatgpt":
+        return RevChatGPTProvider()
     return OpenAICompatibleProvider()
