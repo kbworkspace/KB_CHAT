@@ -20,12 +20,50 @@ type FetchRefresh = () => Promise<string | null>
 let fetchRefresh: FetchRefresh = () => Promise.resolve(null)
 let onAuthFailure: () => void = () => {}
 
+/**
+ * Persistent refresh-token storage (native shell only, OD-4).
+ * Web keeps the refresh token in the HttpOnly cookie and storage stays
+ * null there, so nothing sensitive ever touches web localStorage.
+ * The native (Capacitor) shell injects a localStorage-backed store via
+ * ``configureSessionAuth`` in services/api — WebView cookies do not
+ * survive an app restart cross-origin, the stored token does.
+ */
+export interface RefreshTokenStorage {
+  get: () => string | null
+  set: (t: string) => void
+  clear: () => void
+}
+let refreshTokenStorage: RefreshTokenStorage | null = null
+
+export function getStoredRefreshToken(): string | null {
+  try {
+    return refreshTokenStorage?.get() ?? null
+  } catch {
+    return null
+  }
+}
+
+export function setStoredRefreshToken(t: string | null): void {
+  try {
+    if (t) refreshTokenStorage?.set(t)
+    else refreshTokenStorage?.clear()
+  } catch {}
+}
+
+export function clearStoredRefreshToken(): void {
+  try {
+    refreshTokenStorage?.clear()
+  } catch {}
+}
+
 export function configureSessionAuth(opts: {
   fetchRefresh: FetchRefresh
   onAuthFailure: () => void
+  refreshTokenStorage?: RefreshTokenStorage | null
 }) {
   fetchRefresh = opts.fetchRefresh
   onAuthFailure = opts.onAuthFailure
+  refreshTokenStorage = opts.refreshTokenStorage ?? null
 }
 
 export function getAccessToken(): string | null {

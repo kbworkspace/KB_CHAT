@@ -3,6 +3,7 @@ import { User } from '../types'
 import { authApi } from '../services/api'
 import {
   clearAccessToken,
+  clearStoredRefreshToken,
   getAccessToken,
   refreshAccessToken,
   setAccessToken,
@@ -134,8 +135,10 @@ export const useAuthStore = create<AuthState>((set, get)=> ({
     } catch {}
     try { await authApi.logout() } catch {}
     clearAccessToken()
+    clearStoredRefreshToken()
     try {
       localStorage.removeItem('kb_token') // legacy residue (never written now)
+      localStorage.removeItem('kb_refresh_token')
       localStorage.removeItem('kb_user')
     } catch {}
     // Don't leak the previous account's agent chat into the next login.

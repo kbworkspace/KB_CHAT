@@ -11,6 +11,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../backend"))
 from app.database.config import settings  # noqa: E402
 from app.database.connection import SessionLocal, create_tables  # noqa: E402
 from app.main import app  # noqa: E402
+from app.models.ban import EmailBan  # noqa: E402
+from app.models.message import Message  # noqa: E402
 from app.models.passkey import PasskeyCredential  # noqa: E402
 from app.models.user import User  # noqa: E402
 

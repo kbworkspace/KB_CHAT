@@ -1,9 +1,12 @@
 import axios from 'axios'
 import {
   clearAccessToken,
+  clearStoredRefreshToken,
   configureSessionAuth,
   getAccessToken,
+  getStoredRefreshToken,
   refreshAccessToken,
+  setStoredRefreshToken,
 } from './session'
 
 // Production backend origin. The native Android shell (Capacitor) serves the
@@ -20,11 +23,15 @@ export function isNativeApp(): boolean {
   }
 }
 
+const nativePlatformHeaders = isNativeApp()
+  ? { 'X-Client-Platform': 'native' }
+  : undefined
+
 const api = axios.create({
   baseURL: isNativeApp()
     ? (import.meta.env.VITE_API_URL || PROD_ORIGIN)
     : (import.meta.env.VITE_API_URL || ''),
-  headers: { 'Content-Type': 'application/json' },
+  headers: { 'Content-Type': 'application/json', ...nativePlatformHeaders },
   // Cookies carry the refresh session (kb_refresh is HttpOnly); the SPA must
   // send them on /api/auth/refresh and accept Set-Cookie on login/refresh.
   withCredentials: true,
@@ -40,7 +47,7 @@ const rawApi = axios.create({
   baseURL: isNativeApp()
     ? (import.meta.env.VITE_API_URL || PROD_ORIGIN)
     : (import.meta.env.VITE_API_URL || ''),
-  headers: { 'Content-Type': 'application/json' },
+  headers: { 'Content-Type': 'application/json', ...nativePlatformHeaders },
   withCredentials: true,
   timeout: 60000,
 })
@@ -50,6 +57,7 @@ function handleAuthFailure() {
     localStorage.removeItem('kb_user')
     localStorage.removeItem('kb_token') // legacy residue (never written anymore)
   } catch {}
+  clearStoredRefreshToken()
   clearAccessToken()
   // Kill the in-memory session too: clearing storage alone leaves the
   // auth-store `user` intact, so the route guard stays satisfied and the
@@ -71,13 +79,52 @@ function handleAuthFailure() {
   } catch {}
 }
 
+// Native (Capacitor) refresh persistence (OD-4): the access token stays
+// memory-only, but the refresh token must survive an app restart. WebView
+// cookies don't (cross-origin), so the shell persists it in localStorage
+// and sends it via the refresh body. Web: storage stays null (cookie only).
+const nativeRefreshTokenStorage = isNativeApp()
+  ? {
+      get: () => {
+        try {
+          return localStorage.getItem('kb_refresh_token')
+        } catch {
+          return null
+        }
+      },
+      set: (t: string) => {
+        try {
+          localStorage.setItem('kb_refresh_token', t)
+        } catch {}
+      },
+      clear: () => {
+        try {
+          localStorage.removeItem('kb_refresh_token')
+        } catch {}
+      },
+    }
+  : null
+
 configureSessionAuth({
+  refreshTokenStorage: nativeRefreshTokenStorage,
   fetchRefresh: async () => {
     try {
-      const r = await rawApi.post('/api/auth/refresh')
+      const stored = getStoredRefreshToken()
+      const r = await rawApi.post(
+        '/api/auth/refresh',
+        stored ? { refresh_token: stored } : {}
+      )
       const t = r.data?.data?.access_token
+      const rotated = r.data?.data?.refresh_token
+      if (typeof rotated === 'string' && rotated) {
+        setStoredRefreshToken(rotated)
+      }
       return typeof t === 'string' && t ? t : null
-    } catch {
+    } catch (e: any) {
+      // A definitively rejected token will never work again — drop it so
+      // boot doesn't retry it forever. Transient failures (network/503)
+      // keep the stored token for the next attempt.
+      if (e?.response?.status === 401) clearStoredRefreshToken()
       return null
     }
   },
@@ -106,7 +153,15 @@ api.interceptors.request.use((config) => {
 })
 
 api.interceptors.response.use(
-  (res) => res,
+  (res) => {
+    // Native login/signup/verify responses carry the refresh token in the
+    // body (OD-4); persist it so the session survives an app restart.
+    // Web responses never carry it (HttpOnly cookie transport), and
+    // setStoredRefreshToken is a no-op without native storage.
+    const rt = res.data?.data?.refresh_token
+    if (typeof rt === 'string' && rt) setStoredRefreshToken(rt)
+    return res
+  },
   async (err) => {
     const config = err.config as any
     const status = err.response?.status

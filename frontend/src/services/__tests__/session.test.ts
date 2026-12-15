@@ -7,10 +7,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   clearAccessToken,
+  clearStoredRefreshToken,
   configureSessionAuth,
   getAccessToken,
+  getStoredRefreshToken,
   refreshAccessToken,
   setAccessToken,
+  setStoredRefreshToken,
 } from '../session'
 
 function deferred<T>() {
@@ -94,5 +97,56 @@ describe('single-flight refresh', () => {
     })
     await expect(refreshAccessToken()).resolves.toBeNull()
     expect(onFail).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('native refresh-token storage (OD-4)', () => {
+  function fakeStorage() {
+    let value: string | null = null
+    return {
+      get: () => value,
+      set: (t: string) => { value = t },
+      clear: () => { value = null },
+    }
+  }
+
+  it('is a no-op without injected storage (web cookie transport)', () => {
+    expect(getStoredRefreshToken()).toBeNull()
+    setStoredRefreshToken('rt1')
+    expect(getStoredRefreshToken()).toBeNull()
+    clearStoredRefreshToken()
+    expect(getStoredRefreshToken()).toBeNull()
+  })
+
+  it('round-trips through the injected native storage', () => {
+    const storage = fakeStorage()
+    configureSessionAuth({
+      fetchRefresh: () => Promise.resolve(null),
+      onAuthFailure: () => {},
+      refreshTokenStorage: storage,
+    })
+    setStoredRefreshToken('rt1')
+    expect(getStoredRefreshToken()).toBe('rt1')
+    setStoredRefreshToken('rt2')
+    expect(getStoredRefreshToken()).toBe('rt2')
+    clearStoredRefreshToken()
+    expect(getStoredRefreshToken()).toBeNull()
+    setStoredRefreshToken(null)
+    expect(getStoredRefreshToken()).toBeNull()
+  })
+
+  it('survives a throwing storage backend', () => {
+    configureSessionAuth({
+      fetchRefresh: () => Promise.resolve(null),
+      onAuthFailure: () => {},
+      refreshTokenStorage: {
+        get: () => { throw new Error('blocked') },
+        set: () => { throw new Error('blocked') },
+        clear: () => { throw new Error('blocked') },
+      },
+    })
+    expect(getStoredRefreshToken()).toBeNull()
+    expect(() => setStoredRefreshToken('rt')).not.toThrow()
+    expect(() => clearStoredRefreshToken()).not.toThrow()
   })
 })
