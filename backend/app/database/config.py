@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     )
     # App release version (single source of truth, surfaced via /api/health
     # and shown in Settings → App info). Bump with every release.
-    APP_VERSION: str = "1.2.2"
+    APP_VERSION: str = "1.2.3"
     # Sentry error reporting. Unset DSN = disabled (dev/tests stay silent).
     # Traces are opt-in because they cost quota; 0.0 captures errors only.
     SENTRY_DSN: str = ""

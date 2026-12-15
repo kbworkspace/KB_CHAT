@@ -2,13 +2,13 @@
 
 A fast, modern real-time messaging platform built with **FastAPI + React**. Kryzen provides secure 1-to-1 and group conversations, instant WebSocket messaging, typing indicators, presence, file sharing, voice/video calls, stories, polls, and a polished responsive UI.
 
-![Kryzen](https://img.shields.io/badge/Kryzen-v1.2-violet?style=for-the-badge)
+![Kryzen](https://img.shields.io/badge/Kryzen-v1.2.3-violet?style=for-the-badge)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi)
 ![React](https://img.shields.io/badge/React-61DAFB?style=flat-square&logo=react)
 ![WebSockets](https://img.shields.io/badge/WebSockets-Real--Time-blue?style=flat-square)
 ![Android](https://img.shields.io/badge/Android-APK-3DDC84?style=flat-square&logo=android)
 
-Live: https://kb-chat-1.onrender.com · Android: [v1.2.2 APK](https://github.com/kbworkspace/KB_CHAT/releases/tag/v1.2.2) (also linked from the landing page)
+Live: https://kb-chat-1.onrender.com · Android: [v1.2.3 APK](https://github.com/kbworkspace/KB_CHAT/releases/tag/v1.2.3) (also linked from the landing page)
 
 ---
 
@@ -194,7 +194,7 @@ cd android
 ```
 
 - App ID: `com.kryzen.chat` (stable — never rename after release; it breaks updates, FCM, and `google-services.json`)
-- Current: versionName `1.2`, versionCode `3`
+- Current: versionName `1.2.3`, versionCode `6`
 - Releases are published as signed APKs on GitHub Releases (free distribution, Obtainium-compatible)
 
 ---
