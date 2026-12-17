@@ -44,7 +44,9 @@ class UserLogin(BaseModel):
 class UserUpdate(BaseModel):
     display_name: Optional[str] = Field(None, min_length=1, max_length=100)
     about: Optional[str] = Field(None, max_length=500)
-    avatar_url: Optional[str] = None
+    # Capped at the users.avatar_url column width (String(500)); explicit
+    # null clears the photo, omitted leaves it untouched (see users.py).
+    avatar_url: Optional[str] = Field(None, max_length=500)
 
 
 class UserPublic(BaseModel):

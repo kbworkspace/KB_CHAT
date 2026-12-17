@@ -2,13 +2,14 @@ import { memo, useState, Children, isValidElement } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkBreaks from 'remark-breaks'
-import { Check, Copy } from 'lucide-react'
+import { Check, Copy, ImageOff } from 'lucide-react'
 
 /**
  * Shared AI-response renderer: headings, lists (nested), tables, quotes,
  * inline code, fenced code (copy button, own horizontal scroll), hr, links.
  * No raw HTML is ever rendered (no rehype-raw), so AI output can't inject
  * markup. Tables/code scroll *inside* their wrapper — never the page.
+ * Markdown images: external URLs are blocked by default (see MarkdownImage).
  */
 function CodeBlock({ code, lang }: { code: string; lang: string }) {
   const [copied, setCopied] = useState(false)
@@ -39,6 +40,94 @@ function CodeBlock({ code, lang }: { code: string; lang: string }) {
         <code className="font-mono whitespace-pre">{code}</code>
       </pre>
     </div>
+  )
+}
+
+/**
+ * Markdown-image policy: model output must not make the browser fetch
+ * arbitrary external URLs (tracking pixels / IP + referrer leaks). Only
+ * same-origin (relative, or absolute matching `window.location.origin`),
+ * `data:image/…`, and `blob:` images render as live <img>; anything else
+ * becomes a non-loading placeholder chip (host + "External image blocked")
+ * that loads only on an explicit "Load image" click. App-generated images
+ * (AiArtDialog preview, KBAIPage GeneratedImage) use their own <img> tags
+ * and never pass through AiMarkdown, so that flow is unaffected.
+ */
+/**
+ * URL transform for react-markdown: same safe defaults as upstream
+ * (http/https/mailto/relative pass, javascript:/vbscript:/file: stripped)
+ * plus `data:image/…`, which upstream strips before MarkdownImage can
+ * apply the same-origin policy in isRenderableImageSrc.
+ */
+function aiUrlTransform(url: string): string {
+  const s = url.trim()
+  if (/^data:image\/(png|jpe?g|gif|webp|avif|svg\+xml)[;,]/i.test(s)) return s
+  if (/^(https?|mailto):/i.test(s)) return s
+  if (s.startsWith('#')) return s
+  if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(s)) return s
+  return ''
+}
+
+function isRenderableImageSrc(src: string): boolean {
+  const s = src.trim()
+  if (!s) return false
+  const lower = s.toLowerCase()
+  if (lower.startsWith('data:image/') || lower.startsWith('blob:')) return true
+  if (s.startsWith('//')) return false // protocol-relative → external host
+  if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(s)) return true // relative → same-origin
+  try {
+    if (typeof window === 'undefined' || !window.location?.origin) return false
+    return new URL(s).origin === window.location.origin
+  } catch {
+    return false
+  }
+}
+
+function imageHost(src: string): string {
+  try {
+    return new URL(src).host || 'external host'
+  } catch {
+    try {
+      return new URL(src, 'https://placeholder.invalid').host || 'external host'
+    } catch {
+      return 'external host'
+    }
+  }
+}
+
+function MarkdownImage({ src, alt, title }: any) {
+  const [show, setShow] = useState(false)
+  const s = typeof src === 'string' ? src.trim() : ''
+  const label = typeof alt === 'string' && alt.trim() ? alt : 'image'
+  if (!s) return <span className="text-muted-foreground italic">[{label}]</span>
+  if (show || isRenderableImageSrc(s)) {
+    return (
+      <img
+        src={s}
+        alt={label}
+        title={typeof title === 'string' ? title : undefined}
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        className="my-2 max-w-full rounded-xl border border-border/60"
+      />
+    )
+  }
+  return (
+    <span
+      className="my-1.5 inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border border-border/60 bg-primary/10 px-2.5 py-1.5 text-xs text-muted-foreground align-middle"
+      title={label}
+    >
+      <ImageOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+      <span className="font-medium break-all">{imageHost(s)}</span>
+      <span>External image blocked</span>
+      <button
+        type="button"
+        onClick={() => setShow(true)}
+        className="font-medium text-primary hover:underline"
+      >
+        Load image
+      </button>
+    </span>
   )
 }
 
@@ -73,6 +162,7 @@ const components = {
       {children}
     </a>
   ),
+  img: MarkdownImage,
   blockquote: ({ children }: any) => (
     <blockquote className="my-2 border-l-2 border-primary/50 pl-3 text-muted-foreground italic">
       {children}
@@ -115,7 +205,7 @@ const components = {
 function AiMarkdownBase({ text, className }: { text: string; className?: string }) {
   return (
     <div className={`ai-markdown min-w-0 max-w-full break-words text-sm leading-relaxed ${className || ''}`}>
-      <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} components={components}>
+      <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} components={components} urlTransform={aiUrlTransform}>
         {text}
       </ReactMarkdown>
     </div>

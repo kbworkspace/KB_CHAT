@@ -162,6 +162,7 @@ def statuses_to_dict(
                 for v in sorted(seen.values(), key=lambda v: v.id or 0, reverse=True)
             ]
         viewed = any(v.viewer_id == current_user_id for v in mine)
+        is_own = s.user_id == current_user_id
         out.append(
             {
                 "id": s.id,
@@ -175,12 +176,18 @@ def statuses_to_dict(
                 "background": s.background,
                 "caption": s.caption,
                 "privacy": s.privacy,
-                "allowed_user_ids": s.allowed_user_ids or [],
+                # Audience list is owner-only: a selected viewer must not
+                # learn who else was picked (frontend never reads it).
+                "allowed_user_ids": (s.allowed_user_ids or []) if is_own else [],
                 "created_at": s.created_at.isoformat() if s.created_at else None,
                 "expires_at": s.expires_at.isoformat() if s.expires_at else None,
                 "viewed": viewed,
-                "is_own": s.user_id == current_user_id,
-                "view_count": len(seen),
+                "is_own": is_own,
+                # View count is owner-only too: non-owners must not learn
+                # how many others viewed (frontend only renders it for own
+                # statuses — StatusViewer `is_own` gate, StatusPanel
+                # My-Status list).
+                "view_count": len(seen) if is_own else 0,
                 "viewers": viewers if include_viewers else None,
             }
         )
@@ -282,10 +289,14 @@ async def create_status_with_media(
                 media_url = cloud_url
     except Exception as e:
         print(f"[status] Cloudinary upload failed, using local file: {e}")
+    # Whitelist media_type like create_status (plus "audio", which this
+    # endpoint and the frontend explicitly support); never store raw input.
     s = Status(
         user_id=current_user.id,
         media_url=media_url,
-        media_type=media_type,
+        media_type=media_type
+        if media_type in ("text", "image", "video", "audio")
+        else "text",
         caption=caption,
         privacy=privacy
         if privacy in ("contacts", "selected", "nobody")
@@ -419,10 +430,33 @@ def get_viewers(
     s = db.query(Status).filter_by(id=status_id).first()
     if not s or s.user_id != current_user.id:
         raise HTTPException(status_code=403, detail="Not authorized")
+    if s.is_deleted or is_expired(s):
+        raise HTTPException(status_code=404, detail="Not found")
     viewers = db.query(StatusViewer).filter_by(status_id=status_id).all()
-    result = []
+    # Dedupe by viewer (latest row wins) — same rule as statuses_to_dict,
+    # so this list agrees with the owner's /my viewers and view_count.
+    seen: dict = {}
     for v in viewers:
-        u = db.query(User).filter_by(id=v.viewer_id).first()
+        prev = seen.get(v.viewer_id)
+        if prev is None:
+            seen[v.viewer_id] = v
+        elif v.viewed_at is not None and (
+            prev.viewed_at is None or v.viewed_at > prev.viewed_at
+        ):
+            seen[v.viewer_id] = v
+    # One batched profile lookup for all deduped viewers (was one User
+    # query per viewer — an N+1 unbounded by viewer count); ordering and
+    # missing-user fallbacks are unchanged.
+    ordered = sorted(seen.values(), key=lambda v: v.id or 0, reverse=True)
+    viewer_ids = {v.viewer_id for v in ordered}
+    users_by_id = (
+        {u.id: u for u in db.query(User).filter(User.id.in_(viewer_ids)).all()}
+        if viewer_ids
+        else {}
+    )
+    result = []
+    for v in ordered:
+        u = users_by_id.get(v.viewer_id)
         result.append(
             {
                 "viewer_id": v.viewer_id,

@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.database.connection import get_db
@@ -10,6 +11,38 @@ from app.models.community import Community, CommunityGroup
 from app.schemas.common import success_response
 
 router = APIRouter(prefix="/api/communities", tags=["communities"])
+
+# Frontend caps community descriptions at 500 chars (CommunitiesPanel
+# maxLength); enforce the same bound server-side so direct API writes
+# cannot bypass it.
+MAX_DESCRIPTION_LENGTH = 500
+
+
+def _string_field(payload: dict, field: str, detail: str):
+    """Return payload[field] (or None) rejecting non-string JSON values.
+
+    Without this, ``(payload.get("name") or "").strip()`` raised
+    AttributeError (-> 500) for int/list/dict payloads.
+    """
+    value = payload.get(field)
+    if value is not None and not isinstance(value, str):
+        raise HTTPException(status_code=400, detail=detail)
+    return value
+
+
+def _clean_description(value):
+    """Normalize a description write: None/blank -> None, >500 chars -> 400.
+
+    ``value`` must already have been type-checked via ``_string_field``.
+    Only new writes are bounded: a legacy stored description over the limit
+    stays readable, and a patch that does not touch ``description`` succeeds.
+    """
+    if value is None:
+        return None
+    desc = value.strip()
+    if len(desc) > MAX_DESCRIPTION_LENGTH:
+        raise HTTPException(status_code=400, detail="Description too long")
+    return desc or None
 
 
 def _my_group_ids(db: Session, user_id: int) -> set:
@@ -67,19 +100,34 @@ def list_communities(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    mine = _my_group_ids(db, current_user.id)
-    out = []
-    for c in db.query(Community).order_by(Community.id.desc()).limit(limit).all():
-        if c.owner_id == current_user.id:
-            out.append(_community_to_dict(db, c))
-            continue
-        linked = {
-            g.conversation_id
-            for g in db.query(CommunityGroup).filter_by(community_id=c.id).all()
-        }
-        if linked & mine:
-            out.append(_community_to_dict(db, c))
-    return success_response(out)
+    # The limit must window the *visible* communities (owned, or reached
+    # via a linked group the user belongs to), not the newest rows
+    # globally: limiting first made older visible communities vanish from
+    # the panel once enough newer invisible ones existed. One join
+    # resolves member visibility, replacing a per-community links query
+    # over the unfiltered window.
+    linked_ids = {
+        row[0]
+        for row in db.query(CommunityGroup.community_id)
+        .join(
+            ConversationMember,
+            ConversationMember.conversation_id == CommunityGroup.conversation_id,
+        )
+        .filter(ConversationMember.user_id == current_user.id)
+        .distinct()
+        .all()
+    }
+    visible = Community.owner_id == current_user.id
+    if linked_ids:
+        visible = or_(visible, Community.id.in_(linked_ids))
+    rows = (
+        db.query(Community)
+        .filter(visible)
+        .order_by(Community.id.desc())
+        .limit(limit)
+        .all()
+    )
+    return success_response([_community_to_dict(db, c) for c in rows])
 
 
 @router.post("")
@@ -88,13 +136,18 @@ def create_community(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    name = (payload.get("name") or "").strip()
+    name = (
+        _string_field(payload, "name", "Community name must be a string") or ""
+    ).strip()
     if not name:
         raise HTTPException(status_code=400, detail="Community name required")
+    description = _clean_description(
+        _string_field(payload, "description", "Description must be a string")
+    )
     c = Community(
         owner_id=current_user.id,
         name=name[:100],
-        description=(payload.get("description") or "").strip() or None,
+        description=description,
     )
     db.add(c)
     db.commit()
@@ -114,14 +167,27 @@ def update_community(
         raise HTTPException(status_code=404, detail="Community not found")
     if c.owner_id != current_user.id:
         raise HTTPException(status_code=403, detail="Only the owner can edit")
+    # Validate every supplied field before mutating, so a rejected
+    # name/description cannot partially apply within this request.
+    new_name = None
     if payload.get("name") is not None:
-        name = str(payload.get("name") or "").strip()
-        if not name:
+        new_name = (
+            _string_field(payload, "name", "Community name must be a string") or ""
+        ).strip()
+        if not new_name:
             raise HTTPException(status_code=400, detail="Community name required")
-        c.name = name[:100]
-    if "description" in payload:
-        desc = payload.get("description")
-        c.description = str(desc).strip() or None if desc else None
+    has_description = "description" in payload
+    new_description = (
+        _clean_description(
+            _string_field(payload, "description", "Description must be a string")
+        )
+        if has_description
+        else None
+    )
+    if new_name is not None:
+        c.name = new_name[:100]
+    if has_description:
+        c.description = new_description
     db.commit()
     db.refresh(c)
     return success_response(_community_to_dict(db, c), "Community updated")
@@ -231,6 +297,10 @@ def community_announcements(
         conv.id: conv.title or "Group"
         for conv in db.query(Conversation).filter(Conversation.id.in_(conv_ids)).all()
     }
+    # `limit` counts thread items, not fan-out copies: one announcement
+    # exists once per linked group, so fetch that many rows per item
+    # (bounded, so many-group communities can't make this unbounded).
+    fetch_limit = min(limit * max(1, len(conv_ids)), 1000)
     rows = (
         db.query(Message)
         .filter(
@@ -239,7 +309,7 @@ def community_announcements(
             Message.is_deleted.is_(False),
         )
         .order_by(Message.created_at.desc(), Message.id.desc())
-        .limit(limit)
+        .limit(fetch_limit)
         .all()
     )
     senders = {
@@ -282,7 +352,7 @@ def community_announcements(
             }
         )
     thread.sort(key=lambda t: (t["created_at"] or "", t["id"]))
-    return success_response(thread)
+    return success_response(thread[-limit:])
 
 
 @router.post("/{community_id}/announce")
@@ -298,7 +368,9 @@ def announce_to_community(
         raise HTTPException(status_code=404, detail="Community not found")
     if c.owner_id != current_user.id:
         raise HTTPException(status_code=403, detail="Only the owner can announce")
-    content = (payload.get("content") or "").strip()
+    content = (
+        _string_field(payload, "content", "Announcement text must be a string") or ""
+    ).strip()
     if not content:
         raise HTTPException(status_code=400, detail="Announcement text required")
     if len(content) > 2000:

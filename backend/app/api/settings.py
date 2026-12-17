@@ -10,6 +10,23 @@ from app.schemas.common import success_response
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
 
+# Single source of truth for enum-valued settings. Privacy scopes fall back
+# to "everyone" when unknown (utils/privacy.py _scope_allows), so unknown
+# values must be rejected/skipped rather than stored. Reused by
+# extended.py PATCH /privacy and backup.py restore (no circular imports:
+# neither is imported by this module).
+PRIVACY_SCOPES = ("everyone", "contacts", "nobody")
+ENUM_FIELD_ALLOWLISTS = {
+    "theme": ("light", "dark", "system"),
+    "online_status_visible": PRIVACY_SCOPES,
+    "last_seen_visible": PRIVACY_SCOPES,
+    "group_add_privacy": PRIVACY_SCOPES,
+    "profile_visibility": PRIVACY_SCOPES,
+    "status_visibility": PRIVACY_SCOPES,
+    "who_can_contact": PRIVACY_SCOPES,
+}
+DEFAULT_DISAPPEARING_VALUES = (86400, 604800, 7776000)
+
 
 class SettingsUpdate(BaseModel):
     theme: Optional[str] = None
@@ -83,19 +100,22 @@ def update_settings(
             dd = int(vals["default_disappearing"])
         except (TypeError, ValueError):
             raise HTTPException(status_code=400, detail="Invalid timer value")
-        if dd not in (86400, 604800, 7776000):
+        if dd not in DEFAULT_DISAPPEARING_VALUES:
             raise HTTPException(
                 status_code=400, detail="Timer must be 24 hours, 7 days or 90 days"
             )
         vals["default_disappearing"] = dd
-    if "group_add_privacy" in vals and vals["group_add_privacy"] is not None:
-        mode = str(vals["group_add_privacy"]).lower()
-        if mode not in ("everyone", "contacts", "nobody"):
-            raise HTTPException(
-                status_code=400,
-                detail="group_add_privacy must be everyone, contacts or nobody",
-            )
-        vals["group_add_privacy"] = mode
+    # Enum fields: reject unknown values instead of storing them (see
+    # ENUM_FIELD_ALLOWLISTS above).
+    for field, allowed in ENUM_FIELD_ALLOWLISTS.items():
+        if field in vals and vals[field] is not None:
+            v = str(vals[field]).lower()
+            if v not in allowed:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"{field} must be one of: {', '.join(allowed)}",
+                )
+            vals[field] = v
     for k, v in vals.items():
         # default_disappearing is nullable (Off = NULL); everything else
         # keeps the legacy skip-nulls behavior.

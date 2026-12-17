@@ -186,9 +186,9 @@ def test_status_feed_batched_queries_and_shapes():
     data = feed.json()["data"]
     assert set(data) == {"my_status", "recent", "viewed"}
     assert c.n <= 12, f"feed issued {c.n} queries (N+1 back?)"
-    # viewed flag + count + shape preserved
+    # viewed flag + shape preserved; view_count is owner-only since round 2
     seen = [s for s in data["recent"] + data["viewed"] if s["id"] == sid][0]
-    assert seen["viewed"] is True and seen["view_count"] >= 1
+    assert seen["viewed"] is True and seen["view_count"] == 0
     assert set(seen) >= {
         "id",
         "username",

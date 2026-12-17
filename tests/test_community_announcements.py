@@ -140,6 +140,21 @@ def test_announce_fans_out_and_thread_dedupes():
     assert [t["text"] for t in thread] == ["Hello all", "Second"]
 
 
+def test_announcements_limit_counts_deduped_items():
+    cid, gids, ho, hm, hx = _setup(_s())
+    for i in range(12):
+        r = client.post(
+            f"/api/communities/{cid}/announce", json={"content": f"msg-{i}"}, headers=ho
+        )
+        assert r.status_code == 200, r.text
+    r = client.get(f"/api/communities/{cid}/announcements?limit=10", headers=ho)
+    assert r.status_code == 200, r.text
+    thread = r.json()["data"]
+    # 12 announcements fanned out to 2 groups each (24 copies):
+    # limit=10 must return the newest 10 distinct announcements.
+    assert [t["text"] for t in thread] == [f"msg-{i}" for i in range(2, 12)]
+
+
 def test_announcement_guards():
     cid, gids, ho, hm, hx = _setup(_s())
     # Outsider cannot read.
@@ -157,3 +172,135 @@ def test_announcement_guards():
     r = client.get(f"/api/communities/{empty}/announcements", headers=ho)
     assert r.status_code == 200, r.text
     assert r.json()["data"] == []
+
+
+def _get_community(cid, ho):
+    r = client.get("/api/communities", headers=ho)
+    assert r.status_code == 200, r.text
+    for c in r.json()["data"]:
+        if c["id"] == cid:
+            return c
+    raise AssertionError(f"community {cid} not listed")
+
+
+def test_community_description_length_bound():
+    cid, gids, ho, hm, hx = _setup(_s())
+
+    # Create: exactly 500 chars is accepted, 501 is rejected with 400.
+    r = client.post(
+        "/api/communities",
+        json={"name": "BoundOK", "description": "x" * 500},
+        headers=ho,
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["data"]["description"] == "x" * 500
+    r = client.post(
+        "/api/communities",
+        json={"name": "BoundBad", "description": "x" * 501},
+        headers=ho,
+    )
+    assert r.status_code == 400, r.text
+    assert "too long" in r.json()["detail"]
+
+    # Update: 500 accepted, 501 rejected and the stored value is unchanged.
+    r = client.patch(
+        f"/api/communities/{cid}", json={"description": "y" * 500}, headers=ho
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["data"]["description"] == "y" * 500
+    r = client.patch(
+        f"/api/communities/{cid}", json={"description": "y" * 501}, headers=ho
+    )
+    assert r.status_code == 400, r.text
+    assert _get_community(cid, ho)["description"] == "y" * 500
+
+    # A rejected update must not partially apply a valid sibling field.
+    r = client.patch(
+        f"/api/communities/{cid}",
+        json={"name": "ShouldNotStick", "description": "y" * 501},
+        headers=ho,
+    )
+    assert r.status_code == 400, r.text
+    assert _get_community(cid, ho)["name"] == "Club"
+
+    # Legacy over-limit stored description: still readable, and a patch that
+    # does not touch description succeeds; rewriting it over the bound fails.
+    from app.models.community import Community
+
+    db = SessionLocal()
+    try:
+        db.query(Community).filter_by(id=cid).first().description = "L" * 600
+        db.commit()
+    finally:
+        db.close()
+    r = client.patch(f"/api/communities/{cid}", json={"name": "Renamed"}, headers=ho)
+    assert r.status_code == 200, r.text
+    assert r.json()["data"]["description"] == "L" * 600
+    r = client.patch(
+        f"/api/communities/{cid}", json={"description": "L" * 600}, headers=ho
+    )
+    assert r.status_code == 400, r.text
+
+
+def test_community_non_string_fields_400_not_500():
+    cid, gids, ho, hm, hx = _setup(_s())
+    bad_values = [123, True, ["x"], {"x": 1}]
+
+    # Create: non-string name/description -> 400 (was 500 via .strip()).
+    for bad in bad_values:
+        r = client.post(
+            "/api/communities", json={"name": bad, "description": "d"}, headers=ho
+        )
+        assert r.status_code == 400, (bad, r.text)
+        r = client.post(
+            "/api/communities", json={"name": "Ok", "description": bad}, headers=ho
+        )
+        assert r.status_code == 400, (bad, r.text)
+
+    # Update: non-string name/description -> 400 (was silently str()-coerced).
+    for bad in bad_values:
+        r = client.patch(f"/api/communities/{cid}", json={"name": bad}, headers=ho)
+        assert r.status_code == 400, (bad, r.text)
+        r = client.patch(
+            f"/api/communities/{cid}", json={"description": bad}, headers=ho
+        )
+        assert r.status_code == 400, (bad, r.text)
+    assert _get_community(cid, ho)["name"] == "Club"
+    assert _get_community(cid, ho)["description"] == "d"
+
+    # Announce: non-string content -> 400 (was 500 via .strip()).
+    for bad in bad_values:
+        r = client.post(
+            f"/api/communities/{cid}/announce", json={"content": bad}, headers=ho
+        )
+        assert r.status_code == 400, (bad, r.text)
+    # None/missing content still reads as the original "required" 400.
+    r = client.post(f"/api/communities/{cid}/announce", json={}, headers=ho)
+    assert r.status_code == 400, r.text
+
+
+def test_community_list_limit_applies_after_visibility_filter():
+    cid, gids, ho, hm, hx = _setup(_s())
+    # The newest communities globally are hx's (invisible to ho/hm). The
+    # limit must window the *visible* list, not the global newest-first
+    # list: applying it first made older owned/member communities vanish
+    # from the panel once enough newer invisible communities existed.
+    for i in range(3):
+        r = client.post("/api/communities", json={"name": f"Other{i}"}, headers=hx)
+        assert r.status_code == 200, r.text
+
+    # Owner: cid is ho's only visible community; limit=1 must return it,
+    # not [] (the single newest global row, Other2, is invisible to ho).
+    r = client.get("/api/communities?limit=1", headers=ho)
+    assert r.status_code == 200, r.text
+    assert [c["id"] for c in r.json()["data"]] == [cid], r.text
+
+    # Member: visibility via linked-group membership behaves the same.
+    r = client.get("/api/communities?limit=1", headers=hm)
+    assert r.status_code == 200, r.text
+    assert [c["id"] for c in r.json()["data"]] == [cid], r.text
+
+    # The bound still applies after filtering, newest visible first.
+    r = client.get("/api/communities?limit=2", headers=hx)
+    assert r.status_code == 200, r.text
+    assert [c["name"] for c in r.json()["data"]] == ["Other2", "Other1"], r.text

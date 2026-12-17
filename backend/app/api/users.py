@@ -238,8 +238,12 @@ def update_me(
         current_user.display_name = payload.display_name
     if payload.about is not None:
         current_user.about = payload.about
-    if payload.avatar_url is not None:
-        current_user.avatar_url = payload.avatar_url
+    if "avatar_url" in payload.model_fields_set:
+        # Explicit null/empty clears the photo (ProfilePanel "Remove photo"
+        # sends avatar_url: null); omitted leaves it untouched. display_name
+        # above keeps skip-nulls because its column is non-nullable.
+        v = payload.avatar_url
+        current_user.avatar_url = v.strip() or None if v else None
     db.commit()
     db.refresh(current_user)
     return success_response(

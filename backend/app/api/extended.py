@@ -9,6 +9,7 @@ from app.models.conversation import Conversation, ConversationMember
 from app.models.message import Message, Attachment
 from app.schemas.common import success_response
 from app.utils.privacy import presence_for_viewer, presence_for_viewers
+from app.api.settings import ENUM_FIELD_ALLOWLISTS
 import json
 
 router = APIRouter(prefix="/api", tags=["extended"])
@@ -787,6 +788,11 @@ def update_privacy_settings(
     if not settings:
         settings = UserSettings(user_id=current_user.id)
         db.add(settings)
+    # Validate enum fields against the shared allowlists in settings.py
+    # (ENUM_FIELD_ALLOWLISTS) before mutating anything, so a rejected
+    # PATCH applies nothing. Unknown scopes fall back to "everyone"
+    # server-side, so storing a typo would silently widen visibility.
+    updates = {}
     for key in [
         "last_seen_visible",
         "online_status_visible",
@@ -800,14 +806,17 @@ def update_privacy_settings(
     ]:
         if key in payload:
             v = payload[key]
-            if key == "group_add_privacy" and v is not None:
+            allowed = ENUM_FIELD_ALLOWLISTS.get(key)
+            if allowed is not None and v is not None:
                 v = str(v).lower()
-                if v not in ("everyone", "contacts", "nobody"):
+                if v not in allowed:
                     raise HTTPException(
                         status_code=400,
-                        detail="group_add_privacy must be everyone, contacts or nobody",
+                        detail=f"{key} must be one of: {', '.join(allowed)}",
                     )
-            setattr(settings, key, v)
+            updates[key] = v
+    for key, v in updates.items():
+        setattr(settings, key, v)
     db.commit()
     return success_response(None, "Privacy updated")
 

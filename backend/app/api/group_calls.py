@@ -136,6 +136,12 @@ async def end_group_call(
     if not s:
         raise HTTPException(status_code=404, detail="Call not found")
     _require_member(db, s.conversation_id, current_user.id)
+    # Terminal status is final (mirrors calls.py end_call): any member can
+    # hang up, and clients retry/double-tap, so /end can arrive again after
+    # the room already ended. A repeat must not mutate state or post a
+    # second "call ended" note / fan-out — the first terminal outcome wins.
+    if s.status == "ended":
+        return success_response(_session_to_dict(db, s), "Group call already ended")
     if s.status == "ongoing":
         s.status = "ended"
         s.ended_at = _now()

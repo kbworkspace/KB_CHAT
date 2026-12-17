@@ -182,6 +182,12 @@ def list_conversations(
     search: Optional[str] = Query(None),
     include_archived: bool = Query(False),
     filter: Optional[str] = Query(None),
+    # Optional window (mirrors saved.py's bound, but opt-in): default None
+    # preserves the legacy full-list contract exactly — the frontend sidebar
+    # renders/searches/counts badges over the whole array, so capping by
+    # default would silently break it. A default cap needs a frontend
+    # pagination decision (lead); until then only explicit callers window.
+    limit: Optional[int] = Query(None, ge=1, le=500),
 ):
     # get conversation ids where user is member
     member_rows = db.query(ConversationMember).filter_by(user_id=current_user.id).all()
@@ -200,7 +206,36 @@ def list_conversations(
     if not conv_ids:
         return success_response([])
     query = db.query(Conversation).filter(Conversation.id.in_(conv_ids))
-    convs = query.order_by(desc(Conversation.updated_at)).all()
+    if limit is not None:
+        # SQL-level window (saved.py pattern), applied ONLY when explicitly
+        # requested. Pinned-first mirrors the final sort below so ?limit=N
+        # is the first N of the default order; updated_at tracks last
+        # activity (message send bumps it). id DESC keeps ties deterministic.
+        # Note: search / filter=unread / blocked-user filtering below runs
+        # within this window, so combined calls may return fewer than limit.
+        convs = (
+            query.join(
+                ConversationMember,
+                and_(
+                    ConversationMember.conversation_id == Conversation.id,
+                    ConversationMember.user_id == current_user.id,
+                ),
+            )
+            .order_by(
+                desc(ConversationMember.is_pinned),
+                desc(Conversation.updated_at),
+                desc(Conversation.id),
+            )
+            .limit(limit)
+            .all()
+        )
+        # Bound every downstream batch query (members/users/last-message/
+        # unread) to the window instead of the full membership list.
+        conv_ids = [c.id for c in convs]
+        if not conv_ids:
+            return success_response([])
+    else:
+        convs = query.order_by(desc(Conversation.updated_at)).all()
 
     # Batch preload (single round-trips instead of N+1 per conversation):
     # all memberships, all involved users, latest message per conv, and all
@@ -414,6 +449,8 @@ def list_conversations(
         ),
         reverse=True,
     )
+    if limit is not None:
+        result = result[:limit]
     return success_response(result)
 
 

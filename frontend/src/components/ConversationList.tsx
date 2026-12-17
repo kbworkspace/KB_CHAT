@@ -10,6 +10,19 @@ import { useLockStore } from '../store/lock'
 import { LockScreen } from './LockScreen'
 import { useDisplayTitle } from '../utils/nicknames'
 
+/**
+ * Render paging for the sidebar list. The store deliberately keeps the
+ * FULL conversation array (client-side search in ChatSidebar, the total
+ * unread badge in ChatPage, ContactsPanel/NotificationPanel aggregates,
+ * share-contact picker and jumpToMessageId's unlisted-conversation
+ * fallback all consume it), so the backend `?limit` window must NOT cap
+ * the default fetch — that would silently break those consumers. Instead
+ * only the rendered DOM rows are windowed here: first page by default,
+ * "Show more" reveals the next page, and the active conversation always
+ * stays inside the window (deep link / message jump to an old chat).
+ */
+export const CONVERSATION_PAGE_SIZE = 50
+
 const avatarGradients = [
   'linear-gradient(135deg, #6366f1, #8b5cf6)',
   'linear-gradient(135deg, #ec4899, #8b5cf6)',
@@ -185,6 +198,12 @@ export function ConversationList({ conversations, activeId, onSelect, search, on
   const [archived, setArchived] = useState<any[]>([])
   const [showArchived, setShowArchived] = useState(false)
   const [menuFor, setMenuFor] = useState<number | null>(null)
+  const [requestedCount, setRequestedCount] = useState(CONVERSATION_PAGE_SIZE)
+  // A new search term is a new result set: restart at the first page
+  // instead of carrying a previously-expanded window into it.
+  useEffect(() => {
+    setRequestedCount(CONVERSATION_PAGE_SIZE)
+  }, [search])
   const loadArchived = () => {
     convApi
       .list(undefined, { include_archived: true })
@@ -212,6 +231,13 @@ export function ConversationList({ conversations, activeId, onSelect, search, on
   const hiddenLocked = chatsRevealed ? [] : conversations.filter((c) => lockedIds.includes(c.id))
   const visible = chatsRevealed ? conversations : conversations.filter((c) => !lockedIds.includes(c.id))
   const hiddenUnread = hiddenLocked.reduce((n, c) => n + (c.unread_count || 0), 0)
+  // Render window over the FULL visible list (locked chats already
+  // excluded above, so the page counts unlocked rows only). The active
+  // row extends the window to include itself, preserving order.
+  const activeIdx = activeId != null ? visible.findIndex((c) => c.id === activeId) : -1
+  const windowCount = Math.max(requestedCount, activeIdx >= 0 ? activeIdx + 1 : 0)
+  const windowed = visible.slice(0, windowCount)
+  const remaining = visible.length - windowed.length
   return (
     <div className="flex flex-col h-full min-h-0 overflow-hidden">
       <div className="conv-list flex-1 overflow-y-auto overflow-x-hidden min-h-0">
@@ -294,7 +320,7 @@ export function ConversationList({ conversations, activeId, onSelect, search, on
                 <span className="text-xs text-muted-foreground">{archived.length}</span>
               </button>
             )}
-            {visible.map(c => (
+            {windowed.map(c => (
               <PressableRow key={c.id} onLongPress={() => setMenuFor(c.id)}>
                 <ConversationItem
                   conv={c}
@@ -320,6 +346,15 @@ export function ConversationList({ conversations, activeId, onSelect, search, on
                 )}
               </PressableRow>
             ))}
+            {remaining > 0 && (
+              <button
+                onClick={() => setRequestedCount((n) => n + CONVERSATION_PAGE_SIZE)}
+                aria-label={`Show more conversations, ${remaining} remaining`}
+                className="w-full py-3 text-sm text-secondary hover:bg-elevated transition-colors min-h-[44px]"
+              >
+                Show more chats ({remaining} remaining)
+              </button>
+            )}
             {hiddenLocked.length > 0 && (
               <button
                 onClick={() => setLockPrompt(true)}

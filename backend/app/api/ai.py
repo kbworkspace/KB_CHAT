@@ -137,6 +137,29 @@ class AIImageRequest(BaseModel):
     model: str = "flux"
 
 
+# Client-supplied chat history is untrusted context, not instructions.
+# Only real conversation turns (user/assistant with string content) are
+# replayed to the provider, newest HISTORY_LIMIT kept, each entry capped
+# so a crafted payload can't inject fake system turns or blow the
+# provider context/cost budget. Mirrors the frontend's loadHistory
+# filter (KBAIPage: roles user/assistant, string content only).
+HISTORY_LIMIT = 10
+HISTORY_CONTENT_MAX_CHARS = 4000
+
+
+def _history_messages(history) -> List[dict]:
+    out: List[dict] = []
+    for entry in history or []:
+        if not isinstance(entry, dict):
+            continue
+        role = entry.get("role")
+        content = entry.get("content")
+        if role not in ("user", "assistant") or not isinstance(content, str):
+            continue
+        out.append({"role": role, "content": content[:HISTORY_CONTENT_MAX_CHARS]})
+    return out[-HISTORY_LIMIT:]
+
+
 def _resolve_provider(body) -> tuple:
     """Picker override (name from GET /ai/providers) or server default."""
     from app.ai.provider import resolve_provider
@@ -168,11 +191,14 @@ async def ai_chat(
     current_user: User = Depends(get_current_user),
 ):
     provider, pname, pmodel = _resolve_provider(body)
-    messages = []
-    if body.history:
-        messages.extend(body.history[-10:])
+    messages = _history_messages(body.history)
     messages.append({"role": "user", "content": body.message})
     reply = await provider.chat(messages)
+    if isinstance(reply, str) and reply.startswith("Sorry, I encountered an error"):
+        # Provider returned its error text as the reply (e.g. revChatGPT's
+        # upstream is unreachable). Degrade to the built-in help guide
+        # instead of surfacing the raw connection error to the user.
+        reply = await ServiceProvider().chat(messages)
     return success_response({"reply": reply, "provider": pname, "model": pmodel})
 
 
@@ -192,15 +218,21 @@ async def ai_chat_stream(
     import json
 
     provider, pname, _pmodel = _resolve_provider(body)
-    messages = []
-    if body.history:
-        messages.extend(body.history[-10:])
+    messages = _history_messages(body.history)
     messages.append({"role": "user", "content": body.message})
 
     async def event_generator():
         full = ""
         try:
             async for delta in provider.chat_stream(messages):
+                if (
+                    not full
+                    and isinstance(delta, str)
+                    and delta.startswith("Sorry, I encountered an error")
+                ):
+                    # Dead-upstream error text (revChatGPT yields once):
+                    # swap in the built-in help reply before it streams.
+                    delta = await ServiceProvider().chat(messages)
                 full += delta
                 yield f"data: {json.dumps({'type': 'token', 'content': delta})}\n\n"
         except Exception as e:

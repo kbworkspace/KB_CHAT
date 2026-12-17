@@ -232,6 +232,31 @@ def test_membership_limit_enforced():
         svcmod.MAX_BROADCAST_MEMBERS = old
 
 
+def test_create_broadcast_enforces_member_cap():
+    import app.services.broadcasts as svcmod
+
+    ho, _ = make_user()
+    _, m1 = make_user()
+    _, m2 = make_user()
+    old = svcmod.MAX_BROADCAST_MEMBERS
+    svcmod.MAX_BROADCAST_MEMBERS = 1
+    try:
+        # creation must respect the same fan-out bound as add_member —
+        # otherwise a new list could exceed the cap that adds enforce
+        r = client.post(
+            "/api/broadcasts",
+            json={"name": "Too big", "member_usernames": [m1, m2]},
+            headers=ho,
+        )
+        assert r.status_code == 400, r.text
+        assert "full" in r.json()["detail"]
+        # at-cap creation still works
+        bl = make_list(ho, name="At cap", members=[m1])
+        assert bl["member_count"] == 1
+    finally:
+        svcmod.MAX_BROADCAST_MEMBERS = old
+
+
 def test_dead_member_ids_are_tolerated_by_members_and_send():
     ho, _ = make_user()
     _, m1 = make_user()
@@ -378,3 +403,35 @@ def test_broadcast_receipts_upgrade_through_real_cursors():
     assert rd.status_code == 200, rd.text
     rr = client.get(f"/api/messages/{mid}/receipts", headers=ho)
     assert [e["user_id"] for e in rr.json()["data"]["read"]] == _uids(m1)
+
+
+def test_list_broadcasts_bounded_window_default_unchanged():
+    ho, _ = make_user()
+    hx, _ = make_user()
+    _, m1 = make_user()
+    ids = [make_list(ho, name=f"L{i}", members=[m1])["id"] for i in range(3)]
+    other = make_list(hx, name="Not mine", members=[m1])["id"]
+
+    # Default: legacy full owner list, newest-first, shape unchanged,
+    # and still owner-scoped (hx's list never leaks in).
+    r = client.get("/api/broadcasts", headers=ho)
+    assert r.status_code == 200, r.text
+    data = r.json()["data"]
+    assert [bl["id"] for bl in data] == ids[::-1], r.text
+    assert other not in [bl["id"] for bl in data]
+    assert set(data[0]) >= {
+        "id",
+        "name",
+        "member_ids",
+        "member_count",
+        "created_at",
+    }
+    # Explicit ?limit windows to the first N of that same default order.
+    limited = client.get("/api/broadcasts?limit=2", headers=ho).json()["data"]
+    assert [bl["id"] for bl in limited] == ids[::-1][:2]
+    assert len(client.get("/api/broadcasts?limit=1", headers=ho).json()["data"]) == 1
+    assert len(client.get("/api/broadcasts?limit=200", headers=ho).json()["data"]) == 3
+    # Out-of-range windows rejected like the sibling list endpoints.
+    assert client.get("/api/broadcasts?limit=0", headers=ho).status_code == 422
+    assert client.get("/api/broadcasts?limit=201", headers=ho).status_code == 422
+    assert client.get("/api/broadcasts?limit=9999", headers=ho).status_code == 422

@@ -30,7 +30,12 @@ frontend/android/capacitor-cordova-android-plugins/build/
 .coverage
 htmlcov/
 .freebuff/
-.opencode/
+.opencode/*
+!.opencode/agent
+!.opencode/agent/**
+!.opencode/command
+!.opencode/command/**
+!.opencode/TEAM.md
 .playwright-mcp/
 reference-frames/
 *.png

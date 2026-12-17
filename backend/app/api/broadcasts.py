@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.database.connection import get_db
@@ -64,15 +66,22 @@ def _get_or_create_dm(db: Session, me_id: int, other_id: int):
 
 @router.get("")
 def list_broadcasts(
+    # Optional window (conversations.py precedent): default None preserves
+    # the legacy full-list contract exactly — BroadcastPanel renders and
+    # manages the whole owner list, so capping by default would silently
+    # hide older lists. Explicit ?limit windows newest-first in SQL.
+    limit: Optional[int] = Query(None, ge=1, le=200),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    lists = (
+    q = (
         db.query(BroadcastList)
         .filter_by(owner_id=current_user.id)
         .order_by(BroadcastList.id.desc())
-        .all()
     )
+    if limit is not None:
+        q = q.limit(limit)
+    lists = q.all()
     return success_response([_list_to_dict(bl) for bl in lists])
 
 
@@ -98,6 +107,14 @@ def create_broadcast(
         valid.append(uid)
     if not valid:
         raise HTTPException(status_code=400, detail="Add at least one member")
+    # Same fan-out bound as service add_member: send is synchronous in one
+    # request, so creation must not mint an unbounded list. Legacy lists
+    # above the cap stay sendable; only new creation is rejected.
+    if len(valid) > broadcast_service.MAX_BROADCAST_MEMBERS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"List is full ({broadcast_service.MAX_BROADCAST_MEMBERS} members)",
+        )
     bl = BroadcastList(owner_id=current_user.id, name=name[:100], member_ids=valid)
     db.add(bl)
     db.commit()

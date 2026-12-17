@@ -218,6 +218,21 @@ async def end_call(
     status = (payload or {}).get("status", "ended")
     if status not in ("ended", "rejected", "missed"):
         status = "ended"
+    # Terminal statuses are final. Both clients run a 45s ring timer and
+    # either side can hang up, so /end can arrive twice (callee rejects as
+    # the caller's missed-timer fires, double-tap, retry). A repeat must
+    # not flip the recorded outcome or post a second contradictory note.
+    if call.status in ("ended", "rejected", "missed"):
+        return success_response(
+            {"id": call.id, "status": call.status, "duration": call.duration_seconds},
+            "Call already ended",
+        )
+    # "Missed"/"rejected" are pre-answer outcomes only. If the callee already
+    # accepted (e.g. answered at 44s, media connects after the caller's 45s
+    # ring timer fires /end missed), the call happened: coerce to "ended" —
+    # no flip to missed/declined and no contradictory system note below.
+    if call.status == "accepted" and status in ("rejected", "missed"):
+        status = "ended"
     call.status = status
     call.ended_at = datetime.now(timezone.utc)
     started_at = call.started_at

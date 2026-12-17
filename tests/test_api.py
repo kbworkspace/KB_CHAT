@@ -821,6 +821,185 @@ def test_call_missed_posts_system_note():
     assert len(notes) == 1, rl.text
 
 
+def test_call_end_is_idempotent_terminal_status_wins():
+    # Both clients run a 45s ring timer and either side can hang up, so
+    # /end can legitimately arrive twice (e.g. callee rejects at ~45s while
+    # the caller's missed-timer fires). The first terminal status must win:
+    # the repeat call is a no-op success — no flip to "missed" and no second
+    # contradictory system note in the chat.
+    import time
+
+    s = str(int(time.time() * 1000))[-6:]
+    a = f"ia{s}"
+    b = f"ib{s}"
+    signup_user(a, f"{a}@ex.com", "Idem A")
+    signup_user(b, f"{b}@ex.com", "Idem B")
+    ha, hb = _login(a), _login(b)
+    rc = client.post("/api/conversations", json={"participant_username": b}, headers=ha)
+    cid = rc.json()["data"]["id"]
+    me_b = client.get("/api/auth/me", headers=hb).json()["data"]
+    rs = client.post(
+        "/api/calls/start",
+        json={"callee_id": me_b["id"], "conversation_id": cid, "call_type": "voice"},
+        headers=ha,
+    )
+    assert rs.status_code == 200, rs.text
+    call_id = rs.json()["data"]["id"]
+    # Callee declines first.
+    rr = client.post(f"/api/calls/{call_id}/reject", headers=hb)
+    assert rr.status_code == 200, rr.text
+    assert rr.json()["data"]["status"] == "rejected"
+    # Caller's 45s missed-timer (or a double-tap retry) ends it again.
+    re2 = client.post(
+        f"/api/calls/{call_id}/end", json={"status": "missed"}, headers=ha
+    )
+    assert re2.status_code == 200, re2.text
+    assert re2.json()["data"]["status"] == "rejected"
+    # And once more, same result.
+    re3 = client.post(f"/api/calls/{call_id}/end", json={"status": "ended"}, headers=ha)
+    assert re3.status_code == 200, re3.text
+    assert re3.json()["data"]["status"] == "rejected"
+    # Exactly one system note (the decline), never a "Missed" follow-up.
+    rl = client.get(f"/api/conversations/{cid}/messages", headers=ha)
+    notes = [
+        m
+        for m in rl.json()["data"]["messages"]
+        if m.get("message_type") == "system"
+        and (
+            "declined" in (m.get("content") or "")
+            or "Missed" in (m.get("content") or "")
+        )
+    ]
+    assert len(notes) == 1, rl.text
+    assert "declined" in notes[0]["content"], rl.text
+    # History keeps the terminal status too.
+    rh = client.get("/api/calls/history", headers=ha)
+    mine = [c for c in rh.json()["data"] if c["id"] == call_id]
+    assert mine and mine[0]["status"] == "rejected", rh.text
+
+
+def test_call_missed_or_reject_after_accept_coerces_to_ended():
+    # "Missed"/"rejected" are pre-answer outcomes. If the callee accepted
+    # (e.g. taps Accept at 44s) but media connects after the caller's 45s
+    # ring timer fires /end missed — or a stale reject lands after accept —
+    # the call DID happen: coerce to "ended", with no missed/declined note.
+    import time
+
+    s = str(int(time.time() * 1000))[-6:]
+    a = f"ma{s}"
+    b = f"mb{s}"
+    signup_user(a, f"{a}@ex.com", "PostAccept A")
+    signup_user(b, f"{b}@ex.com", "PostAccept B")
+    ha, hb = _login(a), _login(b)
+    rc = client.post("/api/conversations", json={"participant_username": b}, headers=ha)
+    cid = rc.json()["data"]["id"]
+    me_b = client.get("/api/auth/me", headers=hb).json()["data"]
+
+    def _start_and_accept():
+        rs = client.post(
+            "/api/calls/start",
+            json={
+                "callee_id": me_b["id"],
+                "conversation_id": cid,
+                "call_type": "voice",
+            },
+            headers=ha,
+        )
+        assert rs.status_code == 200, rs.text
+        cid_call = rs.json()["data"]["id"]
+        ra = client.post(f"/api/calls/{cid_call}/accept", headers=hb)
+        assert ra.status_code == 200, ra.text
+        return cid_call
+
+    # Missed-timer firing after accept must not rewrite history as missed.
+    call1 = _start_and_accept()
+    re1 = client.post(f"/api/calls/{call1}/end", json={"status": "missed"}, headers=ha)
+    assert re1.status_code == 200, re1.text
+    assert re1.json()["data"]["status"] == "ended", re1.text
+    # A stale reject after accept must not rewrite it as declined either.
+    call2 = _start_and_accept()
+    rr2 = client.post(f"/api/calls/{call2}/reject", headers=hb)
+    assert rr2.status_code == 200, rr2.text
+    assert rr2.json()["data"]["status"] == "ended", rr2.text
+    # Neither outcome posted a missed/declined system note.
+    rl = client.get(f"/api/conversations/{cid}/messages", headers=ha)
+    notes = [
+        m
+        for m in rl.json()["data"]["messages"]
+        if m.get("message_type") == "system"
+        and (
+            "declined" in (m.get("content") or "")
+            or "Missed" in (m.get("content") or "")
+        )
+    ]
+    assert notes == [], rl.text
+    rh = client.get("/api/calls/history", headers=ha)
+    by_id = {c["id"]: c for c in rh.json()["data"]}
+    assert by_id[call1]["status"] == "ended", rh.text
+    assert by_id[call2]["status"] == "ended", rh.text
+
+
+def test_group_call_end_is_idempotent_one_note():
+    # Mirror of test_call_end_is_idempotent_terminal_status_wins for group
+    # rooms: any member can hang up and clients retry/double-tap, so a
+    # repeat /end on an already-ended room must be a no-op success — no
+    # state mutation and exactly one "call ended" note in the group chat.
+    import time
+
+    s = str(int(time.time() * 1000))[-6:]
+    a = f"ga{s}"
+    b = f"gb{s}"
+    signup_user(a, f"{a}@ex.com", "Group Idem A")
+    signup_user(b, f"{b}@ex.com", "Group Idem B")
+    ha, hb = _login(a), _login(b)
+    rg = client.post(
+        "/api/conversations",
+        json={"is_group": True, "title": "Idem Group", "member_usernames": [b]},
+        headers=ha,
+    )
+    assert rg.status_code == 200, rg.text
+    gid = rg.json()["data"]["id"]
+    rs = client.post(
+        "/api/group-calls/start",
+        json={"conversation_id": gid, "call_type": "voice"},
+        headers=ha,
+    )
+    assert rs.status_code == 200, rs.text
+    session_id = rs.json()["data"]["id"]
+    assert rs.json()["data"]["status"] == "ongoing"
+    # First end (by the starter) ends the room.
+    re1 = client.post(f"/api/group-calls/{session_id}/end", headers=ha)
+    assert re1.status_code == 200, re1.text
+    assert re1.json()["data"]["status"] == "ended"
+    ended_at = re1.json()["data"]["ended_at"]
+    assert ended_at
+    # Another member ending the same room again: no-op success, same outcome.
+    re2 = client.post(f"/api/group-calls/{session_id}/end", headers=hb)
+    assert re2.status_code == 200, re2.text
+    assert re2.json()["data"]["id"] == session_id
+    assert re2.json()["data"]["status"] == "ended"
+    assert re2.json()["data"]["ended_at"] == ended_at
+    # And once more, same result.
+    re3 = client.post(f"/api/group-calls/{session_id}/end", headers=ha)
+    assert re3.status_code == 200, re3.text
+    assert re3.json()["data"]["status"] == "ended"
+    assert re3.json()["data"]["ended_at"] == ended_at
+    # Exactly one "call ended" note lands in the group chat.
+    rl = client.get(f"/api/conversations/{gid}/messages", headers=ha)
+    notes = [
+        m
+        for m in rl.json()["data"]["messages"]
+        if "Group voice call ended" in (m.get("content") or "")
+    ]
+    assert len(notes) == 1, rl.text
+    # Room is no longer active.
+    ra = client.get(
+        "/api/group-calls/active", params={"conversation_id": gid}, headers=ha
+    )
+    assert ra.status_code == 200, ra.text
+    assert ra.json()["data"] is None
+
+
 def test_google_auth_new_existing_and_reject(monkeypatch):
     import app.api.auth as authmod
     from app.database.config import settings
@@ -1611,6 +1790,89 @@ def test_settings_exposes_mute_and_previews():
     r2 = client.get("/api/settings", headers=h)
     assert r2.json()["data"]["is_muted"] is True
     assert r2.json()["data"]["notification_previews"] is False
+
+
+def test_settings_rejects_invalid_enum_values():
+    import time
+
+    s = str(int(time.time() * 1000))[-6:]
+    u = f"sv{s}"
+    signup_user(u, f"{u}@ex.com", "Settings Enum U")
+    h = _login(u)
+    # Unknown enum values are rejected (400), not stored: privacy scopes
+    # fall back to "everyone" server-side for unknown values, so accepting
+    # a typo would silently widen visibility.
+    for payload in (
+        {"theme": "neon-garbage"},
+        {"online_status_visible": "nobodyy"},
+        {"last_seen_visible": "everyon"},
+        {"group_add_privacy": "friends"},
+    ):
+        r = client.patch("/api/settings", json=payload, headers=h)
+        assert r.status_code == 400, (payload, r.text)
+    # A rejected PATCH applies nothing, even its valid fields.
+    r = client.patch(
+        "/api/settings",
+        json={"theme": "dark", "last_seen_visible": "bogus"},
+        headers=h,
+    )
+    assert r.status_code == 400, r.text
+    data = client.get("/api/settings", headers=h).json()["data"]
+    assert data["theme"] == "system", data
+    assert data["last_seen_visible"] == "everyone", data
+    # Valid values still work, and case is normalized like group_add_privacy.
+    r = client.patch(
+        "/api/settings",
+        json={"theme": "DARK", "online_status_visible": "Nobody"},
+        headers=h,
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["data"]["theme"] == "dark"
+    assert r.json()["data"]["online_status_visible"] == "nobody"
+
+
+def test_profile_update_avatar_clear_and_bounds():
+    import time
+
+    s = str(int(time.time() * 1000))[-6:]
+    u = f"av{s}"
+    signup_user(u, f"{u}@ex.com", "Avatar U")
+    h = _login(u)
+    # Set an avatar, then clear it with an explicit null (what ProfilePanel's
+    # "Remove photo" sends). The null must clear server-side, not be treated
+    # as "field omitted" - otherwise the photo resurrects on the next login.
+    r = client.patch(
+        "/api/users/me",
+        json={"avatar_url": "https://cdn.example.com/a.png"},
+        headers=h,
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["data"]["avatar_url"] == "https://cdn.example.com/a.png"
+    r = client.patch("/api/users/me", json={"avatar_url": None}, headers=h)
+    assert r.status_code == 200, r.text
+    assert r.json()["data"]["avatar_url"] is None, r.json()["data"]
+    me = client.get("/api/users/me/profile", headers=h)
+    assert me.status_code == 200, me.text
+    assert me.json()["data"]["avatar_url"] is None
+    # An empty string clears too (same "no photo" intent).
+    r = client.patch(
+        "/api/users/me",
+        json={"avatar_url": "https://cdn.example.com/b.png"},
+        headers=h,
+    )
+    assert r.status_code == 200, r.text
+    r = client.patch("/api/users/me", json={"avatar_url": ""}, headers=h)
+    assert r.status_code == 200, r.text
+    assert r.json()["data"]["avatar_url"] is None, r.json()["data"]
+    # Omitting avatar_url leaves it untouched while other fields update.
+    r = client.patch("/api/users/me", json={"display_name": "Renamed U"}, headers=h)
+    assert r.status_code == 200, r.text
+    assert r.json()["data"]["display_name"] == "Renamed U"
+    assert r.json()["data"]["avatar_url"] is None
+    # avatar_url is capped at the column width (String(500)): a giant value
+    # is a clean 422, not a stored blob / Postgres truncation error.
+    r = client.patch("/api/users/me", json={"avatar_url": "x" * 501}, headers=h)
+    assert r.status_code == 422, r.text
 
 
 def test_presence_visibility_nobody_masks_search_and_profile():

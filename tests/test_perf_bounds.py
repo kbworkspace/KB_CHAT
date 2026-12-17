@@ -182,3 +182,110 @@ def test_community_channel_lists_bounded():
     assert set(chans[0]) >= {"id", "name", "followed"}
     assert len(jar.get("/api/channels?limit=2", headers=_h(token)).json()["data"]) == 2
     assert jar.get("/api/channels?limit=9999", headers=_h(token)).status_code == 422
+
+
+def test_saved_messages_bounded_and_compatible():
+    u, e = _unique("sav"), f"{_unique('sav')}@ex.com"
+    _signup(u, e)
+    token, jar = _login(u)
+    cid, _ = _conv_with_messages(token, 3, "sav")
+    msgs = jar.get(f"/api/conversations/{cid}/messages", headers=_h(token)).json()[
+        "data"
+    ]["messages"]
+    assert len(msgs) == 3
+    for m in msgs:
+        assert (
+            jar.post(f"/api/saved-messages/{m['id']}", headers=_h(token)).status_code
+            == 200
+        )
+    data = jar.get("/api/saved-messages", headers=_h(token)).json()["data"]
+    # legacy shape preserved (bare list; newest saved first)
+    assert len(data) == 3
+    assert [d["content"] for d in data] == ["m0002", "m0001", "m0000"]
+    assert set(data[0]) >= {
+        "id",
+        "message_id",
+        "content",
+        "sender_username",
+        "sender_display_name",
+        "conversation_id",
+        "created_at",
+        "saved_at",
+    }
+    assert data[0]["sender_username"] == u
+    # explicit bound keeps the newest window; out-of-range rejected
+    bounded = jar.get("/api/saved-messages?limit=2", headers=_h(token)).json()["data"]
+    assert [d["content"] for d in bounded] == ["m0002", "m0001"]
+    assert (
+        jar.get("/api/saved-messages?limit=9999", headers=_h(token)).status_code == 422
+    )
+    assert jar.get("/api/saved-messages?limit=0", headers=_h(token)).status_code == 422
+
+
+def test_conversations_limit_optional_default_unchanged():
+    # Round 2: the sidebar consumes the FULL list (renders/searches it and
+    # sums unread badges over all of it), so the default must stay exactly
+    # the legacy full list; ?limit is an opt-in SQL window only.
+    u, e = _unique("cvl"), f"{_unique('cvl')}@ex.com"
+    _signup(u, e)
+    token, jar = _login(u)
+    ids = []
+    for i in range(3):
+        r = jar.post(
+            "/api/conversations",
+            json={"is_group": True, "title": f"cvl{i}"},
+            headers=_h(token),
+        )
+        assert r.status_code == 200, r.text
+        cid = r.json()["data"]["id"]
+        ids.append(cid)
+        m = jar.post(
+            f"/api/conversations/{cid}/messages",
+            json={"content": f"hello{i}"},
+            headers=_h(token),
+        )
+        assert m.status_code == 200, m.text
+    # Default: full list, most-recent-activity first, legacy bare-list shape.
+    data = jar.get("/api/conversations", headers=_h(token)).json()["data"]
+    assert [c["id"] for c in data] == ids[::-1]
+    assert set(data[0]) >= {
+        "id",
+        "is_group",
+        "title",
+        "members",
+        "last_message",
+        "unread_count",
+        "is_pinned",
+    }
+    # ?limit=N windows to the first N of that same default order, in SQL.
+    limited = jar.get("/api/conversations?limit=2", headers=_h(token)).json()["data"]
+    assert [c["id"] for c in limited] == [c["id"] for c in data[:2]]
+    assert (
+        len(jar.get("/api/conversations?limit=1", headers=_h(token)).json()["data"])
+        == 1
+    )
+    # Max window still returns everything; out-of-range rejected.
+    assert (
+        len(jar.get("/api/conversations?limit=500", headers=_h(token)).json()["data"])
+        == 3
+    )
+    assert jar.get("/api/conversations?limit=0", headers=_h(token)).status_code == 422
+    assert (
+        jar.get("/api/conversations?limit=9999", headers=_h(token)).status_code == 422
+    )
+    # Pinned-first is part of the window semantics: pinning the OLDEST chat
+    # puts it first in both the default order and a limited window.
+    assert (
+        jar.post(
+            f"/api/conversations/{ids[0]}/pin",
+            json={"pinned": True},
+            headers=_h(token),
+        ).status_code
+        == 200
+    )
+    pinned_default = jar.get("/api/conversations", headers=_h(token)).json()["data"]
+    assert pinned_default[0]["id"] == ids[0]
+    pinned_limited = jar.get("/api/conversations?limit=2", headers=_h(token)).json()[
+        "data"
+    ]
+    assert [c["id"] for c in pinned_limited] == [ids[0], ids[2]]

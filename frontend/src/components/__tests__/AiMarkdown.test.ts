@@ -104,4 +104,38 @@ describe('AiMarkdown', () => {
     const plain = html('Just a plain sentence.')
     expect(plain).toContain('Just a plain sentence.')
   })
+
+  it('blocks external markdown images (tracking-pixel policy)', () => {
+    const out = html('Look ![cat](https://tracker.example.com/cat.png) here')
+    expect(out).not.toContain('<img')
+    expect(out).not.toContain('src="https://tracker.example.com')
+    expect(out).toContain('tracker.example.com')
+    expect(out).toContain('External image blocked')
+    expect(out).toContain('Load image')
+  })
+
+  it('blocks protocol-relative external images', () => {
+    const out = html('![x](//cdn.example.net/p.png)')
+    expect(out).not.toContain('<img')
+    expect(out).toContain('cdn.example.net')
+    expect(out).toContain('External image blocked')
+  })
+
+  it('allows same-origin relative and data-URL images', () => {
+    const rel = html('![chart](/api/media/chart.png)')
+    expect(rel).toContain('<img')
+    expect(rel).toContain('src="/api/media/chart.png"')
+    expect(rel).toContain('alt="chart"')
+    const data = html('![dot](data:image/png;base64,iVBORw0KGgo=)')
+    expect(data).toContain('<img')
+    expect(data).toContain('data:image/png;base64')
+  })
+
+  it('keeps surrounding text and links intact around a blocked image', () => {
+    const out = html('Before ![a](https://evil.example/a.png) after [link](https://example.com)')
+    expect(out).toContain('Before')
+    expect(out).toContain('after')
+    expect(out).toContain('href="https://example.com"')
+    expect(out).not.toContain('<img')
+  })
 })

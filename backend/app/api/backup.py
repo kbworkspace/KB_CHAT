@@ -28,6 +28,7 @@ from app.models.message import Attachment, Message
 from app.models.settings import UserSettings
 from app.models.user import BlockedUser, User
 from app.schemas.common import success_response
+from app.api.settings import DEFAULT_DISAPPEARING_VALUES, ENUM_FIELD_ALLOWLISTS
 
 router = APIRouter(prefix="/api/backup", tags=["backup"])
 
@@ -261,8 +262,25 @@ def restore_backup(
             db.flush()
         for k in SETTINGS_FIELDS:
             if k in sinfo and sinfo[k] is not None:
+                val = sinfo[k]
+                # Enum fields: same allowlists as settings.py. A tampered /
+                # hand-edited backup must not store an unknown scope (which
+                # would silently widen visibility) - skip just that field
+                # and keep restoring the rest instead of failing the restore.
+                allowed = ENUM_FIELD_ALLOWLISTS.get(k)
+                if allowed is not None:
+                    val = str(val).lower()
+                    if val not in allowed:
+                        continue
+                elif k == "default_disappearing":
+                    try:
+                        val = int(val)
+                    except (TypeError, ValueError):
+                        continue
+                    if val not in DEFAULT_DISAPPEARING_VALUES:
+                        continue
                 try:
-                    setattr(s, k, sinfo[k])
+                    setattr(s, k, val)
                     restored_settings = True
                 except Exception:
                     continue
