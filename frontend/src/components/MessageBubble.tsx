@@ -983,7 +983,7 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
                 <RotateCcw className="w-3.5 h-3.5" />
               </button>
             ) : isOwn && !msg.is_deleted && (
-              <span className="ml-1" title={msg.status === 'sending' ? 'Sending…' : msg.status}>
+              <span className="ml-1" role="img" aria-label={msg.status === 'read' ? 'Read' : msg.status === 'delivered' ? 'Delivered' : msg.status === 'sending' ? 'Sending' : 'Sent'} title={msg.status === 'read' ? 'Read' : msg.status === 'delivered' ? 'Delivered' : msg.status === 'sending' ? 'Sending…' : 'Sent'}>
                 {msg.status==='read' ? <CheckCheck className="w-3.5 h-3.5 text-sky-300" style={{ filter: 'drop-shadow(0 0 3px rgba(125,211,252,0.8))' }}/> : msg.status==='delivered' ? <CheckCheck className="w-3.5 h-3.5 opacity-70"/> : msg.status==='sending' ? <Clock className="w-3.5 h-3.5 opacity-70 animate-pulse"/> : <Check className="w-3.5 h-3.5 opacity-70"/>}
               </span>
             )}

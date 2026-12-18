@@ -78,7 +78,7 @@ export function ChatHeader({
     <div className="chat-header" style={{ background: 'rgba(6,6,14,0.92)', backdropFilter: 'blur(40px) saturate(200%)', WebkitBackdropFilter: 'blur(40px) saturate(200%)', borderBottom: '1px solid rgba(255,255,255,0.06)', boxShadow: '0 4px 24px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.04)' }}>
       {/* Back button - mobile only */}
       {onBack && (
-        <button onClick={onBack} className="chat-header-back" aria-label="Back">
+        <button onClick={onBack} className="chat-header-back" aria-label="Back" title="Back">
           <ArrowLeft className="w-5 h-5" />
         </button>
       )}
@@ -113,22 +113,22 @@ export function ChatHeader({
           so narrow (phone) headers never crush the title. */}
       <div className="flex items-center gap-1 flex-shrink-0">
         {onSearch && (
-          <button onClick={onSearch} className="btn-icon" aria-label="Search messages">
+          <button onClick={onSearch} className="btn-icon" aria-label="Search messages" title="Search messages">
             <Search className="w-[18px] h-[18px]" />
           </button>
         )}
         {onCall && (
-          <button onClick={() => onCall('voice')} className="btn-icon" aria-label="Voice call">
+          <button onClick={() => onCall('voice')} className="btn-icon" aria-label="Voice call" title="Voice call">
             <Phone className="w-[18px] h-[18px]" />
           </button>
         )}
         {onCall && (
-          <button onClick={() => onCall('video')} className="btn-icon" aria-label="Video call">
+          <button onClick={() => onCall('video')} className="btn-icon" aria-label="Video call" title="Video call">
             <Video className="w-[18px] h-[18px]" />
           </button>
         )}
         <div className="relative">
-          <button onClick={() => setShowMenu(v => !v)} className="btn-icon" aria-label="More options" aria-haspopup="menu" aria-expanded={showMenu}>
+          <button onClick={() => setShowMenu(v => !v)} className="btn-icon" aria-label="More options" title="More options" aria-haspopup="menu" aria-expanded={showMenu}>
             <MoreVertical className="w-[18px] h-[18px]" />
           </button>
           {showMenu && (

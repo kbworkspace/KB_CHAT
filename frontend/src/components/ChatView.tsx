@@ -19,6 +19,7 @@ import { WALLPAPERS, getConvWallpaper, setConvWallpaper, getConvCustomUrl, setCo
 import { fireEffect, effectForText, parseFxMarker, prettyPreview, isGameMoveMsg } from '../utils/messageEffects'
 import { computeWeather } from '../utils/chatWeather'
 import { petMood } from '../utils/pet'
+import { collapseDeletedRuns } from '../utils/deletedRuns'
 import { PassportModal } from './PassportModal'
 import { sqName } from './ChessGame'
 import { parseSlashCommand } from '../utils/slashCommands'
@@ -467,14 +468,14 @@ export function ChatView({
   // Chronological flow: messages + polls + events interleaved so extras live
   // in the chat itself, not only in the Extras panels. Memoized: rebuilding
   // + sorting on every render wastes frames while typing/scrolling.
-  const flowItems: { kind: 'msg' | 'poll' | 'event'; key: string; created_at?: string | null; msg?: any; poll?: any; event?: any }[] = useMemo(() => [
+  const flowItems: { kind: 'msg' | 'poll' | 'event' | 'deleted'; key: string; created_at?: string | null; msg?: any; poll?: any; event?: any; deletedCount?: number }[] = useMemo(() => collapseDeletedRuns([
     ...currentMsgs.filter((m: any) => m && !isGameMoveMsg(m?.content) && !hiddenIds(currentConversationId).has(m.id)).map((m: any) => ({ kind: 'msg' as const, key: `m-${m.id}`, created_at: m.created_at, msg: m })),
     ...convPolls.filter(Boolean).map((p: any) => ({ kind: 'poll' as const, key: `p-${p.id}`, created_at: p.created_at, poll: p })),
     ...convEvents.filter(Boolean).map((e: any) => ({ kind: 'event' as const, key: `e-${e.id}`, created_at: e.created_at, event: e })),
   ].sort((a, b) => {
     const t = new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime()
     return t !== 0 ? t : (a.key < b.key ? -1 : 1)
-  }), [currentMsgs, convPolls, convEvents, currentConversationId, hiddenTick])
+  })) as { kind: 'msg' | 'poll' | 'event' | 'deleted'; key: string; created_at?: string | null; msg?: any; poll?: any; event?: any; deletedCount?: number }[], [currentMsgs, convPolls, convEvents, currentConversationId, hiddenTick])
 
   const awardActivity = (mine: boolean) => {
     try {
@@ -1054,6 +1055,9 @@ export function ChatView({
               >
                 <Sparkles className="w-4 h-4" aria-hidden="true" /> Break the ice
               </button>
+              <p className="mt-3 text-[11px] text-muted-foreground/80 max-w-[280px]">
+                Or just say hello below — attach a photo, or tap ＋ for games, effects and more.
+              </p>
             </div>
           )}
           <div className="py-2 px-2 sm:px-4">
@@ -1070,6 +1074,18 @@ export function ChatView({
                   <div className="flex-1 h-px bg-border/50" />
                 </div>
               ) : null
+              if (item.kind === 'deleted') {
+                return (
+                  <div key={item.key} id={item.msg?.id ? `msg-${item.msg.id}` : undefined} className="min-w-0 max-w-full overflow-x-clip">
+                    {dateSep}
+                    <div className="flex justify-center mb-3 px-2">
+                      <span className="text-[11px] italic text-muted-foreground/80 px-2.5 py-1 rounded-full bg-muted/60 border border-dashed border-border/60">
+                        {item.deletedCount} messages deleted
+                      </span>
+                    </div>
+                  </div>
+                )
+              }
               if (item.kind === 'poll' && item.poll) {
                 const poll = item.poll
                 return (
@@ -1364,18 +1380,18 @@ export function ChatView({
           </p>
         )}
         {!!(currentConv as any)?.is_group && (currentConv as any)?.pet && (
-          <div className="mx-3 mb-2 flex flex-wrap items-center justify-center gap-1.5 text-xs text-muted-foreground">
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-muted min-w-0 max-w-full">
-              <span aria-hidden="true">{(currentConv as any).pet.emoji}</span>
+          <div className="mx-3 mb-2 flex flex-wrap items-center justify-center gap-1.5 text-xs text-muted-foreground shrink-0 relative z-10 max-w-full overflow-hidden" aria-label="Group pet, mood and weather">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-muted min-w-0 max-w-full" title={`${(currentConv as any).pet.name} · ${(currentConv as any).pet.stage}`}>
+              <span aria-hidden="true" className="shrink-0">{(currentConv as any).pet.emoji}</span>
               <span className="font-semibold text-foreground truncate max-w-[110px]">{(currentConv as any).pet.name}</span>
               <span className="opacity-70 shrink-0">· {(currentConv as any).pet.stage}</span>
             </span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-muted shrink-0">
-              <span aria-hidden="true">{petMoodNow.emoji}</span>
-              <span>{petMoodNow.label}</span>
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-muted min-w-0 max-w-full" title={petMoodNow.label}>
+              <span aria-hidden="true" className="shrink-0">{petMoodNow.emoji}</span>
+              <span className="truncate">{petMoodNow.label}</span>
             </span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-muted min-w-0 max-w-full shrink-0">
-              <span aria-hidden="true">{weather.emoji}</span>
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-muted min-w-0 max-w-full" title={weather.label}>
+              <span aria-hidden="true" className="shrink-0">{weather.emoji}</span>
               <span className="truncate">{weather.label}</span>
             </span>
           </div>
