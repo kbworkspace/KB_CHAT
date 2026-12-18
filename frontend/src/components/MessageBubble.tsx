@@ -369,10 +369,10 @@ function VideoNotePlayer({ src, duration }: { src: string; duration?: number | n
   )
 }
 
-export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit, onDelete, onReact, onCopy, onForward, onSave, onSelect, isSelected, onReport, onImageClick, savedIds, onPin, onAIAction, onTranslateAction, onMobileMore, onRetry, onPassportJourney, gameMsgs, onGameMove, onGameRematch, onRpsThrow, onC4Move, onChessMove, onTodSpin, onTodDone, onWordChain, onWTState, onMysClue, onMysAccuse, onMysDone, onTHFound, onTHDone, onEmojiGuess, onContactChat, convTitle, autoTranslateLang }: {
+export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit, onDelete, onReact, onCopy, onForward, onSave, onSelect, isSelected, selectionActive, onReport, onImageClick, savedIds, onPin, onAIAction, onTranslateAction, onMobileMore, onRetry, onPassportJourney, gameMsgs, onGameMove, onGameRematch, onRpsThrow, onC4Move, onChessMove, onTodSpin, onTodDone, onWordChain, onWTState, onMysClue, onMysAccuse, onMysDone, onTHFound, onTHDone, onEmojiGuess, onContactChat, convTitle, autoTranslateLang }: {
   msg: Message, isOwn:boolean, isGroup:boolean, showAvatar:boolean,
   onReply:(m:Message)=>void, onEdit:(m:Message)=>void, onDelete:(m:Message)=>void, onReact:(id:number, e:string)=>void,
-  onCopy?:(t:string)=>void, onForward?:(m:Message)=>void, onSave?:(m:Message)=>void, onSelect?:(m:Message)=>void, isSelected?:boolean, onReport?:(m:Message)=>void,
+  onCopy?:(t:string)=>void, onForward?:(m:Message)=>void, onSave?:(m:Message)=>void, onSelect?:(m:Message)=>void, isSelected?:boolean, selectionActive?:boolean, onReport?:(m:Message)=>void,
   onImageClick?:(url:string, name:string, all:{url:string,name:string,type?:string}[], idx:number)=>void,
   savedIds?:Set<number>, onPin?:(m:Message)=>void,
   onAIAction?:(msg:Message, action:string)=>void,
@@ -659,7 +659,7 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
   return (
     <div className={`flex ${isOwn?'justify-end':'justify-start'} group px-2 sm:px-4 py-1 min-w-0 max-w-full overflow-hidden ${isSelected ? 'bg-primary/5' : ''} msg-enter`} onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd} onMouseDown={handleMouseDown} onMouseUp={handleMouseUp}>
       <div className="flex items-center mr-1 shrink-0">
-        {onSelect && <input type="checkbox" checked={!!isSelected} onChange={()=> safeSelect(msg)} className={`w-4 h-4 rounded border ${isSelected ? 'block' : 'hidden sm:group-hover:block'}`} />}
+        {onSelect && (selectionActive || isSelected) && <input type="checkbox" aria-label="Select message" checked={!!isSelected} onChange={()=> safeSelect(msg)} className="w-4 h-4 rounded border block accent-primary" />}
       </div>
       <div className={`max-w-[85%] sm:max-w-[78%] md:max-w-[68%] lg:max-w-[62%] xl:max-w-[60%] relative min-w-0 ${isOwn?'items-end':'items-start'} flex flex-col`}>
         {isGroup && !isOwn && showAvatar && (
@@ -673,7 +673,7 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
             <span className="line-clamp-1 italic">↳ {msg.reply_to_content}</span>
           </div>
         )}
-        <div className={`msg-text relative ${msg.is_deleted ? 'px-3 py-1.5 text-xs opacity-70' : 'px-3.5 py-2.5 text-sm'} leading-relaxed break-words break-all sm:break-words min-w-0 max-w-full overflow-hidden ${isGameCard ? 'w-full sm:max-w-[24rem]' : ''} ${msg.is_deleted ? 'bg-muted text-muted-foreground italic border border-dashed rounded-2xl' : isAi ? 'rounded-2xl rounded-bl-md ring-1 ring-violet-400/50' : isOwn ? 'rounded-2xl rounded-br-md' : 'rounded-2xl rounded-bl-md'}`} style={msg.is_deleted ? undefined : isAi ? { background: 'linear-gradient(135deg, rgba(124,92,252,0.28), rgba(34,211,238,0.16))', backdropFilter: 'blur(12px)', border: '1px solid rgba(124,92,252,0.45)', boxShadow: '0 2px 10px rgba(124,92,252,0.16), inset 0 1px 0 rgba(255,255,255,0.08)', color: '#f0f0ff' } : isOwn ? { background: 'linear-gradient(135deg, var(--accent-primary), var(--accent-secondary))', color: 'var(--accent-contrast)', boxShadow: '0 2px 10px rgba(0,0,0,0.22), inset 0 1px 0 rgba(255,255,255,0.15)' } : { background: 'rgba(20,20,42,0.92)', backdropFilter: 'blur(12px)', border: '1px solid rgba(255,255,255,0.06)', boxShadow: '0 2px 8px rgba(0,0,0,0.22), inset 0 1px 0 rgba(255,255,255,0.04)', color: '#f0f0ff' }} onClick={handleTap}>
+        <div className={`msg-text relative ${msg.is_deleted ? 'px-3 py-1.5 text-xs opacity-70' : 'px-3.5 py-2.5 text-sm'} leading-relaxed break-words [overflow-wrap:break-word] min-w-0 max-w-full overflow-hidden ${isGameCard ? 'w-full sm:max-w-[24rem]' : ''} ${msg.is_deleted ? 'bg-muted text-muted-foreground italic border border-dashed rounded-2xl' : isAi ? 'rounded-2xl rounded-bl-md ring-1 ring-violet-400/50' : isOwn ? 'rounded-2xl rounded-br-md' : 'rounded-2xl rounded-bl-md'}`} style={msg.is_deleted ? undefined : isAi ? { background: 'linear-gradient(135deg, rgba(124,92,252,0.28), rgba(34,211,238,0.16))', backdropFilter: 'blur(12px)', border: '1px solid rgba(124,92,252,0.45)', boxShadow: '0 2px 10px rgba(124,92,252,0.16), inset 0 1px 0 rgba(255,255,255,0.08)', color: '#f0f0ff' } : isOwn ? { background: 'linear-gradient(135deg, var(--accent-primary), var(--accent-secondary))', color: 'var(--accent-contrast)', boxShadow: '0 2px 10px rgba(0,0,0,0.22), inset 0 1px 0 rgba(255,255,255,0.15)' } : { background: 'rgba(20,20,42,0.92)', backdropFilter: 'blur(12px)', border: '1px solid rgba(255,255,255,0.06)', boxShadow: '0 2px 8px rgba(0,0,0,0.22), inset 0 1px 0 rgba(255,255,255,0.04)', color: '#f0f0ff' }} onClick={handleTap}>
           {imgAtts.length>0 && !msg.is_deleted && !mediaGated && (
             <div className={`grid gap-1 mb-2 -mx-1 min-w-0 max-w-full overflow-hidden ${imgAtts.length>1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
                 {imgAtts.map((img,i)=> {
@@ -757,10 +757,10 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
               <span className="text-[11px] opacity-70">Deletes after viewing</span>
             </button>
           ) : voText != null ? (
-            <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] selectable">{voText}</p>
+            <p className="whitespace-pre-wrap break-words [overflow-wrap:break-word] selectable">{voText}</p>
           ) : legacySealed ? (
             legacy.s === 'open' ? (
-              <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] selectable">{legacy.text}</p>
+              <p className="whitespace-pre-wrap break-words [overflow-wrap:break-word] selectable">{legacy.text}</p>
             ) : legacy.s === 'failed' ? (
               <p className="italic opacity-70 text-xs">🔒 Encrypted message</p>
             ) : (
@@ -781,7 +781,7 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
                 </span>
               </button>
               {!loneImageUrl && !!content && (
-                <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] selectable">{content}</p>
+                <p className="whitespace-pre-wrap break-words [overflow-wrap:break-word] selectable">{content}</p>
               )}
             </>
           ) : isChallenge ? (
@@ -898,7 +898,7 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
               onClick={() => safeImageClick(loneImageUrl, 'sticker', [{ url: loneImageUrl, name: 'sticker' }], 0)}
             />
           ) : (
-            <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] selectable">{renderFormattedText(translated && !showOrig ? translated : content)}</p>
+            <p className="whitespace-pre-wrap break-words [overflow-wrap:break-word] selectable">{renderFormattedText(translated && !showOrig ? translated : content)}</p>
           )}
           {(msg as any).is_passport && !msg.is_deleted && (
             <button

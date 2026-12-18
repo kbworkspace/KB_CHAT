@@ -164,6 +164,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
         style={viewOnce ? { color: 'var(--accent-secondary)', background: 'var(--accent-subtle)' } : undefined}
       >
         <Eye className="w-5 h-5" />
+        <span className="composer-more-label">View once</span>
       </button>
       {/* Passport: forward-once chain with a visible journey */}
       <button
@@ -174,6 +175,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
         style={passport ? { color: 'var(--accent-secondary)', background: 'var(--accent-subtle)' } : undefined}
       >
         <Plane className="w-5 h-5" />
+        <span className="composer-more-label">Passport</span>
       </button>
       {/* Send-with-effect picker */}
       <div className="relative">
@@ -185,6 +187,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
           style={effect ? { color: 'var(--accent-secondary)', background: 'var(--accent-subtle)' } : undefined}
         >
           <Sparkles className="w-5 h-5" />
+        <span className="composer-more-label">Effect</span>
         </button>
         {showEffects && (
           <div className="fixed left-1/2 -translate-x-1/2 bottom-40 z-40 w-52 max-w-[calc(100vw-24px)] rounded-2xl border bg-card p-1.5 shadow-xl">
@@ -216,6 +219,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
           style={canUndoRewrite ? { color: 'var(--accent-secondary)', background: 'var(--accent-subtle)' } : undefined}
         >
           <Wand2 className="w-5 h-5" />
+        <span className="composer-more-label">AI rewrite</span>
         </button>
         {showRewrite && (
           <div className="fixed left-1/2 -translate-x-1/2 bottom-40 z-40 w-52 max-w-[calc(100vw-24px)] rounded-2xl border bg-card p-1.5 shadow-xl">
@@ -243,6 +247,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
             title="Challenge chat to a game"
           >
             <Gamepad2 className="w-5 h-5" />
+        <span className="composer-more-label">Game</span>
           </button>
           {showGames && (
             <div className="fixed left-1/2 -translate-x-1/2 bottom-40 z-40 w-52 max-w-[calc(100vw-24px)] rounded-2xl border bg-card p-1.5 shadow-xl">
@@ -331,6 +336,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
           opens the same sheet on its Emoji tab. */}
       <button onClick={() => openMedia('sticker')} className="composer-action-btn" aria-label="Stickers, GIFs and memes" title="Stickers, GIFs and memes">
         <Sticker className="w-5 h-5" />
+        <span className="composer-more-label">Stickers</span>
       </button>
       <div className="relative">
         <button
@@ -341,6 +347,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
           style={sharingLive ? { color: 'var(--accent-secondary)', background: 'var(--accent-subtle)' } : undefined}
         >
           <Navigation className="w-5 h-5" />
+        <span className="composer-more-label">Live location</span>
         </button>
         {showLive && (
           <div className="fixed left-1/2 -translate-x-1/2 bottom-40 z-40 w-52 max-w-[calc(100vw-24px)] rounded-2xl border bg-card p-1.5 shadow-xl">
@@ -365,12 +372,15 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
       </div>
       <button onClick={() => { setShowCamera(true); setShowMedia(false); closeSubPopups(); setShowMore(false) }} className="composer-action-btn" aria-label="Take a photo" title="Take a photo">
         <Camera className="w-5 h-5" />
+        <span className="composer-more-label">Camera</span>
       </button>
       <button onClick={() => { setShowVideoNote(true); setShowMedia(false); closeSubPopups(); setShowMore(false) }} className="composer-action-btn" aria-label="Record video message" title="Record video message (up to 1:00)">
         <Video className="w-5 h-5" />
+        <span className="composer-more-label">Video</span>
       </button>
       <button onClick={() => { setShowDoodle(true); setShowMedia(false); closeSubPopups(); setShowMore(false) }} className="composer-action-btn" aria-label="Draw a doodle" title="Draw a doodle">
         <Pencil className="w-5 h-5" />
+        <span className="composer-more-label">Doodle</span>
       </button>
     </>
   )
@@ -702,7 +712,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
   }
 
   return (
-    <div className="composer-wrapper relative" style={{ background: 'rgba(6,6,14,0.97)', backdropFilter: 'blur(40px) saturate(200%)', WebkitBackdropFilter: 'blur(40px) saturate(200%)', borderTop: '1px solid rgba(255,255,255,0.05)', boxShadow: '0 -4px 24px rgba(0,0,0,0.4)' }}>
+    <div className="composer-wrapper relative z-20" style={{ background: 'rgba(6,6,14,0.97)', backdropFilter: 'blur(40px) saturate(200%)', WebkitBackdropFilter: 'blur(40px) saturate(200%)', borderTop: '1px solid rgba(255,255,255,0.05)', boxShadow: '0 -4px 24px rgba(0,0,0,0.4)' }}>
       {/* Reply preview */}
       {replyTo && (
         <div className="composer-reply-preview">
@@ -758,7 +768,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
         />
       )}
       {showMore && (
-        <div data-testid="more-actions-sheet" role="menu" aria-label="More actions" className="absolute bottom-full left-2 right-2 z-30 mb-2 rounded-2xl border bg-card p-2 shadow-xl flex flex-wrap items-center gap-1">
+        <div data-testid="more-actions-sheet" role="menu" aria-label="More actions" className="absolute bottom-full left-2 right-2 z-30 mb-2 rounded-2xl border bg-card p-2 shadow-xl flex flex-wrap items-stretch gap-1">
           <span className="w-full px-2 pt-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">More actions</span>
           {renderExtras()}
         </div>

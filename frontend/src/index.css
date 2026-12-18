@@ -1385,7 +1385,7 @@ body {
   border: 1px solid var(--border-medium, rgba(255,255,255,0.08));
   background: var(--bg-secondary, rgba(20,20,42,0.6));
   box-shadow: 0 2px 10px rgba(0,0,0,0.18);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .composer-action-btn:focus-visible,
 .composer-send-btn:focus-visible {
@@ -3255,4 +3255,25 @@ body {
 .image-model-select optgroup {
   color: #14142b;
   background-color: #ffffff;
+}
+
+/* Phase 4: ＋ More-actions entries are labelled tiles, not bare icons. */
+[data-testid="more-actions-sheet"] .composer-action-btn {
+  flex-direction: column;
+  width: 76px;
+  height: auto;
+  min-height: 58px;
+  padding: 8px 4px;
+  gap: 4px;
+  border-radius: 12px;
+}
+[data-testid="more-actions-sheet"] .composer-action-btn:hover {
+  background: rgba(var(--accent-rgb), 0.08);
+}
+.composer-more-label {
+  font-size: 10px;
+  line-height: 1.15;
+  text-align: center;
+  color: var(--text-secondary);
+  overflow-wrap: break-word;
 }

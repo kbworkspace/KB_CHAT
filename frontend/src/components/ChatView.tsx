@@ -1060,7 +1060,7 @@ export function ChatView({
               </p>
             </div>
           )}
-          <div className="py-2 px-2 sm:px-4">
+          <div className="pt-2 pb-8 px-2 sm:px-4">
             {flowItems.map((item, idx) => {
               if (!item) return null
               const prev = flowItems[idx - 1]
@@ -1137,6 +1137,7 @@ export function ChatView({
                       onReport={(m: any) => setReportTarget(m)}
                       onSelect={(m: any) => setSelectedIds((s: Set<number>) => { const n = new Set(s); if (n.has(m.id)) n.delete(m.id); else n.add(m.id); return n })}
                       isSelected={selectedIds.has(msg.id)}
+                      selectionActive={selectedIds.size > 0}
                       onImageClick={(url: string, name: string, all: any[], idx: number) => setLightbox({ images: all, idx })}
                       savedIds={savedIds}
                       onPin={onPin}
@@ -1380,7 +1381,7 @@ export function ChatView({
           </p>
         )}
         {!!(currentConv as any)?.is_group && (currentConv as any)?.pet && (
-          <div className="mx-3 mb-2 flex flex-wrap items-center justify-center gap-1.5 text-xs text-muted-foreground shrink-0 relative z-10 max-w-full overflow-hidden" aria-label="Group pet, mood and weather">
+          <div className="mx-3 mb-2 flex flex-wrap items-center justify-center gap-1.5 text-xs text-muted-foreground shrink-0 relative z-0 max-w-full overflow-hidden" aria-label="Group pet, mood and weather">
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-muted min-w-0 max-w-full" title={`${(currentConv as any).pet.name} · ${(currentConv as any).pet.stage}`}>
               <span aria-hidden="true" className="shrink-0">{(currentConv as any).pet.emoji}</span>
               <span className="font-semibold text-foreground truncate max-w-[110px]">{(currentConv as any).pet.name}</span>

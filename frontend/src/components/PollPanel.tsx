@@ -373,7 +373,7 @@ export function PollCard({ poll, userId, onVote, onDelete, onClosePoll }: { poll
                   {media.img && (
                     <img src={media.img} alt="" loading="lazy" className="w-12 h-12 rounded-lg object-cover shrink-0 border border-border/60" />
                   )}
-                  <span className="min-w-0 break-words [overflow-wrap:anywhere]">{label}</span>
+                  <span className="min-w-0 break-words [overflow-wrap:break-word]">{label}</span>
                   {revealed && poll.correct_option_id === opt.id && (
                     <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-500 font-semibold shrink-0">✓ Correct</span>
                   )}
