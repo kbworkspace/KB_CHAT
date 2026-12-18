@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { X, Plane } from 'lucide-react'
 import { passportApi } from '../services/api'
+import { useEscapeKey } from '../hooks/useDismiss'
 
 export function PassportModal({ messageId, onClose }: { messageId: number; onClose: () => void }) {
   const [journey, setJourney] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [err, setErr] = useState<string | null>(null)
+  useEscapeKey(onClose)
 
   useEffect(() => {
     passportApi.journey(messageId)
@@ -18,11 +20,11 @@ export function PassportModal({ messageId, onClose }: { messageId: number; onClo
   }, [messageId])
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60" onClick={onClose}>
-      <div className="w-full max-w-sm rounded-2xl bg-card border p-4 space-y-3" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-black/60" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-label="Passport journey" className="w-full max-w-sm max-h-[85vh] overflow-y-auto rounded-2xl bg-card border p-4 space-y-3" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between">
           <h3 className="font-semibold text-sm flex items-center gap-1.5"><Plane className="w-4 h-4" /> Passport journey</h3>
-          <button onClick={onClose} className="p-1.5 rounded-full hover:bg-muted" aria-label="Close"><X className="w-4 h-4" /></button>
+          <button onClick={onClose} className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-muted" aria-label="Close"><X className="w-4 h-4" /></button>
         </div>
         {loading ? (
           <p className="text-xs text-muted-foreground text-center py-4">Stamping passports…</p>
@@ -41,7 +43,7 @@ export function PassportModal({ messageId, onClose }: { messageId: number; onClo
                   {i < journey.length - 1 && <span className="w-px flex-1 bg-border my-0.5" />}
                 </div>
                 <div className="pb-3 min-w-0">
-                  <p className="text-sm font-medium truncate">{h.display_name}{i === 0 && <span className="text-[10px] text-muted-foreground"> · origin</span>}</p>
+                  <p className="text-sm font-medium truncate">{h.display_name}{i === 0 && <span className="text-[11px] text-muted-foreground"> · origin</span>}</p>
                   <p className="text-[11px] text-muted-foreground">@{h.username || 'unknown'} · {h.created_at ? new Date(h.created_at).toLocaleString() : ''}</p>
                 </div>
               </div>

@@ -21,7 +21,7 @@ export function CallsPanel({ onClose }: { onClose:()=>void }) {
     <div className="h-full flex flex-col bg-card">
       <div className="panel-head flex items-center justify-between p-4">
         <h2 className="panel-title"><Phone className="w-4 h-4"/> Calls</h2>
-        <button onClick={onClose} className="p-2 hover:bg-muted rounded-full"><X className="w-4 h-4"/></button>
+        <button aria-label="Close calls" title="Close" onClick={onClose} className="w-11 h-11 flex items-center justify-center hover:bg-muted rounded-full"><X className="w-4 h-4"/></button>
       </div>
       <div className="flex-1 overflow-y-auto p-3 space-y-2">
         {loading ? <p className="text-sm text-muted-foreground p-4">Loading...</p> : error ? (

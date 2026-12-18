@@ -694,7 +694,7 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
   const format = (s:number)=> `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`
 
   return (
-    <div className="fixed inset-0 z-50 bg-gradient-to-br from-gray-900 via-slate-900 to-black flex flex-col items-center justify-center text-white p-4">
+    <div role="dialog" aria-modal="true" aria-label="Call" className="fixed inset-0 z-[300] bg-gradient-to-br from-gray-900 via-slate-900 to-black flex flex-col items-center justify-center text-white p-4">
       {/* Hidden audio element for voice-only calls */}
       <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
 
@@ -712,7 +712,7 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
               {peerAvatar ? <img src={peerAvatar} alt="" className="w-full h-full object-cover"/> : peerName[0]?.toUpperCase()}
             </div>
             <h2 className="text-2xl font-semibold tracking-tight">{peerName}</h2>
-            <p className="text-sm text-white/60">{statusText} {connected ? '' : !isCallerRef.current ? '' : `• ${format(elapsed)}`}</p>
+            <p role="status" aria-live="polite" className="text-sm text-white/70">{statusText} {connected ? '' : !isCallerRef.current ? '' : `• ${format(elapsed)}`}</p>
           </>
         )}
         {connected && type==='voice' && (
@@ -723,9 +723,9 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
             <p className="text-sm text-white/60 call-status-glow">On call • {format(elapsed)}</p>
           </>
         )}
-        {permissionError && <p className="text-xs bg-red-500/15 border border-red-500/25 px-3 py-1.5 rounded-full max-w-sm text-center">{permissionError}</p>}
+        {permissionError && <p role="alert" className="text-sm bg-red-500/15 border border-red-500/25 px-3 py-1.5 rounded-full max-w-sm text-center">{permissionError}</p>}
         {!permissionError && notice && <p className="text-xs bg-amber-500/15 border border-amber-500/25 px-3 py-1.5 rounded-full max-w-sm text-center">{notice}</p>}
-        {!permissionError && type==='video' && !connected && <p className="text-xs text-white/40">Waiting for answer...</p>}
+        {!permissionError && type==='video' && !connected && <p className="text-sm text-white/60">Waiting for answer...</p>}
         {recording && (
           <p className="text-xs bg-red-500/20 border border-red-500/40 px-3 py-1.5 rounded-full flex items-center gap-2" aria-live="polite">
             <span className="relative flex h-2 w-2">
@@ -742,15 +742,15 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
         )}
       </div>
 
-      <div className="relative z-10 mt-10 flex items-center gap-4">
-        <button onClick={()=> setMicOn(!micOn)} className={`call-btn-mic w-14 h-14 rounded-full flex items-center justify-center ${micOn ? '' : 'muted'}`}>{micOn ? <Mic className="w-6 h-6"/> : <MicOff className="w-6 h-6"/>}</button>
-        {type==='video' && videoLive && <button onClick={()=> setCamOn(!camOn)} className={`call-btn-mic w-14 h-14 rounded-full flex items-center justify-center ${camOn ? '' : 'muted'}`}>{camOn ? <Video className="w-6 h-6"/> : <VideoOff className="w-6 h-6"/>}</button>}
+      <div className="relative z-10 mt-10 flex flex-wrap justify-center items-center gap-3 sm:gap-4 max-w-full px-2">
+        <button aria-label={micOn ? 'Mute microphone' : 'Unmute microphone'} aria-pressed={!micOn} title={micOn ? 'Mute' : 'Unmute'} onClick={()=> setMicOn(!micOn)} className={`call-btn-mic w-14 h-14 rounded-full flex items-center justify-center ${micOn ? '' : 'muted'}`}>{micOn ? <Mic className="w-6 h-6"/> : <MicOff className="w-6 h-6"/>}</button>
+        {type==='video' && videoLive && <button aria-label={camOn ? 'Turn camera off' : 'Turn camera on'} aria-pressed={!camOn} title={camOn ? 'Camera off' : 'Camera on'} onClick={()=> setCamOn(!camOn)} className={`call-btn-mic w-14 h-14 rounded-full flex items-center justify-center ${camOn ? '' : 'muted'}`}>{camOn ? <Video className="w-6 h-6"/> : <VideoOff className="w-6 h-6"/>}</button>}
         {type==='video' && connected && !permissionError && (
           <button
             onClick={()=> { void (sharing ? stopShare() : startShare()) }}
             title={sharing ? 'Stop sharing screen' : 'Share your screen'}
             aria-label={sharing ? 'Stop sharing screen' : 'Share your screen'}
-            className={`w-14 h-14 rounded-full flex items-center justify-center transition-colors ${sharing ? 'bg-emerald-500 text-white' : 'call-btn-mic'}`}
+            className={`w-14 h-14 rounded-full flex items-center justify-center transition-colors ${sharing ? 'bg-emerald-500 text-black' : 'call-btn-mic'}`}
           >{sharing ? <ScreenShareOff className="w-6 h-6"/> : <ScreenShare className="w-6 h-6"/>}</button>
         )}
         {connected && !permissionError && conversationId != null && (
@@ -769,22 +769,22 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
             onClick={toggleCC}
             title={ccOn ? 'Turn off live captions' : 'Live captions (subtitles from speech)'}
             aria-label={ccOn ? 'Turn off live captions' : 'Turn on live captions'}
-            className={`w-14 h-14 rounded-full flex items-center justify-center transition-colors ${ccOn ? 'bg-emerald-500 text-white' : 'call-btn-mic'}`}
+            className={`w-14 h-14 rounded-full flex items-center justify-center transition-colors ${ccOn ? 'bg-emerald-500 text-black' : 'call-btn-mic'}`}
           >
             <Captions className="w-6 h-6" />
           </button>
         )}
         {hasAccepted ? (
-          <button onClick={onEnd} className="call-btn-end w-16 h-16 rounded-full flex items-center justify-center"><PhoneOff className="w-7 h-7"/></button>
+          <button aria-label="End call" title="End call" onClick={onEnd} className="call-btn-end w-16 h-16 rounded-full flex items-center justify-center"><PhoneOff className="w-7 h-7"/></button>
         ) : (
           <>
-            <button onClick={onReject} className="call-btn-end w-16 h-16 rounded-full flex items-center justify-center"><PhoneOff className="w-7 h-7"/></button>
-            <button onClick={()=>{ setHasAccepted(true); onAccept?.() }} className="call-btn-accept w-16 h-16 rounded-full flex items-center justify-center"><Phone className="w-7 h-7"/></button>
+            <button aria-label="Reject call" title="Reject call" onClick={onReject} className="call-btn-end w-16 h-16 rounded-full flex items-center justify-center"><PhoneOff className="w-7 h-7"/></button>
+            <button aria-label="Accept call" title="Accept call" onClick={()=>{ setHasAccepted(true); onAccept?.() }} className="call-btn-accept w-16 h-16 rounded-full flex items-center justify-center"><Phone className="w-7 h-7"/></button>
           </>
         )}
       </div>
 
-      <p className="relative z-10 absolute bottom-6 pb-[max(24px,env(safe-area-inset-bottom))] text-xs text-white/40 text-center px-4">WebRTC peer-to-peer • STUN stun.l.google.com</p>
+      <p className="relative z-10 absolute bottom-6 pb-[max(24px,env(safe-area-inset-bottom))] text-xs text-white/60 text-center px-4">WebRTC peer-to-peer</p>
     </div>
   )
 }

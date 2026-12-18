@@ -57,6 +57,8 @@ function ConversationItemInner({ conv, active, onClick, isTyping, currentUserId,
       onClick={onClick}
       role="button"
       tabIndex={0}
+      aria-current={active ? 'true' : undefined}
+      aria-label={`${title}${isGroup ? ', group' : ''}${hasUnread ? `, ${conv.unread_count} unread` : ''}${isMuted ? ', muted' : ''}${isPinned ? ', pinned' : ''}`}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick() } }}
     >
       <div className={`conv-avatar ${!isGroup && (conv.members || []).some(m => m.user_id !== currentUserId && m.is_online) ? 'online' : !isGroup && (conv.members || []).some(m => m.user_id !== currentUserId) ? 'offline' : ''}`}
@@ -73,7 +75,7 @@ function ConversationItemInner({ conv, active, onClick, isTyping, currentUserId,
         <div className="conv-top-row">
           <span className="conv-name">
             {title}
-            {isGroup && <span className="ml-1.5 align-middle text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground">Group</span>}
+            {isGroup && <span className="ml-1.5 align-middle text-[11px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground">Group</span>}
             {isMuted && <BellOff className="w-3 h-3 opacity-40 inline ml-1" />}
             {isPinned && <Pin className="w-3 h-3 opacity-40 inline ml-1" />}
           </span>
@@ -253,7 +255,7 @@ export function ConversationList({ conversations, activeId, onSelect, search, on
               <p className="text-sm font-semibold flex items-center gap-2">
                 <Archive className="w-4 h-4 text-muted-foreground" /> Archived
               </p>
-              <button onClick={() => setShowArchived(false)} className="text-xs text-primary font-medium px-2 py-1">
+              <button onClick={() => setShowArchived(false)} className="text-sm text-primary font-semibold px-3 min-h-[44px] flex items-center rounded-lg">
                 Done
               </button>
             </div>
@@ -273,7 +275,7 @@ export function ConversationList({ conversations, activeId, onSelect, search, on
                   </div>
                   <button
                     onClick={() => unarchive(c.id)}
-                    className="text-[11px] px-2 py-1 rounded-lg bg-muted hover:bg-accent text-muted-foreground shrink-0"
+                    className="text-xs px-3 min-h-[40px] rounded-lg bg-muted hover:bg-accent text-foreground shrink-0"
                     title="Unarchive chat"
                   >
                     Unarchive
@@ -283,7 +285,7 @@ export function ConversationList({ conversations, activeId, onSelect, search, on
             )}
           </>
         ) : loading ? (
-          <div className="p-4 space-y-3">
+          <div className="p-4 space-y-3" role="status" aria-label="Loading conversations">
             {Array.from({ length: 6 }).map((_, i) => (
               <div key={i} className="flex gap-3 animate-pulse">
                 <div className="w-[52px] h-[52px] rounded-[16px] bg-elevated" />
@@ -312,7 +314,7 @@ export function ConversationList({ conversations, activeId, onSelect, search, on
             {archived.length > 0 && (
               <button
                 onClick={openArchived}
-                className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-muted transition-colors text-left border-b border-border/50"
+                className="w-full flex items-center gap-3 px-4 py-2.5 min-h-[48px] hover:bg-muted transition-colors text-left border-b border-border/50"
               >
                 <span className="w-8 h-8 rounded-full bg-muted flex items-center justify-center shrink-0">
                   <Archive className="w-4 h-4 text-muted-foreground" />

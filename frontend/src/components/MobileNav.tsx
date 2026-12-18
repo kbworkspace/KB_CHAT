@@ -28,7 +28,7 @@ export function MobileNav({ active, onTabChange, unreadCounts }: {
               key={tab.id}
               onClick={() => onTabChange(tab.id)}
               className={`bottom-nav-item ${isActive ? 'active' : ''}`}
-              aria-label={tab.label}
+              aria-label={badge ? `${tab.label}, ${badge} unread` : tab.label}
               aria-current={isActive ? 'page' : undefined}
               style={isActive ? { color: 'var(--accent-primary)' } : undefined}
             >
@@ -37,7 +37,7 @@ export function MobileNav({ active, onTabChange, unreadCounts }: {
               <Icon className="bottom-nav-icon" style={isActive ? { transform: 'scale(1.15) translateY(-1px)', filter: 'drop-shadow(0 2px 8px var(--accent-glow))' } : undefined} />
               <span>{tab.label}</span>
               {badge && (
-                <span className="bottom-nav-badge" aria-label={`${badge} unread`}>
+                <span className="bottom-nav-badge" aria-hidden="true">
                   {badge > 99 ? '99+' : badge}
                 </span>
               )}

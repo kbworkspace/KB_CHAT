@@ -748,28 +748,28 @@ export function ChatView({
             </div>
           </div>
           <div className="flex items-center gap-1">
-            <button onClick={onThemeToggle} className="icon-btn" title="Toggle theme">
+            <button onClick={onThemeToggle} className="icon-btn" title="Toggle theme" aria-label="Toggle theme">
               {settings.theme === 'dark' ? <Sun className="w-[18px] h-[18px]" /> : <Moon className="w-[18px] h-[18px]" />}
             </button>
-            <button onClick={onNotifications} className="icon-btn relative" title="Notifications">
+            <button onClick={onNotifications} className="icon-btn relative" title="Notifications" aria-label={totalUnread > 0 ? `Notifications, ${totalUnread} unread` : 'Notifications'}>
               <Bell className="w-[18px] h-[18px]" />
               {totalUnread > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full gradient-primary text-[9px] text-white flex items-center justify-center font-bold">{totalUnread}</span>
+                <span aria-hidden="true" className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-0.5 rounded-full gradient-primary text-[10px] text-white flex items-center justify-center font-bold">{totalUnread}</span>
               )}
             </button>
-            <button onClick={onSearch} className="icon-btn" title="Search">
+            <button onClick={onSearch} className="icon-btn" title="Search" aria-label="Search">
               <SearchIcon className="w-[18px] h-[18px]" />
             </button>
-            <button onClick={onSaved} className="icon-btn" title="Saved messages">
+            <button onClick={onSaved} className="icon-btn" title="Saved messages" aria-label="Saved messages">
               <Bookmark className="w-[18px] h-[18px]" />
             </button>
             <button onClick={() => window.dispatchEvent(new Event('kb:open-broadcasts'))} className="icon-btn" title="Broadcast lists" aria-label="Broadcast lists">
               <Megaphone className="w-[18px] h-[18px]" />
             </button>
-            <button onClick={onSettings} className="icon-btn" title="Settings">
+            <button onClick={onSettings} className="icon-btn" title="Settings" aria-label="Settings">
               <SettingsIcon className="w-[18px] h-[18px]" />
             </button>
-            <button onClick={onProfile} className="ml-1 cursor-pointer">
+            <button onClick={onProfile} className="ml-1 cursor-pointer w-11 h-11 flex items-center justify-center rounded-full" aria-label="Profile" title="Profile">
               {user?.avatar_url ? (
                 <img src={user.avatar_url} alt="" className="w-9 h-9 rounded-full object-cover" />
               ) : (
@@ -1381,7 +1381,7 @@ export function ChatView({
           </p>
         )}
         {!!(currentConv as any)?.is_group && (currentConv as any)?.pet && (
-          <div className="mx-3 mb-2 flex flex-wrap items-center justify-center gap-1.5 text-xs text-muted-foreground shrink-0 relative z-0 max-w-full overflow-hidden" aria-label="Group pet, mood and weather">
+          <div role="group" className="px-3 py-2 flex flex-wrap items-center justify-center gap-1.5 text-xs text-muted-foreground shrink-0 relative z-0 max-w-full overflow-hidden bg-[var(--bg-primary)] border-t border-white/[0.04]" aria-label="Group pet, mood and weather">
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-muted min-w-0 max-w-full" title={`${(currentConv as any).pet.name} · ${(currentConv as any).pet.stage}`}>
               <span aria-hidden="true" className="shrink-0">{(currentConv as any).pet.emoji}</span>
               <span className="font-semibold text-foreground truncate max-w-[110px]">{(currentConv as any).pet.name}</span>

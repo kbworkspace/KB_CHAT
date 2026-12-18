@@ -27,7 +27,6 @@ import {
   Users,
   Star,
   Zap,
-  Menu,
   Crown,
   Gamepad2,
   Palette,
@@ -860,17 +859,17 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                   {!openChannel.is_owner && (
                     <button
                       onClick={() => follow(openChannel.id, !openChannel.followed)}
-                      className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2"
+                      className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2"
                     >
                       {openChannel.followed ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
                       {openChannel.followed ? 'Unfollow' : 'Follow'}
                     </button>
                   )}
-                  <button onClick={copyInviteLink} className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2">
+                  <button onClick={copyInviteLink} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2">
                     <Link2 className="w-4 h-4" /> Copy invite link
                   </button>
                   {openChannel.is_owner && (
-                    <button onClick={() => { setEdit({ name: openChannel.name || '', desc: openChannel.description || '', icon: openChannel.icon || '', cover_theme: openChannel.cover_theme || '', avatar_url: openChannel.avatar_url || '', cover_url: openChannel.cover_url || '', category: openChannel.category || '', avatar_theme: openChannel.avatar_theme || '' }); setEditError(null); setMenuOpen(false) }} className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2">
+                    <button onClick={() => { setEdit({ name: openChannel.name || '', desc: openChannel.description || '', icon: openChannel.icon || '', cover_theme: openChannel.cover_theme || '', avatar_url: openChannel.avatar_url || '', cover_url: openChannel.cover_url || '', category: openChannel.category || '', avatar_theme: openChannel.avatar_theme || '' }); setEditError(null); setMenuOpen(false) }} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2">
                       <Pencil className="w-4 h-4" /> Edit channel
                     </button>
                   )}
@@ -1496,9 +1495,6 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
     <div className="h-full min-h-0 flex flex-col overflow-hidden" style={{ background: '#08081a' }}>
       {/* Header — new mock: hamburger, avatar, title, bell, menu, close */}
       <div className="px-3 min-[380px]:px-4 pt-3 min-[380px]:pt-4 pb-1 flex items-center gap-2 min-[380px]:gap-3 shrink-0">
-        <button onClick={onClose} className="text-slate-200 touch-44 shrink-0" aria-label="Menu">
-          <Menu className="w-5 h-5 min-[380px]:w-6 min-[380px]:h-6" />
-        </button>
         <div className="w-10 h-10 min-[380px]:w-12 min-[380px]:h-12 rounded-full shrink-0 flex items-center justify-center text-white text-lg min-[380px]:text-xl font-extrabold overflow-hidden" style={{ background: 'linear-gradient(135deg,#a855f7,#22d3ee)', boxShadow: '0 4px 20px rgba(168,85,247,0.45)' }}>
           {channels[0]?.avatar_url ? <img src={channels[0].avatar_url} alt="" className="w-full h-full object-cover rounded-full" /> : channels[0]?.icon ? <span className="text-xl min-[380px]:text-2xl">{channels[0].icon}</span> : 'K'}
         </div>
@@ -1511,26 +1507,25 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
           </p>
           <p className="text-[12px] min-[380px]:text-[13px] mt-0 truncate" style={{ color: '#9ca3af' }}>Discover. Follow. Be part of the conversation.</p>
         </div>
-        <button onClick={() => setMsg('You are all caught up')} className="relative p-1 text-slate-200 touch-44 shrink-0" aria-label="Notifications">
+        <button onClick={() => setMsg('You are all caught up')} className="relative p-1 text-slate-200 touch-44 shrink-0" aria-label="Channel updates">
           <Bell className="w-5 h-5 min-[380px]:w-6 min-[380px]:h-6" />
-          <span className="absolute top-1 right-1 w-2 h-2 min-[380px]:w-2.5 min-[380px]:h-2.5 rounded-full" style={{ background: '#f472b6' }} />
         </button>
         <div className="relative shrink-0">
-          <button onClick={() => setMenuOpen((v) => !v)} className="p-1 text-slate-200 touch-44" aria-label="Channels menu">
+          <button onClick={() => setMenuOpen((v) => !v)} className="p-1 text-slate-200 touch-44" aria-label="Channels menu" aria-haspopup="menu" aria-expanded={menuOpen}>
             <MoreVertical className="w-5 h-5 min-[380px]:w-6 min-[380px]:h-6" />
           </button>
           {menuOpen && (
             <>
               <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
               <div className="absolute right-0 top-full mt-1 w-52 rounded-xl border border-border bg-card kryzen-dropdown-glass shadow-2xl py-1 z-30 text-sm text-foreground overflow-hidden">
-                <button onClick={() => { setWizard({ step: 1, name: '', desc: '', icon: '', cover_theme: '', avatar_url: '', cover_url: '', category: '', avatar_theme: '' }); setMenuOpen(false) }} className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2">
+                <button onClick={() => { setWizard({ step: 1, name: '', desc: '', icon: '', cover_theme: '', avatar_url: '', cover_url: '', category: '', avatar_theme: '' }); setMenuOpen(false) }} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2">
                   <Plus className="w-4 h-4" /> New channel
                 </button>
-                <button onClick={() => { setTab('all'); setMenuOpen(false) }} className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2">
+                <button onClick={() => { setTab('all'); setMenuOpen(false) }} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2">
                   <LayoutGrid className="w-4 h-4" /> All channels
                 </button>
                 {openChannel && (
-                  <button onClick={copyInviteLink} className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2">
+                  <button onClick={copyInviteLink} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2">
                     <Link2 className="w-4 h-4" /> Copy invite link
                   </button>
                 )}
@@ -1550,7 +1545,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search channels..."
-            className="flex-1 min-w-0 bg-transparent outline-none text-[15px]"
+            className="flex-1 min-w-0 bg-transparent outline-none text-base"
             style={{ color: '#f0f0ff' }}
             aria-label="Search channels"
           />
@@ -1798,7 +1793,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                             <span className="flex items-center gap-0.5 whitespace-nowrap"><MessageSquare className="w-3 h-3 shrink-0" style={{ color: '#9ca3af' }} /> {c.post_count ?? 0}</span>
                             <span className="flex items-center gap-0.5 whitespace-nowrap"><Calendar className="w-3 h-3 shrink-0" style={{ color: '#9ca3af' }} /> {created}</span>
                           </div>
-                          <div className="flex items-center gap-2 mt-0.5 text-[9px] min-[380px]:text-[10px]" style={{ color: '#6b7280' }}>
+                          <div className="flex items-center gap-2 mt-0.5 text-[11px]" style={{ color: '#a2a2c4' }}>
                             <span>Followers</span><span>Posts</span><span>Created</span>
                           </div>
                           {!c.is_owner && !c.followed ? (

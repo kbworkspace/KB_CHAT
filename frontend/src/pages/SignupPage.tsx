@@ -97,25 +97,25 @@ export default function SignupPage() {
         <p className="text-muted-foreground mt-1 auth-form-entrance">Join Kryzen in seconds.</p>
 
         <form onSubmit={handle} className="mt-6 space-y-3.5 auth-form-entrance">
-          {error && <div className="p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-sm">{error}</div>}
+          {error && <div role="alert" className="p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-sm">{error}</div>}
           <div>
-            <label className="text-sm font-medium">Display Name</label>
-            <input value={form.display_name} onChange={e=>setForm({...form, display_name:e.target.value})} placeholder="Alex Morgan" autoComplete="name" className="auth-input mt-1 w-full min-w-0 max-w-full px-4 py-3 outline-none text-sm" />
+            <label htmlFor="signup-name" className="text-sm font-medium">Display Name</label>
+            <input id="signup-name" value={form.display_name} onChange={e=>setForm({...form, display_name:e.target.value})} placeholder="Alex Morgan" autoComplete="name" className="auth-input mt-1 w-full min-w-0 max-w-full px-4 py-3 outline-none text-base" />
           </div>
           <div>
-            <label className="text-sm font-medium">Email</label>
-            <input type="email" value={form.email} onChange={e=>setForm({...form, email:e.target.value})} placeholder="alex@example.com" autoComplete="email" className="auth-input mt-1 w-full min-w-0 max-w-full px-4 py-3 outline-none text-sm" />
+            <label htmlFor="signup-email" className="text-sm font-medium">Email</label>
+            <input id="signup-email" type="email" value={form.email} onChange={e=>setForm({...form, email:e.target.value})} placeholder="alex@example.com" autoComplete="email" className="auth-input mt-1 w-full min-w-0 max-w-full px-4 py-3 outline-none text-base" />
           </div>
           <div>
-            <label className="text-sm font-medium">Password</label>
+            <label htmlFor="signup-password" className="text-sm font-medium">Password</label>
             <div className="relative mt-1">
-              <input type={show?'text':'password'} value={form.password} onChange={e=>setForm({...form, password:e.target.value})} placeholder="••••••••" autoComplete="new-password" className="auth-input w-full min-w-0 max-w-full px-4 py-3 pr-10 outline-none text-sm" />
-              <button type="button" onClick={()=>setShow(!show)} className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground transition-colors">{show? <EyeOff className="w-4 h-4"/> : <Eye className="w-4 h-4"/>}</button>
+              <input id="signup-password" type={show?'text':'password'} value={form.password} onChange={e=>setForm({...form, password:e.target.value})} placeholder="••••••••" autoComplete="new-password" className="auth-input w-full min-w-0 max-w-full px-4 py-3 pr-10 outline-none text-base" />
+              <button type="button" aria-label={show ? 'Hide password' : 'Show password'} onClick={()=>setShow(!show)} className="absolute right-1 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors">{show? <EyeOff className="w-4 h-4"/> : <Eye className="w-4 h-4"/>}</button>
             </div>
           </div>
           <div>
-            <label className="text-sm font-medium">Confirm Password</label>
-            <input type={show?'text':'password'} value={form.confirm_password} onChange={e=>setForm({...form, confirm_password:e.target.value})} placeholder="••••••••" autoComplete="new-password" className="auth-input w-full min-w-0 max-w-full mt-1 px-4 py-3 outline-none text-sm" />
+            <label htmlFor="signup-confirm" className="text-sm font-medium">Confirm Password</label>
+            <input id="signup-confirm" type={show?'text':'password'} value={form.confirm_password} onChange={e=>setForm({...form, confirm_password:e.target.value})} placeholder="••••••••" autoComplete="new-password" className="auth-input w-full min-w-0 max-w-full mt-1 px-4 py-3 outline-none text-base" />
           </div>
           <button disabled={loading} className="auth-submit-btn w-full py-3 rounded-xl text-white font-semibold disabled:opacity-50 mt-2">
             {loading ? 'Creating...' : 'Create Account'}
@@ -125,21 +125,21 @@ export default function SignupPage() {
         {verifyStep && (
           <form onSubmit={handleVerify} className="mt-4 p-4 rounded-2xl bg-primary/10 border border-primary/20 auth-form-entrance">
             <p className="text-sm font-semibold">Check your inbox</p>
-            {verifyMsg && <p className="text-xs text-muted-foreground mt-1">{verifyMsg}</p>}
-            <input
+            {verifyMsg && <p role="status" className="text-sm text-muted-foreground mt-1">{verifyMsg}</p>}
+            <input aria-label="6-digit verification code"
               value={code}
               onChange={e=>setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
               placeholder="6-digit code"
               inputMode="numeric"
               autoComplete="one-time-code"
               autoFocus
-              className="auth-input w-full min-w-0 max-w-full mt-3 px-4 py-3 outline-none text-sm text-center tracking-[0.5em]"
+              className="auth-input w-full min-w-0 max-w-full mt-3 px-4 py-3 outline-none text-base text-center tracking-[0.5em]"
             />
             <button disabled={verifyBusy} className="auth-submit-btn w-full py-3 mt-3 rounded-xl text-white font-semibold disabled:opacity-50">
               {verifyBusy ? 'Verifying...' : 'Verify & start chatting'}
             </button>
             <div className="flex items-center justify-between mt-2">
-              <button type="button" disabled={verifyBusy} onClick={handleResend} className="text-xs text-primary hover:underline font-medium disabled:opacity-50">
+              <button type="button" disabled={verifyBusy} onClick={handleResend} className="min-h-[40px] px-2 -ml-2 text-sm text-primary hover:underline font-medium disabled:opacity-50">
                 Resend code
               </button>
               <button type="button" onClick={()=>navPostAuth(nav)} className="text-xs text-muted-foreground hover:underline">

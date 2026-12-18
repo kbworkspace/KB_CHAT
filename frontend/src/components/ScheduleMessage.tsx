@@ -52,7 +52,7 @@ export default function ScheduleMessage({ convId }: { convId: number }) {
     setEditingId(item.id)
   }
 
-  if (loading) return <div className="p-4 text-sm text-gray-400">Loading...</div>
+  if (loading) return <div className="p-4 text-sm text-muted-foreground">Loading...</div>
 
   return (
     <div className="flex flex-col h-full">
@@ -60,22 +60,22 @@ export default function ScheduleMessage({ convId }: { convId: number }) {
         <h3 className="font-semibold text-sm">Scheduled Messages</h3>
       </div>
       <div className="p-3 border-b border-[var(--border)] bg-[var(--bg-secondary)] space-y-2">
-        <textarea value={content} onChange={e => setContent(e.target.value)} placeholder="Message content" className="input w-full text-sm resize-none h-16" />
-        <input type="datetime-local" value={scheduledAt} onChange={e => setScheduledAt(e.target.value)} className="input w-full text-sm" />
+        <textarea aria-label="Scheduled message" value={content} onChange={e => setContent(e.target.value)} placeholder="Message content" className="input w-full text-sm resize-none h-16" />
+        <input aria-label="Scheduled date and time" type="datetime-local" value={scheduledAt} onChange={e => setScheduledAt(e.target.value)} className="input w-full text-sm" />
         <div className="flex gap-2">
-          <button onClick={handleSend} className="text-xs px-3 py-1 rounded bg-[var(--primary)] text-white">
+          <button onClick={handleSend} className="text-sm px-4 min-h-[40px] rounded-lg bg-[var(--primary)] text-white font-medium">
             {editingId ? 'Update' : 'Schedule'}
           </button>
-          {editingId && <button onClick={() => { setEditingId(null); setContent(''); setScheduledAt('') }} className="text-xs px-3 py-1 rounded border border-[var(--border)]">Cancel Edit</button>}
+          {editingId && <button onClick={() => { setEditingId(null); setContent(''); setScheduledAt('') }} className="text-sm px-4 min-h-[40px] rounded-lg border border-[var(--border)]">Cancel Edit</button>}
         </div>
       </div>
       <div className="flex-1 overflow-y-auto p-3 space-y-2">
-        {items.length === 0 && <p className="text-sm text-gray-400 text-center py-8">No scheduled messages</p>}
+        {items.length === 0 && <p className="text-sm text-muted-foreground text-center py-8">No scheduled messages</p>}
         {items.map(item => (
           <div key={item.id} className="p-3 rounded-lg border border-[var(--border)] bg-[var(--bg-secondary)]">
             <p className="text-sm">{item.content}</p>
             <div className="flex items-center justify-between mt-2">
-              <span className="text-xs text-gray-400">📅 {new Date(item.scheduled_at).toLocaleString()}</span>
+              <span className="text-xs text-muted-foreground">📅 {new Date(item.scheduled_at).toLocaleString()}</span>
               <div className="flex gap-1">
                 {!item.sent && (
                   <>

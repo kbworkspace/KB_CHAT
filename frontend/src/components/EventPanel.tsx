@@ -52,30 +52,30 @@ export default function EventPanel({ convId, userId }: { convId: number; userId:
     } catch {}
   }
 
-  if (loading) return <div className="p-4 text-sm text-gray-400">Loading events...</div>
+  if (loading) return <div className="p-4 text-sm text-muted-foreground">Loading events...</div>
 
   return (
     <div className="flex flex-col h-full">
       <div className="p-3 border-b border-[var(--border)] flex items-center justify-between">
         <h3 className="font-semibold text-sm">Events</h3>
-        <button onClick={() => setShowCreate(!showCreate)} className="text-xs px-2 py-1 rounded bg-[var(--primary)] text-white">+ New</button>
+        <button onClick={() => setShowCreate(!showCreate)} className="text-sm px-3 min-h-[40px] rounded-lg bg-[var(--primary)] text-white font-medium">+ New</button>
       </div>
       {showCreate && (
         <div className="p-3 border-b border-[var(--border)] space-y-2 bg-[var(--bg-secondary)]">
-          <input value={title} onChange={e => setTitle(e.target.value)} placeholder="Event title" className="input w-full text-sm" />
-          <textarea value={description} onChange={e => setDescription(e.target.value)} placeholder="Description" className="input w-full text-sm resize-none h-16" />
+          <input aria-label="Event title" value={title} onChange={e => setTitle(e.target.value)} placeholder="Event title" className="input w-full text-sm" />
+          <textarea aria-label="Event description" value={description} onChange={e => setDescription(e.target.value)} placeholder="Description" className="input w-full text-sm resize-none h-16" />
           <div className="grid grid-cols-2 gap-2">
-            <input type="datetime-local" value={eventDate} onChange={e => setEventDate(e.target.value)} className="input text-sm" />
-            <input value={location} onChange={e => setLocation(e.target.value)} placeholder="Location" className="input text-sm" />
+            <input aria-label="Event date and time" type="datetime-local" value={eventDate} onChange={e => setEventDate(e.target.value)} className="input text-sm" />
+            <input aria-label="Event location" value={location} onChange={e => setLocation(e.target.value)} placeholder="Location" className="input text-sm" />
           </div>
           <div className="flex gap-2">
-            <button onClick={handleCreate} className="text-xs px-3 py-1 rounded bg-[var(--primary)] text-white">Create</button>
-            <button onClick={() => setShowCreate(false)} className="text-xs px-3 py-1 rounded border border-[var(--border)]">Cancel</button>
+            <button onClick={handleCreate} className="text-sm px-4 min-h-[40px] rounded-lg bg-[var(--primary)] text-white font-medium">Create</button>
+            <button onClick={() => setShowCreate(false)} className="text-sm px-4 min-h-[40px] rounded-lg border border-[var(--border)]">Cancel</button>
           </div>
         </div>
       )}
       <div className="flex-1 overflow-y-auto p-3 space-y-2">
-        {events.length === 0 && <p className="text-sm text-gray-400 text-center py-8">No events yet</p>}
+        {events.length === 0 && <p className="text-sm text-muted-foreground text-center py-8">No events yet</p>}
         {events.map(ev => (
           <EventCard key={ev.id} ev={ev} userId={userId} onRespond={handleRespond} />
         ))}
@@ -88,12 +88,12 @@ export function EventCard({ ev, userId, onRespond }: { ev: Event; userId: number
   return (
     <div className="kryzen-feature-card">
       <div className="font-semibold text-sm leading-snug break-words">{ev.title}</div>
-      {ev.description && <div className="text-xs text-gray-400 mt-1 break-words">{ev.description}</div>}
-      <div className="flex flex-wrap gap-2 mt-2 text-xs text-gray-400">
+      {ev.description && <div className="text-xs text-muted-foreground mt-1 break-words">{ev.description}</div>}
+      <div className="flex flex-wrap gap-2 mt-2 text-xs text-muted-foreground">
         {ev.event_date && <span>📅 {new Date(ev.event_date).toLocaleString()}</span>}
         {ev.location && <span>📍 {ev.location}</span>}
       </div>
-      <div className="text-xs text-gray-400 mt-1">Created by {ev.creator_name}</div>
+      <div className="text-xs text-muted-foreground mt-1">Created by {ev.creator_name}</div>
       <div className="flex flex-wrap gap-1.5 mt-2.5">
         {(['going', 'maybe', 'cant_go'] as const).map(r => {
           const labels = { going: '✅ Going', maybe: '🤔 Maybe', cant_go: '❌ Can\'t' }

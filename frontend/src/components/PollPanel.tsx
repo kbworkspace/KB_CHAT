@@ -285,6 +285,7 @@ export function PollPanel({ conversationId, onClose }: { conversationId: number,
               <label className="block text-xs">
                 <span className="text-muted-foreground">Correct answer</span>
                 <select
+                  aria-label="Correct answer"
                   value={Math.min(correctPos, Math.max(options.length - 1, 0))}
                   onChange={e => setCorrectPos(Number(e.target.value))}
                   className="mt-1 w-full px-3 py-2 rounded-lg bg-muted text-sm outline-none"

@@ -43,23 +43,23 @@ export function CommandPalette({ open, onClose, commands }: { open: boolean, onC
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center pt-[15vh] px-4" onClick={onClose}>
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-      <div className="relative w-full max-w-lg bg-card rounded-2xl shadow-2xl border overflow-hidden" onClick={e => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-label="Command palette" className="relative w-full max-w-lg bg-card rounded-2xl shadow-2xl border overflow-hidden" onClick={e => e.stopPropagation()}>
         <div className="flex items-center gap-3 px-4 py-3 border-b">
           <Search className="w-4 h-4 text-muted-foreground shrink-0" />
-          <input ref={inputRef} value={query} onChange={e => setQuery(e.target.value)} placeholder="Type a command..." className="flex-1 bg-transparent outline-none text-sm" />
-          <kbd className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground">ESC</kbd>
+          <input ref={inputRef} aria-label="Search commands" value={query} onChange={e => setQuery(e.target.value)} placeholder="Type a command..." className="flex-1 bg-transparent outline-none text-sm" />
+          <kbd className="text-[11px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground">ESC</kbd>
         </div>
         <div className="max-h-80 overflow-y-auto py-2">
           {Object.entries(grouped).map(([cat, cmds]) => (
             <div key={cat}>
-              <p className="px-4 py-1 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">{cat}</p>
+              <p className="px-4 py-1 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">{cat}</p>
               {cmds.map(cmd => {
                 const idx = filtered.indexOf(cmd)
                 return (
-                  <button key={cmd.id} onClick={() => { cmd.action(); onClose() }} onMouseEnter={() => setSelectedIdx(idx)} className={`w-full flex items-center gap-3 px-4 py-2.5 text-sm transition ${idx === selectedIdx ? 'bg-primary/10 text-primary' : 'hover:bg-muted'}`}>
+                  <button key={cmd.id} onClick={() => { cmd.action(); onClose() }} onMouseEnter={() => setSelectedIdx(idx)} className={`w-full flex items-center gap-3 px-4 min-h-[44px] text-sm transition ${idx === selectedIdx ? 'bg-primary/10 text-primary' : 'hover:bg-muted'}`}>
                     <span className="w-5 h-5 flex items-center justify-center">{cmd.icon}</span>
                     <span className="flex-1 text-left">{cmd.label}</span>
-                    {cmd.shortcut && <kbd className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground">{cmd.shortcut}</kbd>}
+                    {cmd.shortcut && <kbd className="text-[11px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground">{cmd.shortcut}</kbd>}
                   </button>
                 )
               })}

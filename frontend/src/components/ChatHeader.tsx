@@ -71,7 +71,7 @@ export function ChatHeader({
     : isOnline
       ? 'Online'
       : conv
-        ? formatLastSeen(members.find(m => m.user_id !== currentUserId)?.is_online ? undefined : undefined, false)
+        ? formatLastSeen(members.find(m => m.user_id !== currentUserId)?.last_seen, false)
         : ''
 
   return (
@@ -102,7 +102,7 @@ export function ChatHeader({
           )}
         </div>
         <div className="chat-header-info">
-          <span className="chat-header-name">{title}</span>
+          <h1 className="chat-header-name">{title}</h1>
           <span className={`chat-header-status ${isOnline ? 'online' : ''}`}>
             {isOnline ? 'Online' : subtitle}
           </span>

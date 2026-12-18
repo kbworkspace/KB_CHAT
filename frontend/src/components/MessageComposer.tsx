@@ -728,22 +728,22 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
 
       {/* Upload progress */}
       {uploading && (
-        <div className="composer-upload-progress">
-          <div className="composer-progress-bar">
+        <div className="composer-upload-progress" role="status" aria-label={`Uploading ${progress}%`}>
+          <div className="composer-progress-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress} aria-label="Upload progress">
             <div className="composer-progress-fill" style={{ width: `${progress}%` }} />
           </div>
           <div className="flex justify-between items-center text-[11px] mt-1" style={{ color: 'var(--text-secondary)' }}>
             <span>Uploading {progress}%</span>
-            <button onClick={() => abortRef.current?.abort()} className="font-medium" style={{ color: 'var(--error)' }}>Cancel</button>
+            <button onClick={() => abortRef.current?.abort()} className="font-medium px-2 min-h-[40px]" style={{ color: 'var(--error)' }}>Cancel</button>
           </div>
         </div>
       )}
 
       {/* Upload error */}
       {uploadError && (
-        <div className="composer-upload-error">
+        <div className="composer-upload-error" role="alert">
           <span>{uploadError}</span>
-          <button onClick={() => setUploadError(null)} className="font-medium underline">Dismiss</button>
+          <button onClick={() => setUploadError(null)} className="font-medium underline px-2 min-h-[40px]">Dismiss</button>
         </div>
       )}
 
@@ -751,7 +751,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
       {canUndoRewrite && !uploading && (
         <div className="composer-upload-error" style={{ borderColor: 'var(--accent-subtle)' }}>
           <span>✨ Rewritten with AI</span>
-          <button onClick={undoRewrite} className="font-medium underline flex items-center gap-1">
+          <button onClick={undoRewrite} className="font-medium underline flex items-center gap-1 px-2 min-h-[40px]">
             <Undo2 className="w-3 h-3" /> Undo
           </button>
         </div>
@@ -784,7 +784,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
         >
           <Paperclip className="w-5 h-5" />
         </button>
-        <input ref={fileRef} type="file" className="hidden" onChange={handleFile} accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,.txt,.zip,.mp4,.mp3,.webm,.m4a,.wav,.ogg,.aac,.amr" multiple />
+        <input ref={fileRef} type="file" className="hidden" aria-hidden="true" tabIndex={-1} onChange={handleFile} accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,.txt,.zip,.mp4,.mp3,.webm,.m4a,.wav,.ogg,.aac,.amr" multiple />
 
         {/* Textarea */}
         <textarea
@@ -834,7 +834,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
           >
             <Send className="w-5 h-5" />
             {sending && (
-              <span className="w-1 h-1 absolute -top-1 -left-1 rounded-full bg-[7c5cfc] animate-spin text-[1px]"></span>
+              <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center"><span className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin" /></span>
             )}
           </button>
         ) : (

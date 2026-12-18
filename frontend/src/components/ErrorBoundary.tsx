@@ -28,19 +28,19 @@ export class ErrorBoundary extends Component<Props, State> {
           : this.props.fallback
       }
       return (
-        <div className="h-screen flex items-center justify-center bg-background p-8">
+        <main role="alert" className="h-screen flex items-center justify-center bg-background p-8">
           <div className="max-w-md w-full text-center space-y-4">
             <div className="w-16 h-16 rounded-2xl bg-destructive/10 flex items-center justify-center mx-auto">
-              <AlertTriangle className="w-8 h-8 text-destructive" />
+              <AlertTriangle aria-hidden="true" className="w-8 h-8 text-destructive" />
             </div>
             <h2 className="text-lg font-semibold">Something went wrong</h2>
             <p className="text-sm text-muted-foreground">{this.state.error?.message || 'An unexpected error occurred'}</p>
             <button onClick={() => { this.setState({ hasError: false, error: null }); window.location.reload() }}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90">
-              <RefreshCw className="w-4 h-4" /> Reload
+              className="inline-flex items-center gap-2 px-5 min-h-[44px] rounded-xl bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90">
+              <RefreshCw aria-hidden="true" className="w-4 h-4" /> Reload
             </button>
           </div>
-        </div>
+        </main>
       )
     }
     return this.props.children

@@ -93,7 +93,7 @@ function renderBubble(msg: any, props: any = {}) {
 }
 
 function openMore() {
-  const more = host.querySelector('button[title="More"]') as HTMLElement
+  const more = host.querySelector('button[aria-label="More message actions"]') as HTMLElement
   expect(more).not.toBeNull()
   act(() => {
     more.dispatchEvent(new MouseEvent('click', { bubbles: true }))
@@ -123,7 +123,7 @@ describe('MessageBubble action scoping', () => {
       baseMsg({ id: 50, content: '🎮EMOJI:new\nAmy started an emoji movie game' }),
       { onMobileMore },
     )
-    expect(host.querySelector('button[title="More"]')).toBeNull()
+    expect(host.querySelector('button[aria-label="More message actions"]')).toBeNull()
     expect(host.querySelector('button[title="Reply"]')).toBeNull()
     expect(host.querySelector('button[title="Delete"]')).toBeNull()
     const body = host.querySelector('.msg-text') as HTMLElement
@@ -142,7 +142,7 @@ describe('MessageBubble action scoping', () => {
         baseMsg({ id: 51, content: '🎮TTT:new\nchallenge' }),
         { isOwn: true, onMobileMore, onDelete },
       )
-      expect(host.querySelector('button[title="More"]')).toBeNull()
+      expect(host.querySelector('button[aria-label="More message actions"]')).toBeNull()
       expect(host.querySelector('button[title="Reply"]')).toBeNull()
       const del = host.querySelector('button[title="Delete"]') as HTMLElement
       expect(del).not.toBeNull()
@@ -188,7 +188,7 @@ describe('MessageBubble action scoping', () => {
       baseMsg({ id: 60, content: '🎮WT:new\nhttps://youtu.be/dQw4w9WgXcQ' }),
       { onMobileMore },
     )
-    expect(host.querySelector('button[title="More"]')).toBeNull()
+    expect(host.querySelector('button[aria-label="More message actions"]')).toBeNull()
     expect(host.querySelector('button[title="Delete"]')).toBeNull()
     expect(host.textContent).toContain('Watch together')
 
@@ -213,7 +213,7 @@ describe('MessageBubble action scoping', () => {
       baseMsg({ id: 70, content: '🎮MYS:new:manor\nAmy started a murder mystery' }),
       { onMobileMore },
     )
-    expect(host.querySelector('button[title="More"]')).toBeNull()
+    expect(host.querySelector('button[aria-label="More message actions"]')).toBeNull()
     expect(host.querySelector('button[title="Delete"]')).toBeNull()
     expect(host.textContent).toContain('Midnight Manor')
     expect(host.textContent).toContain('Butler Ames')
@@ -229,7 +229,7 @@ describe('MessageBubble action scoping', () => {
     const onMobileMore = vi.fn()
     const hunt = `🎮TH:new\n${JSON.stringify({ title: 'Campus dash', clues: [{ t: 'Banyan shade', la: 13, lo: 80.2, r: 100 }] })}\nAmy hid a treasure`
     renderBubble(baseMsg({ id: 80, content: hunt }), { onMobileMore })
-    expect(host.querySelector('button[title="More"]')).toBeNull()
+    expect(host.querySelector('button[aria-label="More message actions"]')).toBeNull()
     expect(host.querySelector('button[title="Delete"]')).toBeNull()
     expect(host.textContent).toContain('Campus dash')
     expect(host.textContent).toContain('Banyan shade')

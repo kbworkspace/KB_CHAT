@@ -118,20 +118,20 @@ export default function ForgotPasswordPage() {
 
             <form onSubmit={handleRequestReset} className="mt-8 space-y-4">
               {error && (
-                <div className="p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-sm">
+                <div role="alert" className="p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-sm">
                   {error}
                 </div>
               )}
               <div>
-                <label className="text-sm font-medium">Email</label>
+                <label htmlFor="forgot-email" className="text-sm font-medium">Email</label>
                 <div className="relative mt-1">
                   <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                  <input
-                    type="email"
+                  <input id="forgot-email"
+                    type="email" autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@example.com"
-                    className="auth-input w-full pl-10 pr-4 py-3 outline-none text-sm"
+                    className="auth-input w-full pl-10 pr-4 py-3 outline-none text-base"
                   />
                 </div>
               </div>
@@ -151,28 +151,28 @@ export default function ForgotPasswordPage() {
 
             <form onSubmit={handleResetPassword} className="mt-8 space-y-4">
               {error && (
-                <div className="p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-sm">
+                <div role="alert" className="p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-sm">
                   {error}
                 </div>
               )}
               <div>
-                <label className="text-sm font-medium">New Password</label>
-                <input
+                <label htmlFor="forgot-new-password" className="text-sm font-medium">New Password</label>
+                <input id="forgot-new-password" autoComplete="new-password"
                   type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="auth-input mt-1 w-full px-4 py-3 outline-none text-sm"
+                  className="auth-input mt-1 w-full px-4 py-3 outline-none text-base"
                 />
               </div>
               <div>
-                <label className="text-sm font-medium">Confirm Password</label>
-                <input
+                <label htmlFor="forgot-confirm-password" className="text-sm font-medium">Confirm Password</label>
+                <input id="forgot-confirm-password" autoComplete="new-password"
                   type="password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="auth-input mt-1 w-full px-4 py-3 outline-none text-sm"
+                  className="auth-input mt-1 w-full px-4 py-3 outline-none text-base"
                 />
               </div>
               <button

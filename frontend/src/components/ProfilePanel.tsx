@@ -5,6 +5,7 @@ import { X, Camera, QrCode, Trash2, Eye, BadgeCheck, LogOut, AtSign } from 'luci
 import { initials } from '../utils/format'
 import { totalXp, sentCount, levelFor } from '../utils/levels'
 import QRProfile from './QRProfile'
+import { useEscapeKey } from '../hooks/useDismiss'
 
 const ABOUT_MAX = 140
 
@@ -35,6 +36,8 @@ export function ProfilePanel({ onClose }: { onClose:()=>void }) {
   }, [])
   const [fit, setFit]=useState<'cover'|'contain'>('cover')
   const [removing, setRemoving]=useState(false)
+  const avatarInputRef = useRef<HTMLInputElement>(null)
+  useEscapeKey(() => setShowPreview(false), showPreview)
 
   const handleSave=async ()=>{
     setSaving(true)
@@ -113,7 +116,7 @@ export function ProfilePanel({ onClose }: { onClose:()=>void }) {
         <span className="absolute bottom-1.5 left-5 flex items-center gap-1 text-white/70 text-xs font-semibold tracking-wide" aria-hidden="true">
           <AtSign className="w-3 h-3"/> {user.username}
         </span>
-        <button onClick={onClose} className="absolute top-3 right-3 p-2 rounded-full bg-black/30 text-white hover:bg-black/50 transition active:scale-95" aria-label="Close profile">
+        <button onClick={onClose} className="absolute top-3 right-3 w-11 h-11 flex items-center justify-center rounded-full bg-black/30 text-white hover:bg-black/50 transition active:scale-95" aria-label="Close profile">
           <X className="w-4 h-4"/>
         </button>
       </div>
@@ -125,10 +128,10 @@ export function ProfilePanel({ onClose }: { onClose:()=>void }) {
             <div className="w-24 h-24 rounded-full overflow-hidden kryzen-accent-gradient flex items-center justify-center text-white text-xl font-bold shadow-lg ring-4 ring-card">
               {avatarSrc ? <img src={avatarSrc} alt="" className={`w-full h-full ${fit==='cover'?'object-cover':'object-contain bg-muted'}`} /> : initials(user.display_name)}
             </div>
-            <label className={`absolute bottom-0 right-0 w-10 h-10 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-md ring-2 ring-card transition active:scale-95 ${uploading ? 'opacity-60 pointer-events-none' : 'cursor-pointer hover:bg-primary/90'}`} aria-label="Change profile photo">
+            <button type="button" disabled={uploading} onClick={() => avatarInputRef.current?.click()} className="absolute bottom-0 right-0 w-11 h-11 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-md ring-2 ring-card transition active:scale-95 disabled:opacity-60 hover:bg-primary/90" aria-label="Change profile photo" title="Change profile photo">
               <Camera className="w-5 h-5"/>
-              <input type="file" className="hidden" accept="image/*" onChange={handleAvatar} disabled={uploading} />
-            </label>
+            </button>
+            <input ref={avatarInputRef} type="file" className="hidden" accept="image/*" onChange={handleAvatar} disabled={uploading} aria-hidden="true" tabIndex={-1} />
           </div>
 
           <h2 className="mt-3 text-lg font-bold tracking-tight">{user.display_name}</h2>
@@ -145,17 +148,16 @@ export function ProfilePanel({ onClose }: { onClose:()=>void }) {
 
           {/* Photo actions */}
           <div className="mt-4 flex flex-wrap gap-2">
-            <label className={`flex items-center gap-1.5 text-xs px-4 py-2.5 rounded-full bg-primary text-primary-foreground font-medium transition active:scale-95 min-h-[44px] ${uploading ? 'opacity-60 pointer-events-none' : 'hover:bg-primary/90 cursor-pointer'}`}>
-              <Camera className="w-3.5 h-3.5"/> {uploading ? 'Uploading…' : user.avatar_url ? 'Change photo' : 'Upload photo'}
-              <input type="file" className="hidden" accept="image/*" onChange={handleAvatar} disabled={uploading} />
-            </label>
+            <button type="button" disabled={uploading} onClick={() => avatarInputRef.current?.click()} className="flex items-center gap-1.5 text-sm px-4 rounded-full bg-primary text-primary-foreground font-medium transition active:scale-95 min-h-[44px] disabled:opacity-60 hover:bg-primary/90">
+              <Camera className="w-4 h-4"/> {uploading ? 'Uploading…' : user.avatar_url ? 'Change photo' : 'Upload photo'}
+            </button>
             {avatarSrc && (
-              <button onClick={()=> setShowPreview(true)} className="flex items-center gap-1.5 text-xs px-4 py-2.5 rounded-full bg-muted hover:bg-accent border transition min-h-[44px]" aria-label="Preview photo">
+              <button onClick={()=> setShowPreview(true)} className="flex items-center gap-1.5 text-sm px-4 rounded-full bg-muted hover:bg-accent border transition min-h-[44px]" aria-label="Preview photo">
                 <Eye className="w-3.5 h-3.5"/> View
               </button>
             )}
             {user.avatar_url && (
-              <button onClick={handleRemove} disabled={removing} className="flex items-center gap-1.5 text-xs px-4 py-2.5 rounded-full bg-muted hover:bg-destructive/10 hover:text-destructive border transition disabled:opacity-50 min-h-[44px]">
+              <button onClick={handleRemove} disabled={removing} className="flex items-center gap-1.5 text-sm px-4 rounded-full bg-muted hover:bg-destructive/10 hover:text-destructive border transition disabled:opacity-50 min-h-[44px]">
                 <Trash2 className="w-3.5 h-3.5"/> {removing?'Removing...':'Remove'}
               </button>
             )}
@@ -185,20 +187,20 @@ export function ProfilePanel({ onClose }: { onClose:()=>void }) {
           <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Profile info</p>
           <div className="rounded-2xl border bg-muted/40 p-4 space-y-4">
             <div>
-              <label className="text-xs font-medium text-muted-foreground">Display Name</label>
-              <input value={displayName} onChange={e=>setDisplayName(e.target.value)} maxLength={100} className="w-full mt-1 px-3 py-2.5 rounded-xl bg-background border border-transparent focus:border-primary outline-none text-sm transition" />
+              <label htmlFor="profile-display-name" className="text-xs font-medium text-muted-foreground">Display Name</label>
+              <input id="profile-display-name" value={displayName} onChange={e=>setDisplayName(e.target.value)} maxLength={100} className="w-full mt-1 px-3 py-2.5 rounded-xl bg-background border border-transparent focus:border-primary outline-none text-sm transition" />
             </div>
             <div>
               <div className="flex items-center justify-between">
-                <label className="text-xs font-medium text-muted-foreground">About</label>
+                <label htmlFor="profile-about" className="text-xs font-medium text-muted-foreground">About</label>
                 <span className="text-[11px] text-muted-foreground">{about.length}/{ABOUT_MAX}</span>
               </div>
-              <textarea value={about} onChange={e=>setAbout(e.target.value.slice(0, ABOUT_MAX))} rows={3} className="w-full mt-1 px-3 py-2.5 rounded-xl bg-background border border-transparent focus:border-primary outline-none text-sm resize-none" placeholder="Hey there! I'm using Kryzen." />
+              <textarea id="profile-about" value={about} onChange={e=>setAbout(e.target.value.slice(0, ABOUT_MAX))} rows={3} className="w-full mt-1 px-3 py-2.5 rounded-xl bg-background border border-transparent focus:border-primary outline-none text-sm resize-none" placeholder="Hey there! I'm using Kryzen." />
             </div>
             <div>
-              <label className="text-xs font-medium text-muted-foreground">Email</label>
+              <label htmlFor="profile-email" className="text-xs font-medium text-muted-foreground">Email</label>
               <div className="relative">
-                <input value={user.email||''} disabled className="w-full mt-1 px-3 py-2.5 rounded-xl bg-muted text-sm opacity-60 pr-9" />
+                <input id="profile-email" value={user.email||''} disabled className="w-full mt-1 px-3 py-2.5 rounded-xl bg-muted text-sm opacity-60 pr-9" />
                 {verified && <BadgeCheck className="w-4 h-4 text-primary absolute right-3 top-1/2 -translate-y-1/2" aria-label="Verified email" />}
               </div>
             </div>
@@ -208,7 +210,7 @@ export function ProfilePanel({ onClose }: { onClose:()=>void }) {
         {/* QR card */}
         <div className="px-6 mt-4">
           <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Share</p>
-          <button onClick={()=> setShowQR(!showQR)} className="w-full flex items-center justify-between px-4 py-3 rounded-2xl border bg-muted/40 hover:bg-muted transition min-h-[52px]">
+          <button aria-expanded={showQR} onClick={()=> setShowQR(!showQR)} className="w-full flex items-center justify-between px-4 py-3 rounded-2xl border bg-muted/40 hover:bg-muted transition min-h-[52px]">
             <span className="flex items-center gap-2 text-sm font-medium"><QrCode className="w-4 h-4" /> Share QR Code</span>
             <span className="text-xs text-muted-foreground">{showQR ? 'Hide' : 'Show'}</span>
           </button>
@@ -234,23 +236,23 @@ export function ProfilePanel({ onClose }: { onClose:()=>void }) {
 
       {/* Save bar footer */}
       <div className="shrink-0 px-6 py-3 border-t bg-card">
-        {msg && <p className="text-xs text-center py-2 px-3 mb-2 rounded-lg bg-muted animate-slideUp">{msg}</p>}
-        <button onClick={handleSave} disabled={saving || !dirty} className="w-full py-2.5 rounded-xl bg-primary text-primary-foreground font-medium hover:bg-primary/90 disabled:opacity-40 shadow-sm active:scale-[0.98] transition">{saving?'Saving...':'Save changes'}</button>
+        {msg && <p role="status" aria-live="polite" className="text-sm text-center py-2 px-3 mb-2 rounded-lg bg-muted animate-slideUp">{msg}</p>}
+        <button onClick={handleSave} disabled={saving || !dirty} className="w-full min-h-[48px] rounded-xl bg-primary text-primary-foreground font-medium hover:bg-primary/90 disabled:opacity-40 shadow-sm active:scale-[0.98] transition">{saving?'Saving...':'Save changes'}</button>
       </div>
 
       {showPreview && avatarSrc && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={()=> setShowPreview(false)}>
-          <div className="relative bg-card rounded-2xl overflow-hidden shadow-2xl max-w-sm w-full" onClick={e=> e.stopPropagation()}>
+        <div className="fixed inset-0 z-[90] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={()=> setShowPreview(false)}>
+          <div role="dialog" aria-modal="true" aria-label="Photo preview" className="relative bg-card rounded-2xl overflow-hidden shadow-2xl max-w-sm w-full max-h-[90vh] overflow-y-auto" onClick={e=> e.stopPropagation()}>
             <div className="p-3 border-b flex items-center justify-between">
               <span className="text-sm font-medium">Photo preview</span>
-              <button onClick={()=> setShowPreview(false)} className="p-1.5 rounded-full hover:bg-muted"><X className="w-4 h-4"/></button>
+              <button aria-label="Close photo preview" onClick={()=> setShowPreview(false)} className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-muted"><X className="w-4 h-4"/></button>
             </div>
             <div className="p-4 flex items-center justify-center bg-muted/30">
-              <img src={avatarSrc} alt="preview" className={`max-h-[360px] w-auto rounded-xl shadow ${fit==='cover'?'object-cover':'object-contain'}`} />
+              <img src={avatarSrc} alt="Your profile photo" className={`max-h-[360px] w-auto rounded-xl shadow ${fit==='cover'?'object-cover':'object-contain'}`} />
             </div>
             <div className="p-3 flex gap-2 border-t bg-card">
-              <button onClick={()=> setFit(f=> f==='cover'?'contain':'cover')} className="flex-1 py-2 rounded-xl bg-muted text-sm">Toggle fit ({fit})</button>
-              <button onClick={()=> setShowPreview(false)} className="flex-1 py-2 rounded-xl bg-primary text-primary-foreground text-sm">Close</button>
+              <button onClick={()=> setFit(f=> f==='cover'?'contain':'cover')} className="flex-1 min-h-[44px] rounded-xl bg-muted text-sm">Toggle fit ({fit})</button>
+              <button onClick={()=> setShowPreview(false)} className="flex-1 min-h-[44px] rounded-xl bg-primary text-primary-foreground text-sm font-medium">Close</button>
             </div>
           </div>
         </div>

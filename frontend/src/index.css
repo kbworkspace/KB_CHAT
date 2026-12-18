@@ -11,7 +11,7 @@
   --background: 240 10% 3%;
   --foreground: 240 5% 96%;
   --muted: 240 6% 14%;
-  --muted-foreground: 240 5% 60%;
+  --muted-foreground: 240 8% 68%;
   --card: 240 8% 6%;
   --card-foreground: 240 5% 96%;
   --popover: 240 8% 6%;
@@ -58,8 +58,8 @@
 
   /* Text hierarchy */
   --text-primary: #f0f0ff;
-  --text-secondary: #9898b8;
-  --text-tertiary: #8a8ab0;
+  --text-secondary: #a8a8c8;
+  --text-tertiary: #a2a2c4;
   --text-inverse: #06060e;
 
   /* Semantic */
@@ -633,7 +633,7 @@ body {
   color-scheme: dark;
 }
 .channel-composer input::placeholder {
-  color: rgba(240, 240, 255, 0.4) !important;
+  color: rgba(240, 240, 255, 0.58) !important;
 }
 
 .bottom-nav-item {
@@ -1511,11 +1511,14 @@ body {
   max-height: 85vh;
   overflow-y: auto;
   transform: translateY(100%);
-  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+  visibility: hidden;
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.3s;
   box-shadow: 0 -8px 48px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.03);
 }
 .bottom-sheet.open {
   transform: translateY(0);
+  visibility: visible;
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s;
 }
 
 .bottom-sheet-handle {
@@ -3277,3 +3280,41 @@ body {
   color: var(--text-secondary);
   overflow-wrap: break-word;
 }
+
+/* Phase 5 accessibility + design consistency (zero-cost audit fixes) */
+/* Visible keyboard focus everywhere, including controls that set outline-none. */
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid #c4b5fd !important;
+  outline-offset: 2px;
+}
+/* Respect reduced motion globally, not just on a few components. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+/* Bottom nav: readable label size + active state not colour-only (bar + label remain). */
+.bottom-nav-item { font-size: 11px; color: var(--text-secondary); }
+.bottom-nav-item.active { color: #c4b5fd; }
+.composer-more-label { font-size: 11px; }
+
+/* Phase 5 contrast: primary violet is too dark as small text on dark surfaces;
+   keep bg-primary unchanged, lighten only text usage. */
+.text-primary { color: #c4b5fd; }
+::placeholder { opacity: 1; }
+
+/* Phase 5: settings classes + vars that were used but never defined
+   (accent picker rendered as 0px invisible buttons). */
+:root { --k-border: rgba(255,255,255,0.12); --bg-card: var(--bg-surface, #12122a); }
+.settings-section { padding: 10px 4px; gap: 12px; min-height: 52px; }
+.settings-accent-dot { width: 44px; height: 44px; border-radius: 9999px; border: 2px solid rgba(255,255,255,0.18); cursor: pointer; flex-shrink: 0; }
+.settings-accent-dot.active { border-color: #fff; box-shadow: 0 0 0 3px rgba(255,255,255,0.35); }
+.settings-wallpaper-btn { border-radius: 14px; border: 2px solid transparent; display: flex; align-items: flex-end; justify-content: center; cursor: pointer; background-color: var(--muted, #1c1c30); }
+.settings-wallpaper-btn.active { border-color: #c4b5fd; box-shadow: 0 0 0 2px rgba(196,181,253,0.45); }
+.settings-toggle { width: 48px; height: 28px; appearance: none; -webkit-appearance: none; border-radius: 9999px; background: #3f3f5a; position: relative; cursor: pointer; flex-shrink: 0; transition: background 0.2s; }
+.settings-toggle::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 9999px; background: #fff; transition: left 0.2s; }
+.settings-toggle:checked { background: var(--accent-primary, #7c5cfc); }
+.settings-toggle:checked::after { left: 23px; }

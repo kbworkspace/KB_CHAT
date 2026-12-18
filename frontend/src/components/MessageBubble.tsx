@@ -1000,38 +1000,38 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
             )}
           </div>
           {!isGameCard ? (
-          <div className={`absolute ${isOwn?'left-0 -translate-x-full':'right-0 translate-x-full'} top-1/2 -translate-y-1/2 hidden sm:group-hover:flex items-center gap-1 p-1 rounded-full kryzen-msg-actions z-10`}>
-            <button onClick={()=>setShowMenu(!showMenu)} className="p-1.5 hover:bg-muted rounded-full" title="More"><MoreHorizontal className="w-3.5 h-3.5"/></button>
+          <div className={`absolute ${isOwn?'left-0 -translate-x-full':'right-0 translate-x-full'} top-1/2 -translate-y-1/2 hidden sm:flex items-center gap-1 p-1 rounded-full kryzen-msg-actions z-10 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto transition-opacity`}>
+            <button onClick={()=>setShowMenu(!showMenu)} className="w-10 h-10 flex items-center justify-center hover:bg-muted rounded-full" title="More actions" aria-label="More message actions" aria-haspopup="menu" aria-expanded={showMenu}><MoreHorizontal className="w-3.5 h-3.5"/></button>
             {isOwn && !msg.is_deleted && !(msg as any).view_once && <>
-              <button onClick={()=>onEdit(msg)} className="p-1.5 hover:bg-muted rounded-full" title="Edit"><Edit3 className="w-3.5 h-3.5"/></button>
-              <button onClick={()=>onDelete(msg)} className="p-1.5 hover:bg-muted rounded-full text-destructive" title="Delete"><Trash2 className="w-3.5 h-3.5"/></button>
+              <button onClick={()=>onEdit(msg)} className="w-10 h-10 flex items-center justify-center hover:bg-muted rounded-full" title="Edit" aria-label="Edit message"><Edit3 className="w-3.5 h-3.5"/></button>
+              <button onClick={()=>onDelete(msg)} className="w-10 h-10 flex items-center justify-center hover:bg-muted rounded-full text-destructive" title="Delete" aria-label="Delete message"><Trash2 className="w-3.5 h-3.5"/></button>
             </>}
           </div>
           ) : null}
           {showMenu && !isGameCard && (
-            <div className={`absolute ${isOwn?'left-0' : 'right-0'} top-full mt-2 w-44 rounded-xl kryzen-dropdown-glass py-1 z-20 text-sm`}>
+            <div className={`absolute ${isOwn?'left-0' : 'right-0'} top-full mt-2 w-48 rounded-xl kryzen-dropdown-glass py-1 z-20 text-sm`} role="menu" aria-label="Message actions">
               {!isMedia && (
-              <button onClick={()=>{ safeCopy(content || ''); setShowMenu(false)}} className="w-full text-left px-3 py-1.5 hover:bg-muted flex items-center gap-2"><Copy className="w-3.5 h-3.5"/> Copy</button>
+              <button onClick={()=>{ safeCopy(content || ''); setShowMenu(false)}} className="w-full text-left px-3 min-h-[40px] hover:bg-muted flex items-center gap-2"><Copy className="w-3.5 h-3.5"/> Copy</button>
               )}
               {speechSupported() && !msg.is_deleted && !isMedia && !!content?.trim() && (
-                <button onClick={listen} className="w-full text-left px-3 py-1.5 hover:bg-muted flex items-center gap-2"><Volume2 className="w-3.5 h-3.5"/> {speaking ? 'Stop' : 'Listen'}</button>
+                <button onClick={listen} className="w-full text-left px-3 min-h-[40px] hover:bg-muted flex items-center gap-2"><Volume2 className="w-3.5 h-3.5"/> {speaking ? 'Stop' : 'Listen'}</button>
               )}
-              <button onClick={()=>{ safeForward(msg); setShowMenu(false)}} className="w-full text-left px-3 py-1.5 hover:bg-muted flex items-center gap-2"><Forward className="w-3.5 h-3.5"/> Forward</button>
-              <button onClick={()=>{ safeSave(msg); setShowMenu(false)}} className={`w-full text-left px-3 py-1.5 hover:bg-muted flex items-center gap-2 ${isSaved? 'text-primary' : ''}`}><Bookmark className="w-3.5 h-3.5"/> {isSaved? 'Unsave':'Save'}</button>
-              {onPin && !isMedia && <button onClick={()=>{ onPin(msg); setShowMenu(false)}} className="w-full text-left px-3 py-1.5 hover:bg-muted flex items-center gap-2"><Pin className="w-3.5 h-3.5"/> {(msg as any).is_pinned ? 'Unpin' : 'Pin'}</button>}
-              <button onClick={()=>{ safeSelect(msg); setShowMenu(false)}} className="w-full text-left px-3 py-1.5 hover:bg-muted flex items-center gap-2"><Flag className="w-3.5 h-3.5"/> Select</button>
+              <button onClick={()=>{ safeForward(msg); setShowMenu(false)}} className="w-full text-left px-3 min-h-[40px] hover:bg-muted flex items-center gap-2"><Forward className="w-3.5 h-3.5"/> Forward</button>
+              <button onClick={()=>{ safeSave(msg); setShowMenu(false)}} className={`w-full text-left px-3 min-h-[40px] hover:bg-muted flex items-center gap-2 ${isSaved? 'text-primary' : ''}`}><Bookmark className="w-3.5 h-3.5"/> {isSaved? 'Unsave':'Save'}</button>
+              {onPin && !isMedia && <button onClick={()=>{ onPin(msg); setShowMenu(false)}} className="w-full text-left px-3 min-h-[40px] hover:bg-muted flex items-center gap-2"><Pin className="w-3.5 h-3.5"/> {(msg as any).is_pinned ? 'Unpin' : 'Pin'}</button>}
+              <button onClick={()=>{ safeSelect(msg); setShowMenu(false)}} className="w-full text-left px-3 min-h-[40px] hover:bg-muted flex items-center gap-2"><Flag className="w-3.5 h-3.5"/> Select</button>
               {!isOwn && onReport && !msg.is_deleted && (
-                <button onClick={()=>{ safeReport(msg); setShowMenu(false)}} className="w-full text-left px-3 py-1.5 hover:bg-muted flex items-center gap-2 text-amber-500"><Flag className="w-3.5 h-3.5"/> Report</button>
+                <button onClick={()=>{ safeReport(msg); setShowMenu(false)}} className="w-full text-left px-3 min-h-[40px] hover:bg-muted flex items-center gap-2 text-amber-400"><Flag className="w-3.5 h-3.5"/> Report</button>
               )}
               {isOwn && !msg.is_deleted && (
-                <button onClick={()=>{ setShowInfo(true); setShowMenu(false)}} className="w-full text-left px-3 py-1.5 hover:bg-muted flex items-center gap-2"><Info className="w-3.5 h-3.5"/> Info</button>
+                <button onClick={()=>{ setShowInfo(true); setShowMenu(false)}} className="w-full text-left px-3 min-h-[40px] hover:bg-muted flex items-center gap-2"><Info className="w-3.5 h-3.5"/> Info</button>
               )}
               {onAIAction && actionMsg && content && !msg.is_deleted && !isMedia && (
                 <>
                   <div className="border-t my-1"/>
-                  <button onClick={()=>{ onAIAction(actionMsg, 'summarize'); setShowMenu(false)}} className="w-full text-left px-3 py-1.5 hover:bg-muted flex items-center gap-2 text-primary"><Sparkles className="w-3.5 h-3.5"/> Summarize</button>
-                  <button onClick={()=>{ onTranslateAction?.(actionMsg); setShowMenu(false)}} className="w-full text-left px-3 py-1.5 hover:bg-muted flex items-center gap-2 text-primary"><Languages className="w-3.5 h-3.5"/> Translate</button>
-                  <button onClick={()=>{ onAIAction(actionMsg, 'explain'); setShowMenu(false)}} className="w-full text-left px-3 py-1.5 hover:bg-muted flex items-center gap-2 text-primary"><FileText className="w-3.5 h-3.5"/> Explain</button>
+                  <button onClick={()=>{ onAIAction(actionMsg, 'summarize'); setShowMenu(false)}} className="w-full text-left px-3 min-h-[40px] hover:bg-muted flex items-center gap-2 text-primary"><Sparkles className="w-3.5 h-3.5"/> Summarize</button>
+                  <button onClick={()=>{ onTranslateAction?.(actionMsg); setShowMenu(false)}} className="w-full text-left px-3 min-h-[40px] hover:bg-muted flex items-center gap-2 text-primary"><Languages className="w-3.5 h-3.5"/> Translate</button>
+                  <button onClick={()=>{ onAIAction(actionMsg, 'explain'); setShowMenu(false)}} className="w-full text-left px-3 min-h-[40px] hover:bg-muted flex items-center gap-2 text-primary"><FileText className="w-3.5 h-3.5"/> Explain</button>
                 </>
               )}
             </div>
@@ -1047,9 +1047,9 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
             <div role="dialog" aria-label="Choose a reaction" className="fixed z-[71] shadow-xl" style={pickerPos ?? { bottom: 96, left: 16 }} onClick={(e)=> e.stopPropagation()}>
               <div className="flex items-center gap-0.5 p-1.5 rounded-2xl border bg-card">
                 {REACTIONS.map(e=> (
-                  <button key={e} aria-label={`React ${e}`} onClick={()=>{ onReact(msg.id, e); closePicker() }} className="p-1.5 rounded-full text-lg hover:bg-muted transition-transform active:scale-90">{e}</button>
+                  <button key={e} aria-label={`React ${e}`} onClick={()=>{ onReact(msg.id, e); closePicker() }} className="min-w-[40px] min-h-[40px] rounded-full text-lg hover:bg-muted transition-transform active:scale-90">{e}</button>
                 ))}
-                <button aria-label="More reactions" title="More reactions" onClick={()=> setShowCustomEmoji(v=>!v)} className="p-1.5 rounded-full hover:bg-muted">
+                <button aria-label="More reactions" title="More reactions" onClick={()=> setShowCustomEmoji(v=>!v)} className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full hover:bg-muted">
                   <SmilePlus className="w-4 h-4 text-muted-foreground" />
                 </button>
               </div>

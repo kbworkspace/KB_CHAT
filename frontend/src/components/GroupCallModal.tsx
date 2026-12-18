@@ -490,7 +490,7 @@ export function GroupCallModal() {
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-gradient-to-br from-gray-900 via-slate-900 to-black flex flex-col text-white p-4 overflow-y-auto">
+    <div role="dialog" aria-modal="true" aria-label="Group call" className="fixed inset-0 z-[300] bg-gradient-to-br from-gray-900 via-slate-900 to-black flex flex-col text-white p-4 overflow-y-auto">
       <div className="max-w-3xl w-full mx-auto flex flex-col min-h-full">
         <div className="text-center pt-2">
           <h2 className="text-lg font-semibold tracking-tight">{joined.title}</h2>

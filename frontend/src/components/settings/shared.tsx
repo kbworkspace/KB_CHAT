@@ -125,7 +125,7 @@ export function ThemePicker() {
       {THEMES.map((opt) => (
         <button
           key={opt.id}
-          onClick={() => update({ theme: opt.id as any })}
+          onClick={() => update({ theme: opt.id as any })} aria-pressed={theme === opt.id}
           className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all ${
             theme === opt.id
               ? 'bg-primary text-primary-foreground border-primary shadow-lg shadow-primary/20'
@@ -150,7 +150,9 @@ export function AccentPicker() {
           key={a.id}
           onClick={() => update({ accent_color: a.id })}
           className={`settings-accent-dot ${a.color} ${accent === a.id ? 'active' : ''}`}
-          title={a.id}
+          title={`${a.id} accent`}
+          aria-label={`${a.id} accent colour`}
+          aria-pressed={accent === a.id}
         />
       ))}
     </div>
@@ -195,7 +197,7 @@ export function WallpaperPicker() {
         {WALLPAPERS.map((w) => (
           <button
             key={w.id}
-            onClick={() => update({ chat_wallpaper: w.id })}
+            onClick={() => update({ chat_wallpaper: w.id })} aria-pressed={wallpaper === w.id}
             className={`settings-wallpaper-btn h-16 p-2 ${w.className ?? ''} ${wallpaper === w.id ? 'active' : ''}`}
             style={w.css}
           >
@@ -210,7 +212,7 @@ export function WallpaperPicker() {
               ? { backgroundImage: `url(${customUrl})`, backgroundSize: 'cover', backgroundPosition: 'center' }
               : undefined
           }
-          title="Upload a custom wallpaper"
+          title="Upload a custom wallpaper" aria-pressed={wallpaper === 'custom'}
         >
           <span className="text-xs bg-card/80 px-1.5 py-0.5 rounded flex items-center gap-1">
             <Upload className="w-3 h-3" /> Custom

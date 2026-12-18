@@ -13,6 +13,9 @@ export function ContactsPanel({ onClose, onChat, onSelectConversation, onShare }
   const debounced=useDebounce(q, 300)
   const [searchRes, setSearchRes]=useState<any[]>([])
   const [loading, setLoading]=useState(true)
+  const [loadError, setLoadError]=useState(false)
+  const [searching, setSearching]=useState(false)
+  const [searchError, setSearchError]=useState(false)
   const searchSeq = useRef(0)
   const conversations = useChatStore(s => s.conversations)
   const fetchConversations = useChatStore(s => s.fetchConversations)
@@ -36,17 +39,21 @@ export function ContactsPanel({ onClose, onChat, onSelectConversation, onShare }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  useEffect(()=>{
-    extendedApi.contacts().then(r=>{ if(r.success) setContacts(r.data)}).finally(()=> setLoading(false))
-  }, [])
+  const loadContacts=()=>{
+    setLoading(true); setLoadError(false)
+    extendedApi.contacts().then(r=>{ if(r.success) setContacts(r.data); else setLoadError(true) }).catch(()=> setLoadError(true)).finally(()=> setLoading(false))
+  }
+  useEffect(()=>{ loadContacts() }, [])
 
   useEffect(()=>{
-    if (!debounced) { setSearchRes([]); return }
+    if (!debounced) { setSearchRes([]); setSearching(false); setSearchError(false); return }
     // Guard against out-of-order responses: only the latest query wins.
     const seq = ++searchSeq.current
+    setSearching(true); setSearchError(false)
     usersApi.search(debounced).then(r=>{
-      if (seq === searchSeq.current && r.success) setSearchRes(r.data)
-    })
+      if (seq !== searchSeq.current) return
+      if (r.success) setSearchRes(r.data); else setSearchError(true)
+    }).catch(()=>{ if (seq === searchSeq.current) setSearchError(true) }).finally(()=>{ if (seq === searchSeq.current) setSearching(false) })
   }, [debounced])
 
   const list = q ? searchRes : contacts
@@ -58,12 +65,12 @@ export function ContactsPanel({ onClose, onChat, onSelectConversation, onShare }
     <div className="h-full flex flex-col bg-card">
       <div className="panel-head flex items-center justify-between p-4">
         <h2 className="panel-title"><Contact className="w-4 h-4"/> Contacts</h2>
-        <button onClick={onClose} className="p-2 hover:bg-muted rounded-full"><X className="w-4 h-4"/></button>
+        <button aria-label="Close contacts" title="Close" onClick={onClose} className="w-11 h-11 flex items-center justify-center hover:bg-muted rounded-full"><X className="w-4 h-4"/></button>
       </div>
       <div className="p-3 border-b">
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground"/>
-          <input value={q} onChange={e=>setQ(e.target.value)} placeholder="Search contacts..." className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-muted outline-none text-sm"/>
+          <input aria-label="Search contacts" value={q} onChange={e=>setQ(e.target.value)} placeholder="Search contacts..." className="w-full pl-9 pr-3 min-h-[44px] rounded-xl bg-muted outline-none text-base"/>
         </div>
       </div>
       <div className="flex-1 overflow-y-auto p-2 space-y-1">
@@ -77,7 +84,7 @@ export function ContactsPanel({ onClose, onChat, onSelectConversation, onShare }
                   {g.avatar_url ? <img src={g.avatar_url} loading="lazy" decoding="async" className="w-full h-full object-cover" alt="" /> : <Users className="w-4 h-4" />}
                   </div>
                   {g.unread_count > 0 && (
-                    <span className="conv-unread" style={{ position: 'absolute', top: -6, right: -8 }} aria-label={`${g.unread_count} unread messages`}>
+                    <span aria-hidden="true" className="conv-unread" style={{ position: 'absolute', top: -6, right: -8 }}>
                       {g.unread_count > 99 ? '99+' : g.unread_count}
                     </span>
                   )}
@@ -91,7 +98,15 @@ export function ContactsPanel({ onClose, onChat, onSelectConversation, onShare }
           </div>
         )}
         <p className="px-2 pt-1 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Contacts</p>
-        {loading ? <p className="text-sm text-muted-foreground p-4">Loading contacts...</p> : list.length===0 ? (
+        {loading ? <p role="status" className="text-sm text-muted-foreground p-4">Loading contacts...</p>
+        : loadError && !q ? (
+          <div role="alert" className="p-4 text-center space-y-3">
+            <p className="text-sm text-muted-foreground">Contacts could not be loaded.</p>
+            <button onClick={loadContacts} className="min-h-[40px] px-4 rounded-xl bg-muted text-sm font-medium">Retry</button>
+          </div>
+        ) : q && searching ? <p role="status" className="text-sm text-muted-foreground p-4">Searching…</p>
+        : q && searchError ? <p role="alert" className="text-sm text-muted-foreground p-4 text-center">Search failed. Check your connection and try again.</p>
+        : list.length===0 ? (
           <p className="text-sm text-muted-foreground p-4 text-center">{q ? 'No users found' : 'No contacts yet. Search to start chatting.'}</p>
         ) : list.map(u=> {
           const unread = unreadByUser[u.id] || 0
@@ -102,7 +117,7 @@ export function ContactsPanel({ onClose, onChat, onSelectConversation, onShare }
                 {u.avatar_url ? <img src={u.avatar_url} loading="lazy" decoding="async" className="w-full h-full object-cover" alt=""/> : initials(u.display_name)}
               </div>
               {unread > 0 && (
-                <span className="conv-unread" style={{ position: 'absolute', top: -6, right: -8 }} aria-label={`${unread} unread messages`}>
+                <span aria-hidden="true" className="conv-unread" style={{ position: 'absolute', top: -6, right: -8 }}>
                   {unread > 99 ? '99+' : unread}
                 </span>
               )}
@@ -113,11 +128,11 @@ export function ContactsPanel({ onClose, onChat, onSelectConversation, onShare }
             </div>
             <div className="flex items-center gap-1 shrink-0">
               {onShare && (
-                <button onClick={()=> onShare(u)} className="p-2 rounded-full hover:bg-muted text-muted-foreground hover:text-foreground transition" aria-label={`Share ${u.display_name}`} title="Share contact">
+                <button onClick={()=> onShare(u)} className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-muted text-muted-foreground hover:text-foreground transition" aria-label={`Share ${u.display_name}`} title="Share contact">
                   <MessageSquareShare className="w-4 h-4"/>
                 </button>
               )}
-              <button onClick={()=> onChat(u)} className="p-2 rounded-full bg-primary text-primary-foreground" aria-label={`Chat with ${u.display_name}`}><MessageCircle className="w-4 h-4"/></button>
+              <button onClick={()=> onChat(u)} className="w-11 h-11 flex items-center justify-center rounded-full bg-primary text-primary-foreground" aria-label={`Chat with ${u.display_name}`}><MessageCircle className="w-4 h-4"/></button>
             </div>
           </div>
           )

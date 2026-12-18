@@ -376,28 +376,28 @@ export default function LoginPage() {
                   </div>
                 )}
                 <div>
-                  <label className="text-[13px] font-semibold text-muted-foreground">Email</label>
+                  <label htmlFor="login-email" className="text-[13px] font-semibold text-muted-foreground">Email</label>
                   <div className="auth-field auth-input mt-1.5 flex items-center gap-2.5 px-4 min-w-0 max-w-full overflow-hidden">
                     <User className="w-4 h-4 text-muted-foreground shrink-0" />
-                    <input
+                    <input id="login-email"
                       value={identifier}
                       onChange={e => setIdentifier(e.target.value)}
                       placeholder="you@example.com"
                       type="email"
                       autoComplete="email"
                       autoFocus
-                      className="bg-transparent flex-1 min-w-0 w-full py-3 outline-none text-sm"
+                      className="bg-transparent flex-1 min-w-0 w-full py-3 outline-none text-base"
                     />
                   </div>
                 </div>
                 <div>
                   <div className="flex items-center justify-between">
-                    <label className="text-[13px] font-semibold text-muted-foreground">Password</label>
-                    <Link to="/forgot-password" className="text-xs text-primary hover:underline font-medium">Forgot?</Link>
+                    <label htmlFor="login-password" className="text-[13px] font-semibold text-muted-foreground">Password</label>
+                    <Link to="/forgot-password" className="text-sm text-primary hover:underline font-medium px-2 py-2 -mr-2">Forgot?</Link>
                   </div>
                   <div className="auth-field auth-input mt-1.5 flex items-center gap-2.5 px-4 min-w-0 max-w-full overflow-hidden">
                     <Lock className="w-4 h-4 text-muted-foreground shrink-0" />
-                    <input
+                    <input id="login-password"
                       type={show ? 'text' : 'password'}
                       value={password}
                       onChange={e => setPassword(e.target.value)}
@@ -405,13 +405,13 @@ export default function LoginPage() {
                       onBlur={() => setCaps(false)}
                       placeholder="••••••••"
                       autoComplete="current-password"
-                      className="bg-transparent flex-1 min-w-0 w-full py-3 outline-none text-sm"
+                      className="bg-transparent flex-1 min-w-0 w-full py-3 outline-none text-base"
                     />
                     <button
                       type="button"
                       onClick={() => setShow(!show)}
                       aria-label={show ? 'Hide password' : 'Show password'}
-                      className="p-1 text-muted-foreground hover:text-foreground hover:scale-110 active:scale-90 transition-all"
+                      className="w-10 h-10 shrink-0 flex items-center justify-center text-muted-foreground hover:text-foreground transition-all"
                     >
                       {show ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -440,19 +440,19 @@ export default function LoginPage() {
               {verifyStep && (
                 <form onSubmit={handleVerify} className="mt-4 p-4 rounded-2xl bg-primary/10 border border-primary/20">
                   <p className="text-sm font-semibold">Enter your sign-in code</p>
-                  {verifyMsg && <p className="text-xs text-muted-foreground mt-1">{verifyMsg}</p>}
-                  <input
+                  {verifyMsg && <p role="status" className="text-sm text-muted-foreground mt-1">{verifyMsg}</p>}
+                  <input aria-label="6-digit sign-in code"
                     value={code}
                     onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                     placeholder="6-digit code"
                     inputMode="numeric"
                     autoComplete="one-time-code"
-                    className="auth-input w-full min-w-0 max-w-full mt-3 px-4 py-3 outline-none text-sm text-center tracking-[0.5em]"
+                    className="auth-input w-full min-w-0 max-w-full mt-3 px-4 py-3 outline-none text-base text-center tracking-[0.5em]"
                   />
                   <button disabled={verifyBusy} className="auth-submit-btn w-full py-3 mt-3 rounded-xl text-white font-semibold disabled:opacity-50">
                     {verifyBusy ? 'Verifying...' : 'Verify & sign in'}
                   </button>
-                  <button type="button" disabled={verifyBusy} onClick={handleResend} className="mt-2 text-xs text-primary hover:underline font-medium disabled:opacity-50">
+                  <button type="button" disabled={verifyBusy} onClick={handleResend} className="mt-1 min-h-[40px] px-2 -ml-2 text-sm text-primary hover:underline font-medium disabled:opacity-50">
                     Resend code
                   </button>
                 </form>

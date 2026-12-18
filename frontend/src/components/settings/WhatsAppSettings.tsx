@@ -988,8 +988,8 @@ export function WhatsAppSettings({
             ) : (
               <p className="text-xs text-muted-foreground mt-1">Measuring…</p>
             )}
-            <button onClick={() => { localStorage.clear(); window.location.reload(); }} className="mt-2 w-full flex items-center justify-center gap-2 py-2 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive hover:bg-destructive/20 transition-colors text-sm">
-              <Trash className="w-4 h-4" /> Clear local cache
+            <button onClick={() => { if (window.confirm('Clear local data? This signs you out and removes your app-lock PIN and local settings on this device.')) { localStorage.clear(); window.location.reload(); } }} className="mt-2 w-full flex items-center justify-center gap-2 min-h-[44px] rounded-lg bg-destructive/10 border border-destructive/20 text-destructive hover:bg-destructive/20 transition-colors text-sm">
+              <Trash className="w-4 h-4" /> Clear local data (signs you out)
             </button>
           </div>
           <div>
@@ -1231,17 +1231,17 @@ export function WhatsAppSettings({
       <div className={layout === 'page' ? contentClass : 'flex flex-col h-full min-h-0'}>
         {/* Top bar */}
         <div className="flex items-center gap-1 px-2 py-2 border-b border-[var(--k-border)] sticky top-0 bg-background/95 backdrop-blur z-10 shrink-0">
-          <button onClick={onBack} className="p-2 rounded-full hover:bg-muted transition-colors" aria-label="Back">
+          <button onClick={onBack} className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-muted transition-colors shrink-0" aria-label="Back">
             <ArrowLeft className="w-5 h-5" />
           </button>
           <p className="flex-1 font-bold text-[17px] truncate tracking-tight px-1">{user?.display_name || 'Settings'}</p>
-          <button onClick={() => setSearching((v) => !v)} className="p-2 rounded-full hover:bg-muted transition-colors" aria-label="Search settings">
+          <button onClick={() => { setSearching((v) => !v); setQuery('') }} aria-expanded={searching} className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-muted transition-colors shrink-0" aria-label="Search settings">
             <Search className="w-5 h-5" />
           </button>
-          <button onClick={() => setShowQr(true)} className="p-2 rounded-full hover:bg-muted transition-colors" aria-label="My code">
+          <button onClick={() => setShowQr(true)} className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-muted transition-colors shrink-0" aria-label="My code">
             <QrCode className="w-5 h-5" />
           </button>
-          <button onClick={startEdit} className="p-2 rounded-full hover:bg-muted transition-colors" aria-label="Edit profile">
+          <button onClick={startEdit} className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-muted transition-colors shrink-0" aria-label="Edit profile">
             <Pencil className="w-5 h-5" />
           </button>
         </div>
@@ -1254,12 +1254,13 @@ export function WhatsAppSettings({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search settings…"
-                className="w-full px-4 py-2.5 rounded-full bg-elevated border border-medium outline-none text-sm"
+                aria-label="Search settings"
+                className="w-full px-4 min-h-[44px] rounded-full bg-elevated border border-medium outline-none text-base"
               />
             </div>
           )}
 
-          {notice && <p className="px-4 py-2 text-xs text-muted-foreground border-b border-[var(--k-border)]">{notice}</p>}
+          {notice && <p role="status" aria-live="polite" className="px-4 py-2 text-sm text-muted-foreground border-b border-[var(--k-border)]">{notice}</p>}
 
           {/* Profile header */}
           <div
@@ -1342,6 +1343,7 @@ export function WhatsAppSettings({
               return (
                 <div key={r.id} className={divided ? 'border-t border-[var(--k-border)]' : undefined}>
                   <button
+                    aria-expanded={isOpen}
                     onClick={() => setOpenRow(isOpen ? null : r.id)}
                     className="w-full flex items-center gap-5 px-5 py-[18px] text-left hover:bg-muted/40 transition-colors"
                   >
@@ -1354,7 +1356,7 @@ export function WhatsAppSettings({
                     </span>
                   </button>
                   {isOpen && r.body && (
-                    <div className="px-5 pb-5 pl-[68px]">
+                    <div className="px-4 sm:px-5 pb-5 sm:pl-[68px]">
                       <div className="settings-detail-enter rounded-2xl bg-elevated/60 border border-subtle p-3.5">{r.body}</div>
                     </div>
                   )}
@@ -1366,7 +1368,6 @@ export function WhatsAppSettings({
             )}
           </div>
 
-          <p className="text-center text-xs text-tertiary mt-8 tracking-[0.2em] uppercase">Also from Kryzen</p>
         </div>
       </div>
 

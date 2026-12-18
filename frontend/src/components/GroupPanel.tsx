@@ -318,8 +318,9 @@ export function GroupPanel({ conversation, onClose, onUpdated }: { conversation:
     <div className="h-full flex flex-col bg-card">
       <div className="flex items-center justify-between p-4 border-b">
         <h2 className="font-semibold flex items-center gap-2"><Users className="w-4 h-4"/> {conversation.is_group ? 'Group Info' : 'Contact Info'}</h2>
-        <button onClick={onClose} className="p-2 rounded-full hover:bg-muted"><X className="w-4 h-4"/></button>
+        <button aria-label="Close chat info" title="Close" onClick={onClose} className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-muted"><X className="w-4 h-4"/></button>
       </div>
+      {msg && <p role="status" aria-live="polite" className="mx-4 mt-3 text-sm text-center bg-muted px-3 py-2 rounded-lg shrink-0">{msg}</p>}
       <div className="flex-1 overflow-y-auto p-4 space-y-5">
         <div className="flex flex-col items-center">
           <div className="relative">
@@ -329,15 +330,17 @@ export function GroupPanel({ conversation, onClose, onUpdated }: { conversation:
                 : <Users className="w-8 h-8"/>}
             </div>
             {conversation.is_group && canManage && (
-              <label className={`absolute bottom-0 right-0 w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-md ring-2 ring-card transition active:scale-95 ${uploadingPhoto ? 'opacity-60 pointer-events-none' : 'cursor-pointer hover:bg-primary/90'}`} aria-label="Change group photo">
-                <Camera className="w-4 h-4"/>
-                <input ref={photoRef} type="file" className="hidden" accept="image/*" onChange={handlePhoto} disabled={uploadingPhoto} />
-              </label>
+              <>
+                <button type="button" disabled={uploadingPhoto} onClick={() => photoRef.current?.click()} className="absolute -bottom-1 -right-1 w-10 h-10 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-md ring-2 ring-card transition active:scale-95 disabled:opacity-60 hover:bg-primary/90" aria-label="Change group photo" title="Change group photo">
+                  <Camera className="w-4 h-4"/>
+                </button>
+                <input ref={photoRef} type="file" className="hidden" accept="image/*" onChange={handlePhoto} disabled={uploadingPhoto} aria-hidden="true" tabIndex={-1} />
+              </>
             )}
             {conversation.is_group && canManage && (
               <button
                 onClick={() => setShowArt(true)}
-                className="absolute bottom-0 left-0 w-8 h-8 rounded-full bg-card border border-border flex items-center justify-center shadow-md transition active:scale-95 hover:bg-muted"
+                className="absolute -bottom-1 -left-1 w-10 h-10 rounded-full bg-card border border-border flex items-center justify-center shadow-md transition active:scale-95 hover:bg-muted"
                 aria-label="Generate group icon with AI"
                 title="Generate icon with AI"
               >
@@ -348,42 +351,41 @@ export function GroupPanel({ conversation, onClose, onUpdated }: { conversation:
           <p className="font-semibold mt-2">{conversation.title}</p>
           <p className="text-xs text-muted-foreground">{members.length} members • {myRole} {myRole==='owner' && <Shield className="w-3 h-3 inline"/>}</p>
           <div className="flex gap-2 mt-3 flex-wrap justify-center">
-            <button onClick={handleMute} className={`px-3 py-1.5 rounded-full text-xs flex items-center gap-1 ${muted ? 'bg-amber-500 text-white' : 'bg-muted'}`}>{muted ? <BellOff className="w-3 h-3"/> : <Bell className="w-3 h-3"/>}{muted? 'Muted':'Mute'}</button>
+            <button aria-pressed={muted} onClick={handleMute} className={`px-4 min-h-[40px] rounded-full text-sm flex items-center gap-1 ${muted ? 'bg-amber-500 text-black font-semibold' : 'bg-muted'}`}>{muted ? <BellOff className="w-3 h-3"/> : <Bell className="w-3 h-3"/>}{muted? 'Muted':'Mute'}</button>
             {otherMember && (
-              <button onClick={handleBlockToggle} className={`px-3 py-1.5 rounded-full text-xs flex items-center gap-1 ${blocked ? 'bg-muted' : 'bg-destructive/10 text-destructive'}`} title={blocked ? 'Unblock this contact' : 'Block this contact'}>
+              <button aria-pressed={blocked} onClick={handleBlockToggle} className={`px-4 min-h-[40px] rounded-full text-sm flex items-center gap-1 ${blocked ? 'bg-muted' : 'bg-destructive/10 text-destructive'}`} title={blocked ? 'Unblock this contact' : 'Block this contact'}>
                 <Ban className="w-3 h-3"/>{blocked ? 'Unblock' : 'Block'}
               </button>
             )}
-            <button onClick={handleLeave} className="px-3 py-1.5 rounded-full bg-destructive text-destructive-foreground text-xs flex items-center gap-1"><LogOut className="w-3 h-3"/>Leave</button>
+            <button onClick={handleLeave} className="px-4 min-h-[40px] rounded-full bg-destructive text-destructive-foreground text-sm font-medium flex items-center gap-1"><LogOut className="w-3 h-3"/>Leave</button>
           </div>
         </div>
         <div className="rounded-xl border p-3 space-y-2">
           <h3 className="text-sm font-semibold">Nickname <span className="text-[11px] font-normal text-muted-foreground">(only you see this)</span></h3>
           <div className="flex gap-2">
-            <input
+            <input aria-label="Nickname for this chat"
               value={nick}
               onChange={e=>setNick(e.target.value)}
               placeholder={conversation.title || 'Chat'}
               maxLength={60}
               onKeyDown={e => { if (e.key === 'Enter') saveNick() }}
-              className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-muted border border-transparent focus:bg-background focus:border-primary outline-none text-sm"
+              className="flex-1 min-w-0 px-3 min-h-[44px] rounded-xl bg-muted border border-transparent focus:bg-background focus:border-primary outline-none text-base"
             />
-            <button onClick={saveNick} className="px-4 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-medium shrink-0">Save</button>
+            <button onClick={saveNick} className="px-4 min-h-[44px] rounded-xl bg-primary text-primary-foreground text-sm font-medium shrink-0">Save</button>
           </div>
           <p className="text-[11px] text-muted-foreground">Empty + Save clears it.</p>
         </div>
         {conversation.is_group && (
           <div className="space-y-3">
             <div>
-              <label className="text-xs font-medium">Group Name {!canManage && <span className="text-muted-foreground">(read-only)</span>}</label>
-              <input value={title} onChange={e=>setTitle(e.target.value)} disabled={!canManage} className="w-full mt-1 px-3 py-2 rounded-xl bg-muted border border-transparent focus:bg-background focus:border-primary outline-none text-sm disabled:opacity-60" />
+              <label htmlFor="group-name" className="text-xs font-medium">Group Name {!canManage && <span className="text-muted-foreground">(read-only)</span>}</label>
+              <input id="group-name" value={title} onChange={e=>setTitle(e.target.value)} disabled={!canManage} className="w-full mt-1 px-3 py-2 rounded-xl bg-muted border border-transparent focus:bg-background focus:border-primary outline-none text-sm disabled:opacity-60" />
             </div>
             <div>
-              <label className="text-xs font-medium">Description</label>
-              <textarea value={desc} onChange={e=>setDesc(e.target.value)} disabled={!canManage} rows={2} className="w-full mt-1 px-3 py-2 rounded-xl bg-muted border border-transparent focus:bg-background focus:border-primary outline-none text-sm disabled:opacity-60" />
+              <label htmlFor="group-description" className="text-xs font-medium">Description</label>
+              <textarea id="group-description" value={desc} onChange={e=>setDesc(e.target.value)} disabled={!canManage} rows={2} className="w-full mt-1 px-3 py-2 rounded-xl bg-muted border border-transparent focus:bg-background focus:border-primary outline-none text-sm disabled:opacity-60" />
             </div>
-            <button onClick={handleUpdate} disabled={!canManage} className="w-full py-2 rounded-xl bg-primary text-primary-foreground text-sm font-medium disabled:opacity-50">Save</button>
-            {msg && <p className="text-xs text-center bg-muted py-1.5 rounded-lg">{msg}</p>}
+            <button onClick={handleUpdate} disabled={!canManage} className="w-full min-h-[44px] py-2 rounded-xl bg-primary text-primary-foreground text-sm font-medium disabled:opacity-50">Save</button>
           </div>
         )}
         {conversation.is_group && canManage && (
@@ -395,15 +397,15 @@ export function GroupPanel({ conversation, onClose, onUpdated }: { conversation:
               <>
                 <p className="text-xs px-2 py-1.5 rounded-lg bg-muted break-all select-all">{inviteLink}</p>
                 <div className="flex gap-2">
-                  <button onClick={handleInviteCopy} disabled={inviteBusy} className="flex-1 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-medium disabled:opacity-50 flex items-center justify-center gap-1">{copied ? <Check className="w-3 h-3"/> : <Copy className="w-3 h-3"/>}{copied ? 'Copied!' : 'Copy link'}</button>
-                  <button onClick={handleInviteShare} disabled={inviteBusy} title="Share invite to other apps" className="px-2.5 py-1.5 rounded-lg bg-muted hover:bg-accent text-xs flex items-center gap-1 disabled:opacity-50"><Share2 className="w-3 h-3"/>Share</button>
-                  <button onClick={handleInviteNew} disabled={inviteBusy} title="New link (old one stops working)" className="px-2.5 py-1.5 rounded-lg bg-muted hover:bg-accent text-xs flex items-center gap-1 disabled:opacity-50"><RefreshCw className="w-3 h-3"/>New</button>
+                  <button onClick={handleInviteCopy} disabled={inviteBusy} className="flex-1 min-h-[40px] rounded-lg bg-primary text-primary-foreground text-sm font-medium disabled:opacity-50 flex items-center justify-center gap-1">{copied ? <Check className="w-3 h-3"/> : <Copy className="w-3 h-3"/>}{copied ? 'Copied!' : 'Copy link'}</button>
+                  <button onClick={handleInviteShare} disabled={inviteBusy} title="Share invite to other apps" className="px-3 min-h-[40px] rounded-lg bg-muted hover:bg-accent text-sm flex items-center gap-1 disabled:opacity-50"><Share2 className="w-3 h-3"/>Share</button>
+                  <button onClick={handleInviteNew} disabled={inviteBusy} title="New link (old one stops working)" className="px-3 min-h-[40px] rounded-lg bg-muted hover:bg-accent text-sm flex items-center gap-1 disabled:opacity-50"><RefreshCw className="w-3 h-3"/>New</button>
                   <button onClick={handleInviteDisable} disabled={inviteBusy} title="Disable invite link" className="px-2.5 py-1.5 rounded-lg bg-destructive/10 text-destructive hover:bg-destructive hover:text-destructive-foreground text-xs disabled:opacity-50">Off</button>
                 </div>
                 <p className="text-[11px] text-muted-foreground">Anyone with the link joins instantly. New link kills the old one.</p>
               </>
             ) : (
-              <button onClick={handleInviteNew} disabled={inviteBusy} className="w-full py-2 rounded-xl bg-primary text-primary-foreground text-xs font-medium disabled:opacity-50 flex items-center justify-center gap-1"><Link2 className="w-3 h-3"/>Create invite link</button>
+              <button onClick={handleInviteNew} disabled={inviteBusy} className="w-full min-h-[44px] py-2 rounded-xl bg-primary text-primary-foreground text-xs font-medium disabled:opacity-50 flex items-center justify-center gap-1"><Link2 className="w-3 h-3"/>Create invite link</button>
             )}
           </div>
         )}
@@ -412,7 +414,7 @@ export function GroupPanel({ conversation, onClose, onUpdated }: { conversation:
             <h3 className="text-sm font-semibold flex items-center gap-1.5"><Shield className="w-4 h-4"/>Send permissions</h3>
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs text-muted-foreground flex-1">{announceOnly ? 'Only admins can send (announcement mode)' : 'All members can send'}</p>
-              <button onClick={handleAnnounceToggle} disabled={!canManage || announceBusy} className={`px-3 py-1.5 rounded-full text-xs font-medium disabled:opacity-50 ${announceOnly ? 'bg-amber-500 text-white' : 'bg-muted'}`}>{announceBusy ? '…' : announceOnly ? 'Admins only: ON' : 'Admins only: OFF'}</button>
+              <button onClick={handleAnnounceToggle} disabled={!canManage || announceBusy} className={`px-3 py-1.5 rounded-full text-xs font-medium disabled:opacity-50 ${announceOnly ? 'bg-amber-500 text-black font-semibold' : 'bg-muted'}`}>{announceBusy ? '…' : announceOnly ? 'Admins only: ON' : 'Admins only: OFF'}</button>
             </div>
             {!canManage && <p className="text-[11px] text-muted-foreground">Only admins can change this.</p>}
           </div>
@@ -469,7 +471,7 @@ export function GroupPanel({ conversation, onClose, onUpdated }: { conversation:
                   ) : null}
                 </p>
                 {canManage && (
-                  <button onClick={handleReveal} disabled={santaBusy} className="w-full py-2 rounded-xl bg-amber-500 text-white text-xs font-medium disabled:opacity-50">
+                  <button onClick={handleReveal} disabled={santaBusy} className="w-full py-2 rounded-xl bg-amber-500 text-black font-semibold text-xs font-medium disabled:opacity-50">
                     {santaBusy ? 'Working…' : 'Reveal all matches'}
                   </button>
                 )}
@@ -486,7 +488,7 @@ export function GroupPanel({ conversation, onClose, onUpdated }: { conversation:
                   maxLength={200}
                   className="w-full px-3 py-2 rounded-xl bg-muted border border-transparent focus:bg-background focus:border-primary outline-none text-sm"
                 />
-                <button onClick={handleDraw} disabled={santaBusy} className="w-full py-2 rounded-xl bg-primary text-primary-foreground text-xs font-medium disabled:opacity-50">
+                <button onClick={handleDraw} disabled={santaBusy} className="w-full min-h-[44px] py-2 rounded-xl bg-primary text-primary-foreground text-xs font-medium disabled:opacity-50">
                   {santaBusy ? 'Shuffling…' : 'Start draw'}
                 </button>
                 <p className="text-[11px] text-muted-foreground">Everyone gets a secret DM. Needs 3+ players.</p>
@@ -516,7 +518,7 @@ export function GroupPanel({ conversation, onClose, onUpdated }: { conversation:
                   {m.avatar_url ? <img src={m.avatar_url} className="w-full h-full object-cover" alt=""/> : m.display_name[0]}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium truncate">{m.display_name} {m.role==='owner' && <span className="text-[10px] px-1 py-0.5 rounded bg-amber-500 text-white ml-1">OWNER</span>} {m.role==='admin' && <span className="text-[10px] px-1 py-0.5 rounded bg-blue-500 text-white ml-1">ADMIN</span>}</p>
+                  <p className="text-sm font-medium truncate">{m.display_name} {m.role==='owner' && <span className="text-[11px] px-1.5 py-0.5 rounded bg-amber-500 text-black font-semibold ml-1">OWNER</span>} {m.role==='admin' && <span className="text-[11px] px-1.5 py-0.5 rounded bg-blue-600 text-white ml-1">ADMIN</span>}</p>
                   <p className="text-xs text-muted-foreground truncate">@{m.username} {m.is_online ? '• Online' : ''}</p>
                 </div>
                 {myRole==='owner' && m.role!=='owner' && m.user_id!==user?.id && (
@@ -530,7 +532,7 @@ export function GroupPanel({ conversation, onClose, onUpdated }: { conversation:
                     </button>
                     <button
                       onClick={()=>handleTransfer(m.user_id, m.display_name)}
-                      className="px-2 py-1 rounded-full bg-amber-500/10 text-amber-600 text-[11px] font-medium hover:bg-amber-500 hover:text-white"
+                      className="px-2 py-1 rounded-full bg-amber-500/10 text-amber-600 text-[11px] font-medium hover:bg-amber-500 hover:text-black"
                       title="Transfer ownership to this member"
                     >
                       Transfer

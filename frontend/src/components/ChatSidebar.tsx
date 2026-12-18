@@ -210,40 +210,40 @@ export function ChatSidebar({
             <>
               <div className="fixed inset-0 z-10" onClick={closeMenu} />
               <div className="absolute right-0 top-full mt-2 w-52 rounded-xl kryzen-dropdown-glass py-1 z-20 text-sm max-h-[70vh] overflow-y-auto" role="menu">
-                <button role="menuitem" onClick={menuFire(() => setShowNewGroup(true))} className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2.5">
+                <button role="menuitem" onClick={menuFire(() => setShowNewGroup(true))} className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2.5 min-h-[44px]">
                   <Users className="w-4 h-4 text-primary" />
                   New group
                 </button>
                 {onNotifications && (
-                  <button role="menuitem" onClick={menuFire(onNotifications)} className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2.5">
+                  <button role="menuitem" onClick={menuFire(onNotifications)} className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2.5 min-h-[44px]">
                     <Bell className="w-4 h-4 text-primary" />
                     Notifications
                   </button>
                 )}
                 {onSaved && (
-                  <button role="menuitem" onClick={menuFire(onSaved)} className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2.5">
+                  <button role="menuitem" onClick={menuFire(onSaved)} className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2.5 min-h-[44px]">
                     <Bookmark className="w-4 h-4 text-primary" />
                     Saved messages
                   </button>
                 )}
                 {onHighlights && (
-                  <button role="menuitem" onClick={menuFire(onHighlights)} className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2.5">
+                  <button role="menuitem" onClick={menuFire(onHighlights)} className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2.5 min-h-[44px]">
                     <Star className="w-4 h-4 text-primary" />
                     Highlights
                   </button>
                 )}
                 {onSettings && (
-                  <button role="menuitem" onClick={menuFire(onSettings)} className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2.5">
+                  <button role="menuitem" onClick={menuFire(onSettings)} className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2.5 min-h-[44px]">
                     <Settings className="w-4 h-4 text-primary" />
                     Settings
                   </button>
                 )}
-                <button role="menuitem" onClick={menuFire(() => setShowBroadcasts(true))} className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2.5">
+                <button role="menuitem" onClick={menuFire(() => setShowBroadcasts(true))} className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2.5 min-h-[44px]">
                   <Megaphone className="w-4 h-4 text-primary" />
                   Broadcast lists
                 </button>
                 {lockEnabled && (
-                  <button role="menuitem" onClick={menuFire(lockNow)} className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2.5">
+                  <button role="menuitem" onClick={menuFire(lockNow)} className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2.5 min-h-[44px]">
                     <Lock className="w-4 h-4 text-primary" />
                     Lock now
                   </button>
@@ -367,14 +367,14 @@ export function ChatSidebar({
                 <input
                   value={groupTitle}
                   onChange={e => setGroupTitle(e.target.value)}
-                  placeholder="Group name"
+                  placeholder="Group name" aria-label="Group name"
                   className="w-full px-3 py-2.5 rounded-xl bg-elevated border border-medium outline-none text-sm"
                 />
                 <div className="flex flex-wrap gap-1.5">
                   {groupMembers.map((m: any) => (
-                    <span key={m.id} className="px-2.5 py-1 rounded-full gradient-primary text-white text-xs flex items-center gap-1">
+                    <span key={m.id} className="pl-3 pr-1 py-0.5 rounded-full gradient-primary text-white text-xs flex items-center gap-1">
                       {m.display_name}
-                      <button onClick={() => setGroupMembers(gm => gm.filter((x: any) => x.id !== m.id))}>×</button>
+                      <button onClick={() => setGroupMembers(gm => gm.filter((x: any) => x.id !== m.id))} aria-label={`Remove ${m.display_name || m.username || 'member'}`} title="Remove member" className="w-9 h-9 -my-1 flex items-center justify-center rounded-full text-white/90 hover:bg-white/15"><span aria-hidden="true">×</span></button>
                     </span>
                   ))}
                 </div>

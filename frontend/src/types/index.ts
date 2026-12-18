@@ -19,6 +19,7 @@ export interface ConversationMember {
   avatar_url?: string | null;
   role: string;
   is_online?: boolean;
+  last_seen?: string | null;
 }
 
 export interface LastMessage {

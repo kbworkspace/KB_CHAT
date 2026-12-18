@@ -325,22 +325,22 @@ export function CommunitiesPanel({
             <ArrowLeft className="w-5 h-5" />
           </button>
           <p className="font-semibold text-[15px] flex-1 truncate">Community</p>
-          <div className="relative">
-            <button onClick={() => setMenuOpen((v) => !v)} className="p-2 rounded-full hover:bg-muted transition-colors touch-44" aria-label="Community menu">
+          {isOwner && (<div className="relative">
+            <button aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)} className="p-2 rounded-full hover:bg-muted transition-colors touch-44" aria-label="Community menu">
               <MoreVertical className="w-5 h-5" />
             </button>
             {menuOpen && isOwner && (
               <>
                 <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
                 <div className="absolute right-0 top-full mt-1 w-48 rounded-xl border border-border bg-card kryzen-dropdown-glass shadow-2xl py-1 z-30 text-sm text-foreground overflow-hidden">
-                  <button onClick={() => remove(c.id)} className="w-full text-left px-3 py-2 hover:bg-muted text-destructive flex items-center gap-2">
+                  <button onClick={() => remove(c.id)} className="w-full text-left px-3 min-h-[44px] hover:bg-muted text-destructive flex items-center gap-2">
                     <Trash2 className="w-4 h-4" /> Delete community
                   </button>
                 </div>
               </>
             )}
-          </div>
-          <button onClick={onClose} className="p-2 rounded-full hover:bg-muted transition-colors touch-44" aria-label="Close">
+          </div>)}
+          <button onClick={onClose} className="p-2 rounded-full hover:bg-muted transition-colors touch-44" aria-label="Close communities">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -794,7 +794,7 @@ export function CommunitiesPanel({
             <p className="text-[13px] text-muted-foreground mt-1 max-w-[240px] mx-auto">
               Check your connection and try again — nothing was lost.
             </p>
-            <button onClick={load} className="mt-4 px-5 py-2.5 rounded-full bg-emerald-500 text-white text-sm font-semibold shadow-lg transition-all active:scale-95">
+            <button onClick={load} className="mt-4 px-5 py-2.5 rounded-full bg-emerald-500 text-black text-sm font-semibold shadow-lg transition-all active:scale-95">
               Retry
             </button>
           </div>
@@ -807,7 +807,7 @@ export function CommunitiesPanel({
             <p className="text-[13px] text-muted-foreground mt-1 max-w-[240px] mx-auto">
               Join communities built around the things you care about.
             </p>
-            <button onClick={() => setWizard({ step: 1, name: '', desc: '' })} className="mt-4 px-5 py-2.5 rounded-full bg-emerald-500 text-white text-sm font-semibold shadow-lg transition-all active:scale-95">
+            <button onClick={() => setWizard({ step: 1, name: '', desc: '' })} className="mt-4 px-5 py-2.5 rounded-full bg-emerald-500 text-black text-sm font-semibold shadow-lg transition-all active:scale-95">
               Start a community
             </button>
           </div>
@@ -817,7 +817,7 @@ export function CommunitiesPanel({
               <div className="py-10 text-center px-8">
                 <p className="text-[15px] font-semibold">Nothing matches “{query}”</p>
                 <p className="text-[13px] text-muted-foreground mt-1">Try a different search — or start the community yourself.</p>
-                <button onClick={() => { setWizard({ step: 1, name: query, desc: '' }); setQuery('') }} className="mt-4 px-5 py-2.5 rounded-full bg-emerald-500 text-white text-sm font-semibold transition-all active:scale-95">
+                <button onClick={() => { setWizard({ step: 1, name: query, desc: '' }); setQuery('') }} className="mt-4 px-5 py-2.5 rounded-full bg-emerald-500 text-black text-sm font-semibold transition-all active:scale-95">
                   Create “{query.trim().slice(0, 24)}”
                 </button>
               </div>
@@ -831,7 +831,7 @@ export function CommunitiesPanel({
               <div className="py-10 text-center px-8">
                 <p className="text-[15px] font-semibold">You own no communities yet</p>
                 <p className="text-[13px] text-muted-foreground mt-1">Communities you create will live here.</p>
-                <button onClick={() => setWizard({ step: 1, name: '', desc: '' })} className="mt-4 px-5 py-2.5 rounded-full bg-emerald-500 text-white text-sm font-semibold transition-all active:scale-95">
+                <button onClick={() => setWizard({ step: 1, name: '', desc: '' })} className="mt-4 px-5 py-2.5 rounded-full bg-emerald-500 text-black text-sm font-semibold transition-all active:scale-95">
                   Create one
                 </button>
               </div>
@@ -957,12 +957,12 @@ export function CommunitiesPanel({
                 <button
                   onClick={() => wizard.name.trim() && setWizard({ ...wizard, step: wizard.step + 1 })}
                   disabled={!wizard.name.trim()}
-                  className="flex-1 py-2.5 rounded-xl bg-emerald-500 text-white text-sm font-semibold disabled:opacity-50"
+                  className="flex-1 py-2.5 rounded-xl bg-emerald-500 text-black text-sm font-semibold disabled:opacity-50"
                 >
                   Continue
                 </button>
               ) : (
-                <button onClick={create} disabled={creating} className="flex-1 py-2.5 rounded-xl bg-emerald-500 text-white text-sm font-semibold disabled:opacity-50">
+                <button onClick={create} disabled={creating} className="flex-1 py-2.5 rounded-xl bg-emerald-500 text-black text-sm font-semibold disabled:opacity-50">
                   {creating ? 'Creating…' : 'Create community'}
                 </button>
               )}

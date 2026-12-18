@@ -31,13 +31,13 @@ export default function PrivacyCenter() {
     setSaving(false)
   }
 
-  if (loading) return <div className="p-4 text-sm text-gray-400">Loading...</div>
-  if (!settings) return <div className="p-4 text-sm text-gray-400">Failed to load</div>
+  if (loading) return <div className="p-4 text-sm text-muted-foreground">Loading...</div>
+  if (!settings) return <div className="p-4 text-sm text-muted-foreground">Failed to load</div>
 
   const Select = ({ label, value, options, onChange }: { label: string; value: string; options: { v: string; l: string }[]; onChange: (v: string) => void }) => (
     <div className="flex items-center justify-between py-2">
       <span className="text-sm">{label}</span>
-      <select value={value} onChange={e => onChange(e.target.value)} className="input text-sm py-1 px-2 w-32">
+      <select aria-label={label} value={value} onChange={e => onChange(e.target.value)} className="input text-sm min-h-[40px] px-2 w-36">
         {options.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}
       </select>
     </div>
@@ -46,8 +46,9 @@ export default function PrivacyCenter() {
   const Toggle = ({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) => (
     <div className="flex items-center justify-between py-2">
       <span className="text-sm">{label}</span>
-      <button onClick={() => onChange(!value)} className={`w-10 h-5 rounded-full transition-colors relative ${value ? 'bg-[var(--primary)]' : 'bg-gray-500'}`}>
-        <div className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${value ? 'left-5' : 'left-0.5'}`} />
+      <button role="switch" aria-checked={value} aria-label={label} onClick={() => onChange(!value)} className="w-12 h-10 rounded-full relative shrink-0">
+        <span aria-hidden="true" className={`absolute left-1 right-1 top-1/2 -translate-y-1/2 h-6 rounded-full transition-colors ${value ? 'bg-[var(--primary)]' : 'bg-gray-500'}`} />
+        <span aria-hidden="true" className={`absolute top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-white shadow transition-all ${value ? 'left-6' : 'left-1.5'}`} />
       </button>
     </div>
   )
@@ -58,7 +59,7 @@ export default function PrivacyCenter() {
     <div className="space-y-4 p-4">
       <div className="flex items-center justify-between">
         <h3 className="font-semibold text-sm">Privacy Center</h3>
-        {saving && <span className="text-xs text-gray-400">Saving...</span>}
+        {saving && <span className="text-xs text-muted-foreground">Saving...</span>}
       </div>
       <div className="space-y-1 divide-y divide-[var(--border)]">
         <Select label="Last Seen" value={settings.last_seen_visible} options={visOpts} onChange={v => update('last_seen_visible', v)} />
