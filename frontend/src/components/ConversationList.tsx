@@ -73,6 +73,7 @@ function ConversationItemInner({ conv, active, onClick, isTyping, currentUserId,
         <div className="conv-top-row">
           <span className="conv-name">
             {title}
+            {isGroup && <span className="ml-1.5 align-middle text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground">Group</span>}
             {isMuted && <BellOff className="w-3 h-3 opacity-40 inline ml-1" />}
             {isPinned && <Pin className="w-3 h-3 opacity-40 inline ml-1" />}
           </span>

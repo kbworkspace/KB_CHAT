@@ -65,6 +65,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
       return
     }
     setShowRewrite(false)
+    setShowMore(false)
     setRewriteBusy(true)
     try {
       const st: any = await aiApi.status().catch(() => null)
@@ -133,6 +134,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
       onSend(`🎮TTT:new\n${name} started tic-tac-toe — tap a square to join as O!`, undefined, 'text')
     }
     setShowGames(false)
+    setShowMore(false)
   }
 
   const sendWatchRoom = () => {
@@ -146,9 +148,11 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
     setWatchUrl('')
     setShowWatchInput(false)
     setShowGames(false)
+    setShowMore(false)
   }
 
-  // Extra actions: inline on desktop, behind ＋ on mobile.
+  // Extra actions live behind the ＋ menu at every width so typing
+  // always gets most of the composer row (premium hierarchy).
   const renderExtras = () => (
     <>
       {/* View-once: burns after first view (1-1 text only) */}
@@ -185,7 +189,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
         {showEffects && (
           <div className="fixed left-1/2 -translate-x-1/2 bottom-40 z-40 w-52 max-w-[calc(100vw-24px)] rounded-2xl border bg-card p-1.5 shadow-xl">
             <button
-              onClick={() => { setEffect(null); setShowEffects(false) }}
+              onClick={() => { setEffect(null); setShowEffects(false); setShowMore(false) }}
               className={`w-full text-left px-3 py-2 rounded-xl text-sm hover:bg-muted flex items-center gap-2 ${!effect ? 'text-primary font-medium' : ''}`}
             >
               <span className="w-5 text-center">🚫</span> None
@@ -193,7 +197,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
             {EFFECT_OPTIONS.map(o => (
               <button
                 key={o.kind}
-                onClick={() => { setEffect(o.kind); setShowEffects(false) }}
+                onClick={() => { setEffect(o.kind); setShowEffects(false); setShowMore(false) }}
                 className={`w-full text-left px-3 py-2 rounded-xl text-sm hover:bg-muted flex items-center gap-2 ${effect === o.kind ? 'text-primary font-medium' : ''}`}
               >
                 <span className="w-5 text-center text-base">{o.emoji}</span> {o.label}
@@ -562,6 +566,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
 
   const handleLiveShare = (minutes: number) => {
     setShowLive(false)
+    setShowMore(false)
     if (disabled || sharingLive) return
     if (!('geolocation' in navigator)) {
       setUploadError('Geolocation not supported in this browser')
@@ -752,7 +757,8 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
         />
       )}
       {showMore && (
-        <div data-testid="more-actions-sheet" className="absolute bottom-full left-2 right-2 z-30 mb-2 rounded-2xl border bg-card p-2 shadow-xl flex flex-wrap items-center gap-1">
+        <div data-testid="more-actions-sheet" role="menu" aria-label="More actions" className="absolute bottom-full left-2 right-2 z-30 mb-2 rounded-2xl border bg-card p-2 shadow-xl flex flex-wrap items-center gap-1">
+          <span className="w-full px-2 pt-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">More actions</span>
           {renderExtras()}
         </div>
       )}
@@ -763,6 +769,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
           disabled={uploading}
           className="composer-action-btn"
           aria-label="Attach file"
+          title="Attach file"
         >
           <Paperclip className="w-5 h-5" />
         </button>
@@ -776,26 +783,33 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
           onKeyDown={handleKeyDown}
           placeholder={viewOnce ? 'View-once message… burns after first view' : 'Type a message...'}
           rows={1}
-          className="composer-textarea"
+          className="composer-textarea flex-1 min-w-0"
+          aria-label="Type a message"
           style={{ background: 'rgba(20,20,42,0.8)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 20, color: '#f0f0ff', boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.03), 0 2px 8px rgba(0,0,0,0.2)' }}
           disabled={disabled || uploading}
         />
 
         {/* Right side buttons */}
-        <button onClick={() => openMedia('emoji')} className="composer-action-btn" aria-label="Emoji">
+        <button onClick={() => openMedia('emoji')} className="composer-action-btn" aria-label="Emoji" title="Emoji">
           <Smile className="w-5 h-5" />
         </button>
-        {/* Extra actions: inline on desktop… */}
-        <div className="hidden sm:flex sm:items-center">{renderExtras()}</div>
-        {/* …behind ＋ on mobile: attach, typing, emoji, voice stay in the row.
-            NOTE: the sheet lives on the composer wrapper (see below), NOT
+        {/* Secondary actions stay behind ＋ at every width: attach, typing,
+            emoji and voice/send are the only always-visible controls, so
+            the textbox can never be squeezed by a row of icons.
+            NOTE: the sheet lives on the composer wrapper (above), NOT
             inside this tiny button box — anchoring left/right insets here
             collapses it into a thin vertical strip over the messages. */}
-        <div className="sm:hidden">
-          <button onClick={() => { setShowMore(v => !v); setShowMedia(false); closeSubPopups() }} className="composer-action-btn" aria-label="More actions" title="More actions">
-            <Plus className="w-5 h-5" />
-          </button>
-        </div>
+        <button
+          onClick={() => { setShowMore(v => !v); setShowMedia(false); closeSubPopups() }}
+          className="composer-action-btn"
+          aria-label="More actions"
+          aria-haspopup="menu"
+          aria-expanded={showMore}
+          title="More actions"
+          style={(viewOnce || passport || effect || sharingLive) ? { color: 'var(--accent-secondary)', background: 'var(--accent-subtle)' } : undefined}
+        >
+          <Plus className="w-5 h-5" />
+        </button>
 
         {/* Voice recorder - shown when empty, send when has text */}
         {text.trim() ? (
@@ -805,6 +819,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
             className="composer-send-btn"
             style={{ background: 'linear-gradient(135deg, var(--accent-primary), var(--accent-secondary))', boxShadow: '0 4px 20px var(--accent-glow), 0 0 0 1px var(--border-accent)' }}
             aria-label="Send message"
+            title="Send message"
           >
             <Send className="w-5 h-5" />
             {sending && (

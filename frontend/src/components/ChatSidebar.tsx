@@ -271,16 +271,32 @@ export function ChatSidebar({
         </button>
       </div>
 
-      {/* Search */}
+      {/* Search: one prominent filter field. Global search (people,
+          messages, chats) is an icon beside it on desktop — not a second
+          full-width pseudo-input stacked below. Mobile already has the
+          global-search icon in the header above. */}
       {!showContacts && !showSaved && !showCalls && !showBroadcasts && !showCommunities && !showChannels && (
-        <div className="search-bar" style={{ background: 'rgba(20,20,42,0.6)', border: '1px solid rgba(255,255,255,0.06)', backdropFilter: 'blur(12px)', boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.02)' }}>
-          <Search className="w-4 h-4 text-tertiary" />
-          <input
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            placeholder={activeTab === 'groups' ? 'Search groups...' : 'Search conversations...'}
-            aria-label={activeTab === 'groups' ? 'Search groups' : 'Search conversations'}
-          />
+        <div className="flex items-center">
+          <div className="search-bar flex-1 min-w-0" style={{ background: 'rgba(20,20,42,0.6)', border: '1px solid rgba(255,255,255,0.06)', backdropFilter: 'blur(12px)', boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.02)' }}>
+            <Search className="w-4 h-4 text-tertiary shrink-0" />
+            <input
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              placeholder={activeTab === 'groups' ? 'Search groups...' : 'Search conversations...'}
+              aria-label={activeTab === 'groups' ? 'Search groups' : 'Search conversations'}
+              className="min-w-0"
+            />
+          </div>
+          {onSearch && (
+            <button
+              onClick={onSearch}
+              aria-label="Global search"
+              title="Search people, messages, chats…"
+              className="hidden lg:flex w-11 h-11 items-center justify-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground transition-colors shrink-0 mr-3"
+            >
+              <Search className="w-5 h-5" />
+            </button>
+          )}
         </div>
       )}
 
@@ -305,20 +321,6 @@ export function ChatSidebar({
               </button>
             )
           })}
-        </div>
-      )}
-
-      {/* Desktop global-search entry (mobile header is hidden on desktop) */}
-      {onSearch && !showContacts && !showSaved && !showCalls && !showBroadcasts && !showCommunities && !showChannels && (
-        <div className="hidden lg:flex px-3 pb-1">
-          <button
-            onClick={onSearch}
-            aria-label="Global search"
-            className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-muted hover:bg-accent transition-colors text-sm text-muted-foreground min-h-[44px]"
-          >
-            <Search className="w-4 h-4 shrink-0" />
-            <span className="flex-1 text-left truncate">Search people, messages, chats…</span>
-          </button>
         </div>
       )}
 

@@ -220,7 +220,7 @@ export function AgentPanel({
         <div className="flex items-center gap-3">
           <AiFace size={32} state={loading ? 'thinking' : 'idle'} label="Assistant" />
           <div>
-            <h2 className="text-sm font-semibold">KB-CHAT Assistant</h2>
+            <h2 className="text-sm font-semibold">Kryzen Assistant</h2>
             <p className="text-[10px] text-muted-foreground flex items-center gap-1">
               <span
                 title={live ? 'Connected to a live AI model' : 'Answering from built-in tips (set AI_PROVIDER + key on the server for live AI)'}
@@ -256,7 +256,7 @@ export function AgentPanel({
           <div className="flex flex-col items-center justify-center h-full text-center space-y-3 opacity-60">
             <AiFace size={48} state="idle" />
             <div>
-              <p className="text-sm font-medium">Hi! How can I help you with KB-CHAT?</p>
+              <p className="text-sm font-medium">Hi! How can I help you with Kryzen?</p>
               <p className="text-xs text-muted-foreground mt-1">Ask me about features, settings, or troubleshooting</p>
             </div>
             <div className="flex flex-wrap gap-1.5 justify-center max-w-xs">
@@ -369,7 +369,7 @@ export function AgentPanel({
                 send()
               }
             }}
-            placeholder="Ask me anything about KB-CHAT..."
+            placeholder="Ask me anything about Kryzen..."
             rows={1}
             className="flex-1 resize-none px-3 py-2 rounded-xl bg-secondary text-sm outline-none focus:ring-2 focus:ring-ring max-h-24"
             disabled={loading}

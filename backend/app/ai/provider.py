@@ -21,14 +21,14 @@ class AIProvider(ABC):
 
 
 class ServiceProvider(AIProvider):
-    """Service AI agent for KB-CHAT users. Provides help, how-to guides, troubleshooting, and proactive tips."""
+    """Service AI agent for Kryzen users. Provides help, how-to guides, troubleshooting, and proactive tips."""
 
     # Knowledge base: user-facing how-to guides and troubleshooting
     HELP_TOPICS = {
         "getting_started": {
             "keywords": ["start", "begin", "new", "first time", "setup", "onboard"],
             "response": (
-                "Welcome to KB-CHAT! 🎉 Here's how to get started:\n\n"
+                "Welcome to Kryzen! 🎉 Here's how to get started:\n\n"
                 "1. **Create an account** — Sign up with your email and password\n"
                 "2. **Add contacts** — Search for people by username or email\n"
                 "3. **Start a chat** — Click the + button or select a contact\n"
@@ -363,7 +363,7 @@ class ServiceProvider(AIProvider):
         "saved_messages_search": {
             "keywords": ["search", "find", "look for", "where is", "locate"],
             "response": (
-                "**Finding Things in KB-CHAT**\n\n"
+                "**Finding Things in Kryzen**\n\n"
                 "🔍 **Global Search** (top of sidebar):\n"
                 "• Search messages across all chats\n"
                 "• Filter by: text, images, files, links\n"
@@ -590,9 +590,9 @@ class ServiceProvider(AIProvider):
         import random
 
         greetings = [
-            "Hey there! 👋 How can I help you with KB-CHAT today?",
-            "Hi! 😊 What would you like to know about KB-CHAT?",
-            "Hello! I'm your KB-CHAT assistant. Ask me anything!",
+            "Hey there! 👋 How can I help you with Kryzen today?",
+            "Hi! 😊 What would you like to know about Kryzen?",
+            "Hello! I'm your Kryzen assistant. Ask me anything!",
             "Welcome! Need help with a feature or having an issue?",
         ]
         return random.choice(greetings)
@@ -668,7 +668,7 @@ class ServiceProvider(AIProvider):
         # Proactive tip request
         if self._is_proactive_request(user_msg):
             tips = "\n\n".join(self.PROACTIVE_TIPS[:3])
-            return f"Here are some KB-CHAT tips you might not know:\n\n{tips}"
+            return f"Here are some Kryzen tips you might not know:\n\n{tips}"
 
         # Topic matching
         topic = self._match_topic(user_msg)
@@ -679,7 +679,7 @@ class ServiceProvider(AIProvider):
 
         # General help
         return (
-            "I'm here to help with KB-CHAT! 😊 You can ask me things like:\n\n"
+            "I'm here to help with Kryzen! 😊 You can ask me things like:\n\n"
             "• **'How do I create a group?'**\n"
             "• **'How do video calls work?'**\n"
             "• **'How do I mute notifications?'**\n"
