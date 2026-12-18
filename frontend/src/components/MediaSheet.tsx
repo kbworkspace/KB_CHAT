@@ -1,5 +1,5 @@
 import { useRef, useState, lazy, Suspense } from 'react'
-import { Smile, X } from 'lucide-react'
+import { Smile, Sticker, Palette, X } from 'lucide-react'
 import type { EmojiClickData, Theme as EmojiTheme } from 'emoji-picker-react'
 import StickerPicker from './StickerPicker'
 import { GifPicker } from './GifPicker'
@@ -47,8 +47,8 @@ export function MediaSheet({
   const tabs: { id: MediaTab; label: string; icon: React.ReactNode }[] = [
     { id: 'emoji', label: 'Emoji', icon: <Smile className="w-5 h-5" /> },
     { id: 'gif', label: 'GIF', icon: <span className="text-[11px] font-black tracking-tight">GIF</span> },
-    { id: 'sticker', label: 'Stickers', icon: <span className="text-xl leading-none">🤪</span> },
-    { id: 'meme', label: 'Make a meme', icon: <span className="text-xl leading-none">🎨</span> },
+    { id: 'sticker', label: 'Stickers', icon: <Sticker className="w-5 h-5" /> },
+    { id: 'meme', label: 'Make a meme', icon: <Palette className="w-5 h-5" /> },
   ]
 
   return (

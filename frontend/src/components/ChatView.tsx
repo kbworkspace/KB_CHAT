@@ -1091,8 +1091,8 @@ export function ChatView({
                 return (
                   <div key={item.key} className="min-w-0 max-w-full overflow-x-clip">
                     {dateSep}
-                    <div className="mb-3 px-2 sm:px-4 min-w-0 max-w-full overflow-hidden">
-                      <p className="text-[11px] font-semibold text-primary mb-1">📊 Poll • {poll.creator_name || 'Unknown'}</p>
+                    <div className="mb-3 px-2 sm:px-4 min-w-0 w-full max-w-[26rem] overflow-hidden">
+                      <p className="text-[11px] font-semibold text-primary mb-1 truncate">📊 Poll • {poll.creator_name || 'Unknown'}</p>
                       <PollCard poll={poll} userId={user?.id} onVote={handlePollVote} onDelete={handlePollDelete} onClosePoll={handlePollClose} />
                     </div>
                   </div>
@@ -1103,8 +1103,8 @@ export function ChatView({
                 return (
                   <div key={item.key} className="min-w-0 max-w-full overflow-x-clip">
                     {dateSep}
-                    <div className="mb-3 px-2 sm:px-4 min-w-0 max-w-full overflow-hidden">
-                      <p className="text-[11px] font-semibold text-primary mb-1">📅 Event • {ev.creator_name || 'Unknown'}</p>
+                    <div className="mb-3 px-2 sm:px-4 min-w-0 w-full max-w-[26rem] overflow-hidden">
+                      <p className="text-[11px] font-semibold text-primary mb-1 truncate">📅 Event • {ev.creator_name || 'Unknown'}</p>
                       <EventCard ev={ev} userId={user?.id ?? 0} onRespond={handleEventRespond} />
                     </div>
                   </div>

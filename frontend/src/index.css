@@ -1374,6 +1374,25 @@ body {
   transform: scale(0.92);
 }
 
+/* Phase 3: one calm card language for polls/events/feature cards.
+   Capped width, consistent radius/padding, no heavy glow. */
+.kryzen-feature-card {
+  width: 100%;
+  max-width: 26rem;
+  min-width: 0;
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid var(--border-medium, rgba(255,255,255,0.08));
+  background: var(--bg-secondary, rgba(20,20,42,0.6));
+  box-shadow: 0 2px 10px rgba(0,0,0,0.18);
+  overflow-wrap: anywhere;
+}
+.composer-action-btn:focus-visible,
+.composer-send-btn:focus-visible {
+  outline: 2px solid rgba(var(--accent-rgb), 0.85);
+  outline-offset: 2px;
+}
+
 .composer-send-btn {
   display: flex;
   align-items: center;

@@ -98,8 +98,9 @@ describe('MessageComposer unified media sheet', () => {
     click(host.querySelector('button[aria-label="More actions"]'))
     const sheet = host.querySelector('[data-testid="more-actions-sheet"]')
     expect(sheet).not.toBeNull()
-    // Single unified entry…
-    expect(sheet!.querySelector('button[aria-label="Emoji, GIFs and stickers"]')).not.toBeNull()
+    // Single unified entry, labelled distinctly from the main Emoji button…
+    expect(sheet!.querySelector('button[aria-label="Stickers, GIFs and memes"]')).not.toBeNull()
+    expect(sheet!.querySelector('button[aria-label="Emoji"]')).toBeNull()
     // …no separate meme/sticker/gif/location buttons…
     expect(sheet!.querySelector('button[aria-label="Make a meme"]')).toBeNull()
     expect(sheet!.querySelector('button[aria-label="Stickers"]')).toBeNull()

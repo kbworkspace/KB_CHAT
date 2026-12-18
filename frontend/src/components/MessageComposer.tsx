@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
-import { Send, Smile, Paperclip, X, Eye, Sparkles, Gamepad2, Plus, Camera, Navigation, Video, Pencil, Wand2, Undo2, Plane } from 'lucide-react'
+import { Send, Smile, Sticker, Paperclip, X, Eye, Sparkles, Gamepad2, Plus, Camera, Navigation, Video, Pencil, Wand2, Undo2, Plane } from 'lucide-react'
 import { MemeMaker } from './MemeMaker'
 import { CameraModal } from './CameraModal'
 import { VideoNoteRecorder } from './VideoNoteRecorder'
@@ -327,9 +327,10 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
             </div>
           )}
         </div>
-      {/* Emoji, GIFs, stickers, memes — all in one sheet */}
-      <button onClick={() => openMedia('sticker')} className="composer-action-btn" aria-label="Emoji, GIFs and stickers" title="Emoji, GIFs, stickers and memes">
-        <Smile className="w-5 h-5" />
+      {/* Stickers/GIFs/memes — distinct from the main Emoji button, which
+          opens the same sheet on its Emoji tab. */}
+      <button onClick={() => openMedia('sticker')} className="composer-action-btn" aria-label="Stickers, GIFs and memes" title="Stickers, GIFs and memes">
+        <Sticker className="w-5 h-5" />
       </button>
       <div className="relative">
         <button

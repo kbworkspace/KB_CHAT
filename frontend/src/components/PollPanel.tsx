@@ -335,15 +335,15 @@ export function PollCard({ poll, userId, onVote, onDelete, onClosePoll }: { poll
   const submitVote = () => { if (selected.length > 0) onVote(poll.id, selected) }
 
   return (
-    <div className="p-3 rounded-xl border bg-background space-y-2">
+    <div className="kryzen-feature-card space-y-2.5">
       <div className="flex items-start justify-between gap-2">
-        <p className="text-sm font-medium">{poll.question}</p>
+        <p className="text-sm font-semibold leading-snug min-w-0 break-words">{poll.question}</p>
         <span className="flex items-center gap-1.5 shrink-0">
           {userId && pollOptions.some(o => (o.voter_ids || []).includes(userId)) && (
             <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/10 text-primary">Voted</span>
           )}
           {!isClosed && userId != null && poll.creator_id === userId && onClosePoll && (
-            <button onClick={() => onClosePoll(poll.id)} className="text-[10px] px-1.5 py-0.5 rounded bg-muted hover:bg-accent text-muted-foreground transition" title="Close poll">
+            <button onClick={() => onClosePoll(poll.id)} className="text-[11px] px-2.5 min-h-[36px] rounded-full bg-muted hover:bg-accent text-muted-foreground transition" title="Close poll" aria-label="Close poll">
               Close
             </button>
           )}
@@ -361,7 +361,7 @@ export function PollCard({ poll, userId, onVote, onDelete, onClosePoll }: { poll
           const media = splitOptionMedia(opt.text)
           const label = media.text || 'Photo'
           return (
-            <button key={opt.id} onClick={() => toggleOption(opt.id)} className={`w-full relative rounded-lg p-2.5 text-left text-sm border transition ${isSelected && !hasVoted ? 'border-primary bg-primary/5' : isMyVote ? 'border-primary bg-primary/10' : 'border-muted hover:border-primary/50'}`}>
+            <button key={opt.id} onClick={() => toggleOption(opt.id)} className={`w-full relative rounded-xl p-3 min-h-[44px] text-left text-sm border transition ${isSelected && !hasVoted ? 'border-primary bg-primary/5' : isMyVote ? 'border-primary bg-primary/10' : 'border-muted hover:border-primary/50'}`}>
               {(hasVoted || isClosed) && (
                 <div className="absolute inset-0 rounded-lg overflow-hidden">
                   <div className={`h-full transition-[width] duration-700 ease-out ${isMyVote ? 'bg-primary/15' : 'bg-muted/50'}`} style={{ width: `${pct}%` }} />
@@ -373,7 +373,7 @@ export function PollCard({ poll, userId, onVote, onDelete, onClosePoll }: { poll
                   {media.img && (
                     <img src={media.img} alt="" loading="lazy" className="w-12 h-12 rounded-lg object-cover shrink-0 border border-border/60" />
                   )}
-                  <span className="truncate">{label}</span>
+                  <span className="min-w-0 break-words [overflow-wrap:anywhere]">{label}</span>
                   {revealed && poll.correct_option_id === opt.id && (
                     <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-500 font-semibold shrink-0">✓ Correct</span>
                   )}
@@ -385,7 +385,7 @@ export function PollCard({ poll, userId, onVote, onDelete, onClosePoll }: { poll
         })}
       </div>
       {!hasVoted && !isClosed && selected.length > 0 && (
-        <button onClick={submitVote} className="w-full py-2 rounded-lg bg-primary text-primary-foreground text-xs font-medium">Submit Vote</button>
+        <button onClick={submitVote} className="w-full min-h-[44px] py-2.5 rounded-xl bg-primary text-primary-foreground text-sm font-semibold">Submit Vote</button>
       )}
       {revealed && (
         <p className={`text-xs font-medium ${iWasRight ? 'text-emerald-500' : 'text-muted-foreground'}`}>
@@ -393,7 +393,7 @@ export function PollCard({ poll, userId, onVote, onDelete, onClosePoll }: { poll
         </p>
       )}
       {userId && pollOptions.some(o => (o.voter_ids || []).includes(userId)) && (
-        <div className="text-[11px] text-muted-foreground">Your votes: {pollOptions.filter(o => (o.voter_ids || []).includes(userId!)).map(o => { const m = splitOptionMedia(o.text); return m.text || 'Photo' }).join(', ')}</div>
+        <div className="text-[11px] text-muted-foreground break-words">Your votes: {pollOptions.filter(o => (o.voter_ids || []).includes(userId!)).map(o => { const m = splitOptionMedia(o.text); return m.text || 'Photo' }).join(', ')}</div>
       )}
     </div>
   )
