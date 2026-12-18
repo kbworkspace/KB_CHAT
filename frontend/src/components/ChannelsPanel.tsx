@@ -1691,17 +1691,12 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                     <button onClick={() => document.getElementById('trending-channels')?.scrollIntoView({ behavior: 'smooth' })} className="shrink-0 px-4 min-[380px]:px-5 py-2 min-[380px]:py-2.5 rounded-full text-[13px] min-[380px]:text-[14px] font-bold text-white flex items-center gap-1.5 whitespace-nowrap transition-all active:scale-95" style={{ background: 'linear-gradient(90deg,#3b82f6,#e879f9)', boxShadow: '0 4px 20px rgba(217,70,239,0.4)' }}>
                       Explore Now <ArrowRight className="w-3.5 h-3.5 min-[380px]:w-4 min-[380px]:h-4 shrink-0" />
                     </button>
-                    <div className="flex items-center gap-1.5 shrink-0 min-w-0">
-                      <div className="flex -space-x-1.5">
-                        {['#f472b6', '#22d3ee', '#a855f7'].map((g, i) => (
-                          <span key={i} className="w-6 h-6 min-[380px]:w-7 min-[380px]:h-7 rounded-full border-2 shrink-0" style={{ background: `linear-gradient(135deg, ${g}, #4f46e5)`, borderColor: 'rgba(8,8,26,0.9)' }} />
-                        ))}
+                    {channels.length > 0 && (
+                      <div className="hidden min-[340px]:block shrink-0 text-right">
+                        <p className="text-[12px] min-[380px]:text-[13px] font-extrabold text-white leading-none whitespace-nowrap">{channels.length}</p>
+                        <p className="text-[10px] min-[380px]:text-[11px] mt-0.5 whitespace-nowrap" style={{ color: '#9ca3af' }}>{channels.length === 1 ? 'channel' : 'channels'} to explore</p>
                       </div>
-                      <div className="hidden min-[340px]:block">
-                        <p className="text-[12px] min-[380px]:text-[13px] font-extrabold text-white leading-none whitespace-nowrap">+12k</p>
-                        <p className="text-[10px] min-[380px]:text-[11px] mt-0.5 flex items-center gap-1 whitespace-nowrap" style={{ color: '#9ca3af' }}>active now <span className="w-1.5 h-1.5 rounded-full inline-block shrink-0" style={{ background: '#22c55e' }} /></p>
-                      </div>
-                    </div>
+                    )}
                   </div>
                 </div>
                 <div className="absolute bottom-2.5 right-3.5 flex gap-1.5">
@@ -1763,13 +1758,9 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                               <div className="w-12 h-12 rounded-full flex items-center justify-center text-white text-lg font-extrabold shadow-xl overflow-hidden" style={{ ...avatarStyleOf(c), border: '2px solid #0d0d24' }}>
                                 {c.avatar_url ? <img src={c.avatar_url} alt="" className="w-full h-full object-cover" /> : avatarLetter(c.name)}
                               </div>
-                              {cIcon ? (
+                              {cIcon && (
                                 <span className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full flex items-center justify-center text-[14px]" style={{ background: '#0d0d24', border: '1.5px solid rgba(255,255,255,0.3)' }}>
                                   {cIcon}
-                                </span>
-                              ) : (
-                                <span className="absolute -bottom-0.5 -right-0.5 rounded-full flex items-center justify-center" style={{ background: '#0ea5e9', width: 18, height: 18 }}>
-                                  <BadgeCheck className="w-3 h-3 text-white" fill="currentColor" />
                                 </span>
                               )}
                             </div>
@@ -1783,9 +1774,8 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                               ) : null
                             })()}
                           </div>
-                          <p className="text-[14px] min-[380px]:text-[15px] font-extrabold truncate tracking-tight flex items-center gap-1 text-white">
-                            <span className="truncate">{c.name}</span>
-                            <BadgeCheck className="w-3.5 h-3.5 text-sky-400 shrink-0" fill="currentColor" />
+                          <p className="text-[14px] min-[380px]:text-[15px] font-extrabold truncate tracking-tight text-white">
+                            {c.name}
                           </p>
                           <p className="text-[11px] min-[380px]:text-[12px] truncate" style={{ color: '#9ca3af' }}>{(c.description || '').split('\n')[0] || 'Build. Share. Grow.'}</p>
                           <div className="flex items-center gap-2 mt-2 text-[10px] min-[380px]:text-[11px] font-bold text-white">

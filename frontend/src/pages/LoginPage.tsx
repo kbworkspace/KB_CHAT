@@ -25,30 +25,6 @@ const CANNED_REPLIES = [
 ]
 const MARQUEE_PILLS = ['⚡ Real-time', '🔒 Private chats', '👥 Groups', '📞 Calls', '🎨 Themes', '📎 Media', '🔔 Push', '🤖 KB AI', '😀 Reactions', '📌 Polls']
 
-/* Animated stat that counts up on mount */
-function Stat({ value, decimals = 0, suffix, label }: { value: number; decimals?: number; suffix: string; label: string }) {
-  const [n, setN] = useState(0)
-  useEffect(() => {
-    let raf = 0
-    const t0 = performance.now()
-    const dur = 1400
-    const tick = (t: number) => {
-      const p = Math.min(1, (t - t0) / dur)
-      const eased = 1 - Math.pow(1 - p, 3)
-      setN(value * eased)
-      if (p < 1) raf = requestAnimationFrame(tick)
-    }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [value])
-  return (
-    <div className="text-center">
-      <p className="auth-stat-num text-xl font-extrabold text-white">{n.toFixed(decimals)}{suffix}</p>
-      <p className="text-[11px] text-white/60">{label}</p>
-    </div>
-  )
-}
-
 /* Live playground: type + get a reply. 100% local — no account needed. */
 function DemoChat({ idPrefix }: { idPrefix: string }) {
   const [msgs, setMsgs] = useState<DemoMsg[]>([
@@ -540,11 +516,20 @@ export default function LoginPage() {
           </div>
 
           <div className="auth-showcase-bubble mt-4 rounded-2xl auth-hero-quote px-6 py-4 flex items-center justify-between" style={{ animationDelay: '0.55s' }}>
-            <Stat value={2} suffix="M+" label="msgs daily" />
+            <div className="flex-1 text-center">
+              <MessageCircle className="w-5 h-5 mx-auto text-cyan-300" aria-hidden="true" />
+              <p className="mt-1.5 text-[11px] font-semibold text-white/75">Real-time chat</p>
+            </div>
             <div className="w-px h-9 bg-white/15" />
-            <Stat value={99.9} decimals={1} suffix="%" label="uptime" />
+            <div className="flex-1 text-center">
+              <Sparkles className="w-5 h-5 mx-auto text-fuchsia-300" aria-hidden="true" />
+              <p className="mt-1.5 text-[11px] font-semibold text-white/75">Groups &amp; channels</p>
+            </div>
             <div className="w-px h-9 bg-white/15" />
-            <Stat value={140} suffix="+" label="countries" />
+            <div className="flex-1 text-center">
+              <ShieldCheck className="w-5 h-5 mx-auto text-emerald-300" aria-hidden="true" />
+              <p className="mt-1.5 text-[11px] font-semibold text-white/75">Free to start</p>
+            </div>
           </div>
         </div>
       </div>
