@@ -550,7 +550,7 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
   const closeMenu = (restoreFocus = false) => {
     setShowMenu(false)
     setMenuPos(null)
-    if (restoreFocus) requestAnimationFrame(() => menuTriggerRef.current?.focus())
+    if (restoreFocus) requestAnimationFrame(() => menuTriggerRef.current?.focus({ preventScroll: true }))
   }
   const toggleMenu = () => {
     if (showMenu) {
@@ -755,10 +755,18 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
     && (imgAtts.length > 0 || videoAtts.length > 0 || !!loneImageUrl)
 
   return (
-    <div className={`flex ${isOwn?'justify-end':'justify-start'} group px-2 sm:px-4 py-1 min-w-0 max-w-full overflow-hidden ${isSelected ? 'bg-primary/5' : ''} msg-enter`} onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd} onMouseDown={handleMouseDown} onMouseUp={handleMouseUp}>
+    <div className={`flex ${isOwn?'justify-end':'justify-start'} group px-2 sm:px-4 py-1 min-w-0 max-w-full overflow-x-clip ${isSelected ? 'bg-primary/5' : ''} msg-enter`} onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd} onTouchCancel={() => { swipeStart.current = null }} onMouseDown={handleMouseDown} onMouseUp={handleMouseUp} onMouseLeave={() => { swipeStart.current = null }}>
       <div className="flex items-center mr-1 shrink-0">
         {onSelect && (selectionActive || isSelected) && <input type="checkbox" aria-label="Select message" checked={!!isSelected} onChange={()=> safeSelect(msg)} className="w-4 h-4 rounded border block accent-primary" />}
       </div>
+      <div className={`flex flex-1 min-w-0 max-w-full items-center ${isOwn ? 'justify-end' : 'justify-start'}`}>
+        {isOwn && !isGameCard && (
+          <div className="msg-action-gutter hidden sm:flex w-[52px] shrink-0 items-center justify-center self-center">
+            <div className={`flex items-center gap-1 p-1 rounded-full kryzen-msg-actions transition-opacity motion-reduce:transition-none ${showMenu ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto'}`}>
+              <button ref={menuTriggerRef} onClick={toggleMenu} className="w-11 h-11 flex items-center justify-center hover:bg-muted rounded-full" title="More actions" aria-label="More message actions" aria-haspopup="menu" aria-expanded={showMenu}><MoreHorizontal className="w-3.5 h-3.5"/></button>
+            </div>
+          </div>
+        )}
       <div className={`max-w-[85%] sm:max-w-[78%] md:max-w-[68%] lg:max-w-[62%] xl:max-w-[60%] relative min-w-0 ${isOwn?'items-end':'items-start'} flex flex-col`}>
         {isGroup && !isOwn && showAvatar && (
           <span className="text-[11px] font-semibold text-primary mb-1 ml-1 flex items-center gap-1.5">
@@ -1108,15 +1116,6 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
               </button>
             )}
           </div>
-          {!isGameCard ? (
-          <div className={`absolute ${isOwn?'left-0 -translate-x-full':'right-0 translate-x-full'} top-1/2 -translate-y-1/2 hidden sm:flex items-center gap-1 p-1 rounded-full kryzen-msg-actions z-10 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto transition-opacity`}>
-            <button ref={menuTriggerRef} onClick={toggleMenu} className="w-11 h-11 flex items-center justify-center hover:bg-muted rounded-full" title="More actions" aria-label="More message actions" aria-haspopup="menu" aria-expanded={showMenu}><MoreHorizontal className="w-3.5 h-3.5"/></button>
-            {isOwn && !msg.is_deleted && !(msg as any).view_once && <>
-              <button onClick={()=>onEdit(msg)} className="w-11 h-11 flex items-center justify-center hover:bg-muted rounded-full" title="Edit" aria-label="Edit message"><Edit3 className="w-3.5 h-3.5"/></button>
-              <button onClick={()=>onDelete(msg)} className="w-11 h-11 flex items-center justify-center hover:bg-muted rounded-full text-destructive" title="Delete" aria-label="Delete message"><Trash2 className="w-3.5 h-3.5"/></button>
-            </>}
-          </div>
-          ) : null}
           {showMenu && !isGameCard && createPortal(
             <>
               <button
@@ -1135,6 +1134,12 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
               >
               {!msg.is_deleted && (
               <button role="menuitem" onClick={()=>{ onReply(msg); closeMenu()}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2"><Reply className="w-3.5 h-3.5"/> Reply</button>
+              )}
+              {isOwn && !msg.is_deleted && !(msg as any).view_once && (
+              <button role="menuitem" onClick={()=>{ onEdit(msg); closeMenu()}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2"><Edit3 className="w-3.5 h-3.5"/> Edit</button>
+              )}
+              {isOwn && !msg.is_deleted && (
+              <button role="menuitem" onClick={()=>{ onDelete(msg); closeMenu()}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2 text-destructive"><Trash2 className="w-3.5 h-3.5"/> Delete</button>
               )}
               {!isMedia && (
               <button role="menuitem" onClick={()=>{ safeCopy(content || ''); closeMenu()}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2"><Copy className="w-3.5 h-3.5"/> Copy</button>
@@ -1198,6 +1203,14 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
             </div>
           </>,
           document.body,
+        )}
+      </div>
+        {!isOwn && !isGameCard && (
+          <div className="msg-action-gutter hidden sm:flex w-[52px] shrink-0 items-center justify-center self-center">
+            <div className={`flex items-center gap-1 p-1 rounded-full kryzen-msg-actions transition-opacity motion-reduce:transition-none ${showMenu ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto'}`}>
+              <button ref={menuTriggerRef} onClick={toggleMenu} className="w-11 h-11 flex items-center justify-center hover:bg-muted rounded-full" title="More actions" aria-label="More message actions" aria-haspopup="menu" aria-expanded={showMenu}><MoreHorizontal className="w-3.5 h-3.5"/></button>
+            </div>
+          </div>
         )}
       </div>
       {showInfo && isOwn && !msg.is_deleted && (

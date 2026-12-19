@@ -94,7 +94,7 @@ describe('Phase 8.1 Calls visual fixes', () => {
     const sw = read('public/app-sw.js')
     const pwa = read('src/utils/pwa.ts')
     expect(panel).toContain('loadSequenceRef')
-    expect(panel).toContain('aria-busy={loading}')
+    expect(panel).toContain('aria-busy={initialLoading}')
     expect(index).toContain('kryzen:chunk-recovery-at')
     expect(index).toContain('Kryzen was updated')
     expect(sw).toContain("kryzen-shell-v2")

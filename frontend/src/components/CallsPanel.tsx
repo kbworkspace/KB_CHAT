@@ -20,6 +20,11 @@ export type CallBackTarget = {
 
 type Filter = 'all' | 'missed'
 
+// Session cache of the last successful history, keyed by account. Reopening
+// Calls paints this immediately and refreshes silently instead of showing a
+// "Loading calls" skeleton/status over (or instead of) known content.
+let historyCache: { ownerId: number | null | undefined; calls: CallHistoryItem[] } | null = null
+
 function timeLabel(date: Date | null): string {
   if (!date) return ''
   return date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
@@ -37,13 +42,15 @@ export function CallsPanel({ onClose, onCallBack }: {
   onClose: () => void
   onCallBack?: (target: CallBackTarget) => void
 }) {
-  const [rawCalls, setRawCalls] = useState<CallHistoryItem[]>([])
+  const meId = useAuthStore((s) => s.user?.id)
+  const cachedCalls = historyCache && historyCache.ownerId === meId ? historyCache.calls : null
+  const [rawCalls, setRawCalls] = useState<CallHistoryItem[]>(() => cachedCalls ?? [])
+  const [hasLoaded, setHasLoaded] = useState(() => cachedCalls != null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [filter, setFilter] = useState<Filter>('all')
   const [search, setSearch] = useState('')
   const [showNewCall, setShowNewCall] = useState(false)
-  const meId = useAuthStore((s) => s.user?.id)
   const conversations = useChatStore((s: any) => s.conversations)
   const newCallButtonRef = useRef<HTMLButtonElement | null>(null)
   const loadSequenceRef = useRef(0)
@@ -58,8 +65,12 @@ export function CallsPanel({ onClose, onCallBack }: {
         // response may paint; a stale response must not shrink Call again
         // or leave a loading announcement over finished content.
         if (sequence !== loadSequenceRef.current) return
-        if (r.success) setRawCalls(Array.isArray(r.data) ? r.data : [])
-        else setError(r.message || 'Could not load your calls.')
+        if (r.success) {
+          const next = Array.isArray(r.data) ? r.data : []
+          historyCache = { ownerId: meId, calls: next }
+          setRawCalls(next)
+          setHasLoaded(true)
+        } else setError(r.message || 'Could not load your calls.')
       })
       .catch(() => {
         if (sequence !== loadSequenceRef.current) return
@@ -68,7 +79,7 @@ export function CallsPanel({ onClose, onCallBack }: {
       .finally(() => {
         if (sequence === loadSequenceRef.current) setLoading(false)
       })
-  }, [])
+  }, [meId])
 
   useEffect(load, [load])
 
@@ -97,6 +108,11 @@ export function CallsPanel({ onClose, onCallBack }: {
     return c.peerName.toLowerCase().includes(query) || (c.peerUsername || '').toLowerCase().includes(query)
   })
   const groups = groupCallsByDay(visible)
+  // Only the very first load (nothing known yet) is "loading" to the user.
+  // A refresh/reopen with history already painted stays silent: no skeleton,
+  // no status announcement, and existing rows are never replaced.
+  const initialLoading = loading && !hasLoaded
+  const refreshing = loading && hasLoaded
 
   const allPeople = useMemo(() => {
     const byId = new Map<number, CallBackTarget & { username?: string | null }>()
@@ -178,7 +194,7 @@ export function CallsPanel({ onClose, onCallBack }: {
   }
 
   return (
-    <section className="calls-panel" aria-labelledby="calls-title" aria-busy={loading}>
+    <section className="calls-panel" aria-labelledby="calls-title" aria-busy={initialLoading}>
       <header className="calls-head">
         <div className="calls-head-text">
           <h2 id="calls-title" className="calls-title">Calls</h2>
@@ -287,7 +303,16 @@ export function CallsPanel({ onClose, onCallBack }: {
           </section>
         )}
 
-        {!loading && !error && recents.length > 0 && onCallBack && !query && filter === 'all' && (
+        {error && hasLoaded && !refreshing && (
+          <div className="calls-empty" role="alert">
+            <p className="calls-empty-text">Couldn’t refresh your calls. Showing the last loaded history.</p>
+            <button type="button" className="calls-retry-btn" onClick={load}>
+              <RotateCcw className="w-4 h-4" aria-hidden="true" /> Try again
+            </button>
+          </div>
+        )}
+
+        {hasLoaded && recents.length > 0 && onCallBack && !query && filter === 'all' && (
           <section aria-labelledby="calls-recent-title">
             <h3 id="calls-recent-title" className="calls-section-label">Call again</h3>
             <div className="calls-recents" role="list" aria-label="Recent people">
@@ -312,11 +337,11 @@ export function CallsPanel({ onClose, onCallBack }: {
           </section>
         )}
 
-        {loading ? (
+        {initialLoading ? (
           <div className="calls-skeleton" role="status" aria-label="Loading calls">
             {[0, 1, 2, 3].map((i) => <div key={i} className="calls-skeleton-row" aria-hidden="true" />)}
           </div>
-        ) : error ? (
+        ) : error && !hasLoaded ? (
           <div className="calls-empty" role="alert">
             <PhoneMissed className="w-8 h-8" aria-hidden="true" />
             <p className="calls-empty-title">Calls didn’t load</p>
