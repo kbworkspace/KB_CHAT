@@ -413,8 +413,20 @@ export default function ChatPage() {
     }
     const other = (currentConv.members || []).find((m: any) => m.user_id !== user?.id)
     if (!other) return toast('No peer to call', 'error')
-    callsApi.start({ callee_id: other.user_id, conversation_id: currentConv.id, call_type: type })
-      .then((r: any) => { if (r.success) setCallModal({ open: true, type, peerName: other.display_name, peerAvatar: other.avatar_url, incoming: false, callId: r.data.id, peerId: other.user_id, conversationId: currentConv.id }) })
+    startDirectCall({ peerId: other.user_id, peerName: other.display_name, peerAvatar: other.avatar_url, conversationId: currentConv.id, type })
+  }
+  const startDirectCall = (target: { peerId: number; peerName: string; peerAvatar?: string | null; conversationId: number | null; type: 'voice' | 'video' }) => {
+    callsApi.start({ callee_id: target.peerId, conversation_id: target.conversationId, call_type: target.type })
+      .then((r: any) => {
+        // Silenced unknown callers come back as an already-rejected row:
+        // never show a fake ringing screen for a call that cannot ring.
+        if (r?.success && r.data?.id && r.data?.status !== 'rejected' && !r.data?.silenced) {
+          closeAllPanels()
+          setCallModal({ open: true, type: target.type, peerName: target.peerName, peerAvatar: target.peerAvatar || null, incoming: false, callId: r.data.id, peerId: target.peerId, conversationId: target.conversationId })
+        } else {
+          toast('Call could not be placed. They may not accept calls from people they do not chat with.', 'error')
+        }
+      })
       .catch((e: any) => toast(e.response?.data?.detail || 'Call failed', 'error'))
   }
   const handleCallAccept = async () => {
@@ -632,6 +644,7 @@ export default function ChatPage() {
             onHighlights={() => { closeAllPanels(); setShowHighlights(true) }}
             onSettings={() => { closeAllPanels(); setShowSettings(true) }}
             onSearch={() => setShowSearch(true)}
+            onCallBack={startDirectCall}
           />
         )}
 
@@ -764,6 +777,7 @@ export default function ChatPage() {
           setShowSchedule={setShowSchedule}
           setShowInsights={setShowInsights}
           onChat={handleStartChat}
+          onCallBack={startDirectCall}
         />
 
         {/* Bottom navigation - hidden when viewing a chat on mobile */}

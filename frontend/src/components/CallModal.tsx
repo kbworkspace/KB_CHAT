@@ -4,6 +4,8 @@ import wsService from '../services/websocket'
 import { callsApi, msgApi, uploadApi } from '../services/api'
 import { useAuthStore } from '../store/auth'
 import { captionsSupported, createCaptionRecognizer, fitCaption, shouldSendCaption } from '../utils/captions'
+import { useFocusTrap } from '../hooks/useDismiss'
+import { callPhaseLabel, formatElapsed, type CallPhase } from '../utils/calls'
 
 type CallType = 'voice' | 'video'
 
@@ -42,6 +44,11 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
     return err?.message || 'Could not access camera/microphone.'
   }
   const [connected, setConnected]=useState(false)
+  const [reconnecting, setReconnecting]=useState(false)
+  const dialogRef=useRef<HTMLDivElement>(null)
+  // Focus stays inside the call screen; Escape deliberately does not end
+  // or reject a call (ChatPage also excludes CallModal from dismissal).
+  useFocusTrap(dialogRef, open, 'container')
   const [statusText, setStatusText]=useState(isIncoming ? `Incoming ${type} call...` : 'Calling...')
   const [sharing, setSharing]=useState(false)
   const [recording, setRecording]=useState(false)
@@ -187,10 +194,10 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
 
   // timer - runs after accepted (caller immediately, callee after accept)
   useEffect(()=>{
-    if (!open || !hasAccepted) return
+    if (!open || !connected) return
     const t=setInterval(()=> setElapsed(e=>e+1), 1000)
     return ()=> clearInterval(t)
-  }, [open, hasAccepted])
+  }, [open, connected])
 
   // setup media + peer connection - ONLY runs once when open becomes true
   useEffect(()=>{
@@ -254,6 +261,7 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
             try { (remoteAudioRef.current.play?.() as any)?.catch?.(()=>{}) } catch {}
           }
           setConnected(true)
+          setReconnecting(false)
           setStatusText('Connected')
         }
 
@@ -265,10 +273,17 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
 
         pc.onconnectionstatechange = ()=>{
           const state = pc.connectionState
-          if (state==='connected') setConnected(true)
-          if (state==='failed' || state==='disconnected') {
-            setStatusText('Connection lost')
+          if (state==='connected') { setConnected(true); setReconnecting(false); setStatusText('Connected') }
+          if (state==='disconnected') {
+            // Transient ICE drops often recover; keep media + timer and
+            // say so honestly instead of pretending the call ended.
+            setReconnecting(true)
+            setStatusText('Connection lost — trying to reconnect…')
+          }
+          if (state==='failed') {
+            setReconnecting(true)
             setConnected(false)
+            setStatusText('Connection lost — trying to reconnect…')
           }
           if (state==='closed') onEnd()
         }
@@ -691,100 +706,127 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
   }
 
   if (!open) return null
-  const format = (s:number)=> `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`
+  const phase: CallPhase = !hasAccepted
+    ? 'incoming'
+    : reconnecting
+      ? 'reconnecting'
+      : connected
+        ? 'connected'
+        : isCallerRef.current
+          ? (statusText.startsWith('Connecting') ? 'connecting' : 'calling')
+          : 'connecting'
+  const phaseText = permissionError
+    ? 'Needs camera or microphone access'
+    : phase === 'connected'
+      ? `${callPhaseLabel(phase, type)} · ${formatElapsed(elapsed)}`
+      : callPhaseLabel(phase, type)
+  const showRemoteVideo = type === 'video' && (connected || reconnecting)
+
+  const control = (
+    label: string,
+    icon: React.ReactNode,
+    onClick: () => void,
+    opts: { pressed?: boolean; active?: boolean; danger?: boolean; accept?: boolean; disabled?: boolean; title?: string } = {},
+  ) => (
+    <button
+      type="button"
+      aria-label={label}
+      aria-pressed={opts.pressed}
+      title={opts.title || label}
+      disabled={opts.disabled}
+      onClick={onClick}
+      className={`call-control${opts.active ? ' call-control-active' : ''}${opts.danger ? ' call-control-danger' : ''}${opts.accept ? ' call-control-accept' : ''}`}
+    >
+      <span className="call-control-icon">{icon}</span>
+      <span className="call-control-label">{label}</span>
+    </button>
+  )
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Call" className="fixed inset-0 z-[300] bg-gradient-to-br from-gray-900 via-slate-900 to-black flex flex-col items-center justify-center text-white p-4">
-      {/* Hidden audio element for voice-only calls */}
+    <div
+      ref={dialogRef}
+      tabIndex={-1}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="call-peer-name"
+      aria-describedby="call-phase"
+      className="call-screen-v2"
+    >
       <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
+      <video ref={remoteRef} autoPlay playsInline className={`call-remote-video ${showRemoteVideo ? 'block' : 'hidden'}`} />
+      <div className="call-scrim" aria-hidden="true" />
 
-      {/* remote video full screen */}
-      <video ref={remoteRef} autoPlay playsInline className={`absolute inset-0 w-full h-full object-cover ${type==='video' && connected ? 'block' : 'hidden'}`} />
-      <div className="absolute inset-0 bg-black/40 pointer-events-none"/>
-
-      {/* local preview */}
-      <video ref={localRef} autoPlay muted playsInline className={`absolute ${type==='video' && videoLive ? 'top-4 right-4 w-32 h-24 call-local-video' : 'hidden'} bg-black object-cover z-10`} />
-
-      <div className="relative z-10 flex flex-col items-center gap-4">
-        {!connected && (
-          <>
-            <div className="call-avatar-ring w-28 h-28 rounded-full overflow-hidden kryzen-accent-gradient flex items-center justify-center text-3xl font-bold shadow-xl">
-              {peerAvatar ? <img src={peerAvatar} alt="" className="w-full h-full object-cover"/> : peerName[0]?.toUpperCase()}
-            </div>
-            <h2 className="text-2xl font-semibold tracking-tight">{peerName}</h2>
-            <p role="status" aria-live="polite" className="text-sm text-white/70">{statusText} {connected ? '' : !isCallerRef.current ? '' : `• ${format(elapsed)}`}</p>
-          </>
-        )}
-        {connected && type==='voice' && (
-          <>
-            <div className="call-connected-avatar w-20 h-20 rounded-full bg-emerald-500/20 flex items-center justify-center">
-              <div className="w-16 h-16 rounded-full bg-emerald-500 flex items-center justify-center text-xl font-bold shadow-lg">{peerName[0]}</div>
-            </div>
-            <p className="text-sm text-white/60 call-status-glow">On call • {format(elapsed)}</p>
-          </>
-        )}
-        {permissionError && <p role="alert" className="text-sm bg-red-500/15 border border-red-500/25 px-3 py-1.5 rounded-full max-w-sm text-center">{permissionError}</p>}
-        {!permissionError && notice && <p className="text-xs bg-amber-500/15 border border-amber-500/25 px-3 py-1.5 rounded-full max-w-sm text-center">{notice}</p>}
-        {!permissionError && type==='video' && !connected && <p className="text-sm text-white/60">Waiting for answer...</p>}
+      <header className="call-topbar">
+        <div className="call-topbar-text">
+          <h2 id="call-peer-name" className="call-peer-name">{peerName}</h2>
+          <p id="call-phase" role="status" aria-live="polite" className="call-phase">
+            <span className={`call-phase-dot call-phase-${phase}`} aria-hidden="true" />
+            {phaseText}
+            {sharing ? ' · Sharing your screen' : ''}
+            {!micOn && hasAccepted ? ' · You are muted' : ''}
+          </p>
+        </div>
         {recording && (
-          <p className="text-xs bg-red-500/20 border border-red-500/40 px-3 py-1.5 rounded-full flex items-center gap-2" aria-live="polite">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-500 opacity-75" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500" />
-            </span>
-            REC {format(recElapsed)}
+          <p className="call-rec-pill" aria-live="polite">
+            <span className="call-rec-dot" aria-hidden="true" /> REC {formatElapsed(recElapsed)}
           </p>
         )}
-        {ccOn && caption && (
-          <p className="text-sm bg-black/60 border border-white/15 px-4 py-2 rounded-2xl max-w-sm text-center" aria-live="polite">
-            <span className="font-semibold">{peerName}: </span>{caption}
-          </p>
-        )}
-      </div>
+      </header>
 
-      <div className="relative z-10 mt-10 flex flex-wrap justify-center items-center gap-3 sm:gap-4 max-w-full px-2">
-        <button aria-label={micOn ? 'Mute microphone' : 'Unmute microphone'} aria-pressed={!micOn} title={micOn ? 'Mute' : 'Unmute'} onClick={()=> setMicOn(!micOn)} className={`call-btn-mic w-14 h-14 rounded-full flex items-center justify-center ${micOn ? '' : 'muted'}`}>{micOn ? <Mic className="w-6 h-6"/> : <MicOff className="w-6 h-6"/>}</button>
-        {type==='video' && videoLive && <button aria-label={camOn ? 'Turn camera off' : 'Turn camera on'} aria-pressed={!camOn} title={camOn ? 'Camera off' : 'Camera on'} onClick={()=> setCamOn(!camOn)} className={`call-btn-mic w-14 h-14 rounded-full flex items-center justify-center ${camOn ? '' : 'muted'}`}>{camOn ? <Video className="w-6 h-6"/> : <VideoOff className="w-6 h-6"/>}</button>}
-        {type==='video' && connected && !permissionError && (
-          <button
-            onClick={()=> { void (sharing ? stopShare() : startShare()) }}
-            title={sharing ? 'Stop sharing screen' : 'Share your screen'}
-            aria-label={sharing ? 'Stop sharing screen' : 'Share your screen'}
-            className={`w-14 h-14 rounded-full flex items-center justify-center transition-colors ${sharing ? 'bg-emerald-500 text-black' : 'call-btn-mic'}`}
-          >{sharing ? <ScreenShareOff className="w-6 h-6"/> : <ScreenShare className="w-6 h-6"/>}</button>
-        )}
-        {connected && !permissionError && conversationId != null && (
-          <button
-            onClick={()=> { void (recording ? stopRecording() : startRecording()) }}
-            disabled={recBusy}
-            title={recording ? `Stop recording (${format(recElapsed)})` : 'Record this call (peer is notified in chat)'}
-            aria-label={recording ? 'Stop recording' : 'Record this call'}
-            className={`w-14 h-14 rounded-full flex items-center justify-center transition-colors disabled:opacity-50 ${recording ? 'bg-red-500 text-white' : 'call-btn-mic'}`}
-          >
-            <span className={`w-5 h-5 rounded-full border-2 ${recording ? 'bg-white border-white animate-pulse' : 'border-current'}`} />
-          </button>
-        )}
-        {connected && !permissionError && conversationId != null && (
-          <button
-            onClick={toggleCC}
-            title={ccOn ? 'Turn off live captions' : 'Live captions (subtitles from speech)'}
-            aria-label={ccOn ? 'Turn off live captions' : 'Turn on live captions'}
-            className={`w-14 h-14 rounded-full flex items-center justify-center transition-colors ${ccOn ? 'bg-emerald-500 text-black' : 'call-btn-mic'}`}
-          >
-            <Captions className="w-6 h-6" />
-          </button>
-        )}
-        {hasAccepted ? (
-          <button aria-label="End call" title="End call" onClick={onEnd} className="call-btn-end w-16 h-16 rounded-full flex items-center justify-center"><PhoneOff className="w-7 h-7"/></button>
-        ) : (
+      {type === 'video' && videoLive && (
+        <figure className="call-pip" aria-label={camOn ? 'Your camera preview' : 'Your camera is off'}>
+          <video ref={localRef} autoPlay muted playsInline className={camOn ? 'call-pip-video' : 'hidden'} />
+          {!camOn && <span className="call-pip-off"><VideoOff className="w-6 h-6" aria-hidden="true" /></span>}
+          <figcaption>You{!micOn ? ' · muted' : ''}{sharing ? ' · sharing' : ''}</figcaption>
+        </figure>
+      )}
+      {type === 'video' && !videoLive && <video ref={localRef} autoPlay muted playsInline className="hidden" />}
+
+      <main className="call-stage">
+        {!showRemoteVideo && (
           <>
-            <button aria-label="Reject call" title="Reject call" onClick={onReject} className="call-btn-end w-16 h-16 rounded-full flex items-center justify-center"><PhoneOff className="w-7 h-7"/></button>
-            <button aria-label="Accept call" title="Accept call" onClick={()=>{ setHasAccepted(true); onAccept?.() }} className="call-btn-accept w-16 h-16 rounded-full flex items-center justify-center"><Phone className="w-7 h-7"/></button>
+            <div className={`call-hero-avatar${phase === 'incoming' || phase === 'calling' ? ' call-hero-ringing' : ''}`} aria-hidden="true">
+              {peerAvatar ? <img src={peerAvatar} alt="" /> : <span>{peerName.trim()[0]?.toUpperCase() || '?'}</span>}
+            </div>
+            <p className="call-stage-name">{peerName}</p>
+            <p className="call-stage-phase">{phaseText}</p>
+            {phase === 'incoming' && <p className="call-stage-hint">Accept to join, or decline to let them know you can’t talk.</p>}
+            {phase === 'calling' && <p className="call-stage-hint">Ringing… you can mute or turn your camera off before they answer.</p>}
+            {phase === 'reconnecting' && <p className="call-stage-hint">Stay on this screen — Kryzen will keep trying. You can end the call at any time.</p>}
           </>
         )}
-      </div>
+        {permissionError && (
+          <div role="alert" className="call-alert call-alert-error">
+            <strong>Camera or microphone unavailable</strong>
+            <span>{permissionError}</span>
+          </div>
+        )}
+        {!permissionError && notice && <p role="status" className="call-alert">{notice}</p>}
+        {ccOn && caption && (
+          <p className="call-caption" aria-live="polite">
+            <strong>{peerName}: </strong>{caption}
+          </p>
+        )}
+      </main>
 
-      <p className="relative z-10 absolute bottom-6 pb-[max(24px,env(safe-area-inset-bottom))] text-xs text-white/60 text-center px-4">WebRTC peer-to-peer</p>
+      <footer className="call-dock-wrap">
+        <div className="call-dock" role="group" aria-label="Call controls">
+          {hasAccepted && control(micOn ? 'Mute' : 'Unmute', micOn ? <Mic className="w-6 h-6" /> : <MicOff className="w-6 h-6" />, () => setMicOn(!micOn), { pressed: !micOn, active: !micOn, title: micOn ? 'Mute microphone' : 'Unmute microphone' })}
+          {hasAccepted && type === 'video' && videoLive && control(camOn ? 'Camera off' : 'Camera on', camOn ? <Video className="w-6 h-6" /> : <VideoOff className="w-6 h-6" />, () => setCamOn(!camOn), { pressed: !camOn, active: !camOn, title: camOn ? 'Turn camera off' : 'Turn camera on' })}
+          {hasAccepted && type === 'video' && connected && !permissionError && control(sharing ? 'Stop share' : 'Share', sharing ? <ScreenShareOff className="w-6 h-6" /> : <ScreenShare className="w-6 h-6" />, () => { void (sharing ? stopShare() : startShare()) }, { pressed: sharing, active: sharing, title: sharing ? 'Stop sharing your screen' : 'Share your screen' })}
+          {hasAccepted && connected && !permissionError && conversationId != null && control(recording ? 'Stop rec' : 'Record', <span className={`call-record-dot${recording ? ' call-record-live' : ''}`} aria-hidden="true" />, () => { void (recording ? stopRecording() : startRecording()) }, { pressed: recording, active: recording, disabled: recBusy, title: recording ? `Stop recording (${formatElapsed(recElapsed)})` : 'Record this call — the other person is notified in chat' })}
+          {hasAccepted && connected && !permissionError && conversationId != null && control('Captions', <Captions className="w-6 h-6" />, toggleCC, { pressed: ccOn, active: ccOn, title: ccOn ? 'Turn off live captions' : 'Turn on live captions' })}
+          {hasAccepted ? (
+            control('End', <PhoneOff className="w-7 h-7" />, onEnd, { danger: true, title: 'End call' })
+          ) : (
+            <>
+              {control('Decline', <PhoneOff className="w-7 h-7" />, () => onReject?.(), { danger: true, title: 'Decline call' })}
+              {control('Accept', <Phone className="w-7 h-7" />, () => { setHasAccepted(true); onAccept?.() }, { accept: true, title: 'Accept call' })}
+            </>
+          )}
+        </div>
+        <p className="call-privacy-note">Peer-to-peer call · captions and recording only when you turn them on</p>
+      </footer>
     </div>
   )
 }

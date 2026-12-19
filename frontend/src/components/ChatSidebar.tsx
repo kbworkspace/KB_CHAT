@@ -34,6 +34,7 @@ export function ChatSidebar({
   onHighlights,
   onSettings,
   onSearch,
+  onCallBack,
 }: {
   onSelect: (id: number) => void
   onStatusViewer: (statuses: any[], idx: number) => void
@@ -49,6 +50,7 @@ export function ChatSidebar({
   onHighlights?: () => void
   onSettings?: () => void
   onSearch?: () => void
+  onCallBack?: (target: any) => void
 }) {
   const { user } = useAuthStore()
   // Selective subscriptions (see ChatView): whole-store subs re-render on
@@ -331,7 +333,7 @@ export function ChatSidebar({
         ) : showSaved ? (
           <SavedMessagesPanel onClose={() => setShowSaved(false)} onJump={(cid: number) => { setCurrent(cid); fetchMessages(cid); setShowSaved(false); onMobileViewChange('chat') }} />
         ) : showCalls ? (
-          <CallsPanel onClose={() => setShowCalls(false)} />
+          <CallsPanel onClose={() => setShowCalls(false)} onCallBack={onCallBack} />
         ) : showBroadcasts ? (
           <BroadcastPanel onClose={() => setShowBroadcasts(false)} onOpenChat={(cid: number) => { setCurrent(cid); fetchMessages(cid); setShowBroadcasts(false); onMobileViewChange('chat') }} />
         ) : showCommunities ? (

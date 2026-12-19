@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Mic, Square, Trash2 } from 'lucide-react'
 
 const MAX_VOICE_SECONDS = 300 // matches backend voice_duration cap
@@ -11,7 +11,7 @@ function pickMimeType(): string | undefined {
   return undefined
 }
 
-export function VoiceRecorder({ onSend }: { onSend: (blob: Blob, duration:number)=>void }) {
+export function VoiceRecorder({ onSend, variant = 'composer' }: { onSend: (blob: Blob, duration:number)=>void; variant?: 'composer' | 'status' }) {
   const [recording, setRecording]=useState(false)
   const [duration, setDuration]=useState(0)
   const [permissionError, setPermissionError]=useState<string|null>(null)
@@ -20,6 +20,17 @@ export function VoiceRecorder({ onSend }: { onSend: (blob: Blob, duration:number
   const timerRef=useRef<any>(null)
   const streamRef=useRef<MediaStream|null>(null)
   const durationRef=useRef(0)
+  const [level, setLevel]=useState(0)
+  const audioCtxRef=useRef<AudioContext|null>(null)
+  const rafRef=useRef<number>(0)
+
+  const stopMeter=()=>{
+    cancelAnimationFrame(rafRef.current)
+    try { audioCtxRef.current?.close() } catch { /* ignore */ }
+    audioCtxRef.current=null
+    setLevel(0)
+  }
+  useEffect(()=>()=>stopMeter(), [])
 
   const start=async ()=>{
     try {
@@ -29,6 +40,26 @@ export function VoiceRecorder({ onSend }: { onSend: (blob: Blob, duration:number
       }
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       streamRef.current = stream
+      // Honest live level from the microphone signal (status variant).
+      try {
+        const Ctx = window.AudioContext || (window as any).webkitAudioContext
+        if (Ctx) {
+          const ctx = new Ctx()
+          audioCtxRef.current = ctx
+          const analyser = ctx.createAnalyser()
+          analyser.fftSize = 256
+          ctx.createMediaStreamSource(stream).connect(analyser)
+          const data = new Uint8Array(analyser.frequencyBinCount)
+          const tick = () => {
+            analyser.getByteTimeDomainData(data)
+            let sum = 0
+            for (const v of data) { const d = (v - 128) / 128; sum += d * d }
+            setLevel(Math.min(1, Math.sqrt(sum / data.length) * 3.2))
+            rafRef.current = requestAnimationFrame(tick)
+          }
+          tick()
+        }
+      } catch { /* meter is optional; recording still works */ }
       const mimeType = pickMimeType()
       const mr = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream)
       mediaRef.current = mr
@@ -44,6 +75,7 @@ export function VoiceRecorder({ onSend }: { onSend: (blob: Blob, duration:number
         setDuration(0)
         durationRef.current = 0
         clearInterval(timerRef.current)
+        stopMeter()
         stream.getTracks().forEach(t=> t.stop())
       }
       mr.start()
@@ -57,7 +89,14 @@ export function VoiceRecorder({ onSend }: { onSend: (blob: Blob, duration:number
         }
       }, 1000)
     } catch (e:any) {
-      setPermissionError(e.message || 'Microphone permission denied')
+      stopMeter()
+      setPermissionError(
+        e?.name === 'NotAllowedError' || e?.name === 'SecurityError'
+          ? 'Microphone blocked. Allow microphone access in your browser or app settings, then try again.'
+          : e?.name === 'NotFoundError'
+            ? 'No microphone found on this device.'
+            : e?.message || 'Microphone permission denied',
+      )
     }
   }
 
@@ -72,10 +111,50 @@ export function VoiceRecorder({ onSend }: { onSend: (blob: Blob, duration:number
     setDuration(0)
     durationRef.current = 0
     clearInterval(timerRef.current)
+    stopMeter()
     streamRef.current?.getTracks().forEach(t=> t.stop())
   }
 
   const fmt=(s:number)=> `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`
+
+  if (variant === 'status') {
+    const bars = [0.35, 0.55, 0.8, 1, 0.8, 0.55, 0.35]
+    return (
+      <div className="status-voice-stage">
+        <div className="status-voice-bars" aria-hidden="true">
+          {bars.map((scale, i) => (
+            <span
+              key={i}
+              style={{ height: `${10 + Math.round((recording ? Math.max(0.08, level) : 0.12) * scale * 44)}px` }}
+            />
+          ))}
+        </div>
+        <p className="status-voice-title" role="status" aria-live="polite">
+          {recording ? `Recording · ${fmt(duration)}` : 'Voice status'}
+        </p>
+        <p className="status-voice-hint">
+          {recording
+            ? 'Speak now. Stop to preview before publishing.'
+            : 'Tap Record, speak, then preview. Nothing is published until you tap Publish.'}
+        </p>
+        {!recording ? (
+          <button type="button" onClick={start} className="status-voice-record" aria-label="Record voice status">
+            <Mic className="w-6 h-6" aria-hidden="true" /> Record
+          </button>
+        ) : (
+          <div className="status-voice-actions">
+            <button type="button" onClick={cancel} className="status-voice-discard" aria-label="Discard recording">
+              <Trash2 className="w-5 h-5" aria-hidden="true" /> Discard
+            </button>
+            <button type="button" onClick={stop} className="status-voice-stop" aria-label="Stop recording and preview">
+              <Square className="w-5 h-5" aria-hidden="true" /> Stop &amp; preview
+            </button>
+          </div>
+        )}
+        {permissionError && <p role="alert" className="status-voice-error">{permissionError}</p>}
+      </div>
+    )
+  }
 
   return (
     <div className="flex items-center gap-2">

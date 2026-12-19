@@ -71,6 +71,7 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
   const [deletingId, setDeletingId] = useState<number | null>(null)
   // Own statuses with full viewer lists (/my includes viewers with names).
   const [myFull, setMyFull] = useState<any[]>([])
+  const addBtnRef = useRef<HTMLButtonElement>(null)
   const { user } = useAuthStore()
   const toast = useToastStore((s) => s.push)
 
@@ -112,6 +113,28 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
 
   const openGroup = (g: StatusGroup) => onViewer(g.playable, firstUnseenIndex(g))
 
+  const closeComposer = () => {
+    setShowComposer(false)
+    // Return focus to the control that opened the composer.
+    requestAnimationFrame(() => addBtnRef.current?.focus({ preventScroll: true }))
+  }
+
+  // Escape closes only the composer first and stays in Status. Capture
+  // phase + stopPropagation keeps ChatPage's panel dismissal from also
+  // firing; a second Escape (composer closed) may close the panel.
+  useEffect(() => {
+    if (!showComposer) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      closeComposer()
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showComposer])
+
   const renderGroup = (g: StatusGroup, isFresh: boolean) => (
     <li key={g.userId}>
       <button
@@ -145,7 +168,7 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
       <div className="status-head">
         <div className="min-w-0">
           <h2 className="status-title">Status</h2>
-          <p className="status-subtitle">Moments from your contacts · gone after 24 hours</p>
+          <p className="status-subtitle">Moments from contacts · gone after 24 hours</p>
         </div>
         <button aria-label="Close status" title="Close" onClick={onClose} className="status-icon-btn">
           <X className="w-5 h-5" aria-hidden="true" />
@@ -183,11 +206,12 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
                 <span className="status-person-meta">
                   {myList.length > 0
                     ? `${myList.length} active${soonestExpiry ? ` · ${timeLeftLabel(soonestExpiry)}` : ''}`
-                    : 'Share a moment with your contacts'}
+                    : 'Share a moment'}
                 </span>
               </span>
             </button>
             <button
+              ref={addBtnRef}
               onClick={() => setShowComposer((v) => !v)}
               aria-expanded={showComposer}
               className="status-add-btn"
@@ -199,7 +223,7 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
           {showComposer && (
             <StatusComposer
               onCreated={() => { setShowComposer(false); load() }}
-              onClose={() => setShowComposer(false)}
+              onClose={closeComposer}
             />
           )}
 
@@ -504,7 +528,7 @@ function StatusComposer({ onCreated, onClose }: { onCreated: () => void; onClose
 
       {tab === 'audio' && (
         <>
-          <VoiceRecorder onSend={(blob) => {
+          <VoiceRecorder variant="status" onSend={(blob) => {
             const ext = (blob.type || '').includes('mp4') ? 'm4a' : 'webm'
             setFile(new File([blob], `voice-note.${ext}`, { type: blob.type || 'audio/webm' }))
             setError(null)

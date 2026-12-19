@@ -47,6 +47,7 @@ export function ChatPanels({
   onJump,
   onUnsaveSaved,
   onChat,
+  onCallBack,
   onStatusViewer,
   onUpdated,
   pinnedMessages,
@@ -80,7 +81,7 @@ export function ChatPanels({
       {showContacts && <ContactsPanel onClose={onClose} onChat={onChat} onSelectConversation={(cid: number) => { onClose(); onJump(cid) }} />}
       {showCommunities && <CommunitiesPanel onClose={onClose} conversations={conversations} onOpenChat={(cid: number) => { onClose(); onJump(cid) }} />}
       {showChannels && <ChannelsPanel onClose={onClose} />}
-      {showCalls && <CallsPanel onClose={onClose} />}
+      {showCalls && <CallsPanel onClose={onClose} onCallBack={onCallBack} />}
       {showStatus && <StatusPanel onClose={onClose} onViewer={onStatusViewer || (() => {})} />}
       {showPolls && currentConv && <PollPanel conversationId={currentConv.id} onClose={() => setShowPolls(false)} />}
       {showPinned && (

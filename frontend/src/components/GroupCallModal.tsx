@@ -6,6 +6,8 @@ import { captionsSupported, createCaptionRecognizer, fitCaption, shouldSendCapti
 import { useAuthStore } from '../store/auth'
 import { useChatStore } from '../store/chat'
 import { useGroupCallStore } from '../store/groupCall'
+import { useFocusTrap } from '../hooks/useDismiss'
+import { formatElapsed, groupGridClass } from '../utils/calls'
 
 type PeerConn = {
   pc: RTCPeerConnection
@@ -52,6 +54,10 @@ export function GroupCallModal() {
   const capCtlRef = useRef<{start:()=>boolean;stop:()=>void}|null>(null)
   const lastCapSentRef = useRef(0)
   const [, setTick] = useState(0)
+  const [confirmEndAll, setConfirmEndAll] = useState(false)
+  const [joinedMedia, setJoinedMedia] = useState(false)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useFocusTrap(dialogRef, !!joined, 'container')
 
   const session = joined?.session ?? null
   const sessionId = session?.id ?? null
@@ -91,6 +97,7 @@ export function GroupCallModal() {
     streamRef.current?.getTracks().forEach((t) => t.stop())
     streamRef.current = null
     setRemotes({})
+    setJoinedMedia(false)
   }
 
   const doLeave = (send = true) => {
@@ -259,6 +266,7 @@ export function GroupCallModal() {
       }
       streamRef.current = stream!
       setLocalStream(stream!)
+      setJoinedMedia(true)
       // Announce presence: everyone in the room offers to us.
       wsService.send({
         type: 'group_call.join',
@@ -458,111 +466,125 @@ export function GroupCallModal() {
     const id = isMe ? (myId as number) : (uid as number)
     const video = showVideo(uid)
     const muted = isMe ? !micOn : !!mutedMap[id]
+    const name = nameOf(id)
     return (
-      <div key={String(uid)} className="relative rounded-2xl overflow-hidden bg-slate-800/80 min-h-[140px] flex items-center justify-center">
+      <article
+        key={String(uid)}
+        className={`call-tile${isMe ? ' call-tile-me' : ''}`}
+        aria-label={`${name}${isMe ? ' (you)' : ''}${muted ? ', muted' : ''}${video ? ', camera on' : ', camera off'}`}
+      >
         {video ? (
           isMe ? (
-            localStream ? (
-              <PeerVideo stream={localStream} muted />
-            ) : (
-              <div className="w-16 h-16 rounded-full kryzen-accent-gradient flex items-center justify-center text-xl font-bold text-white">
-                {nameOf(id)[0]?.toUpperCase()}
-              </div>
-            )
+            localStream ? <PeerVideo stream={localStream} muted /> : <span className="call-tile-avatar" aria-hidden="true">{name[0]?.toUpperCase()}</span>
           ) : (
             <PeerVideo stream={remotes[id]} />
           )
         ) : (
-          <div className="w-16 h-16 rounded-full kryzen-accent-gradient flex items-center justify-center text-xl font-bold text-white overflow-hidden">
-            {avatarOf(id) ? <img src={avatarOf(id)!} alt="" className="w-full h-full object-cover" /> : nameOf(id)[0]?.toUpperCase()}
-          </div>
-        )}
-        <span className="absolute bottom-1.5 left-1.5 text-[11px] px-2 py-0.5 rounded-full bg-black/60 text-white truncate max-w-[70%]">
-          {nameOf(id)}
-        </span>
-        {muted && (
-          <span className="absolute top-1.5 right-1.5 p-1 rounded-full bg-black/60 text-white" title="Muted">
-            <MicOff className="w-3.5 h-3.5" />
+          <span className="call-tile-avatar" aria-hidden="true">
+            {avatarOf(id) ? <img src={avatarOf(id)!} alt="" /> : name[0]?.toUpperCase()}
           </span>
         )}
-      </div>
+        <span className="call-tile-meta">
+          <span className="call-tile-name">{name}{isMe ? ' (you)' : ''}</span>
+          <span className={`call-tile-state${muted ? ' call-tile-muted' : ''}`}>
+            {muted ? <><MicOff className="w-3.5 h-3.5" aria-hidden="true" /> Muted</> : <><Mic className="w-3.5 h-3.5" aria-hidden="true" /> Mic on</>}
+          </span>
+        </span>
+      </article>
     )
   }
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Group call" className="fixed inset-0 z-[300] bg-gradient-to-br from-gray-900 via-slate-900 to-black flex flex-col text-white p-4 overflow-y-auto">
-      <div className="max-w-3xl w-full mx-auto flex flex-col min-h-full">
-        <div className="text-center pt-2">
-          <h2 className="text-lg font-semibold tracking-tight">{joined.title}</h2>
-          <p className="text-xs text-white/60">
-            Group {isVideo ? 'video' : 'voice'} call • {total} in call • {fmt(elapsed)}
+    <div
+      ref={dialogRef}
+      tabIndex={-1}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="group-call-title"
+      aria-describedby="group-call-phase"
+      className="call-screen-v2 call-group-screen"
+    >
+      <header className="call-topbar">
+        <div className="call-topbar-text">
+          <h2 id="group-call-title" className="call-peer-name">{joined.title}</h2>
+          <p id="group-call-phase" role="status" aria-live="polite" className="call-phase">
+            <span className={`call-phase-dot ${joinedMedia ? 'call-phase-connected' : 'call-phase-connecting'}`} aria-hidden="true" />
+            Group {isVideo ? 'video' : 'voice'} call · {total} {total === 1 ? 'person' : 'people'} · {formatElapsed(elapsed)}
+            {!micOn ? ' · You are muted' : ''}
           </p>
-          {notice && <p className="mt-2 text-xs bg-amber-500/15 border border-amber-500/25 px-3 py-1.5 rounded-full inline-block">{notice}</p>}
         </div>
+      </header>
 
-        <div className={`grid gap-2 mt-4 flex-1 content-start ${total <= 2 ? 'grid-cols-1 sm:grid-cols-2' : total <= 4 ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-3'}`}>
-          {tile('me')}
-          {peerIds.map((id) => tile(id))}
+      {notice && <p role="status" className="call-alert call-group-notice">{notice}</p>}
+      {joinedMedia && total === 1 && (
+        <p className="call-waiting">You’re in. Waiting for others to join — they can join from the group chat.</p>
+      )}
+      {!joinedMedia && !notice && <p className="call-waiting" aria-busy="true">Joining call… allow microphone{isVideo ? ' and camera' : ''} access if asked.</p>}
+
+      <main className={groupGridClass(total)} aria-label={`${total} people in this call`}>
+        {tile('me')}
+        {peerIds.map((id) => tile(id))}
+      </main>
+
+      {ccOn && liveCaps.length > 0 && (
+        <div className="call-group-captions" aria-live="polite">
+          {liveCaps.map(([uid, c]) => (
+            <p key={uid} className="call-caption">
+              <strong>{nameOf(Number(uid))}: </strong>{c.text}
+            </p>
+          ))}
         </div>
+      )}
 
-        {ccOn && liveCaps.length > 0 && (
-          <div className="mt-3 mx-auto max-w-xl w-full space-y-1" aria-live="polite">
-            {liveCaps.map(([uid, c]) => (
-              <p key={uid} className="text-[13px] bg-black/60 border border-white/15 px-3 py-1.5 rounded-xl text-center">
-                <span className="font-semibold">{nameOf(Number(uid))}: </span>
-                {c.text}
-              </p>
-            ))}
+      <footer className="call-dock-wrap">
+        {confirmEndAll ? (
+          <div className="call-confirm" role="alertdialog" aria-labelledby="end-all-title" aria-describedby="end-all-text">
+            <div>
+              <p id="end-all-title" className="call-confirm-title">End call for everyone?</p>
+              <p id="end-all-text" className="call-confirm-text">This disconnects all {total} people. Leaving only removes you.</p>
+            </div>
+            <div className="call-confirm-actions">
+              <button type="button" className="call-confirm-cancel" onClick={() => setConfirmEndAll(false)}>Keep call</button>
+              <button
+                type="button"
+                className="call-confirm-danger"
+                onClick={async () => {
+                  try { await groupCallsApi.end(session.id) } catch {}
+                  doLeave(false)
+                }}
+              >
+                End for everyone
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="call-dock" role="group" aria-label="Group call controls">
+            <button type="button" onClick={() => setMicOn((v) => !v)} aria-pressed={!micOn} aria-label={micOn ? 'Mute microphone' : 'Unmute microphone'} title={micOn ? 'Mute microphone' : 'Unmute microphone'} className={`call-control${!micOn ? ' call-control-active' : ''}`}>
+              <span className="call-control-icon">{micOn ? <Mic className="w-6 h-6" /> : <MicOff className="w-6 h-6" />}</span>
+              <span className="call-control-label">{micOn ? 'Mute' : 'Unmute'}</span>
+            </button>
+            {isVideo && hasCamera && (
+              <button type="button" onClick={() => setCamOn((v) => !v)} aria-pressed={!camOn} aria-label={camOn ? 'Turn camera off' : 'Turn camera on'} title={camOn ? 'Turn camera off' : 'Turn camera on'} className={`call-control${!camOn ? ' call-control-active' : ''}`}>
+                <span className="call-control-icon">{camOn ? <Video className="w-6 h-6" /> : <VideoOff className="w-6 h-6" />}</span>
+                <span className="call-control-label">{camOn ? 'Camera off' : 'Camera on'}</span>
+              </button>
+            )}
+            <button type="button" onClick={toggleCC} aria-pressed={ccOn} aria-label={ccOn ? 'Turn off live captions' : 'Turn on live captions'} title={ccOn ? 'Turn off live captions' : 'Live captions'} className={`call-control${ccOn ? ' call-control-active' : ''}`}>
+              <span className="call-control-icon"><Captions className="w-6 h-6" /></span>
+              <span className="call-control-label">Captions</span>
+            </button>
+            <button type="button" onClick={() => setConfirmEndAll(true)} aria-label="End call for everyone" title="End the call for everyone" className="call-control">
+              <span className="call-control-icon"><PhoneOff className="w-6 h-6" /></span>
+              <span className="call-control-label">End all</span>
+            </button>
+            <button type="button" onClick={() => doLeave(true)} aria-label="Leave call" title="Leave — the call continues for others" className="call-control call-control-danger">
+              <span className="call-control-icon"><PhoneOff className="w-7 h-7" /></span>
+              <span className="call-control-label">Leave</span>
+            </button>
           </div>
         )}
-
-        <div className="mt-4 pb-[max(16px,env(safe-area-inset-bottom))] flex items-center justify-center gap-4">
-          <button
-            onClick={() => setMicOn((v) => !v)}
-            className={`w-14 h-14 rounded-full flex items-center justify-center ${micOn ? 'bg-white/10' : 'bg-red-500/80'}`}
-            aria-label={micOn ? 'Mute' : 'Unmute'}
-          >
-            {micOn ? <Mic className="w-6 h-6" /> : <MicOff className="w-6 h-6" />}
-          </button>
-          {isVideo && hasCamera && (
-            <button
-              onClick={() => setCamOn((v) => !v)}
-              className={`w-14 h-14 rounded-full flex items-center justify-center ${camOn ? 'bg-white/10' : 'bg-red-500/80'}`}
-              aria-label={camOn ? 'Camera off' : 'Camera on'}
-            >
-              {camOn ? <Video className="w-6 h-6" /> : <VideoOff className="w-6 h-6" />}
-            </button>
-          )}
-          <button
-            onClick={toggleCC}
-            title={ccOn ? 'Turn off live captions' : 'Live captions (subtitles from speech)'}
-            aria-label={ccOn ? 'Turn off live captions' : 'Turn on live captions'}
-            className={`w-14 h-14 rounded-full flex items-center justify-center transition-colors ${ccOn ? 'bg-emerald-500 text-white' : 'bg-white/10'}`}
-          >
-            <Captions className="w-6 h-6" />
-          </button>
-          <button
-            onClick={async () => {
-              try {
-                await groupCallsApi.end(session.id)
-              } catch {}
-              doLeave(false)
-            }}
-            className="h-14 px-5 rounded-full bg-white/10 hover:bg-white/20 text-sm font-medium"
-            title="End the call for everyone"
-          >
-            End call
-          </button>
-          <button
-            onClick={() => doLeave(true)}
-            className="w-16 h-16 rounded-full bg-red-500 hover:bg-red-600 flex items-center justify-center"
-            aria-label="Leave call"
-            title="Leave (call continues for others)"
-          >
-            <PhoneOff className="w-7 h-7" />
-          </button>
-        </div>
-      </div>
+        <p className="call-privacy-note">Leave removes only you · End all disconnects everyone</p>
+      </footer>
     </div>
   )
 }

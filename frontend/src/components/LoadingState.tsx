@@ -1,8 +1,13 @@
-export function LoadingState({ text='Loading...' }:{text?:string}) {
+export function LoadingState({ text='Loading Kryzen…' }:{text?:string}) {
   return (
-    <div role="status" aria-live="polite" className="flex flex-col items-center justify-center p-8 gap-3">
-      <div aria-hidden="true" className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-      <p className="text-sm text-muted-foreground">{text}</p>
+    <div role="status" aria-live="polite" aria-busy="true" aria-label={text} className="app-loading">
+      <div className="app-loading-card" aria-hidden="true">
+        <span className="app-loading-mark">K</span>
+        <span className="app-loading-line app-loading-line-wide" />
+        <span className="app-loading-line" />
+        <span className="app-loading-row"><i /><i /><i /></span>
+      </div>
+      <p className="app-loading-text">{text}</p>
     </div>
   )
 }

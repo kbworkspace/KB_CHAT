@@ -1621,23 +1621,25 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
           )}
         </div>
         {!q && (
-          <div className="channel-tabbar flex gap-1 rounded-full p-1.5 mt-3 overflow-x-auto no-scrollbar">
+          <div className="channel-tabbar" role="tablist" aria-label="Channel views">
             {([
-              { id: 'discover', label: 'Discover', icon: Compass, count: channels.length },
-              { id: 'following', label: 'Following', icon: Users, count: following.length },
-              { id: 'all', label: 'All Channels', icon: LayoutGrid, count: 0 },
+              { id: 'discover', label: 'Discover', ariaLabel: 'Discover channels', icon: Compass, count: channels.length },
+              { id: 'following', label: 'Following', ariaLabel: 'Following channels', icon: Users, count: following.length },
+              { id: 'all', label: 'All', ariaLabel: 'All Channels', icon: LayoutGrid, count: 0 },
             ] as const).map((t) => {
               const Icon = t.icon
               const active = tab === t.id
               return (
                 <button
                   key={t.id}
-                  aria-pressed={active}
+                  role="tab"
+                  aria-selected={active}
+                  aria-label={t.ariaLabel}
                   onClick={() => setTab(t.id)}
-                  className={`channel-tab shrink-0 flex-1 min-w-fit py-2 min-[380px]:py-2.5 min-h-[44px] min-[380px]:min-h-[48px] px-3 rounded-full text-[13px] min-[380px]:text-[14px] font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${active ? 'channel-tab-active' : ''}`}
+                  className={`channel-tab ${active ? 'channel-tab-active' : ''}`}
 
                 >
-                  <Icon className="w-4 h-4 min-[380px]:w-5 min-[380px]:h-5 shrink-0" /> {t.label}
+                  <Icon className="channel-tab-icon w-4 h-4 shrink-0" aria-hidden="true" /> <span className="channel-tab-label">{t.label}</span>
                   {t.count > 0 && (
                     <span className="channel-count-badge text-[11px] font-bold px-1.5 py-0.5 rounded-md shrink-0">{t.count}</span>
                   )}
@@ -1894,7 +1896,19 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                   </button>
                 )}
               </div>
-              <div className="channel-filter-row flex gap-2 overflow-x-auto px-3 min-[380px]:px-4 py-1 no-scrollbar">
+              <div
+                className="channel-filter-row"
+                role="region"
+                aria-label="Channel categories, scroll horizontally for more"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  const el = e.currentTarget
+                  if (e.key === 'ArrowRight') { e.preventDefault(); el.scrollBy({ left: 180, behavior: 'smooth' }) }
+                  if (e.key === 'ArrowLeft') { e.preventDefault(); el.scrollBy({ left: -180, behavior: 'smooth' }) }
+                  if (e.key === 'Home') { e.preventDefault(); el.scrollTo({ left: 0, behavior: 'smooth' }) }
+                  if (e.key === 'End') { e.preventDefault(); el.scrollTo({ left: el.scrollWidth, behavior: 'smooth' }) }
+                }}
+              >
                 {CATEGORIES.map((cat) => {
                   const Icon = cat.icon
                   const active = activeCat === cat.id
