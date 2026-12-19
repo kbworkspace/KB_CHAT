@@ -47,3 +47,38 @@ describe('buildCommands', () => {
     expect(cmds.length).toBeGreaterThan(9)
   })
 })
+
+describe('CommandPalette focus vs selection', () => {
+  it('clears the active row when focus returns to search, then ArrowDown selects', async () => {
+    const React = await import('react')
+    const { createRoot } = await import('react-dom/client')
+    const { act } = await import('react-dom/test-utils')
+    const { CommandPalette } = await import('../CommandPalette')
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    const commands = [
+      { id: 'one', label: 'One', icon: null, action: noop, category: 'Actions' },
+      { id: 'two', label: 'Two', icon: null, action: noop, category: 'Actions' },
+    ]
+    try {
+      act(() => { root.render(React.createElement(CommandPalette, { open: true, onClose: noop, commands })) })
+      const input = host.querySelector('input[aria-label="Search commands"]') as HTMLInputElement
+      const buttons = Array.from(host.querySelectorAll('button')) as HTMLButtonElement[]
+      expect(buttons.some((b) => b.getAttribute('aria-current') === 'true')).toBe(false)
+
+      act(() => { buttons[0].focus() })
+      expect(buttons[0].getAttribute('aria-current')).toBe('true')
+
+      // Tab wrapping back to the search field must not leave a stale highlight.
+      act(() => { input.focus() })
+      expect(buttons.some((b) => b.getAttribute('aria-current') === 'true')).toBe(false)
+
+      act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' })) })
+      expect(buttons[0].getAttribute('aria-current')).toBe('true')
+    } finally {
+      act(() => { root.unmount() })
+      host.remove()
+    }
+  })
+})

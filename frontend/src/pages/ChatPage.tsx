@@ -19,11 +19,12 @@ import { GroupCallModal } from '../components/GroupCallModal'
 import { useToastStore } from '../store/toast'
 import { ErrorBoundary } from '../components/ErrorBoundary'
 import { Message } from '../types'
-import { Copy, Forward, Bookmark, Sparkles, Languages, Edit3, Trash2, Bot, Pin, Info, Flag } from 'lucide-react'
+import { Copy, Forward, Bookmark, Sparkles, Languages, Edit3, Trash2, Bot, Pin, Info, Flag, Reply } from 'lucide-react'
 import { MessageInfo } from '../components/MessageInfo'
 import { OnboardingPanel, isOnboarded } from '../components/OnboardingPanel'
 import { GlobalSearch } from '../components/GlobalSearch'
 import { isGameCardMsg, isMediaMsg } from '../utils/messageEffects'
+import { canDeleteMessage, canEditMessage, canReplyToMessage, replyTargetForMessage } from '../utils/messageReply'
 import { useNavigate } from 'react-router-dom'
 import wsService from '../services/websocket'
 
@@ -835,6 +836,9 @@ export default function ChatPage() {
               </>
               ) : (
               <>
+              {canReplyToMessage(mobileActionSheet.msg) && (
+              <BottomSheetAction primary icon={<Reply className="w-5 h-5" />} label="Reply" onClick={() => { if (mobileActionSheet.msg) { setReplyTo(replyTargetForMessage(mobileActionSheet.msg)); setMobileActionSheet({ open: false }) } }} />
+              )}
               {!isMediaMsg(mobileActionSheet.msg) && (
               <BottomSheetAction icon={<Copy className="w-5 h-5" />} label="Copy" onClick={() => { if (mobileActionSheet.msg?.content) { navigator.clipboard.writeText(mobileActionSheet.msg.content); toast('Copied', 'success') }; setMobileActionSheet({ open: false }) }} />
               )}
@@ -857,8 +861,12 @@ export default function ChatPage() {
               {mobileActionSheet.msg.sender_id === user?.id && (
                 <>
                   <BottomSheetAction icon={<Info className="w-5 h-5" />} label="Info" onClick={() => { if (mobileActionSheet.msg) { setInfoMsgId(mobileActionSheet.msg.id); setMobileActionSheet({ open: false }) } }} />
-                  <BottomSheetAction icon={<Edit3 className="w-5 h-5" />} label="Edit" onClick={() => { if (mobileActionSheet.msg && !(mobileActionSheet.msg as any).is_encrypted && !(mobileActionSheet.msg as any).view_once) { setEditTarget(mobileActionSheet.msg); setEditText(mobileActionSheet.msg.content || ''); setMobileActionSheet({ open: false }) } }} />
+                  {canEditMessage(mobileActionSheet.msg, true, isMediaMsg(mobileActionSheet.msg)) && (
+                  <BottomSheetAction icon={<Edit3 className="w-5 h-5" />} label="Edit" onClick={() => { if (mobileActionSheet.msg) { setEditTarget(mobileActionSheet.msg); setEditText(mobileActionSheet.msg.content || ''); setMobileActionSheet({ open: false }) } }} />
+                  )}
+                  {canDeleteMessage(mobileActionSheet.msg, true) && (
                   <BottomSheetAction icon={<Trash2 className="w-5 h-5" />} label="Delete" destructive onClick={() => { if (mobileActionSheet.msg) { setDeleteTarget(mobileActionSheet.msg); setMobileActionSheet({ open: false }) } }} />
+                  )}
                 </>
               )}
               </>

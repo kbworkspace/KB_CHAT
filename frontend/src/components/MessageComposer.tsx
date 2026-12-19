@@ -155,6 +155,16 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
   // always gets most of the composer row (premium hierarchy).
   const renderExtras = () => (
     <>
+      <button
+        onClick={() => { setShowMore(false); fileRef.current?.click() }}
+        disabled={uploading}
+        className="composer-action-btn"
+        aria-label="Attach file"
+        title="Attach file"
+      >
+        <Paperclip className="w-5 h-5" />
+        <span className="composer-more-label">Attach</span>
+      </button>
       {/* View-once: burns after first view (1-1 text only) */}
       <button
         onClick={() => setViewOnce(v => !v)}
@@ -726,7 +736,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
       {replyTo && (
         <div className="composer-reply-preview">
           <div className="min-w-0">
-            <p className="font-semibold gradient-text text-xs">Replying to {replyTo.sender}</p>
+            <p className="font-semibold text-primary text-xs">Replying to {replyTo.sender}</p>
             <p className="truncate text-xs" style={{ color: 'var(--text-secondary)' }}>{replyTo.content}</p>
           </div>
           <button onClick={onCancelReply} className="btn-icon shrink-0" aria-label="Cancel reply">
@@ -787,7 +797,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
         <button
           onClick={() => fileRef.current?.click()}
           disabled={uploading}
-          className="composer-action-btn"
+          className="composer-action-btn composer-attach-btn"
           aria-label="Attach file"
           title="Attach file"
         >
@@ -801,11 +811,11 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
           value={text}
           onChange={e => handleChange(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder={viewOnce ? 'View-once message… burns after first view' : 'Type a message...'}
+          placeholder={viewOnce ? 'View-once message…' : 'Message'}
           rows={1}
           className="composer-textarea flex-1 min-w-0"
           aria-label="Type a message"
-          style={{ background: 'rgba(20,20,42,0.8)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 20, color: '#f0f0ff', boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.03), 0 2px 8px rgba(0,0,0,0.2)' }}
+
           disabled={disabled || uploading}
         />
 
@@ -836,7 +846,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
             onClick={handleSend}
             disabled={uploading || sending}
             className="composer-send-btn"
-            style={{ background: 'linear-gradient(135deg, var(--accent-primary), var(--accent-secondary))', boxShadow: '0 4px 20px var(--accent-glow), 0 0 0 1px var(--border-accent)' }}
+
             aria-label="Send message"
             title="Send message"
           >

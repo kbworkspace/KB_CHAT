@@ -52,14 +52,14 @@ import { compact, compactPlural } from '../utils/format'
  */
 
 const COVERS: [string, string][] = [
-  ['#7c5cfc', '#22d3ee'],
-  ['#a855f7', '#f472b6'],
-  ['#0ea5e9', '#6366f1'],
-  ['#f43f5e', '#f59e0b'],
-  ['#10b981', '#06b6d4'],
-  ['#8b5cf6', '#ec4899'],
-  ['#06b6d4', '#3b82f6'],
-  ['#f59e0b', '#ef4444'],
+  ['#6658b8', '#3d7f96'],
+  ['#7d5aa6', '#a65d7d'],
+  ['#3d7ca6', '#5d63a8'],
+  ['#a84a5e', '#a87a3d'],
+  ['#3d8a6d', '#3d7f96'],
+  ['#6d5aa8', '#a65d7d'],
+  ['#3d7f96', '#4a6fa5'],
+  ['#a87a3d', '#a84a4a'],
 ]
 
 // Customizable channel identity: logo emoji + image cover themes (sample mathiri).
@@ -86,14 +86,14 @@ const CHANNEL_THEMES = [
 ]
 // Inbuilt logo styles (offline gradients) for channel logo.
 const AVATAR_THEMES = [
-  { id: 'av-0', c1: '#7c5cfc', c2: '#22d3ee' },
-  { id: 'av-1', c1: '#a855f7', c2: '#f472b6' },
-  { id: 'av-2', c1: '#0ea5e9', c2: '#6366f1' },
-  { id: 'av-3', c1: '#f43f5e', c2: '#f59e0b' },
-  { id: 'av-4', c1: '#10b981', c2: '#06b6d4' },
-  { id: 'av-5', c1: '#8b5cf6', c2: '#ec4899' },
-  { id: 'av-6', c1: '#06b6d4', c2: '#3b82f6' },
-  { id: 'av-7', c1: '#f59e0b', c2: '#ef4444' },
+  { id: 'av-0', c1: '#6658b8', c2: '#3d7f96' },
+  { id: 'av-1', c1: '#7d5aa6', c2: '#a65d7d' },
+  { id: 'av-2', c1: '#3d7ca6', c2: '#5d63a8' },
+  { id: 'av-3', c1: '#a84a5e', c2: '#a87a3d' },
+  { id: 'av-4', c1: '#3d8a6d', c2: '#3d7f96' },
+  { id: 'av-5', c1: '#6d5aa8', c2: '#a65d7d' },
+  { id: 'av-6', c1: '#3d7f96', c2: '#4a6fa5' },
+  { id: 'av-7', c1: '#a87a3d', c2: '#a84a4a' },
 ]
 // One-tap logo+cover sample templates.
 const LOGO_TEMPLATES = [
@@ -114,11 +114,11 @@ const ICON_CATEGORY: Record<string, string> = {
 const MUTE_KEY = 'kb_channel_muted'
 
 const CATEGORIES = [
-  { id: 'tech', label: 'Technology', icon: Code2, emoji: '💻', color: '#f472b6', keys: ['tech', 'code', 'software', 'computer', 'programming', 'coding', 'developer'] },
-  { id: 'gaming', label: 'Gaming', icon: Gamepad2, emoji: '🎮', color: '#22d3ee', keys: ['game', 'gaming', 'play', 'esport', 'arcade'] },
-  { id: 'design', label: 'Design', icon: Palette, emoji: '🎨', color: '#f472b6', keys: ['design', 'art', 'creative', 'ui', 'photo'] },
-  { id: 'ai', label: 'AI & Tools', icon: Cpu, emoji: '🤖', color: '#22d3ee', keys: ['ai', 'tool', 'bot', 'gpt', 'machine'] },
-  { id: 'music', label: 'Music', icon: Music, emoji: '🎵', color: '#fb923c', keys: ['music', 'song', 'audio', 'dj', 'band'] },
+  { id: 'tech', label: 'Technology', icon: Code2, emoji: '💻', color: '#d8a7bd', keys: ['tech', 'code', 'software', 'computer', 'programming', 'coding', 'developer'] },
+  { id: 'gaming', label: 'Gaming', icon: Gamepad2, emoji: '🎮', color: '#9fc6d4', keys: ['game', 'gaming', 'play', 'esport', 'arcade'] },
+  { id: 'design', label: 'Design', icon: Palette, emoji: '🎨', color: '#d8a7bd', keys: ['design', 'art', 'creative', 'ui', 'photo'] },
+  { id: 'ai', label: 'AI & Tools', icon: Cpu, emoji: '🤖', color: '#9fc6d4', keys: ['ai', 'tool', 'bot', 'gpt', 'machine'] },
+  { id: 'music', label: 'Music', icon: Music, emoji: '🎵', color: '#d9b48f', keys: ['music', 'song', 'audio', 'dj', 'band'] },
 ]
 
 const HERO_IMG = 'https://images.unsplash.com/photo-1519681393784-d120267933ba?w=1200&q=80&auto=format&fit=crop'
@@ -818,7 +818,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
         className={
           c.followed
             ? `${big ? 'px-5 py-2 text-sm' : 'px-3.5 py-1.5 text-[13px]'} rounded-full border border-subtle text-secondary font-semibold shrink-0 transition-all active:scale-95 min-h-[44px] inline-flex items-center`
-            : `${big ? 'px-5 py-2 text-sm' : 'px-3.5 py-1.5 text-[13px]'} rounded-full gradient-primary text-white font-semibold shrink-0 shadow transition-all active:scale-95 min-h-[44px] inline-flex items-center`
+            : `${big ? 'px-5 py-2 text-sm' : 'px-3.5 py-1.5 text-[13px]'} channel-follow-btn rounded-full font-semibold shrink-0 transition-all active:scale-95 min-h-[44px] inline-flex items-center`
         }
       >
         {c.followed ? 'Following' : 'Follow'}
@@ -1511,20 +1511,20 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
 
   /* ═══════════ DISCOVER VIEW ═══════════ */
   return (
-    <div className="h-full min-h-0 flex flex-col overflow-hidden" style={{ background: '#08081a' }}>
+    <div className="channels-panel h-full min-h-0 flex flex-col overflow-hidden">
       {/* Header — new mock: hamburger, avatar, title, bell, menu, close */}
       <div className="px-3 min-[380px]:px-4 pt-3 min-[380px]:pt-4 pb-1 flex items-center gap-2 min-[380px]:gap-3 shrink-0">
-        <div className="w-10 h-10 min-[380px]:w-12 min-[380px]:h-12 rounded-full shrink-0 flex items-center justify-center text-white text-lg min-[380px]:text-xl font-extrabold overflow-hidden" style={{ background: 'linear-gradient(135deg,#a855f7,#22d3ee)', boxShadow: '0 4px 20px rgba(168,85,247,0.45)' }}>
+        <div className="kryzen-avatar-material w-10 h-10 min-[380px]:w-12 min-[380px]:h-12 rounded-full shrink-0 flex items-center justify-center text-white text-lg min-[380px]:text-xl font-extrabold overflow-hidden">
           {channels[0]?.avatar_url ? <img src={channels[0].avatar_url} alt="" className="w-full h-full object-cover rounded-full" /> : channels[0]?.icon ? <span className="text-xl min-[380px]:text-2xl">{channels[0].icon}</span> : 'K'}
         </div>
         <div className="flex-1 min-w-0">
           <h1 className="font-extrabold text-[19px] min-[380px]:text-[22px] tracking-tight flex items-center gap-1.5 text-white truncate">
             <span className="truncate">Channels</span>
             {channels.length > 0 && (
-              <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-md text-white shrink-0" style={{ background: 'rgba(168,85,247,0.55)' }}>{channels.length}</span>
+              <span className="channel-count-badge text-[11px] font-bold px-1.5 py-0.5 rounded-md shrink-0">{channels.length}</span>
             )}
           </h1>
-          <p className="text-[12px] min-[380px]:text-[13px] mt-0 truncate" style={{ color: '#9ca3af' }}>Discover. Follow. Be part of the conversation.</p>
+          <p className="channel-subtitle text-[12px] min-[380px]:text-[13px] mt-0 leading-snug">Discover and follow channels</p>
         </div>
         <button onClick={() => setMsg('You are all caught up')} className="relative p-1 text-slate-200 touch-44 shrink-0" aria-label="Channel updates">
           <Bell className="w-5 h-5 min-[380px]:w-6 min-[380px]:h-6" />
@@ -1558,8 +1558,8 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
       </div>
 
       <div className="px-4 pt-2.5 shrink-0">
-        <div className="flex items-center gap-2 pl-4 pr-2 py-2 rounded-full transition-colors" style={{ background: '#12122e', border: '1px solid rgba(168,85,247,0.25)' }}>
-          <Search className="w-5 h-5 shrink-0" style={{ color: '#9ca3af' }} />
+        <div className="channel-search flex items-center gap-2 pl-4 pr-2 py-2 rounded-full transition-colors">
+          <Search className="channel-meta-icon w-5 h-5 shrink-0" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -1579,7 +1579,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
           )}
         </div>
         {!q && (
-          <div className="flex gap-1 rounded-full p-1.5 mt-3 overflow-x-auto no-scrollbar" style={{ background: '#12122e', border: '1px solid rgba(255,255,255,0.06)' }}>
+          <div className="channel-tabbar flex gap-1 rounded-full p-1.5 mt-3 overflow-x-auto no-scrollbar">
             {([
               { id: 'discover', label: 'Discover', icon: Compass, count: channels.length },
               { id: 'following', label: 'Following', icon: Users, count: following.length },
@@ -1592,12 +1592,12 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                   key={t.id}
                   aria-pressed={active}
                   onClick={() => setTab(t.id)}
-                  className="shrink-0 flex-1 min-w-fit py-2 min-[380px]:py-2.5 min-h-[44px] min-[380px]:min-h-[48px] px-3 rounded-full text-[13px] min-[380px]:text-[14px] font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all"
-                  style={active ? { background: 'linear-gradient(90deg,#3b82f6,#d946ef)', boxShadow: '0 4px 20px rgba(217,70,239,0.35), inset 0 -2px 0 rgba(34,211,238,0.8)', color: '#fff' } : { color: '#9ca3af' }}
+                  className={`channel-tab shrink-0 flex-1 min-w-fit py-2 min-[380px]:py-2.5 min-h-[44px] min-[380px]:min-h-[48px] px-3 rounded-full text-[13px] min-[380px]:text-[14px] font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${active ? 'channel-tab-active' : ''}`}
+
                 >
                   <Icon className="w-4 h-4 min-[380px]:w-5 min-[380px]:h-5 shrink-0" /> {t.label}
                   {t.count > 0 && (
-                    <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-md shrink-0" style={active ? { background: 'rgba(217,70,239,0.6)', color: '#fff' } : { background: 'rgba(168,85,247,0.3)', color: '#fff' }}>{t.count}</span>
+                    <span className="channel-count-badge text-[11px] font-bold px-1.5 py-0.5 rounded-md shrink-0">{t.count}</span>
                   )}
                 </button>
               )
@@ -1608,7 +1608,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
 
       {msg && <p role="status" className="px-4 pt-1.5 text-xs text-muted-foreground shrink-0">{msg}</p>}
 
-      <div className="flex-1 overflow-y-auto min-h-0 pb-4">
+      <div className="channels-scroll flex-1 overflow-y-auto min-h-0">
         {loading ? (
           <div className="px-3 py-3 space-y-3">
             <div className="rounded-[22px] overflow-hidden border border-subtle animate-pulse">
@@ -1700,27 +1700,27 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
           <div className="pt-2 space-y-4 pb-6">
             {/* HERO — Discover Amazing Communities & Creators */}
             <section className="px-3 min-[380px]:px-4">
-              <div className="relative rounded-[20px] min-[380px]:rounded-[24px] overflow-hidden" style={{ border: '1px solid rgba(168,85,247,0.3)', boxShadow: '0 8px 32px rgba(0,0,0,0.5)' }}>
-                <img src={HERO_IMG} alt="" className="absolute inset-0 w-full h-full object-cover" />
-                <div className="absolute inset-0" style={{ background: 'linear-gradient(90deg, rgba(8,8,26,0.94) 25%, rgba(8,8,26,0.55) 60%, rgba(8,8,26,0.2) 100%)' }} />
+              <div className="channel-hero relative rounded-[20px] min-[380px]:rounded-[24px] overflow-hidden">
+                <img src={HERO_IMG} alt="" className="channel-hero-img absolute inset-0 w-full h-full object-cover" />
+                <div className="channel-hero-shade absolute inset-0" />
                 <div className="relative p-3.5 min-[380px]:p-4 min-h-[150px] flex flex-col justify-center">
-                  <p className="text-[11px] min-[380px]:text-[11px] font-extrabold uppercase tracking-[0.15em] text-orange-300 flex items-center gap-1.5">🔥 Featured</p>
-                  <h2 className="text-[18px] min-[380px]:text-[21px] leading-[1.2] font-extrabold text-white mt-1">Discover Amazing<br /><span style={{ background: 'linear-gradient(90deg,#c4b5fd,#f472b6)', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}>Communities & Creators</span></h2>
-                  <p className="text-[12px] mt-1 max-w-[220px]" style={{ color: '#cbd5e1' }}>Join channels, meet new people, and be part of something great.</p>
+                  <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-amber-200 flex items-center gap-1.5">Featured</p>
+                  <h2 className="text-[18px] min-[380px]:text-[21px] leading-[1.2] font-extrabold text-white mt-1">Discover Amazing<br /><span className="text-primary">Communities & Creators</span></h2>
+                  <p className="channel-hero-copy text-[13px] mt-1 max-w-[230px]">Join channels, meet new people, and be part of something great.</p>
                   <div className="flex items-center justify-between mt-2.5 gap-2">
-                    <button onClick={() => document.getElementById('trending-channels')?.scrollIntoView({ behavior: 'smooth' })} className="shrink-0 min-h-[44px] px-4 min-[380px]:px-5 py-2 min-[380px]:py-2.5 rounded-full text-[13px] min-[380px]:text-[14px] font-bold text-white flex items-center gap-1.5 whitespace-nowrap transition-all active:scale-95" style={{ background: 'linear-gradient(90deg,#3b82f6,#e879f9)', boxShadow: '0 4px 20px rgba(217,70,239,0.4)' }}>
+                    <button onClick={() => document.getElementById('trending-channels')?.scrollIntoView({ behavior: 'smooth' })} className="channel-explore-btn shrink-0 min-h-[44px] px-4 min-[380px]:px-5 py-2 min-[380px]:py-2.5 rounded-full text-[13px] min-[380px]:text-[14px] font-bold flex items-center gap-1.5 whitespace-nowrap transition-all active:scale-95">
                       Explore Now <ArrowRight className="w-3.5 h-3.5 min-[380px]:w-4 min-[380px]:h-4 shrink-0" />
                     </button>
                     {channels.length > 0 && (
                       <div className="hidden min-[340px]:block shrink-0 text-right">
                         <p className="text-[12px] min-[380px]:text-[13px] font-extrabold text-white leading-none whitespace-nowrap">{channels.length}</p>
-                        <p className="text-[11px] min-[380px]:text-[11px] mt-0.5 whitespace-nowrap" style={{ color: '#9ca3af' }}>{channels.length === 1 ? 'channel' : 'channels'} to explore</p>
+                        <p className="channel-meta text-[12px] mt-0.5 whitespace-nowrap">{channels.length === 1 ? 'channel' : 'channels'} to explore</p>
                       </div>
                     )}
                   </div>
                 </div>
                 <div className="absolute bottom-2.5 right-3.5 flex gap-1.5">
-                  <span className="w-5 h-1.5 rounded-full" style={{ background: '#c4b5fd' }} />
+                  <span className="w-5 h-1.5 rounded-full bg-white/80" />
                   <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'rgba(255,255,255,0.35)' }} />
                   <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'rgba(255,255,255,0.35)' }} />
                 </div>
@@ -1737,7 +1737,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                     View all <span>→</span>
                   </button>
                 </div>
-                <div className="flex gap-2.5 min-[380px]:gap-3 overflow-x-auto px-3 min-[380px]:px-4 pb-2 snap-x no-scrollbar">
+                <div className="channel-card-row flex gap-3 overflow-x-auto px-3 min-[380px]:px-4 pt-1 pb-3 snap-x no-scrollbar">
                   {[...featured, ...trendingRows.slice(0, 2)].filter((c: any) => matchesCat(c, activeCat)).map((c: any, idx: number) => {
                     const isFeatured = idx < featured.length
                     const cIcon = channelIcon(c)
@@ -1749,29 +1749,28 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                       <article
                         key={c.id}
                         onClick={() => tapCard(c)}
-                        className="snap-start shrink-0 w-[172px] min-[380px]:w-[190px] rounded-[18px] overflow-hidden transition-all active:scale-[0.98] cursor-pointer"
-                        style={{ background: '#0d0d24', border: `1px solid ${isFeatured ? 'rgba(168,85,247,0.4)' : 'rgba(52,211,153,0.35)'}`, boxShadow: '0 6px 22px rgba(0,0,0,0.5)' }}
+                        className="channel-card snap-start shrink-0 rounded-[18px] overflow-hidden transition-all active:scale-[0.98] cursor-pointer"
+
                       >
-                        <div className="relative h-24 overflow-hidden" style={coverStyleOf(c)}>
-                          <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(0,0,0,0.1), rgba(13,13,36,0.55))' }} />
+                        <div className="channel-card-cover relative h-24 overflow-hidden" style={coverStyleOf(c)}>
+                          <div className="channel-card-shade absolute inset-0" />
                           {isFeatured && (
-                            <span className="absolute top-2 left-2 w-7 h-7 rounded-full flex items-center justify-center" style={{ background: 'rgba(168,85,247,0.55)', backdropFilter: 'blur(10px)', border: '1px solid rgba(255,255,255,0.2)' }}>
+                            <span className="channel-crown-badge absolute top-2.5 left-2.5 w-8 h-8 rounded-full flex items-center justify-center" aria-label="Featured channel">
                               <Crown className="w-3.5 h-3.5 text-amber-300" fill="currentColor" />
                             </span>
                           )}
                           <button
                             onClick={(e) => { e.stopPropagation(); setCardMenu(c) }}
-                            className="absolute top-1 right-1 w-11 h-11 rounded-full flex items-center justify-center text-white"
-                            style={{ background: 'rgba(0,0,0,0.45)', backdropFilter: 'blur(10px)' }}
+                            className="channel-card-options absolute top-1 right-1 w-11 h-11 rounded-full flex items-center justify-center text-white"
                             aria-label={`Options for ${c.name}`}
                           >
                             <MoreVertical className="w-3.5 h-3.5" />
                           </button>
                         </div>
                         <div className="px-3 pb-3">
-                          <div className="flex items-center gap-2 -mt-6 mb-1">
+                          <div className="relative z-10 flex items-center gap-2 -mt-5 mb-1 min-w-0">
                             <div className="relative shrink-0">
-                              <div className="w-12 h-12 rounded-full flex items-center justify-center text-white text-lg font-extrabold shadow-xl overflow-hidden" style={{ ...avatarStyleOf(c), border: '2px solid #0d0d24' }}>
+                              <div className="w-12 h-12 rounded-full flex items-center justify-center text-white text-lg font-extrabold overflow-hidden ring-2 ring-[var(--bg-card)]" style={avatarStyleOf(c)}>
                                 {c.avatar_url ? <img src={c.avatar_url} alt="" className="w-full h-full object-cover" /> : avatarLetter(c.name)}
                               </div>
                               {cIcon && (
@@ -1784,7 +1783,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                               const catId = categoryOf(c)
                               const cat = CATEGORIES.find((k) => k.id === catId)
                               return cat ? (
-                                <span className="ml-1 px-2 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 shrink-0" style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', color: '#cbd5e1' }}>
+                                <span className="channel-category-pill ml-1 px-2 py-1 rounded-full text-xs font-semibold flex items-center gap-1 min-w-0">
                                   {cat.emoji} {cat.label}
                                 </span>
                               ) : null
@@ -1793,25 +1792,27 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                           <button type="button" onClick={(e) => { e.stopPropagation(); tapCard(c) }} aria-label={canOpen ? `Open ${c.name}` : `Follow ${c.name}`} className="block w-full min-h-[44px] text-left text-[14px] min-[380px]:text-[15px] font-extrabold truncate tracking-tight text-white">
                             {c.name}
                           </button>
-                          <p className="text-[11px] min-[380px]:text-[12px] truncate" style={{ color: '#9ca3af' }}>{(c.description || '').split('\n')[0] || 'Build. Share. Grow.'}</p>
-                          <div className="flex items-center gap-2 mt-2 text-[11px] min-[380px]:text-[11px] font-bold text-white">
-                            <span className="flex items-center gap-0.5 whitespace-nowrap"><Users className="w-3 h-3 shrink-0" style={{ color: '#f472b6' }} /> {compact(c.follower_count ?? 0)}</span>
-                            <span className="flex items-center gap-0.5 whitespace-nowrap"><MessageSquare className="w-3 h-3 shrink-0" style={{ color: '#9ca3af' }} /> {c.post_count ?? 0}</span>
-                            <span className="flex items-center gap-0.5 whitespace-nowrap"><Calendar className="w-3 h-3 shrink-0" style={{ color: '#9ca3af' }} /> {created}</span>
+                          <p className="channel-meta text-[13px] truncate">{(c.description || '').split('\n')[0] || 'Build. Share. Grow.'}</p>
+                          <div className="flex items-center gap-2.5 mt-2 text-xs font-bold text-white">
+                            <span className="flex items-center gap-0.5 whitespace-nowrap"><Users className="channel-meta-icon w-3.5 h-3.5 shrink-0" /> {compact(c.follower_count ?? 0)}</span>
+                            <span className="flex items-center gap-0.5 whitespace-nowrap"><MessageSquare className="channel-meta-icon w-3.5 h-3.5 shrink-0" /> {c.post_count ?? 0}</span>
+                            <span className="flex items-center gap-0.5 whitespace-nowrap"><Calendar className="channel-meta-icon w-3.5 h-3.5 shrink-0" /> {created}</span>
                           </div>
-                          <div className="flex items-center gap-2 mt-0.5 text-[11px]" style={{ color: '#a2a2c4' }}>
+                          <div className="channel-meta flex items-center gap-2.5 mt-0.5 text-xs">
                             <span>Followers</span><span>Posts</span><span>Created</span>
                           </div>
                           {!c.is_owner && !c.followed ? (
-                            <button onClick={(e) => { e.stopPropagation(); follow(c.id, true) }} className="w-full min-h-[44px] mt-2.5 py-2 rounded-full text-[13px] font-bold text-white flex items-center justify-center gap-2 transition-all active:scale-[0.98]" style={{ background: 'linear-gradient(90deg,#3b82f6,#8b5cf6)' }}>
+                            <button onClick={(e) => { e.stopPropagation(); follow(c.id, true) }} className="channel-follow-btn w-full min-h-[44px] mt-2.5 py-2 rounded-full text-[13px] font-bold flex items-center justify-center gap-2 transition-all active:scale-[0.98]">
                               <Users className="w-3.5 h-3.5" /> Follow
                             </button>
                           ) : c.is_owner ? (
-                            <span className="w-full min-h-[44px] mt-2.5 py-2 rounded-full text-[13px] font-bold flex items-center justify-center gap-2" style={{ background: 'rgba(168,85,247,0.15)', border: '1px solid rgba(168,85,247,0.4)', color: '#c4b5fd' }}>
-                              <Check className="w-3.5 h-3.5" /> Owner
-                            </span>
+                            <div className="mt-2.5 flex min-h-[44px] items-center justify-center">
+                              <span className="channel-owner-badge inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold">
+                                <Check className="w-3.5 h-3.5" aria-hidden="true" /> Owner
+                              </span>
+                            </div>
                           ) : (
-                            <button onClick={(e) => { e.stopPropagation(); follow(c.id, false) }} aria-pressed="true" className="w-full min-h-[44px] mt-2.5 py-2 rounded-full text-[13px] font-bold flex items-center justify-center gap-2 transition-all active:scale-[0.98]" style={{ background: 'rgba(16,185,129,0.15)', border: '1px solid rgba(16,185,129,0.4)', color: '#6ee7b7' }}>
+                            <button onClick={(e) => { e.stopPropagation(); follow(c.id, false) }} aria-pressed="true" className="channel-following-btn w-full min-h-[44px] mt-2.5 py-2 rounded-full text-[13px] font-bold flex items-center justify-center gap-2 transition-all active:scale-[0.98]">
                               <Check className="w-3.5 h-3.5" /> Following
                             </button>
                           )}
@@ -1838,7 +1839,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                   </button>
                 )}
               </div>
-              <div className="flex gap-2 overflow-x-auto px-3 min-[380px]:px-4 pb-1 no-scrollbar">
+              <div className="channel-filter-row flex gap-2 overflow-x-auto px-3 min-[380px]:px-4 py-1 no-scrollbar">
                 {CATEGORIES.map((cat) => {
                   const Icon = cat.icon
                   const active = activeCat === cat.id
@@ -1851,12 +1852,12 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                         if (active) setActiveCat(null)
                         else { setActiveCat(cat.id); setQuery('') }
                       }}
-                      className="shrink-0 min-h-[44px] flex items-center gap-1.5 px-3 min-[380px]:px-4 py-2 min-[380px]:py-2.5 rounded-full text-[12px] min-[380px]:text-[13px] font-bold transition-all active:scale-95 whitespace-nowrap"
-                      style={active ? { background: 'linear-gradient(90deg,#3b82f6,#d946ef)', color: '#fff' } : { background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)', color: cat.color }}
+                      className={`channel-category-filter shrink-0 min-h-[44px] flex items-center gap-1.5 px-3 min-[380px]:px-4 py-2 min-[380px]:py-2.5 rounded-full text-[13px] font-bold transition-all active:scale-95 whitespace-nowrap ${active ? 'channel-category-active' : ''}`}
+
                     >
-                      <Icon className="w-4 h-4" /> <span style={{ color: active ? '#fff' : '#cbd5e1' }}>{cat.label}</span>
+                      <Icon className="w-4 h-4" /> <span>{cat.label}</span>
                       {count > 0 && (
-                        <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-full" style={active ? { background: 'rgba(255,255,255,0.25)', color: '#fff' } : { background: 'rgba(168,85,247,0.3)', color: '#fff' }}>{count}</span>
+                        <span className="channel-count-badge text-[11px] font-bold px-1.5 py-0.5 rounded-full">{count}</span>
                       )}
                     </button>
                   )

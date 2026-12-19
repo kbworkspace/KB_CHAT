@@ -1232,13 +1232,13 @@ export function WhatsAppSettings({
   }, [query, sessions, blocked, storage, buildInfo, showPrivacy, currentPwd, newPwd, pwdMsg, feedbackMsg])
 
   const scrollClass = layout === 'page' ? 'min-h-screen bg-background' : 'h-full flex flex-col bg-card'
-  const contentClass = layout === 'page' ? 'max-w-3xl mx-auto pb-10' : 'flex-1 overflow-y-auto min-h-0 pb-8'
+  const contentClass = layout === 'page' ? 'settings-page-scroll max-w-3xl mx-auto' : 'settings-scroll flex-1 overflow-y-auto min-h-0'
 
   return (
     <div className={scrollClass}>
       <div className={layout === 'page' ? contentClass : 'flex flex-col h-full min-h-0'}>
         {/* Top bar */}
-        <div className="flex items-center gap-1 px-2 py-2 border-b border-[var(--k-border)] sticky top-0 bg-background/95 backdrop-blur z-10 shrink-0">
+        <div className="settings-topbar flex items-center gap-1 px-2 py-2 border-b border-[var(--k-border)] sticky top-0 z-20 shrink-0">
           <button onClick={onBack} className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-muted transition-colors shrink-0" aria-label="Back">
             <ArrowLeft className="w-5 h-5" />
           </button>
@@ -1254,7 +1254,7 @@ export function WhatsAppSettings({
           </button>
         </div>
 
-        <div className={layout === 'page' ? undefined : 'flex-1 overflow-y-auto min-h-0 pb-8'}>
+        <div className={layout === 'page' ? undefined : 'settings-scroll flex-1 overflow-y-auto min-h-0'}>
           {searching && (
             <div className="px-4 py-2 border-b border-[var(--k-border)]">
               <input
@@ -1287,7 +1287,7 @@ export function WhatsAppSettings({
               </div>
             )}
             <div className="flex justify-center mt-3">
-              <div className="rounded-full gradient-primary p-[3px] shadow-2xl">
+              <div className="kryzen-avatar-ring rounded-full p-[2px]">
                 {user?.avatar_url ? (
                   <img
                     src={user.avatar_url}

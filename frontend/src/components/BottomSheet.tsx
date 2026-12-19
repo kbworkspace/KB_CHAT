@@ -97,16 +97,17 @@ export function BottomSheet({ open, onClose, title, children }: BottomSheetProps
 }
 
 // Bottom sheet action item
-export function BottomSheetAction({ icon, label, onClick, destructive }: {
+export function BottomSheetAction({ icon, label, onClick, destructive, primary }: {
   icon?: React.ReactNode
   label: string
   onClick: ()=>void
   destructive?: boolean
+  primary?: boolean
 }) {
   return (
     <button
       onClick={onClick}
-      className={`w-full min-h-[48px] flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium active:bg-muted transition-colors ${destructive ? 'text-destructive' : ''}`}
+      className={`w-full min-h-[48px] flex items-center gap-3 px-4 py-3 rounded-xl text-[15px] active:bg-muted transition-colors ${destructive ? 'text-destructive font-medium' : primary ? 'bg-primary/10 text-primary font-semibold shadow-[inset_0_0_0_1px_rgba(var(--accent-rgb),0.28)]' : 'font-medium'}`}
     >
       {icon && <span className="w-5 h-5 flex items-center justify-center">{icon}</span>}
       {label}

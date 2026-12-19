@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Moon, Sun, Monitor, Wallpaper, Upload, Trash2, Lock, Unlock, Sparkles, Shuffle } from 'lucide-react'
+import { Moon, Sun, Monitor, Wallpaper, Upload, Trash2, Lock, Unlock, Sparkles, Shuffle, Check } from 'lucide-react'
 import { useSettingsStore, type UserSettings } from '../../store/settings'
 import { useToastStore } from '../../store/toast'
 import { useThemeStore, THEME_PRESETS } from '../../store/theme'
@@ -99,16 +99,16 @@ const THEMES = [
 ] as const
 
 export const ACCENTS = [
-  { id: 'violet', color: 'bg-violet-600' },
-  { id: 'blue', color: 'bg-blue-600' },
-  { id: 'emerald', color: 'bg-emerald-600' },
-  { id: 'rose', color: 'bg-rose-600' },
-  { id: 'amber', color: 'bg-amber-500' },
-  { id: 'indigo', color: 'bg-indigo-600' },
-  { id: 'crimson', color: 'bg-red-700' },
-  { id: 'cyan', color: 'bg-cyan-400' },
-  { id: 'fuchsia', color: 'bg-fuchsia-500' },
-  { id: 'gold', color: 'bg-yellow-400' },
+  { id: 'violet', label: 'Violet', color: 'bg-violet-600' },
+  { id: 'blue', label: 'Blue', color: 'bg-blue-600' },
+  { id: 'emerald', label: 'Emerald', color: 'bg-emerald-600' },
+  { id: 'rose', label: 'Rose', color: 'bg-rose-600' },
+  { id: 'amber', label: 'Amber', color: 'bg-amber-500' },
+  { id: 'indigo', label: 'Indigo', color: 'bg-indigo-600' },
+  { id: 'crimson', label: 'Crimson', color: 'bg-red-700' },
+  { id: 'cyan', label: 'Cyan', color: 'bg-cyan-400' },
+  { id: 'fuchsia', label: 'Fuchsia', color: 'bg-fuchsia-500' },
+  { id: 'gold', label: 'Gold', color: 'bg-yellow-400' },
 ] as const
 
 const VISIBILITY_OPTS = [
@@ -143,18 +143,28 @@ export function ThemePicker() {
 export function AccentPicker() {
   const accent = useSettingsStore((s) => s.accent_color)
   const update = useSettingsStore((s) => s.update)
+  const selected = ACCENTS.find((a) => a.id === accent)
   return (
-    <div className="flex flex-wrap gap-2">
-      {ACCENTS.map((a) => (
-        <button
-          key={a.id}
-          onClick={() => update({ accent_color: a.id })}
-          className={`settings-accent-dot ${a.color} ${accent === a.id ? 'active' : ''}`}
-          title={`${a.id} accent`}
-          aria-label={`${a.id} accent colour`}
-          aria-pressed={accent === a.id}
-        />
-      ))}
+    <div>
+      <div className="flex flex-wrap gap-1" role="group" aria-label="Accent colour">
+        {ACCENTS.map((a) => (
+          <button
+            key={a.id}
+            onClick={() => update({ accent_color: a.id })}
+            className={`settings-accent-dot ${accent === a.id ? 'active' : ''}`}
+            title={`${a.label} accent`}
+            aria-label={`${a.label} accent colour`}
+            aria-pressed={accent === a.id}
+          >
+            <span className={`settings-accent-swatch ${a.color}`} aria-hidden="true">
+              {accent === a.id && <Check className="settings-accent-check" strokeWidth={3} />}
+            </span>
+          </button>
+        ))}
+      </div>
+      <p className="mt-1 text-xs text-muted-foreground" aria-live="polite">
+        Selected: <span className="font-semibold text-foreground">{selected?.label ?? accent}</span>
+      </p>
     </div>
   )
 }

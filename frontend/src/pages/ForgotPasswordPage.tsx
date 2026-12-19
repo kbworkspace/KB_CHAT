@@ -107,7 +107,7 @@ export default function ForgotPasswordPage() {
         </Link>
 
         <Link to="/" className="flex items-center gap-2 mb-8">
-          <img src="/kryzen-logo.svg" alt="Kryzen" className="w-8 h-8 rounded-xl" />
+          <img src="/krizen-logo.png" alt="" className="w-8 h-8 rounded-xl object-cover ring-1 ring-white/25 bg-black" />
           <span className="font-bold landing-hero-title">Kryzen</span>
         </Link>
 

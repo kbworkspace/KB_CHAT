@@ -17,6 +17,7 @@ import wsService from '../services/websocket'
 import { formatTime } from '../utils/format'
 import { WALLPAPERS, getConvWallpaper, setConvWallpaper, getConvCustomUrl, setConvCustomUrl, convWallpaperView, imageFileToWallpaper, isSlideshowOn, nextSlideshowId } from '../utils/wallpapers'
 import { fireEffect, effectForText, parseFxMarker, prettyPreview, isGameMoveMsg } from '../utils/messageEffects'
+import { replyTargetForMessage } from '../utils/messageReply'
 import { computeWeather } from '../utils/chatWeather'
 import { petMood } from '../utils/pet'
 import { collapseDeletedRuns } from '../utils/deletedRuns'
@@ -1135,7 +1136,7 @@ export function ChatView({
                       isOwn={!!isOwn}
                       isGroup={!!currentConv?.is_group}
                       showAvatar={showAvatar}
-                      onReply={(m: any) => setReplyTo({ id: m.id, content: m.is_encrypted ? '🔒 Encrypted message' : (m.view_once && !m.content ? '👁 View-once message' : (prettyPreview(m.content) || '')), sender: m.sender_display_name || 'Unknown' })}
+                      onReply={(m: any) => setReplyTo(replyTargetForMessage(m))}
                       onEdit={(m: any) => { if (m.is_encrypted || m.view_once) return; setEditTarget(m); setEditText(m.content || '') }}
                       onDelete={(m: any) => setDeleteTarget(m)}
                       onReact={onReact}
@@ -1390,17 +1391,17 @@ export function ChatView({
           </p>
         )}
         {!!(currentConv as any)?.is_group && (currentConv as any)?.pet && (
-          <div role="group" className="px-3 py-2 flex flex-wrap items-center justify-center gap-1.5 text-xs text-muted-foreground shrink-0 relative z-0 max-w-full overflow-hidden bg-[var(--bg-primary)] border-t border-white/[0.04]" aria-label="Group pet, mood and weather">
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-muted min-w-0 max-w-full" title={`${(currentConv as any).pet.name} · ${(currentConv as any).pet.stage}`}>
+          <div role="group" className="mood-status-row px-3 py-1.5 flex flex-nowrap items-center justify-start sm:justify-center gap-1.5 text-xs text-muted-foreground shrink-0 relative z-0 max-w-full overflow-x-auto no-scrollbar bg-[var(--bg-primary)] border-t border-white/[0.04]" aria-label="Group pet, mood and weather">
+            <span className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 px-2.5 py-1 rounded-full bg-muted" title={`${(currentConv as any).pet.name} · ${(currentConv as any).pet.stage}`}>
               <span aria-hidden="true" className="shrink-0">{(currentConv as any).pet.emoji}</span>
               <span className="font-semibold text-foreground truncate max-w-[110px]">{(currentConv as any).pet.name}</span>
               <span className="opacity-70 shrink-0">· {(currentConv as any).pet.stage}</span>
             </span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-muted min-w-0 max-w-full" title={petMoodNow.label}>
+            <span className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 px-2.5 py-1 rounded-full bg-muted" title={petMoodNow.label}>
               <span aria-hidden="true" className="shrink-0">{petMoodNow.emoji}</span>
               <span className="truncate">{petMoodNow.label}</span>
             </span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-muted min-w-0 max-w-full" title={weather.label}>
+            <span className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 px-2.5 py-1 rounded-full bg-muted" title={weather.label}>
               <span aria-hidden="true" className="shrink-0">{weather.emoji}</span>
               <span className="truncate">{weather.label}</span>
             </span>

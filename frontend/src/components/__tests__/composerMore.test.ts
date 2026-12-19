@@ -108,6 +108,8 @@ describe('MessageComposer unified media sheet', () => {
     expect(sheet!.querySelector('button[aria-label="Share location"]')).toBeNull()
     // …but live location stays.
     expect(sheet!.querySelector('button[aria-label="Share live location"]')).not.toBeNull()
+    // Narrow composers hide the row Attach button, so the sheet carries it.
+    expect(sheet!.querySelector('button[aria-label="Attach file"]')).not.toBeNull()
   })
 })
 

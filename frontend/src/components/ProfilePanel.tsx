@@ -113,10 +113,10 @@ export function ProfilePanel({ onClose }: { onClose:()=>void }) {
   return (
     <div className="h-full flex flex-col bg-card">
       {/* Cover header */}
-      <div className="relative shrink-0 h-24 kryzen-accent-cover overflow-hidden">
-        <div className="absolute -top-8 -right-8 w-40 h-40 rounded-full bg-white/10 blur-2xl" />
-        <div className="absolute -bottom-10 -left-6 w-36 h-36 rounded-full bg-black/20 blur-2xl" />
-        <span className="absolute bottom-1.5 left-5 flex items-center gap-1 text-white/70 text-xs font-semibold tracking-wide" aria-hidden="true">
+      <div className="profile-cover relative z-10 shrink-0 h-20 kryzen-accent-cover overflow-hidden border-b border-subtle">
+        <div className="absolute -top-10 -right-8 w-36 h-36 rounded-full bg-white/[0.06] blur-2xl" />
+        <div className="absolute -bottom-12 -left-6 w-32 h-32 rounded-full bg-black/25 blur-2xl" />
+        <span className="absolute bottom-2 left-5 flex items-center gap-1 rounded-full bg-black/35 px-2 py-0.5 text-white text-xs font-semibold tracking-wide" aria-hidden="true">
           <AtSign className="w-3 h-3"/> {user.username}
         </span>
         <button onClick={onClose} className="absolute top-3 right-3 w-11 h-11 flex items-center justify-center rounded-full bg-black/30 text-white hover:bg-black/50 transition active:scale-95" aria-label="Close profile">
@@ -124,11 +124,11 @@ export function ProfilePanel({ onClose }: { onClose:()=>void }) {
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto overscroll-contain pb-4">
+      <div className="profile-scroll flex-1 overflow-y-auto overscroll-contain">
         {/* Identity block below the cover */}
         <div className="px-6 pt-4">
           <div className="relative w-fit">
-            <div className="w-24 h-24 rounded-full overflow-hidden kryzen-accent-gradient flex items-center justify-center text-white text-xl font-bold shadow-lg ring-4 ring-card">
+            <div className="kryzen-avatar-material w-24 h-24 rounded-full overflow-hidden flex items-center justify-center text-white text-xl font-bold ring-2 ring-card">
               {avatarSrc ? <img src={avatarSrc} alt="" className={`w-full h-full ${fit==='cover'?'object-cover':'object-contain bg-muted'}`} /> : initials(user.display_name)}
             </div>
             <button type="button" disabled={uploading} onClick={() => avatarInputRef.current?.click()} className="absolute bottom-0 right-0 w-11 h-11 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-md ring-2 ring-card transition active:scale-95 disabled:opacity-60 hover:bg-primary/90" aria-label="Change profile photo" title="Change profile photo">
@@ -177,7 +177,7 @@ export function ProfilePanel({ onClose }: { onClose:()=>void }) {
                   <p className="text-[11px] text-muted-foreground">{xp} XP • {sentCount()} sent</p>
                 </div>
                 <div className="mt-2 h-2 rounded-full bg-muted overflow-hidden">
-                  <div className="h-full rounded-full kryzen-accent-gradient transition-all" style={{ width: `${pct}%` }} />
+                  <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${pct}%` }} />
                 </div>
                 <p className="text-[11px] text-muted-foreground mt-1.5">{need - into} XP to Level {level + 1} — keep chatting!</p>
               </div>

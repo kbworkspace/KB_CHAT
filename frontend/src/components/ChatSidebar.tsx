@@ -172,7 +172,7 @@ export function ChatSidebar({
     <aside className="conv-panel col-12 col-lg-4 col-xl-3" aria-label="Conversations">
       {/* Mobile Header */}
       <header className="mobile-header">
-        <h1 className="mobile-header-title gradient-text" style={{ fontWeight: 800 }}>Kryzen</h1>
+        <h1 className="mobile-header-title" style={{ fontWeight: 800 }}>Kryzen</h1>
         <button
           onClick={onLeaderboard}
           className="btn-icon"
@@ -314,7 +314,7 @@ export function ChatSidebar({
                 role="tab"
                 aria-selected={selected}
                 onClick={() => onTabChange(t)}
-                className={`flex-1 py-2 rounded-xl text-[13px] font-bold transition-colors min-h-[44px] ${selected ? 'kryzen-accent-gradient text-white shadow' : 'bg-muted text-muted-foreground hover:bg-accent'}`}
+                className={`flex-1 py-2 rounded-xl text-[13px] font-bold transition-colors min-h-[44px] ${selected ? 'bg-primary/15 text-primary shadow-[inset_0_0_0_1px_rgba(var(--accent-rgb),0.35)]' : 'bg-muted text-muted-foreground hover:bg-accent'}`}
               >
                 {t === 'chats' ? 'Chats' : 'Groups'}
                 <span className={`ml-1.5 text-[11px] font-semibold ${selected ? 'text-white/80' : 'text-tertiary'}`}>{count}</span>

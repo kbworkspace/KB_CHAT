@@ -691,7 +691,7 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
             <span className="line-clamp-1 italic">↳ {msg.reply_to_content}</span>
           </div>
         )}
-        <div className={`msg-text relative ${msg.is_deleted ? 'px-3 py-1.5 text-xs opacity-70' : 'px-3.5 py-2.5 text-sm'} leading-relaxed break-words [overflow-wrap:break-word] min-w-0 max-w-full overflow-hidden ${isGameCard ? 'w-full sm:max-w-[24rem]' : ''} ${msg.is_deleted ? 'bg-muted text-muted-foreground italic border border-dashed rounded-2xl' : isAi ? 'rounded-2xl rounded-bl-md ring-1 ring-violet-400/50' : isOwn ? 'rounded-2xl rounded-br-md' : 'rounded-2xl rounded-bl-md'}`} style={msg.is_deleted ? undefined : isAi ? { background: 'linear-gradient(135deg, rgba(124,92,252,0.28), rgba(34,211,238,0.16))', backdropFilter: 'blur(12px)', border: '1px solid rgba(124,92,252,0.45)', boxShadow: '0 2px 10px rgba(124,92,252,0.16), inset 0 1px 0 rgba(255,255,255,0.08)', color: '#f0f0ff' } : isOwn ? { background: 'linear-gradient(135deg, var(--accent-primary), var(--accent-secondary))', color: 'var(--accent-contrast)', boxShadow: '0 2px 10px rgba(0,0,0,0.22), inset 0 1px 0 rgba(255,255,255,0.15)' } : { background: 'rgba(20,20,42,0.92)', backdropFilter: 'blur(12px)', border: '1px solid rgba(255,255,255,0.06)', boxShadow: '0 2px 8px rgba(0,0,0,0.22), inset 0 1px 0 rgba(255,255,255,0.04)', color: '#f0f0ff' }} onClick={handleTap}>
+        <div className={`msg-text relative ${msg.is_deleted ? 'px-3 py-1.5 text-xs opacity-70' : 'px-3.5 py-2.5 text-sm'} leading-relaxed break-words [overflow-wrap:break-word] min-w-0 max-w-full overflow-hidden ${isGameCard ? 'w-full sm:max-w-[24rem]' : ''} ${msg.is_deleted ? 'bg-muted text-muted-foreground italic border border-dashed rounded-2xl' : isAi ? 'msg-bubble-ai rounded-2xl rounded-bl-md' : isOwn ? 'msg-bubble-own rounded-2xl rounded-br-md' : 'msg-bubble-received rounded-2xl rounded-bl-md'}`}  onClick={handleTap}>
           {imgAtts.length>0 && !msg.is_deleted && !mediaGated && (
             <div className={`grid gap-1 mb-2 -mx-1 min-w-0 max-w-full overflow-hidden ${imgAtts.length>1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
                 {imgAtts.map((img,i)=> {
@@ -986,7 +986,7 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
               ))}
             </div>
           )}
-          <div className={`flex items-center gap-1 mt-1 text-[11px] ${isOwn?'text-primary-foreground/70 justify-end':'text-muted-foreground'}`}>
+          <div className={`msg-meta flex items-center gap-1 mt-1 text-xs ${isOwn?'msg-meta-own justify-end':'msg-meta-received'}`}>
             <span>{formatTime(msg.created_at)}</span>
             {msg.is_edited && !msg.is_deleted && <span className="italic">• edited</span>}
             {(msg as any).status === 'failed' && !msg.is_deleted ? (
@@ -1001,7 +1001,7 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
               </button>
             ) : isOwn && !msg.is_deleted && (
               <span className="ml-1" role="img" aria-label={msg.status === 'read' ? 'Read' : msg.status === 'delivered' ? 'Delivered' : msg.status === 'sending' ? 'Sending' : 'Sent'} title={msg.status === 'read' ? 'Read' : msg.status === 'delivered' ? 'Delivered' : msg.status === 'sending' ? 'Sending…' : 'Sent'}>
-                {msg.status==='read' ? <CheckCheck className="w-3.5 h-3.5 text-sky-300" style={{ filter: 'drop-shadow(0 0 3px rgba(125,211,252,0.8))' }}/> : msg.status==='delivered' ? <CheckCheck className="w-3.5 h-3.5 opacity-70"/> : msg.status==='sending' ? <Clock className="w-3.5 h-3.5 opacity-70 animate-pulse"/> : <Check className="w-3.5 h-3.5 opacity-70"/>}
+                {msg.status==='read' ? <CheckCheck className="w-3.5 h-3.5 text-sky-200"/> : msg.status==='delivered' ? <CheckCheck className="w-3.5 h-3.5 opacity-70"/> : msg.status==='sending' ? <Clock className="w-3.5 h-3.5 opacity-70 animate-pulse"/> : <Check className="w-3.5 h-3.5 opacity-70"/>}
               </span>
             )}
             {!isGameCard && !msg.is_deleted && (
