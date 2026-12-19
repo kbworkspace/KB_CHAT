@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   channelRole,
+  extractChannelMedia,
   groupChannels,
   normalizeChannel,
   normalizeChannels,
@@ -80,6 +81,19 @@ describe('groupChannels', () => {
     ])
   })
 
+  it('tab counts stay real totals while searching; results counted separately', () => {
+    const g = groupChannels(channels, 'coding', null, false)
+    expect(g.counts).toEqual({ discover: 3, following: 1, yours: 1 })
+    expect(g.visibleCounts).toEqual({ discover: 1, following: 0, yours: 0 })
+    expect(g.resultCount).toBe(1)
+    const none = groupChannels(channels, 'zzz-no-match', null, false)
+    expect(none.counts).toEqual({ discover: 3, following: 1, yours: 1 })
+    expect(none.resultCount).toBe(0)
+    const cat = groupChannels(channels, '', 'music', false)
+    expect(cat.counts).toEqual({ discover: 3, following: 1, yours: 1 })
+    expect(cat.resultCount).toBe(1)
+  })
+
   it('roles are owner, following, or discover', () => {
     expect(channels.map(channelRole)).toEqual(['owner', 'following', 'discover', 'discover', 'discover'])
   })
@@ -105,5 +119,33 @@ describe('validation and post text', () => {
     expect(postText(content)).toBe('Hello')
     expect(postText('https://cdn.example.com/video/upload/clip.mp4')).toBe('')
     expect(postText('Plain update')).toBe('Plain update')
+  })
+})
+
+describe('extractChannelMedia', () => {
+  it('returns post media newest first, excluding channel photo/cover', () => {
+    const avatar = 'https://cdn.example.com/image/upload/avatar.jpg'
+    const cover = 'https://cdn.example.com/image/upload/cover.jpg'
+    const items = extractChannelMedia(
+      [
+        { id: 1, created_at: '2026-12-18T10:00:00Z', content: `Old https://cdn.example.com/image/upload/a.jpg ${avatar}` },
+        { id: 2, created_at: '2026-12-19T10:00:00Z', content: 'New https://cdn.example.com/video/upload/b.mp4 https://cdn.example.com/image/upload/c.png' },
+        { id: 3, created_at: '2026-12-19T11:00:00Z', content: `Cover again ${cover}` },
+        { id: 4, created_at: null, content: 'text only' },
+      ],
+      [avatar, cover],
+    )
+    expect(items.map((i) => [i.postId, i.kind])).toEqual([
+      [2, 'image'],
+      [2, 'video'],
+      [1, 'image'],
+    ])
+    expect(items.some((i) => i.url === avatar || i.url === cover)).toBe(false)
+  })
+
+  it('handles empty/legacy post shapes', () => {
+    expect(extractChannelMedia([])).toEqual([])
+    expect(extractChannelMedia(null as any)).toEqual([])
+    expect(extractChannelMedia([{ id: 1, content: null }])).toEqual([])
   })
 })

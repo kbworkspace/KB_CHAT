@@ -12,6 +12,7 @@ import {
   MoreVertical,
   Paperclip,
   Pencil,
+  Play,
   Plus,
   Radio,
   Search,
@@ -32,6 +33,7 @@ import {
   CHANNEL_POST_MAX,
   categoryLabel,
   channelRole,
+  extractChannelMedia,
   groupChannels,
   normalizeChannel,
   normalizeChannels,
@@ -328,6 +330,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
   }, [confirmState, form, pollForm, menuOpen, reactFor, openId])
 
   const toggleMute = (id: number) => {
+    const nowMuted = !mutedMap[id]
     setMutedMap((m) => {
       const next = { ...m, [id]: !m[id] }
       if (!next[id]) delete next[id]
@@ -335,6 +338,13 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
         localStorage.setItem(MUTE_KEY, JSON.stringify(next))
       } catch {}
       return next
+    })
+    // Mute is localStorage-only; never imply server notifications changed.
+    setNotice({
+      kind: 'status',
+      text: nowMuted
+        ? 'Muted on this device only. Server notifications are not changed.'
+        : 'Unmuted on this device.',
     })
   }
 
@@ -877,6 +887,9 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
     const visibleFeed = detailTab === 'media'
       ? feed.filter((it) => it.kind === 'post' && postHasMedia(it.p.content || ''))
       : feed
+    // Media tab: post media only. The channel photo/cover are identity
+    // images and get their own labelled tiles, never stretched banners.
+    const mediaItems = extractChannelMedia(posts, [c.avatar_url, c.cover_url])
     const dayGroups: { label: string; items: typeof visibleFeed }[] = []
     for (const item of visibleFeed) {
       const label = fmtDay(item.at)
@@ -1113,6 +1126,9 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                   {categoryLabel(c.category) && <div><dt>Category</dt><dd>{categoryLabel(c.category)}</dd></div>}
                   {c.created_at && <div><dt>Created</dt><dd>{fmtDate(c.created_at)}</dd></div>}
                   <div><dt>Visibility</dt><dd>Public — anyone can discover and follow. Posts are visible to the owner and followers.</dd></div>
+                  {!c.is_owner && (
+                    <div><dt>On this device</dt><dd>{mutedMap[c.id] ? 'Muted on this device only' : 'Not muted'} — server notifications are not changed.</dd></div>
+                  )}
                 </dl>
               </div>
             ) : feedLoading ? (
@@ -1123,9 +1139,64 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
               emptyState('Couldn’t load posts', 'Check your connection and try again.', (
                 <button type="button" className="channels-primary-btn" onClick={() => void loadFeed(c.id)}>Try again</button>
               ))
+            ) : detailTab === 'media' ? (
+              <div className="channels-media">
+                {(c.avatar_url || c.cover_url) && (
+                  <section aria-labelledby="channels-media-identity">
+                    <h2 id="channels-media-identity" className="channels-media-heading">Channel images</h2>
+                    <div className="channels-media-identity">
+                      {c.avatar_url && (
+                        <figure className="channels-media-identity-item">
+                          <a href={c.avatar_url} target="_blank" rel="noreferrer" className="channels-media-tile channels-media-tile-photo" aria-label={`Open channel photo for ${c.name}`}>
+                            <img src={c.avatar_url} alt="" loading="lazy" decoding="async" />
+                          </a>
+                          <figcaption>Channel photo</figcaption>
+                        </figure>
+                      )}
+                      {c.cover_url && (
+                        <figure className="channels-media-identity-item channels-media-identity-cover">
+                          <a href={c.cover_url} target="_blank" rel="noreferrer" className="channels-media-tile channels-media-tile-cover" aria-label={`Open channel cover for ${c.name}`}>
+                            <img src={c.cover_url} alt="" loading="lazy" decoding="async" />
+                          </a>
+                          <figcaption>Channel cover</figcaption>
+                        </figure>
+                      )}
+                    </div>
+                  </section>
+                )}
+                <section aria-labelledby="channels-media-posts">
+                  <h2 id="channels-media-posts" className="channels-media-heading">Post media</h2>
+                  {mediaItems.length === 0 ? (
+                    <p className="channels-media-empty">No post media yet. Photos and videos shared in posts will appear here.</p>
+                  ) : (
+                    <ul className="channels-media-grid">
+                      {mediaItems.map((item) => (
+                        <li key={`${item.postId}:${item.url}`}>
+                          <a
+                            href={item.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="channels-media-tile"
+                            aria-label={`Open ${item.kind} from ${c.name}${item.createdAt ? `, ${fmtDay(item.createdAt)}` : ''}`}
+                          >
+                            {item.kind === 'video' ? (
+                              <>
+                                <video src={item.url} muted playsInline preload="metadata" aria-hidden="true" />
+                                <span className="channels-media-play" aria-hidden="true"><Play /></span>
+                              </>
+                            ) : (
+                              <img src={item.url} alt="" loading="lazy" decoding="async" />
+                            )}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              </div>
             ) : visibleFeed.length === 0 ? (
               emptyState(
-                detailTab === 'media' ? 'No media yet' : 'No posts yet',
+                'No posts yet',
                 c.is_owner ? 'Share the first update with your followers.' : 'New updates will appear here.',
                 c.is_owner && detailTab === 'posts' ? (
                   <button type="button" className="channels-primary-btn" onClick={() => composerRef.current?.focus()}>Write a post</button>
@@ -1281,6 +1352,14 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
             </button>
           ))}
         </div>
+        {searching && (
+          <p className="channels-result-count" role="status">
+            {groups.resultCount} {groups.resultCount === 1 ? 'channel' : 'channels'}
+            {query.trim() ? ` matching “${query.trim()}”` : ''}
+            {category ? ` in ${categoryLabel(category)}` : ''}
+            {' '}· tab counts show totals
+          </p>
+        )}
       </div>
 
       {noticeBar}

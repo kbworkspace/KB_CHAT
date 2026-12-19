@@ -107,7 +107,11 @@ export interface ChannelGroups {
   following: Channel[]
   yours: Channel[]
   mostFollowed: Channel[]
+  /** Real tab totals, unaffected by search/category filtering. */
   counts: Record<ChannelTab, number>
+  /** Filtered counts, for the separate search-result line only. */
+  visibleCounts: Record<ChannelTab, number>
+  resultCount: number
 }
 
 /**
@@ -151,12 +155,24 @@ export function groupChannels(
     )
     .slice(0, 5)
 
+  const totals = {
+    discover: channels.filter((c) => !c.is_owner && !c.followed).length,
+    following: channels.filter((c) => !c.is_owner && c.followed).length,
+    yours: channels.filter((c) => c.is_owner).length,
+  }
+  const visibleCounts = {
+    discover: discover.length,
+    following: following.length,
+    yours: yours.length,
+  }
   return {
     discover,
     following,
     yours,
     mostFollowed,
-    counts: { discover: discover.length, following: following.length, yours: yours.length },
+    counts: totals,
+    visibleCounts,
+    resultCount: visible.length,
   }
 }
 
@@ -200,4 +216,44 @@ export function postText(content: string): string {
   text = text.replace(/\n{3,}/g, '\n\n').trim()
   if (/^\.\w{2,5}$/.test(text)) return ''
   return text || (media.length ? '' : (content || '').trim())
+}
+
+export interface ChannelMediaItem {
+  postId: number | string
+  url: string
+  kind: 'image' | 'video'
+  createdAt: string | null
+}
+
+/**
+ * Post media for the Media tab, newest first. Channel avatar/cover URLs
+ * are excluded so identity images are never presented as post media
+ * (they get their own labelled tiles in the panel).
+ */
+export function extractChannelMedia(
+  posts: any[],
+  excludeUrls: (string | null | undefined)[] = [],
+): ChannelMediaItem[] {
+  const excluded = new Set(excludeUrls.filter(Boolean) as string[])
+  const seen = new Set<string>()
+  const out: ChannelMediaItem[] = []
+  const sorted = [...(Array.isArray(posts) ? posts : [])].sort(
+    (a, b) => new Date(b?.created_at || 0).getTime() - new Date(a?.created_at || 0).getTime(),
+  )
+  for (const p of sorted) {
+    const content = typeof p?.content === 'string' ? p.content : ''
+    for (const url of [...postImages(content), ...postVideos(content)]) {
+      if (excluded.has(url)) continue
+      const key = `${p?.id ?? ''}:${url}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push({
+        postId: p?.id ?? key,
+        url,
+        kind: isVideoUrl(url) ? 'video' : 'image',
+        createdAt: typeof p?.created_at === 'string' ? p.created_at : null,
+      })
+    }
+  }
+  return out
 }

@@ -95,7 +95,10 @@ describe('Phase 9.2 desktop navigation rail', () => {
 
   it('rail targets are 44px+ and panels become a capped third column on desktop', () => {
     const block = css.slice(css.indexOf('Phase 9.2'))
-    expect(block).toContain('flex: 0 0 80px; width: 80px;')
+    expect(block).toContain('flex: 0 0 108px; width: 108px;')
+    // Phase 10.1: full rail labels fit — no ellipsis truncation.
+    expect(block).toContain('.desktop-nav-label { max-width: 100%; white-space: nowrap; }')
+    expect(block).not.toContain('text-overflow: ellipsis; white-space: nowrap; }')
     expect(block).toContain('min-height: 56px; min-width: 44px;')
     expect(block).toContain('.chat-shell.has-open-panel .chat-panel { display: none; }')
     expect(block).toContain('.chat-panels-sheet {')
