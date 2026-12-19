@@ -195,7 +195,7 @@ describe('ChatPage dismissal order', () => {
     renderPage()
     await act(async () => {})
     await selectConversation()
-    const img = host.querySelector('img[alt="pic.jpg"]') as HTMLElement
+    const img = host.querySelector('button[aria-label="Open image pic.jpg"]') as HTMLElement
     expect(img).not.toBeNull()
     click(img)
     expect(host.querySelector('button[aria-label="Close viewer"]')).not.toBeNull()

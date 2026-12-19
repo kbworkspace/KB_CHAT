@@ -3,21 +3,21 @@
 @tailwind utilities;
 
 /* ═══════════════════════════════════════════════════════════════
-   KRYZEN PREMIUM 3D DESIGN SYSTEM
-   Deep dark glass morphism with ambient glow
+   KRYZEN PREMIUM DESIGN SYSTEM
+   Clarity, deference and depth: content first, calm materials
    ═══════════════════════════════════════════════════════════════ */
 
 :root {
   --background: 240 10% 3%;
   --foreground: 240 5% 96%;
   --muted: 240 6% 14%;
-  --muted-foreground: 240 8% 68%;
+  --muted-foreground: 240 6% 72%;
   --card: 240 8% 6%;
   --card-foreground: 240 5% 96%;
   --popover: 240 8% 6%;
   --popover-foreground: 240 5% 96%;
-  --border: 240 6% 16%;
-  --input: 240 6% 16%;
+  --border: 240 5% 20%;
+  --input: 240 5% 20%;
   --ring: 255 85% 62%;
   --primary: 255 85% 62%;
   --primary-foreground: 0 0% 100%;
@@ -28,14 +28,14 @@
   --accent-foreground: 0 0% 100%;
   --destructive: 0 84% 60%;
   --destructive-foreground: 0 0% 100%;
-  --radius: 0.75rem;
+  --radius: 0.875rem;
 
   /* Deep dark surfaces */
-  --bg-primary: #06060e;
-  --bg-secondary: #0c0c18;
-  --bg-tertiary: #14142a;
-  --bg-elevated: #1c1c38;
-  --bg-surface: #24244a;
+  --bg-primary: #050507;
+  --bg-secondary: #0b0b10;
+  --bg-tertiary: #15151c;
+  --bg-elevated: #1d1d26;
+  --bg-surface: #292936;
 
   /* Accent palette - rich electric violet (defaults; overwritten by applyAccent) */
   --accent-primary: #7c5cfc;
@@ -43,24 +43,24 @@
   --accent-tertiary: #c084fc;
   --accent-rgb: 124, 92, 252;
   --accent-secondary-rgb: 168, 85, 247;
-  --accent-glow: rgba(var(--accent-rgb), 0.4);
-  --accent-subtle: rgba(var(--accent-rgb), 0.1);
+  --accent-glow: rgba(var(--accent-rgb), 0.2);
+  --accent-subtle: rgba(var(--accent-rgb), 0.09);
 
   /* Cyan accent */
   --cyan: #22d3ee;
   --cyan-rgb: 34, 211, 238;
-  --cyan-glow: rgba(var(--cyan-rgb), 0.35);
+  --cyan-glow: rgba(var(--cyan-rgb), 0.18);
 
   /* Pink accent */
   --pink: #f472b6;
   --pink-rgb: 244, 114, 182;
-  --pink-glow: rgba(var(--pink-rgb), 0.3);
+  --pink-glow: rgba(var(--pink-rgb), 0.16);
 
   /* Text hierarchy */
-  --text-primary: #f0f0ff;
-  --text-secondary: #a8a8c8;
-  --text-tertiary: #a2a2c4;
-  --text-inverse: #06060e;
+  --text-primary: #f5f5f7;
+  --text-secondary: #b8b8c7;
+  --text-tertiary: #aeaebf;
+  --text-inverse: #050507;
 
   /* Semantic */
   --success: #22c55e;
@@ -69,17 +69,17 @@
   --online: #22c55e;
 
   /* Borders - glass edges */
-  --border-subtle: rgba(255, 255, 255, 0.04);
-  --border-medium: rgba(255, 255, 255, 0.08);
-  --border-accent: rgba(var(--accent-rgb), 0.25);
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-medium: rgba(255, 255, 255, 0.13);
+  --border-accent: rgba(var(--accent-rgb), 0.3);
 
   /* Shadows - deep 3D layers */
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.6);
-  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.7);
-  --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.02);
-  --shadow-xl: 0 16px 64px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(255, 255, 255, 0.03);
-  --shadow-glow: 0 0 24px var(--accent-glow);
-  --shadow-glow-lg: 0 0 40px var(--accent-glow), 0 0 80px rgba(var(--accent-rgb), 0.15);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.32);
+  --shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.38), 0 0 0 1px rgba(255, 255, 255, 0.04);
+  --shadow-xl: 0 18px 48px rgba(0, 0, 0, 0.46), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  --shadow-glow: 0 6px 18px var(--accent-glow);
+  --shadow-glow-lg: 0 10px 28px var(--accent-glow);
 
   /* Spacing scale */
   --space-xs: 4px;
@@ -91,11 +91,11 @@
   --space-3xl: 32px;
 
   /* Radii */
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-xl: 20px;
-  --radius-2xl: 24px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 22px;
+  --radius-2xl: 26px;
   --radius-full: 9999px;
 
   /* Safe areas */
@@ -105,7 +105,7 @@
   --safe-right: env(safe-area-inset-right, 0px);
 
   /* Typography */
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Inter', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 
   /* Bottom nav height */
   --bottom-nav-height: 64px;
@@ -117,12 +117,29 @@
   --z-modal: 100;
   --z-toast: 200;
   --z-call: 300;
+
+  /* Calm material hierarchy (Phase 6) */
+  --material-bar: rgba(11, 11, 16, 0.82);
+  --material-sheet: rgba(21, 21, 28, 0.94);
+  --material-card: rgba(29, 29, 38, 0.88);
+  --material-control: rgba(255, 255, 255, 0.07);
+  --material-control-hover: rgba(255, 255, 255, 0.11);
+  --hairline: rgba(255, 255, 255, 0.09);
+  --focus-ring: #d8ccff;
+  --control-radius: 14px;
+  --sheet-radius: 26px;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
 html {
   font-family: var(--font-sans);
+  font-optical-sizing: auto;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  line-height: 1.45;
+  letter-spacing: -0.006em;
+  text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   background: var(--bg-primary);
@@ -647,7 +664,7 @@ body {
   background: transparent;
   border: none;
   color: var(--text-tertiary);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 500;
   cursor: pointer;
   transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
@@ -3274,7 +3291,7 @@ body {
   background: rgba(var(--accent-rgb), 0.08);
 }
 .composer-more-label {
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.15;
   text-align: center;
   color: var(--text-secondary);
@@ -3318,3 +3335,369 @@ body {
 .settings-toggle::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 9999px; background: #fff; transition: left 0.2s; }
 .settings-toggle:checked { background: var(--accent-primary, #7c5cfc); }
 .settings-toggle:checked::after { left: 23px; }
+
+/* ═══════════════════════════════════════════════════════════════
+   PHASE 6 — Apple-level clarity, deference and depth
+   Original Kryzen system: content first, calm materials, hairlines,
+   system typography, 44pt targets and accessibility preferences.
+   ═══════════════════════════════════════════════════════════════ */
+
+:root {
+  color-scheme: dark;
+  --focus-ring: var(--accent-tertiary);
+  --k-border: rgba(255, 255, 255, 0.12);
+  --bg-card: var(--bg-tertiary);
+}
+
+body {
+  font-size: 16px;
+  line-height: 1.45;
+  letter-spacing: -0.006em;
+}
+
+h1, h2, h3, .panel-title, .mobile-header-title, .chat-header-name {
+  letter-spacing: -0.018em;
+  line-height: 1.2;
+}
+
+button, input, select, textarea {
+  font: inherit;
+}
+
+button, [role="button"], a, input, select, textarea, summary {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:not(:disabled), [role="button"]:not([aria-disabled="true"]) {
+  cursor: pointer;
+}
+
+button:disabled, [aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+/* Materials: translucent only where it clarifies hierarchy. */
+.glass {
+  background: var(--material-bar);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  border-color: var(--hairline);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+}
+.glass-strong, .kryzen-glass-strong, .kryzen-dropdown-glass {
+  background: var(--material-sheet);
+  backdrop-filter: blur(24px) saturate(145%);
+  -webkit-backdrop-filter: blur(24px) saturate(145%);
+  border-color: var(--hairline);
+  box-shadow: var(--shadow-lg);
+}
+.glass-elevated {
+  background: var(--material-sheet);
+  backdrop-filter: blur(24px) saturate(145%);
+  -webkit-backdrop-filter: blur(24px) saturate(145%);
+  border-color: var(--hairline);
+  box-shadow: var(--shadow-xl);
+}
+.glass-subtle {
+  background: rgba(21, 21, 28, 0.72);
+  backdrop-filter: blur(16px) saturate(130%);
+  -webkit-backdrop-filter: blur(16px) saturate(130%);
+  border-color: var(--hairline);
+}
+.bottom-nav, .mobile-header, .chat-header, .lp-header {
+  background: var(--material-bar);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  border-color: var(--hairline);
+  box-shadow: none;
+}
+.bottom-nav { border-top: 1px solid var(--hairline); }
+.mobile-header, .chat-header, .lp-header { border-bottom: 1px solid var(--hairline); }
+.panel-head {
+  background: var(--material-bar);
+  border-bottom: 1px solid var(--hairline);
+  backdrop-filter: blur(18px) saturate(135%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+}
+.panel-title {
+  background: none;
+  -webkit-text-fill-color: currentColor;
+  color: var(--text-primary);
+}
+.premium-card, .lp-feature-card, .lp-status-card, .empty-art {
+  background: var(--material-card);
+  border: 1px solid var(--hairline);
+  border-radius: 20px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+}
+.lp-preview-card, .auth-card {
+  background: var(--material-sheet);
+  border: 1px solid var(--hairline);
+  box-shadow: var(--shadow-xl);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+}
+.bottom-sheet, .modal-content {
+  background: var(--material-sheet);
+  border: 1px solid var(--hairline);
+  border-radius: var(--sheet-radius) var(--sheet-radius) 0 0;
+  box-shadow: var(--shadow-xl);
+  backdrop-filter: blur(24px) saturate(145%);
+  -webkit-backdrop-filter: blur(24px) saturate(145%);
+}
+@media (min-width: 640px) {
+  .modal-content { border-radius: var(--sheet-radius); }
+}
+
+/* Ambient decoration recedes behind content. */
+.ambient-bg, .app-ambient-bg { opacity: 0.55; }
+.ambient-orb, .app-ambient-orb, .lp-orb, .auth-orb { opacity: 0.18; }
+.lp-orb-a, .auth-orb-a { opacity: 0.24; }
+.lp-orb-b, .auth-orb-b { opacity: 0.18; }
+.lp-orb-c, .auth-orb-c { opacity: 0.14; }
+
+/* Controls: quiet depth, clear state, no theatrical lift. */
+.btn-primary, .btn-gradient, .auth-submit-btn, .lp-cta-primary, .gradient-primary {
+  box-shadow: 0 2px 10px rgba(var(--accent-rgb), 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+.btn-secondary, .lp-cta-secondary {
+  background: var(--material-control);
+  border: 1px solid var(--hairline);
+  box-shadow: none;
+}
+.btn-ghost, .btn-icon, .icon-btn, .composer-action-btn {
+  border-radius: var(--control-radius);
+}
+.btn-primary, .btn-gradient, .btn-secondary, .btn-ghost, .bottom-sheet-action {
+  letter-spacing: -0.01em;
+}
+.btn-primary:active:not(:disabled), .btn-gradient:active:not(:disabled), .btn-secondary:active:not(:disabled),
+.btn-ghost:active:not(:disabled), .btn-icon:active:not(:disabled),
+.icon-btn:active:not(:disabled), .composer-action-btn:active:not(:disabled),
+.bottom-sheet-action:active:not(:disabled), .panel-row:active {
+  transform: scale(0.985);
+}
+.bottom-nav-item:active { transform: scale(0.96); }
+.bottom-nav-item.active { color: var(--accent-tertiary); font-weight: 650; }
+.bottom-nav-item.active::before {
+  width: 28px;
+  height: 3px;
+  background: var(--accent-tertiary);
+  box-shadow: none;
+}
+.bottom-nav-item.active .bottom-nav-icon {
+  transform: translateY(-1px);
+  filter: none;
+}
+.bottom-nav-badge {
+  animation: none;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.35);
+}
+.chip-active, .settings-accent-dot.active, .settings-wallpaper-btn.active {
+  box-shadow: 0 0 0 2px var(--bg-primary), 0 0 0 4px var(--accent-tertiary);
+}
+.settings-wallpaper-btn.active { border-color: var(--accent-tertiary); }
+.settings-toggle {
+  min-width: 52px;
+  min-height: 44px;
+  border: 8px solid transparent;
+  background-clip: padding-box;
+}
+.settings-toggle::after { top: 3px; left: 3px; }
+.settings-toggle:checked::after { left: 11px; }
+
+/* Composer and message surfaces. */
+.composer-action-btn, .composer-send-btn {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+}
+.composer-textarea { min-height: 44px; line-height: 1.4; }
+.composer-wrapper {
+  background: var(--material-bar);
+  border-top: 1px solid var(--hairline);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  box-shadow: none;
+}
+.composer-input-wrap, .auth-field, .input, .auth-input {
+  border: 1px solid var(--hairline);
+  border-radius: 16px;
+  box-shadow: none;
+}
+.composer-input-wrap:focus-within, .auth-field:focus-within,
+.input:focus, .auth-input:focus {
+  border-color: rgba(var(--accent-rgb), 0.62);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.16);
+}
+.msg-sent, .kryzen-msg-sent, .lp-msg-out {
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.22);
+}
+.msg-received, .kryzen-msg-received, .lp-msg-in {
+  background: var(--bg-tertiary);
+  border: 1px solid var(--hairline);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.msg-text { line-height: 1.45; letter-spacing: -0.006em; }
+.avatar-ring { box-shadow: none; }
+
+/* Selected/pressed/disabled states are never colour-only. */
+[aria-pressed="true"], [aria-selected="true"], [aria-current="page"] {
+  font-weight: 650;
+}
+[aria-pressed="true"]:not(.settings-accent-dot):not(.settings-wallpaper-btn) {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+button:disabled, input:disabled, select:disabled, textarea:disabled,
+[aria-disabled="true"] {
+  opacity: 0.48;
+  filter: saturate(0.55);
+}
+
+/* Accent-aware readable text and focus. */
+.text-primary, .bottom-nav-item.active { color: var(--accent-tertiary); }
+:where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--focus-ring) !important;
+  outline-offset: 2px;
+}
+.auth-field input:focus-visible {
+  outline: none !important;
+}
+::placeholder { color: var(--text-tertiary); opacity: 1; }
+
+/* Hover is an enhancement for fine pointers, never sticky touch state. */
+@media (hover: hover) and (pointer: fine) {
+  .btn-primary:hover:not(:disabled), .btn-gradient:hover:not(:disabled), .auth-submit-btn:hover:not(:disabled),
+  .lp-cta-primary:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 14px rgba(var(--accent-rgb), 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  }
+  .btn-secondary:hover:not(:disabled), .lp-cta-secondary:hover,
+  .btn-ghost:hover:not(:disabled), .btn-icon:hover:not(:disabled),
+  .icon-btn:hover:not(:disabled), .composer-action-btn:hover:not(:disabled) {
+    background: var(--material-control-hover);
+  }
+  .premium-card:hover, .lp-feature-card:hover, .panel-row:hover {
+    transform: translateY(-1px);
+    border-color: var(--border-medium);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
+  }
+  .btn-send:hover:not(:disabled), .composer-send-btn:hover:not(:disabled) {
+    transform: scale(1.03);
+    box-shadow: 0 3px 12px rgba(var(--accent-rgb), 0.28);
+  }
+}
+@media (hover: none), (pointer: coarse) {
+  .btn-primary:hover, .btn-gradient:hover, .btn-secondary:hover, .btn-send:hover,
+  .composer-send-btn:hover, .premium-card:hover, .lp-cta-primary:hover,
+  .lp-cta-secondary:hover, .lp-feature-card:hover, .panel-row:hover,
+  .auth-bubble-hover:hover, .kryzen-lift:hover {
+    transform: none;
+  }
+}
+
+/* Reduced transparency: solid materials, no decorative blur. */
+@media (prefers-reduced-transparency: reduce) {
+  .glass, .glass-strong, .glass-elevated, .glass-subtle,
+  .kryzen-glass-strong, .kryzen-dropdown-glass, .bottom-nav,
+  .mobile-header, .chat-header, .composer-wrapper, .panel-head,
+  .bottom-sheet, .modal-content, .auth-card, .lp-header,
+  .lp-preview-card, .msg-received, .kryzen-msg-received {
+    background: var(--bg-secondary) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  .ambient-bg, .app-ambient-bg, .lp-orbs, .auth-orb,
+  .auth-particle, .lp-particles {
+    display: none !important;
+  }
+}
+
+/* Increased contrast: stronger hierarchy, borders and focus. */
+@media (prefers-contrast: more) {
+  :root {
+    --text-secondary: #d6d6e2;
+    --text-tertiary: #c9c9d8;
+    --muted-foreground: 240 7% 82%;
+    --border-subtle: rgba(255, 255, 255, 0.2);
+    --border-medium: rgba(255, 255, 255, 0.3);
+    --hairline: rgba(255, 255, 255, 0.26);
+    --material-bar: #0b0b10;
+    --material-sheet: #17171f;
+    --material-card: #20202b;
+  }
+  :where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline-width: 3px !important;
+    outline-offset: 3px;
+  }
+  .btn-secondary, .lp-cta-secondary, .composer-input-wrap,
+  .auth-field, .input, .auth-input, .premium-card,
+  .lp-feature-card, .msg-received, .kryzen-msg-received {
+    border-width: 1.5px;
+  }
+}
+
+/* Forced colours: preserve meaning with system colours. */
+@media (forced-colors: active) {
+  :root { --focus-ring: Highlight; }
+  *, *::before, *::after {
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+  .glass, .glass-strong, .glass-elevated, .glass-subtle,
+  .kryzen-glass-strong, .kryzen-dropdown-glass, .bottom-nav,
+  .mobile-header, .chat-header, .composer-wrapper, .panel-head,
+  .bottom-sheet, .modal-content, .auth-card, .lp-header,
+  .premium-card, .lp-feature-card, .lp-preview-card {
+    background: Canvas !important;
+    color: CanvasText !important;
+    border: 1px solid CanvasText !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    forced-color-adjust: none;
+  }
+  .gradient-text, .lp-gradient-text, .auth-gradient-word, .panel-title {
+    background: none !important;
+    -webkit-text-fill-color: CanvasText !important;
+    color: CanvasText !important;
+  }
+  .btn-primary, .btn-gradient, .auth-submit-btn, .lp-cta-primary, .gradient-primary,
+  .msg-sent, .kryzen-msg-sent, .lp-msg-out, .chip-active {
+    background: Highlight !important;
+    color: HighlightText !important;
+    border: 1px solid HighlightText !important;
+    forced-color-adjust: none;
+  }
+  .btn-secondary, .lp-cta-secondary, .btn-ghost, .btn-icon,
+  .icon-btn, .composer-action-btn, .bottom-sheet-action {
+    background: ButtonFace !important;
+    color: ButtonText !important;
+    border: 1px solid ButtonText !important;
+  }
+  .bottom-nav-item.active, [aria-pressed="true"],
+  [aria-selected="true"], [aria-current="page"] {
+    color: Highlight !important;
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
+  .bottom-nav-item.active::before { background: Highlight !important; }
+  .settings-toggle {
+    background: ButtonFace !important;
+    border-color: transparent !important;
+    outline: 1px solid ButtonText;
+    outline-offset: -8px;
+  }
+  .settings-toggle::after { background: ButtonText !important; }
+  .settings-toggle:checked { background: Highlight !important; }
+  .settings-toggle:checked::after { background: HighlightText !important; }
+  :where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 3px solid Highlight !important;
+    outline-offset: 2px;
+  }
+  .ambient-bg, .app-ambient-bg, .lp-orbs, .auth-orb {
+    display: none !important;
+  }
+}

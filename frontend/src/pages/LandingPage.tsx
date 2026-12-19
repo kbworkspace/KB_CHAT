@@ -397,13 +397,13 @@ export default function LandingPage() {
       <footer className="border-t border-border/40 py-8 text-center text-xs text-muted-foreground relative z-10 px-4">
         <p>© 2026 Kryzen • Connect. Chat. Share. • Built with FastAPI + React • Not affiliated with WhatsApp.</p>
         <p className="mt-2">
-          <Link to="/login" className="underline underline-offset-4 rounded px-1 py-1">Sign In</Link>
+          <Link to="/login" className="underline underline-offset-4 rounded px-2 py-1 inline-flex min-h-[44px] items-center">Sign In</Link>
           {' • '}
-          <Link to="/signup" className="underline underline-offset-4 rounded px-1 py-1">Get Started</Link>
+          <Link to="/signup" className="underline underline-offset-4 rounded px-2 py-1 inline-flex min-h-[44px] items-center">Get Started</Link>
           {!native && (
             <>
               {' • '}
-              <a href={APK_URL} className="underline underline-offset-4 rounded px-1 py-1 inline-flex items-center gap-1">
+              <a href={APK_URL} className="underline underline-offset-4 rounded px-2 py-1 inline-flex min-h-[44px] items-center gap-1">
                 <Download className="w-3 h-3" aria-hidden="true" /> Android app (APK)
               </a>
             </>

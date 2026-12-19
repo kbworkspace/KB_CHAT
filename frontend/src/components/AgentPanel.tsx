@@ -221,7 +221,7 @@ export function AgentPanel({
           <AiFace size={32} state={loading ? 'thinking' : 'idle'} label="Assistant" />
           <div>
             <h2 className="text-sm font-semibold">Kryzen Assistant</h2>
-            <p className="text-[10px] text-muted-foreground flex items-center gap-1">
+            <p className="text-[11px] text-muted-foreground flex items-center gap-1">
               <span
                 title={live ? 'Connected to a live AI model' : 'Answering from built-in tips (set AI_PROVIDER + key on the server for live AI)'}
                 className={`inline-block w-1.5 h-1.5 rounded-full ${live ? 'bg-emerald-400' : 'bg-amber-400'}`}

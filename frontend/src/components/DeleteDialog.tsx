@@ -1,5 +1,6 @@
+import { useRef } from 'react'
 import { Trash2, EyeOff } from 'lucide-react'
-import { useEscapeKey } from '../hooks/useDismiss'
+import { useEscapeKey, useFocusTrap } from '../hooks/useDismiss'
 
 /** WhatsApp-style delete choice for your own messages. */
 export function DeleteDialog({
@@ -11,23 +12,26 @@ export function DeleteDialog({
   onForEveryone: () => void
   onClose: () => void
 }) {
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const cancelRef = useRef<HTMLButtonElement>(null)
   useEscapeKey(onClose)
+  useFocusTrap(dialogRef, true, cancelRef)
   return (
     <div
       className="fixed inset-0 z-[90] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
       onClick={onClose}
     >
-      <div role="dialog" aria-modal="true" aria-label="Delete message"
+      <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="delete-message-title"
         className="bg-card rounded-2xl shadow-2xl max-w-xs w-full p-4 space-y-2"
         onClick={(e) => e.stopPropagation()}
       >
-        <p className="text-sm font-semibold text-center pb-1">Delete message?</p>
+        <h2 id="delete-message-title" className="text-base font-semibold text-center pb-1">Delete message?</h2>
         <button
           onClick={() => {
             onForMe()
             onClose()
           }}
-          className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-muted transition text-left"
+          className="w-full min-h-[52px] flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-muted transition text-left"
         >
           <EyeOff className="w-4 h-4 text-muted-foreground shrink-0" />
           <span>
@@ -40,7 +44,7 @@ export function DeleteDialog({
             onForEveryone()
             onClose()
           }}
-          className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-destructive/10 transition text-left"
+          className="w-full min-h-[52px] flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-destructive/10 transition text-left"
         >
           <Trash2 className="w-4 h-4 text-destructive shrink-0" />
           <span>
@@ -49,6 +53,7 @@ export function DeleteDialog({
           </span>
         </button>
         <button
+          ref={cancelRef}
           onClick={onClose}
           className="w-full min-h-[44px] py-2 rounded-xl bg-muted text-sm font-medium hover:bg-accent transition"
         >

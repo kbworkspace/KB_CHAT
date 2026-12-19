@@ -1,6 +1,6 @@
 import { Message } from '../types'
 import { formatTime } from '../utils/format'
-import { Check, CheckCheck, Clock, Trash2, Edit3, Copy, Forward, Bookmark, MoreHorizontal, Flag, Pin, Sparkles, Languages, FileText, Mic, Play, Pause, RotateCcw, AlertTriangle, Download, Smile, SmilePlus, Info, MapPin, Navigation, Volume2, VolumeX } from 'lucide-react'
+import { Check, CheckCheck, Clock, Trash2, Edit3, Copy, Forward, Bookmark, MoreHorizontal, Flag, Pin, Sparkles, Languages, FileText, Mic, Play, Pause, RotateCcw, AlertTriangle, Download, Smile, SmilePlus, Info, MapPin, Navigation, Volume2, VolumeX, Reply } from 'lucide-react'
 import { MessageInfo } from './MessageInfo'
 import type { Theme as EmojiTheme } from 'emoji-picker-react'
 import { useState, useRef, useEffect, lazy, Suspense } from 'react'
@@ -76,7 +76,7 @@ function LocationCard({ lat, lon, url, isOwn }: { lat: number; lon: number; url:
         <span className="truncate">Shared location</span>
         <span className="ml-auto font-normal opacity-70 tabular-nums">{lat.toFixed(4)}, {lon.toFixed(4)}</span>
       </div>
-      <a href={url} target="_blank" rel="noreferrer" className="block bg-black/20">
+      <a href={url} target="_blank" rel="noreferrer" aria-label="Open shared location in maps" className="block bg-black/20">
         <iframe
           title={`Map ${lat},${lon}`}
           src={embed}
@@ -85,10 +85,10 @@ function LocationCard({ lat, lon, url, isOwn }: { lat: number; lon: number; url:
         />
       </a>
       <div className="flex gap-1.5 p-1.5">
-        <a href={url} target="_blank" rel="noreferrer" className="flex-1 text-center text-xs font-medium px-2 py-1.5 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-colors">
+        <a href={url} target="_blank" rel="noreferrer" className="flex-1 min-h-[44px] inline-flex items-center justify-center text-center text-xs font-medium px-2 py-1.5 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-colors">
           Open map
         </a>
-        <a href={dirs} target="_blank" rel="noreferrer" className="flex-1 text-center text-xs font-medium px-2 py-1.5 rounded-lg bg-muted hover:bg-accent transition-colors flex items-center justify-center gap-1">
+        <a href={dirs} target="_blank" rel="noreferrer" className="flex-1 min-h-[44px] text-center text-xs font-medium px-2 py-1.5 rounded-lg bg-muted hover:bg-accent transition-colors flex items-center justify-center gap-1">
           <Navigation className="w-3 h-3" /> Directions
         </a>
       </div>
@@ -222,19 +222,28 @@ function VoicePlayer({ src, duration, isOwn, fileName }: { src: string; duration
       <button
         onClick={toggle}
         aria-label={playing ? 'Pause voice message' : 'Play voice message'}
-        className={`w-9 h-9 shrink-0 flex items-center justify-center rounded-full transition-transform active:scale-95 ${isOwn ? 'bg-white/25 hover:bg-white/35 text-white' : 'bg-primary/20 hover:bg-primary/30 text-primary'}`}
+        className={`w-11 h-11 shrink-0 flex items-center justify-center rounded-full transition-transform active:scale-95 ${isOwn ? 'bg-white/25 hover:bg-white/35 text-white' : 'bg-primary/20 hover:bg-primary/30 text-primary'}`}
       >
         {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
       </button>
       <div className="flex-1 min-w-0">
         {peaks.length > 0 ? (
           <div
-            className="flex items-center gap-[2px] h-8 cursor-pointer"
+            className="flex items-center gap-[2px] h-11 cursor-pointer rounded-lg"
             role="slider"
             aria-label="Seek voice message"
             aria-valuemin={0}
             aria-valuemax={Math.round(total)}
             aria-valuenow={Math.round(current)}
+            aria-valuetext={`${fmtDur(current)} of ${fmtDur(total)}`}
+            tabIndex={0}
+            onKeyDown={(e) => {
+              const step = Math.max(total * 0.05, 1)
+              if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); seekToFraction((current + step) / Math.max(total, 1)) }
+              if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); seekToFraction((current - step) / Math.max(total, 1)) }
+              if (e.key === 'Home') { e.preventDefault(); seekToFraction(0) }
+              if (e.key === 'End') { e.preventDefault(); seekToFraction(1) }
+            }}
             onClick={(e) => {
               e.stopPropagation()
               const r = (e.currentTarget as HTMLDivElement).getBoundingClientRect()
@@ -276,7 +285,7 @@ function VoicePlayer({ src, duration, isOwn, fileName }: { src: string; duration
           <span>{fmtDur(current)} / {fmtDur(total)}</span>
           <button
             onClick={(e) => { e.stopPropagation(); cycleRate() }}
-            className="px-1.5 py-0.5 rounded-md font-bold hover:bg-black/10 dark:hover:bg-white/10 transition"
+            className="min-w-[44px] min-h-[44px] px-2 rounded-lg font-bold hover:bg-black/10 dark:hover:bg-white/10 transition"
             title="Playback speed"
             aria-label="Playback speed"
           >
@@ -332,7 +341,14 @@ function VideoNotePlayer({ src, duration }: { src: string; duration?: number | n
     )
   }
   return (
-    <div className="relative w-44 h-44 rounded-full overflow-hidden bg-black cursor-pointer shrink-0" onClick={(e) => { e.stopPropagation(); toggle() }} title={playing ? 'Pause' : 'Play'}>
+    <div className="relative w-44 h-44 rounded-full overflow-hidden bg-black shrink-0">
+      <button
+        type="button"
+        aria-label={playing ? 'Pause video message' : 'Play video message'}
+        aria-pressed={playing}
+        onClick={(e) => { e.stopPropagation(); toggle() }}
+        className="absolute inset-0 rounded-full overflow-hidden"
+      >
       <video
         ref={ref}
         src={src}
@@ -341,22 +357,24 @@ function VideoNotePlayer({ src, duration }: { src: string; duration?: number | n
         loop
         playsInline
         preload="metadata"
-        className="w-full h-full object-cover"
+        className="w-full h-full object-cover pointer-events-none"
+        aria-hidden="true"
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
         onError={() => setFailed(true)}
       />
       {!playing && (
-        <span className="absolute inset-0 flex items-center justify-center">
+        <span className="absolute inset-0 flex items-center justify-center pointer-events-none" aria-hidden="true">
           <span className="w-11 h-11 rounded-full bg-black/60 flex items-center justify-center">
             <Play className="w-5 h-5 text-white ml-0.5" />
           </span>
         </span>
       )}
+      </button>
       <button
         onClick={(e) => { e.stopPropagation(); setMuted((m) => !m) }}
         aria-label={muted ? 'Unmute video message' : 'Mute video message'}
-        className="absolute top-2 right-2 p-1.5 rounded-full bg-black/60 text-white hover:bg-black/80"
+        className="absolute top-1 right-1 w-11 h-11 flex items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80"
       >
         {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
       </button>
@@ -678,7 +696,11 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
             <div className={`grid gap-1 mb-2 -mx-1 min-w-0 max-w-full overflow-hidden ${imgAtts.length>1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
                 {imgAtts.map((img,i)=> {
                 const url = resolveAttUrl(img)
-                return <img key={img.id} src={url} alt={img.original_filename} loading="lazy" decoding="async" className="rounded-xl max-h-64 w-full max-w-full min-w-0 object-cover cursor-pointer" onClick={()=> safeImageClick(url, img.original_filename, allViewerMedia, i)} />
+                return (
+                  <button key={img.id} type="button" aria-label={`Open image ${img.original_filename || ''}`.trim()} className="block w-full min-w-0 rounded-xl overflow-hidden" onClick={(e)=>{ e.stopPropagation(); safeImageClick(url, img.original_filename, allViewerMedia, i) }}>
+                    <img src={url} alt="" loading="lazy" decoding="async" className="rounded-xl max-h-64 w-full max-w-full min-w-0 object-cover" />
+                  </button>
+                )
               })}
             </div>
           )}
@@ -701,8 +723,7 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
                     controls
                     playsInline
                     preload="metadata"
-                    className="rounded-xl max-h-64 w-full max-w-full min-w-0 bg-black object-contain cursor-pointer"
-                    onClick={(e) => { e.stopPropagation(); safeImageClick(url, v.original_filename, allViewerMedia, imgAtts.length + vi) }}
+                    className="rounded-xl max-h-64 w-full max-w-full min-w-0 bg-black object-contain"
                   />
                 )
               })}
@@ -874,7 +895,7 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
               </div>
               <button
                 onClick={(e) => { e.stopPropagation(); onContactChat?.(contact) }}
-                className="px-3 py-1.5 rounded-full bg-white/20 hover:bg-white/30 text-white text-xs font-medium shrink-0 transition"
+                className="min-h-[44px] px-3 py-1.5 rounded-full bg-white/20 hover:bg-white/30 text-white text-xs font-medium shrink-0 transition"
               >
                 Chat
               </button>
@@ -890,20 +911,16 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
           ) : location ? (
             <LocationCard lat={location.lat} lon={location.lon} url={location.url} isOwn={isOwn} />
           ) : loneImageUrl ? (
-            <img
-              src={loneImageUrl}
-              alt="sticker"
-              loading="lazy"
-              className="rounded-xl max-h-44 w-auto max-w-full object-contain cursor-pointer sticker-pop"
-              onClick={() => safeImageClick(loneImageUrl, 'sticker', [{ url: loneImageUrl, name: 'sticker' }], 0)}
-            />
+            <button type="button" aria-label="Open sticker" className="block rounded-xl" onClick={(e) => { e.stopPropagation(); safeImageClick(loneImageUrl, 'sticker', [{ url: loneImageUrl, name: 'sticker' }], 0) }}>
+              <img src={loneImageUrl} alt="" loading="lazy" className="rounded-xl max-h-44 w-auto max-w-full object-contain sticker-pop" />
+            </button>
           ) : (
             <p className="whitespace-pre-wrap break-words [overflow-wrap:break-word] selectable">{renderFormattedText(translated && !showOrig ? translated : content)}</p>
           )}
           {(msg as any).is_passport && !msg.is_deleted && (
             <button
               onClick={(e) => { e.stopPropagation(); onPassportJourney?.(msg) }}
-              className="mt-1.5 flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-500/15 text-sky-300 text-[11px] font-semibold hover:bg-sky-500/25 transition"
+              className="mt-1.5 min-h-[44px] flex items-center gap-1 px-3 py-2 rounded-xl bg-sky-500/15 text-sky-300 text-[11px] font-semibold hover:bg-sky-500/25 transition"
               title="See every hand this message passed through"
             >
               ✈️ Passport — tap to see journey
@@ -913,7 +930,7 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
             <div className="mt-1.5 flex gap-1.5" onClick={(e)=>e.stopPropagation()}>
               <button
                 onClick={(e)=>{ e.stopPropagation(); onDelete(msg) }}
-                className="flex-1 flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-black/25 hover:bg-black/40 text-[11px] font-semibold text-white/90 transition min-h-[36px]"
+                className="flex-1 flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-black/25 hover:bg-black/40 text-[11px] font-semibold text-white/90 transition min-h-[44px]"
                 title="Delete"
               >
                 <Trash2 className="w-3.5 h-3.5" /> Delete game
@@ -923,7 +940,7 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
           {translated && (
             <button
               onClick={(e) => { e.stopPropagation(); setShowOrig((v) => !v) }}
-              className="mt-1 text-[11px] opacity-70 hover:opacity-100 underline underline-offset-2"
+              className="mt-1 min-h-[44px] px-2 -ml-2 text-[11px] opacity-80 hover:opacity-100 underline underline-offset-2"
             >
               🌐 {showOrig ? 'Show translation' : 'Translated — show original'}
             </button>
@@ -946,7 +963,7 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
               } catch { setTranscription('Transcription failed') }
               setTranscribing(false)
             }} disabled={transcribing}
-              className="mt-2 flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-primary/10 text-primary text-xs hover:bg-primary/20 disabled:opacity-50 transition-colors">
+              className="mt-2 min-h-[44px] flex items-center gap-1.5 px-3 py-2 rounded-xl bg-primary/10 text-primary text-xs hover:bg-primary/20 disabled:opacity-50 transition-colors">
               <Mic className="w-3 h-3"/> {transcribing ? 'Transcribing...' : 'Transcribe'}
             </button>
           )}
@@ -957,7 +974,7 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
           )}
           {showLinkPreviews && !msg.is_deleted && !loneImageUrl && !location && content && hasUrl(content) && extractUrls(content).map((url, i) => <LinkPreview key={i} url={url} />)}
           {(msg as any).is_pinned && (
-            <div className="flex items-center gap-1 mt-1 text-[10px] text-primary/70"><Pin className="w-3 h-3" /> Pinned</div>
+            <div className="flex items-center gap-1 mt-1 text-[11px] text-primary/70"><Pin className="w-3 h-3" /> Pinned</div>
           )}
           {(msg.reactions || []).length>0 && (
             <div className="flex flex-wrap gap-1 mt-1.5">
@@ -975,7 +992,7 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
             {(msg as any).status === 'failed' && !msg.is_deleted ? (
               <button
                 onClick={(e) => { e.stopPropagation(); onRetry?.(msg) }}
-                className={`ml-1 flex items-center gap-1 font-semibold ${isOwn ? 'text-red-200 hover:text-white' : 'text-red-400 hover:text-red-300'}`}
+                className={`ml-1 min-h-[44px] px-2 -my-2 flex items-center gap-1 font-semibold ${isOwn ? 'text-red-200 hover:text-white' : 'text-red-400 hover:text-red-300'}`}
                 title="Message not delivered — tap to retry"
               >
                 <AlertTriangle className="w-3.5 h-3.5" />
@@ -993,45 +1010,60 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
                 aria-label="React to message"
                 title="React"
                 onClick={(e)=>{ e.stopPropagation(); if (showReactPicker) closePicker(); else openPicker() }}
-                className="ml-auto min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-full opacity-60 hover:opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100"
+                className="ml-auto min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-full opacity-60 hover:opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100"
               >
                 <Smile className="w-3.5 h-3.5" />
+              </button>
+            )}
+            {sheetAllowed && (
+              <button
+                type="button"
+                aria-label="Message actions"
+                aria-haspopup="dialog"
+                title="Message actions"
+                onClick={(e)=>{ e.stopPropagation(); onMobileMore!(msg) }}
+                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-full opacity-70 hover:opacity-100 focus-visible:opacity-100 sm:hidden"
+              >
+                <MoreHorizontal className="w-4 h-4" />
               </button>
             )}
           </div>
           {!isGameCard ? (
           <div className={`absolute ${isOwn?'left-0 -translate-x-full':'right-0 translate-x-full'} top-1/2 -translate-y-1/2 hidden sm:flex items-center gap-1 p-1 rounded-full kryzen-msg-actions z-10 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto transition-opacity`}>
-            <button onClick={()=>setShowMenu(!showMenu)} className="w-10 h-10 flex items-center justify-center hover:bg-muted rounded-full" title="More actions" aria-label="More message actions" aria-haspopup="menu" aria-expanded={showMenu}><MoreHorizontal className="w-3.5 h-3.5"/></button>
+            <button onClick={()=>setShowMenu(!showMenu)} className="w-11 h-11 flex items-center justify-center hover:bg-muted rounded-full" title="More actions" aria-label="More message actions" aria-haspopup="menu" aria-expanded={showMenu}><MoreHorizontal className="w-3.5 h-3.5"/></button>
             {isOwn && !msg.is_deleted && !(msg as any).view_once && <>
-              <button onClick={()=>onEdit(msg)} className="w-10 h-10 flex items-center justify-center hover:bg-muted rounded-full" title="Edit" aria-label="Edit message"><Edit3 className="w-3.5 h-3.5"/></button>
-              <button onClick={()=>onDelete(msg)} className="w-10 h-10 flex items-center justify-center hover:bg-muted rounded-full text-destructive" title="Delete" aria-label="Delete message"><Trash2 className="w-3.5 h-3.5"/></button>
+              <button onClick={()=>onEdit(msg)} className="w-11 h-11 flex items-center justify-center hover:bg-muted rounded-full" title="Edit" aria-label="Edit message"><Edit3 className="w-3.5 h-3.5"/></button>
+              <button onClick={()=>onDelete(msg)} className="w-11 h-11 flex items-center justify-center hover:bg-muted rounded-full text-destructive" title="Delete" aria-label="Delete message"><Trash2 className="w-3.5 h-3.5"/></button>
             </>}
           </div>
           ) : null}
           {showMenu && !isGameCard && (
-            <div className={`absolute ${isOwn?'left-0' : 'right-0'} top-full mt-2 w-48 rounded-xl kryzen-dropdown-glass py-1 z-20 text-sm`} role="menu" aria-label="Message actions">
+            <div className={`absolute ${isOwn?'left-0' : 'right-0'} top-full mt-2 w-48 rounded-xl kryzen-dropdown-glass py-1 z-20 text-sm`} aria-label="Message actions">
+              {!msg.is_deleted && (
+              <button onClick={()=>{ onReply(msg); setShowMenu(false)}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2"><Reply className="w-3.5 h-3.5"/> Reply</button>
+              )}
               {!isMedia && (
-              <button onClick={()=>{ safeCopy(content || ''); setShowMenu(false)}} className="w-full text-left px-3 min-h-[40px] hover:bg-muted flex items-center gap-2"><Copy className="w-3.5 h-3.5"/> Copy</button>
+              <button onClick={()=>{ safeCopy(content || ''); setShowMenu(false)}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2"><Copy className="w-3.5 h-3.5"/> Copy</button>
               )}
               {speechSupported() && !msg.is_deleted && !isMedia && !!content?.trim() && (
-                <button onClick={listen} className="w-full text-left px-3 min-h-[40px] hover:bg-muted flex items-center gap-2"><Volume2 className="w-3.5 h-3.5"/> {speaking ? 'Stop' : 'Listen'}</button>
+                <button onClick={listen} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2"><Volume2 className="w-3.5 h-3.5"/> {speaking ? 'Stop' : 'Listen'}</button>
               )}
-              <button onClick={()=>{ safeForward(msg); setShowMenu(false)}} className="w-full text-left px-3 min-h-[40px] hover:bg-muted flex items-center gap-2"><Forward className="w-3.5 h-3.5"/> Forward</button>
-              <button onClick={()=>{ safeSave(msg); setShowMenu(false)}} className={`w-full text-left px-3 min-h-[40px] hover:bg-muted flex items-center gap-2 ${isSaved? 'text-primary' : ''}`}><Bookmark className="w-3.5 h-3.5"/> {isSaved? 'Unsave':'Save'}</button>
-              {onPin && !isMedia && <button onClick={()=>{ onPin(msg); setShowMenu(false)}} className="w-full text-left px-3 min-h-[40px] hover:bg-muted flex items-center gap-2"><Pin className="w-3.5 h-3.5"/> {(msg as any).is_pinned ? 'Unpin' : 'Pin'}</button>}
-              <button onClick={()=>{ safeSelect(msg); setShowMenu(false)}} className="w-full text-left px-3 min-h-[40px] hover:bg-muted flex items-center gap-2"><Flag className="w-3.5 h-3.5"/> Select</button>
+              <button onClick={()=>{ safeForward(msg); setShowMenu(false)}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2"><Forward className="w-3.5 h-3.5"/> Forward</button>
+              <button onClick={()=>{ safeSave(msg); setShowMenu(false)}} className={`w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2 ${isSaved? 'text-primary' : ''}`}><Bookmark className="w-3.5 h-3.5"/> {isSaved? 'Unsave':'Save'}</button>
+              {onPin && !isMedia && <button onClick={()=>{ onPin(msg); setShowMenu(false)}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2"><Pin className="w-3.5 h-3.5"/> {(msg as any).is_pinned ? 'Unpin' : 'Pin'}</button>}
+              <button onClick={()=>{ safeSelect(msg); setShowMenu(false)}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2"><Flag className="w-3.5 h-3.5"/> Select</button>
               {!isOwn && onReport && !msg.is_deleted && (
-                <button onClick={()=>{ safeReport(msg); setShowMenu(false)}} className="w-full text-left px-3 min-h-[40px] hover:bg-muted flex items-center gap-2 text-amber-400"><Flag className="w-3.5 h-3.5"/> Report</button>
+                <button onClick={()=>{ safeReport(msg); setShowMenu(false)}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2 text-amber-400"><Flag className="w-3.5 h-3.5"/> Report</button>
               )}
               {isOwn && !msg.is_deleted && (
-                <button onClick={()=>{ setShowInfo(true); setShowMenu(false)}} className="w-full text-left px-3 min-h-[40px] hover:bg-muted flex items-center gap-2"><Info className="w-3.5 h-3.5"/> Info</button>
+                <button onClick={()=>{ setShowInfo(true); setShowMenu(false)}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2"><Info className="w-3.5 h-3.5"/> Info</button>
               )}
               {onAIAction && actionMsg && content && !msg.is_deleted && !isMedia && (
                 <>
                   <div className="border-t my-1"/>
-                  <button onClick={()=>{ onAIAction(actionMsg, 'summarize'); setShowMenu(false)}} className="w-full text-left px-3 min-h-[40px] hover:bg-muted flex items-center gap-2 text-primary"><Sparkles className="w-3.5 h-3.5"/> Summarize</button>
-                  <button onClick={()=>{ onTranslateAction?.(actionMsg); setShowMenu(false)}} className="w-full text-left px-3 min-h-[40px] hover:bg-muted flex items-center gap-2 text-primary"><Languages className="w-3.5 h-3.5"/> Translate</button>
-                  <button onClick={()=>{ onAIAction(actionMsg, 'explain'); setShowMenu(false)}} className="w-full text-left px-3 min-h-[40px] hover:bg-muted flex items-center gap-2 text-primary"><FileText className="w-3.5 h-3.5"/> Explain</button>
+                  <button onClick={()=>{ onAIAction(actionMsg, 'summarize'); setShowMenu(false)}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2 text-primary"><Sparkles className="w-3.5 h-3.5"/> Summarize</button>
+                  <button onClick={()=>{ onTranslateAction?.(actionMsg); setShowMenu(false)}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2 text-primary"><Languages className="w-3.5 h-3.5"/> Translate</button>
+                  <button onClick={()=>{ onAIAction(actionMsg, 'explain'); setShowMenu(false)}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2 text-primary"><FileText className="w-3.5 h-3.5"/> Explain</button>
                 </>
               )}
             </div>
@@ -1047,9 +1079,9 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
             <div role="dialog" aria-label="Choose a reaction" className="fixed z-[71] shadow-xl" style={pickerPos ?? { bottom: 96, left: 16 }} onClick={(e)=> e.stopPropagation()}>
               <div className="flex items-center gap-0.5 p-1.5 rounded-2xl border bg-card">
                 {REACTIONS.map(e=> (
-                  <button key={e} aria-label={`React ${e}`} onClick={()=>{ onReact(msg.id, e); closePicker() }} className="min-w-[40px] min-h-[40px] rounded-full text-lg hover:bg-muted transition-transform active:scale-90">{e}</button>
+                  <button key={e} aria-label={`React ${e}`} onClick={()=>{ onReact(msg.id, e); closePicker() }} className="min-w-[44px] min-h-[44px] rounded-full text-lg hover:bg-muted transition-transform active:scale-90">{e}</button>
                 ))}
-                <button aria-label="More reactions" title="More reactions" onClick={()=> setShowCustomEmoji(v=>!v)} className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full hover:bg-muted">
+                <button aria-label="More reactions" title="More reactions" onClick={()=> setShowCustomEmoji(v=>!v)} className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full hover:bg-muted">
                   <SmilePlus className="w-4 h-4 text-muted-foreground" />
                 </button>
               </div>

@@ -125,7 +125,7 @@ export function SecurityAlerts() {
                   <p className="text-[13px] font-medium truncate">
                     {shortDevice(a.device)}{' '}
                     {mine && (
-                      <span className="ml-1 text-[10px] px-1.5 py-0.5 rounded-full bg-primary/10 text-primary font-semibold">
+                      <span className="ml-1 text-[11px] px-1.5 py-0.5 rounded-full bg-primary/10 text-primary font-semibold">
                         This device
                       </span>
                     )}

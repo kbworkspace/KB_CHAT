@@ -154,7 +154,7 @@ export function FeedbackForm({ appVersion }: { appVersion?: string }) {
         <button
           onClick={submit}
           disabled={busy || !message.trim()}
-          className="px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold disabled:opacity-50 flex items-center gap-1.5 min-h-[40px]"
+          className="px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold disabled:opacity-50 flex items-center gap-1.5 min-h-[44px]"
         >
           <Send className="w-3.5 h-3.5" /> {busy ? 'Sending…' : 'Send'}
         </button>

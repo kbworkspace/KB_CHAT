@@ -4,8 +4,8 @@ import { StatusViewer } from './StatusViewer'
 import { CommandPalette, buildCommands } from './CommandPalette'
 import { X } from 'lucide-react'
 import { useToastStore } from '../store/toast'
-import { useEscapeKey } from '../hooks/useDismiss'
-import { useEffect } from 'react'
+import { useEscapeKey, useFocusTrap } from '../hooks/useDismiss'
+import { useEffect, useRef } from 'react'
 
 export function ChatModals({
   lightbox, setLightbox,
@@ -22,7 +22,9 @@ export function ChatModals({
   const toast = useToastStore(s => s.push)
   const closeForward = () => setForwardMsg(null)
   // Non-destructive picker: backdrop + Escape dismiss like other overlays.
+  const forwardRef = useRef<HTMLDivElement>(null)
   useEscapeKey(closeForward, !!forwardMsg)
+  useFocusTrap(forwardRef, !!forwardMsg)
   useEffect(() => {
     if (!forwardMsg) return
     document.body.classList.add('modal-open')
@@ -71,10 +73,10 @@ export function ChatModals({
         })}
       />
       {forwardMsg && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 modal-entrance" onClick={closeForward} role="dialog" aria-modal="true" aria-label="Forward message">
+        <div ref={forwardRef} tabIndex={-1} className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 modal-entrance" onClick={closeForward} role="dialog" aria-modal="true" aria-labelledby="forward-message-title">
           <div className="bg-card rounded-2xl w-full max-w-md max-h-[80vh] flex flex-col border border-border kryzen-glass-strong modal-entrance" onClick={(e) => e.stopPropagation()}>
             <div className="p-4 border-b border-border flex justify-between items-center">
-              <h3 className="font-semibold">Forward message</h3>
+              <h2 id="forward-message-title" className="font-semibold text-base">Forward message</h2>
               <button onClick={() => setForwardMsg(null)} aria-label="Close forward dialog" className="p-2 hover:bg-muted rounded-full transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center"><X className="w-4 h-4" /></button>
             </div>
             <div className="p-3 border-b bg-muted border-border">
@@ -82,15 +84,15 @@ export function ChatModals({
             </div>
             <div className="flex-1 overflow-y-auto p-2 space-y-1">
               {conversations.map((c: any) => (
-                <label key={c.id} className="flex items-center gap-3 p-2 hover:bg-muted rounded-xl cursor-pointer transition-colors">
-                  <input type="checkbox" id={`fwd-${c.id}`} className="w-4 h-4" />
+                <label key={c.id} className="min-h-[48px] flex items-center gap-3 p-2 hover:bg-muted rounded-xl cursor-pointer transition-colors">
+                  <input type="checkbox" id={`fwd-${c.id}`} className="w-5 h-5 shrink-0" />
                   <div className="w-8 h-8 rounded-full bg-gradient-to-br from-primary to-accent text-primary-foreground flex items-center justify-center text-xs">{c.title?.[0]}</div>
                   <span className="text-sm font-medium flex-1 truncate">{c.title}</span>
                 </label>
               ))}
             </div>
             <div className="p-3 border-t border-border flex gap-2">
-              <button onClick={() => setForwardMsg(null)} className="flex-1 py-2 rounded-xl bg-muted transition-colors hover:bg-muted/80">Cancel</button>
+              <button onClick={() => setForwardMsg(null)} className="flex-1 min-h-[44px] py-2 rounded-xl bg-muted transition-colors hover:bg-muted/80">Cancel</button>
               <button onClick={() => {
                 const ids: number[] = []
                 conversations.forEach((c: any) => {
@@ -99,7 +101,7 @@ export function ChatModals({
                 })
                 if (ids.length === 0) return toast('Select at least one chat', 'error')
                 onForward(ids)
-              }} className="flex-1 py-2 rounded-xl bg-primary text-primary-foreground font-medium transition-colors hover:bg-primary/90">Forward</button>
+              }} className="flex-1 min-h-[44px] py-2 rounded-xl bg-primary text-primary-foreground font-medium transition-colors hover:bg-primary/90">Forward</button>
             </div>
           </div>
         </div>

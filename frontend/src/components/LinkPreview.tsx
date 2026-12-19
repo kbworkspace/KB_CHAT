@@ -72,7 +72,7 @@ export function LinkPreview({ url }: { url: string }) {
     <a href={url} target="_blank" rel="noopener noreferrer" className="mt-1.5 block rounded-xl border overflow-hidden hover:bg-muted/50 transition group max-w-sm">
       {data.image && <div className="h-32 bg-muted overflow-hidden"><img src={data.image} alt="" className="w-full h-full object-cover" onError={e => { (e.target as HTMLImageElement).style.display = 'none' }} /></div>}
       <div className="p-2.5">
-        <p className="text-[10px] text-muted-foreground uppercase tracking-wide">{data.domain}</p>
+        <p className="text-[11px] text-muted-foreground uppercase tracking-wide">{data.domain}</p>
         <p className="text-xs font-medium line-clamp-2 mt-0.5 group-hover:text-primary transition">{data.title}</p>
         {data.description && <p className="text-[11px] text-muted-foreground line-clamp-2 mt-0.5">{data.description}</p>}
       </div>

@@ -294,7 +294,7 @@ export function CommunitiesPanel({
           <span
             key={m.user_id}
             style={{ zIndex: shown.length - i, marginLeft: i === 0 ? 0 : -8 }}
-            className="w-6 h-6 rounded-full bg-muted border-2 border-[var(--bg-card)] flex items-center justify-center text-[10px] font-bold overflow-hidden shrink-0"
+            className="w-6 h-6 rounded-full bg-muted border-2 border-[var(--bg-card)] flex items-center justify-center text-[11px] font-bold overflow-hidden shrink-0"
           >
             {m.avatar_url ? (
               <img src={m.avatar_url} alt="" className="w-full h-full object-cover" loading="lazy" />
@@ -423,7 +423,7 @@ export function CommunitiesPanel({
                               <p className="text-[11px] font-bold text-emerald-300 truncate">{a.sender_display_name || a.sender_username}</p>
                             )}
                             <p className="text-[13px] leading-relaxed whitespace-pre-wrap break-words">{a.text}</p>
-                            {meta ? <p className="text-[10px] text-tertiary text-right mt-1">{meta}</p> : null}
+                            {meta ? <p className="text-[11px] text-tertiary text-right mt-1">{meta}</p> : null}
                           </div>
                         </div>
                       )

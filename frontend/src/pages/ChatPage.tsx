@@ -523,6 +523,7 @@ export default function ChatPage() {
     setShowAgentPanel(false)
     setShowLeaderboard(false)
     setShowTheme(false)
+    setMobileNavTab('chats')
   }
 
   // ─── Top-most overlay dismissal (PE-2J) ───
@@ -588,11 +589,24 @@ export default function ChatPage() {
   const isDesktop = winWidth >= 1024
   const showChatView = isDesktop || mobileView === 'chat'
   const showSidebar = isDesktop || mobileView === 'list'
+  const mobileNavActive = showChannels
+    ? 'channels'
+    : showCommunities
+      ? 'communities'
+      : showStatus
+        ? 'status'
+        : showCalls
+          ? 'calls'
+          : showProfile || showGroupInfo || showSettings || showNotifications || showSaved ||
+              showReminders || showHighlights || showContacts || showPolls || showPinned ||
+              showEvents || showSchedule || showInsights || showAgentPanel || showLeaderboard || showTheme
+            ? null
+            : mobileNavTab
 
   return (
     <ChatLayout>
       {/* Ambient 3D background orbs */}
-      <div className="ambient-bg" style={{ position: 'fixed', inset: 0, zIndex: 0, pointerEvents: 'none', overflow: 'hidden', background: 'radial-gradient(ellipse at 25% 15%, rgba(var(--accent-rgb), 0.12) 0%, transparent 55%), radial-gradient(ellipse at 75% 85%, rgba(var(--cyan-rgb), 0.08) 0%, transparent 55%), radial-gradient(ellipse at 50% 50%, rgba(var(--pink-rgb), 0.05) 0%, transparent 60%), #06060e' }}>
+      <div className="ambient-bg" aria-hidden="true" style={{ position: 'fixed', inset: 0, zIndex: 0, pointerEvents: 'none', overflow: 'hidden', background: 'radial-gradient(ellipse at 25% 15%, rgba(var(--accent-rgb), 0.12) 0%, transparent 55%), radial-gradient(ellipse at 75% 85%, rgba(var(--cyan-rgb), 0.08) 0%, transparent 55%), radial-gradient(ellipse at 50% 50%, rgba(var(--pink-rgb), 0.05) 0%, transparent 60%), #06060e' }}>
         <div style={{ position: 'absolute', width: 400, height: 400, borderRadius: '50%', background: 'radial-gradient(circle, rgba(var(--accent-rgb), 0.18), transparent 70%)', top: -120, right: -120, filter: 'blur(80px)', animation: 'ambientDrift 14s ease-in-out infinite' }} />
         <div style={{ position: 'absolute', width: 320, height: 320, borderRadius: '50%', background: 'radial-gradient(circle, rgba(34,211,238,0.12), transparent 70%)', bottom: '12%', left: -80, filter: 'blur(80px)', animation: 'ambientDrift 18s ease-in-out infinite reverse' }} />
         <div style={{ position: 'absolute', width: 260, height: 260, borderRadius: '50%', background: 'radial-gradient(circle, rgba(244,114,182,0.10), transparent 70%)', bottom: -60, right: '28%', filter: 'blur(80px)', animation: 'ambientDrift 12s ease-in-out infinite' }} />
@@ -622,7 +636,7 @@ export default function ChatPage() {
 
         {/* Chat panel */}
         {showChatView && (
-          <div className="chat-panel col-12 col-lg-8 col-xl-9" style={{ background: 'var(--bg-primary)' }}>
+          <main className="chat-panel col-12 col-lg-8 col-xl-9" aria-label="Conversation" style={{ background: 'var(--bg-primary)' }}>
             <ErrorBoundary fallback={(err, stack) =>
               <div className="flex-1 flex flex-col items-center justify-center gap-3 p-6">
                 <div className="w-12 h-12 rounded-2xl flex items-center justify-center" style={{ background: 'rgba(239, 68, 68, 0.1)' }}>
@@ -635,7 +649,7 @@ export default function ChatPage() {
                 {stack && (
                   <details className="max-w-full">
                     <summary className="text-[11px] cursor-pointer" style={{ color: 'var(--text-secondary)' }}>Stack</summary>
-                    <pre className="text-[10px] text-left font-mono p-2 rounded-lg bg-black/40 max-w-full overflow-x-auto whitespace-pre-wrap" style={{ color: 'var(--text-secondary)' }}>{stack.split('\n').slice(0, 8).join('\n')}</pre>
+                    <pre className="text-[11px] text-left font-mono p-2 rounded-lg bg-black/40 max-w-full overflow-x-auto whitespace-pre-wrap" style={{ color: 'var(--text-secondary)' }}>{stack.split('\n').slice(0, 8).join('\n')}</pre>
                   </details>
                 )}
                 <button onClick={() => window.location.reload()} className="btn-primary">Reload</button>
@@ -711,8 +725,7 @@ export default function ChatPage() {
                 onAgent={() => { closeAllPanels(); setShowAgentPanel(true) }}
               />
             </ErrorBoundary>
-
-          </div>
+          </main>
         )}
 
         {/* Panels - always render as full-screen overlay regardless of view state */}
@@ -755,7 +768,7 @@ export default function ChatPage() {
         {/* Bottom navigation - hidden when viewing a chat on mobile */}
         {(!currentConversationId || mobileView === 'list' || isDesktop) && (
           <MobileNav
-            active={mobileNavTab}
+            active={mobileNavActive}
             onTabChange={handleNavTabChange}
             unreadCounts={{ chats: totalUnread }}
           />

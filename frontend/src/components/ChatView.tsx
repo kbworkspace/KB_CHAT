@@ -737,13 +737,13 @@ export function ChatView({
   if (!currentConv) {
     return (
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-        <div className="chat-header shrink-0" style={{ background: 'rgba(6,6,14,0.92)', backdropFilter: 'blur(40px) saturate(200%)', WebkitBackdropFilter: 'blur(40px) saturate(200%)', borderBottom: '1px solid rgba(255,255,255,0.06)', boxShadow: '0 4px 24px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.04)' }}>
+        <header className="chat-header shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-full gradient-primary flex items-center justify-center text-white font-bold text-sm shrink-0">
               K
             </div>
             <div>
-              <h1 className="font-bold text-lg gradient-text">Kryzen</h1>
+              <p className="font-bold text-lg gradient-text">Kryzen</p>
               <p className="text-[11px] text-muted-foreground">Connect. Chat. Share.</p>
             </div>
           </div>
@@ -754,7 +754,7 @@ export function ChatView({
             <button onClick={onNotifications} className="icon-btn relative" title="Notifications" aria-label={totalUnread > 0 ? `Notifications, ${totalUnread} unread` : 'Notifications'}>
               <Bell className="w-[18px] h-[18px]" />
               {totalUnread > 0 && (
-                <span aria-hidden="true" className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-0.5 rounded-full gradient-primary text-[10px] text-white flex items-center justify-center font-bold">{totalUnread}</span>
+                <span aria-hidden="true" className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-0.5 rounded-full gradient-primary text-[11px] text-white flex items-center justify-center font-bold">{totalUnread}</span>
               )}
             </button>
             <button onClick={onSearch} className="icon-btn" title="Search" aria-label="Search">
@@ -779,7 +779,7 @@ export function ChatView({
               )}
             </button>
           </div>
-        </div>
+        </header>
 
         <div className="flex-1 flex flex-col items-center justify-center p-6 min-h-0 overflow-y-auto" style={{ background: 'radial-gradient(ellipse at 50% 30%, rgba(var(--accent-rgb), 0.08) 0%, transparent 60%)' }}>
           <div className="max-w-lg w-full text-center">
@@ -812,7 +812,7 @@ export function ChatView({
                   <div className="feature-card-icon" style={{ background: gradient }}>
                     <Icon className="w-5 h-5 text-white" />
                   </div>
-                  <h3 className="font-semibold text-xs mb-1">{label}</h3>
+                  <h2 className="font-semibold text-xs mb-1">{label}</h2>
                   <p className="text-[11px] text-muted-foreground leading-relaxed">{desc}</p>
                 </div>
               ))}
@@ -864,7 +864,7 @@ export function ChatView({
             onClick={() =>
               useGroupCallStore.getState().join(groupRoom, (currentConv as any)?.title || 'Group call')
             }
-            className="mx-3 mt-2 px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 text-sm font-medium flex items-center justify-center gap-2 shrink-0"
+            className="mx-3 mt-2 min-h-[44px] px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 text-sm font-medium flex items-center justify-center gap-2 shrink-0"
           >
             📞 Group {groupRoom.call_type} call in progress — tap to join
           </button>
@@ -876,6 +876,7 @@ export function ChatView({
             <div className="flex gap-2 overflow-x-auto mt-2 pb-1">
               <button
                 onClick={() => { setConvWallpaper(currentConversationId, 'default'); setConvWp(null) }}
+                aria-pressed={!convWp}
                 className={`shrink-0 h-12 min-w-[72px] px-2 rounded-xl border text-xs bg-muted hover:bg-accent transition ${!convWp ? 'border-primary ring-2 ring-primary/40' : 'border-transparent'}`}
               >
                 Global
@@ -884,6 +885,8 @@ export function ChatView({
                 <button
                   key={w.id}
                   onClick={() => { setConvWallpaper(currentConversationId, w.id); setConvWp(w.id) }}
+                  aria-label={`${w.label} wallpaper`}
+                  aria-pressed={convWp === w.id}
                   className={`shrink-0 settings-wallpaper-btn h-12 min-w-[72px] p-1.5 ${w.className ?? ''} ${convWp === w.id ? 'active' : ''}`}
                   style={w.css}
                   title={w.label}
@@ -910,7 +913,7 @@ export function ChatView({
             <input ref={convWpFileRef} type="file" accept="image/*" className="hidden" onChange={(e) => handleConvCustomFile(e.target.files?.[0])} />
             <div className="flex items-center gap-2 mt-1.5">
               {getConvCustomUrl(currentConversationId) && (
-                <button onClick={removeConvCustom} className="text-[11px] text-muted-foreground hover:text-destructive">
+                <button onClick={removeConvCustom} className="min-h-[44px] px-2 -ml-2 text-[11px] text-muted-foreground hover:text-destructive">
                   Remove custom
                 </button>
               )}
@@ -920,7 +923,8 @@ export function ChatView({
             <div className="flex gap-2 overflow-x-auto mt-1.5 pb-1 items-center">
               <button
                 onClick={() => { setConvAccent(currentConversationId, null); setConvAccentState(null) }}
-                className={`shrink-0 px-2.5 h-8 rounded-lg border text-xs bg-muted hover:bg-accent transition ${!convAccent ? 'border-primary ring-2 ring-primary/40' : 'border-transparent'}`}
+                aria-pressed={!convAccent}
+                className={`shrink-0 px-3 min-h-[44px] rounded-xl border text-xs bg-muted hover:bg-accent transition ${!convAccent ? 'border-primary ring-2 ring-primary/40' : 'border-transparent'}`}
               >
                 Global
               </button>
@@ -928,6 +932,8 @@ export function ChatView({
                 <button
                   key={a.id}
                   onClick={() => { setConvAccent(currentConversationId, a.id); setConvAccentState(a.id) }}
+                  aria-label={`${a.id} accent`}
+                  aria-pressed={convAccent === a.id}
                   className={`settings-accent-dot shrink-0 ${a.color} ${convAccent === a.id ? 'active' : ''}`}
                   title={a.id}
                 />
@@ -951,7 +957,8 @@ export function ChatView({
                 <button
                   key={o.id}
                   onClick={() => setTimer(o.seconds)}
-                  className={`shrink-0 px-3 h-9 rounded-xl border text-xs transition ${
+                  aria-pressed={((currentConv as any)?.disappearing_seconds || null) === o.seconds}
+                  className={`shrink-0 px-3 min-h-[44px] rounded-xl border text-xs transition ${
                     ((currentConv as any)?.disappearing_seconds || null) === o.seconds
                       ? 'border-primary ring-2 ring-primary/40 bg-primary/10 font-medium'
                       : 'bg-muted hover:bg-accent border-transparent'
@@ -977,7 +984,8 @@ export function ChatView({
                   if (e.key === 'Escape') onCloseSearch?.()
                 }}
                 placeholder="Search in this conversation..."
-                className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-muted text-sm outline-none"
+                aria-label="Search in this conversation"
+                className="flex-1 min-w-0 min-h-[44px] px-3 py-2 rounded-xl bg-muted text-base outline-none"
               />
               {!!messageSearch && (
                 <button onClick={() => { setMessageSearch(''); setSearchResults([]); setSearched(false) }} className="p-1.5 hover:bg-muted rounded-full" aria-label="Clear search">
@@ -999,7 +1007,7 @@ export function ChatView({
                   <button key={m.id} onClick={() => jumpToMessage(m)} className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-muted flex items-center gap-2 min-w-0">
                     <span className="text-xs font-medium text-primary shrink-0 max-w-[90px] truncate">{m.sender_display_name || m.sender_username || 'Unknown'}</span>
                     <span className="text-xs truncate flex-1">{m.is_encrypted ? '🔒 Encrypted message' : (prettyPreview(m.content) || '').slice(0, 80)}</span>
-                    <span className="text-[10px] text-muted-foreground shrink-0">{m.created_at ? formatTime(m.created_at) : ''}</span>
+                    <span className="text-[11px] text-muted-foreground shrink-0">{m.created_at ? formatTime(m.created_at) : ''}</span>
                   </button>
                 ))}
               </div>
@@ -1172,7 +1180,7 @@ export function ChatView({
             })}
           </div>
           {showNewIndicator && (
-            <button onClick={() => scrollToBottom(true)} className="sticky bottom-4 z-10 self-center px-4 py-1.5 rounded-full btn-gradient text-xs font-semibold text-white shadow-lg animate-bounce mx-auto block w-fit">
+            <button onClick={() => scrollToBottom(true)} className="sticky bottom-4 z-10 self-center min-h-[44px] px-4 py-2 rounded-full btn-gradient text-xs font-semibold text-white shadow-lg mx-auto block w-fit">
               ↓ New messages
             </button>
           )}
@@ -1194,7 +1202,7 @@ export function ChatView({
                 </Suspense>
               </div>
             </div>
-            <button onClick={() => setAiResult(null)} className="shrink-0 icon-btn w-7 h-7"><X className="w-3.5 h-3.5" /></button>
+            <button onClick={() => setAiResult(null)} className="shrink-0 icon-btn" aria-label="Dismiss AI result"><X className="w-4 h-4" /></button>
           </div>
         )}
 
@@ -1207,7 +1215,7 @@ export function ChatView({
                   <span className="w-7 h-7 rounded-lg gradient-primary flex items-center justify-center text-white"><Sparkles className="w-3.5 h-3.5" /></span>
                   Kryzen AI
                 </h4>
-                <button onClick={() => setAiPanelOpen(false)} className="icon-btn w-7 h-7"><X className="w-4 h-4" /></button>
+                <button onClick={() => setAiPanelOpen(false)} className="icon-btn" aria-label="Close Kryzen AI panel"><X className="w-4 h-4" /></button>
               </div>
               <p className="text-xs text-muted-foreground">Choose a contextual action.</p>
               <div className="grid grid-cols-1 gap-2 overflow-y-auto pr-1 overscroll-contain">
@@ -1230,7 +1238,7 @@ export function ChatView({
                       }
                       setAiPanelOpen(false)
                     }}
-                    className="py-2.5 px-3 rounded-xl glass-subtle hover:bg-primary/10 text-sm text-left flex items-center gap-2 border border-border/50 transition-all active:scale-[0.98]"
+                    className="min-h-[48px] py-2.5 px-3 rounded-xl glass-subtle hover:bg-primary/10 text-sm text-left flex items-center gap-2 border border-border/50 transition-all active:scale-[0.98]"
                   >
                     <Icon className="w-4 h-4 text-primary" /> {label}
                   </button>
@@ -1251,7 +1259,7 @@ export function ChatView({
                   <span className="w-7 h-7 rounded-lg gradient-primary flex items-center justify-center text-white"><Globe className="w-3.5 h-3.5" /></span>
                   Select Language
                 </h4>
-                <button onClick={onCloseLanguageSelector} className="icon-btn w-7 h-7"><X className="w-4 h-4" /></button>
+                <button onClick={onCloseLanguageSelector} className="icon-btn" aria-label="Close language selector"><X className="w-4 h-4" /></button>
               </div>
               <p className="text-xs text-muted-foreground">Choose target language for translation.</p>
               <div className="flex-1 overflow-y-auto pr-1 overscroll-contain space-y-1 max-h-[50vh]">
@@ -1264,7 +1272,7 @@ export function ChatView({
                     <button
                       key={lang.code}
                       onClick={() => handleLanguageSelect(lang.code, lang.name)}
-                      className="py-2.5 px-3 rounded-xl glass-subtle hover:bg-primary/10 text-sm text-left flex items-center justify-between border border-border/50 transition-all active:scale-[0.98]"
+                      className="min-h-[48px] py-2.5 px-3 rounded-xl glass-subtle hover:bg-primary/10 text-sm text-left flex items-center justify-between border border-border/50 transition-all active:scale-[0.98]"
                     >
                       <span className="flex items-center gap-2">
                         <span className="text-lg">{lang.code === 'en' ? '🇺🇸' : lang.code === 'es' ? '🇪🇸' : lang.code === 'fr' ? '🇫🇷' : lang.code === 'de' ? '🇩🇪' : lang.code === 'it' ? '🇮🇹' : lang.code === 'pt' ? '🇵🇹' : lang.code === 'ru' ? '🇷🇺' : lang.code === 'zh' ? '🇨🇳' : lang.code === 'ja' ? '🇯🇵' : lang.code === 'ko' ? '🇰🇷' : lang.code === 'ar' ? '🇸🇦' : lang.code === 'hi' ? '🇮🇳' : lang.code === 'ta' ? '🇮🇳' : '🌐'}</span>
@@ -1339,6 +1347,7 @@ export function ChatView({
               rows={2}
               maxLength={500}
               placeholder="Your away message…"
+              aria-label="Away message"
               className="mt-1.5 w-full px-3 py-2 rounded-xl bg-muted text-sm outline-none resize-none focus:border-primary/60 border border-transparent"
             />
           </div>

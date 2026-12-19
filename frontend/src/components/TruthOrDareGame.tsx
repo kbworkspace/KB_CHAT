@@ -81,7 +81,7 @@ export function TruthOrDareGame({
       <div className="rounded-xl bg-muted/60 border border-border/60 p-3 min-h-[96px] flex flex-col items-center justify-center text-center">
         {spinning || shown ? (
           <>
-            <p className="text-[10px] font-bold uppercase tracking-widest text-primary">
+            <p className="text-[11px] font-bold uppercase tracking-widest text-primary">
               {spinning ? 'spinning…' : shown?.kind}
             </p>
             <p className="text-sm font-medium leading-snug mt-1">

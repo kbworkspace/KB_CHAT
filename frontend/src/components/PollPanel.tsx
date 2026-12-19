@@ -341,7 +341,7 @@ export function PollCard({ poll, userId, onVote, onDelete, onClosePoll }: { poll
         <p className="text-sm font-semibold leading-snug min-w-0 break-words">{poll.question}</p>
         <span className="flex items-center gap-1.5 shrink-0">
           {userId && pollOptions.some(o => (o.voter_ids || []).includes(userId)) && (
-            <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/10 text-primary">Voted</span>
+            <span className="text-[11px] px-1.5 py-0.5 rounded bg-primary/10 text-primary">Voted</span>
           )}
           {!isClosed && userId != null && poll.creator_id === userId && onClosePoll && (
             <button onClick={() => onClosePoll(poll.id)} className="text-[11px] px-2.5 min-h-[36px] rounded-full bg-muted hover:bg-accent text-muted-foreground transition" title="Close poll" aria-label="Close poll">
@@ -349,7 +349,7 @@ export function PollCard({ poll, userId, onVote, onDelete, onClosePoll }: { poll
             </button>
           )}
           {isClosed && (
-            <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground">Closed</span>
+            <span className="text-[11px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground">Closed</span>
           )}
         </span>
       </div>
@@ -376,7 +376,7 @@ export function PollCard({ poll, userId, onVote, onDelete, onClosePoll }: { poll
                   )}
                   <span className="min-w-0 break-words [overflow-wrap:break-word]">{label}</span>
                   {revealed && poll.correct_option_id === opt.id && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-500 font-semibold shrink-0">✓ Correct</span>
+                    <span className="text-[11px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-500 font-semibold shrink-0">✓ Correct</span>
                   )}
                 </span>
                 {(hasVoted || isClosed) && <span className="text-xs text-muted-foreground shrink-0">{opt.vote_count} ({pct}%)</span>}

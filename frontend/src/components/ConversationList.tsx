@@ -62,7 +62,7 @@ function ConversationItemInner({ conv, active, onClick, isTyping, currentUserId,
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick() } }}
     >
       <div className={`conv-avatar ${!isGroup && (conv.members || []).some(m => m.user_id !== currentUserId && m.is_online) ? 'online' : !isGroup && (conv.members || []).some(m => m.user_id !== currentUserId) ? 'offline' : ''}`}
-        style={{ background: avatar ? 'none' : getAvatarGradient(conv.id), boxShadow: '0 4px 20px rgba(0,0,0,0.4), 0 0 0 1px rgba(255,255,255,0.06)' }}>
+        style={{ background: avatar ? 'none' : getAvatarGradient(conv.id), boxShadow: '0 1px 5px rgba(0,0,0,0.24), 0 0 0 1px var(--hairline)' }}>
         {avatar ? (
           <img src={avatar} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover rounded-[16px]" />
         ) : isGroup ? (
@@ -252,9 +252,9 @@ export function ConversationList({ conversations, activeId, onSelect, search, on
         {showArchived ? (
           <>
             <div className="flex items-center justify-between px-4 py-2.5 border-b border-border sticky top-0 bg-card z-10">
-              <p className="text-sm font-semibold flex items-center gap-2">
-                <Archive className="w-4 h-4 text-muted-foreground" /> Archived
-              </p>
+              <h2 className="text-sm font-semibold flex items-center gap-2">
+                <Archive className="w-4 h-4 text-muted-foreground" aria-hidden="true" /> Archived
+              </h2>
               <button onClick={() => setShowArchived(false)} className="text-sm text-primary font-semibold px-3 min-h-[44px] flex items-center rounded-lg">
                 Done
               </button>
@@ -275,7 +275,7 @@ export function ConversationList({ conversations, activeId, onSelect, search, on
                   </div>
                   <button
                     onClick={() => unarchive(c.id)}
-                    className="text-xs px-3 min-h-[40px] rounded-lg bg-muted hover:bg-accent text-foreground shrink-0"
+                    className="text-xs px-3 min-h-[44px] rounded-lg bg-muted hover:bg-accent text-foreground shrink-0"
                     title="Unarchive chat"
                   >
                     Unarchive
@@ -361,7 +361,7 @@ export function ConversationList({ conversations, activeId, onSelect, search, on
             {hiddenLocked.length > 0 && (
               <button
                 onClick={() => setLockPrompt(true)}
-                className="w-full flex items-center gap-3 px-4 py-3 hover:bg-muted transition-colors text-left"
+                className="w-full min-h-[64px] flex items-center gap-3 px-4 py-3 hover:bg-muted transition-colors text-left"
               >
                 <span className="w-[52px] h-[52px] rounded-[16px] bg-muted flex items-center justify-center shrink-0">
                   <Lock className="w-5 h-5 text-muted-foreground" />

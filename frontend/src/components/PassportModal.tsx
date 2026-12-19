@@ -1,13 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { X, Plane } from 'lucide-react'
 import { passportApi } from '../services/api'
-import { useEscapeKey } from '../hooks/useDismiss'
+import { useEscapeKey, useFocusTrap } from '../hooks/useDismiss'
 
 export function PassportModal({ messageId, onClose }: { messageId: number; onClose: () => void }) {
   const [journey, setJourney] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [err, setErr] = useState<string | null>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
   useEscapeKey(onClose)
+  useFocusTrap(dialogRef)
 
   useEffect(() => {
     passportApi.journey(messageId)
@@ -21,10 +23,10 @@ export function PassportModal({ messageId, onClose }: { messageId: number; onClo
 
   return (
     <div className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-black/60" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label="Passport journey" className="w-full max-w-sm max-h-[85vh] overflow-y-auto rounded-2xl bg-card border p-4 space-y-3" onClick={(e) => e.stopPropagation()}>
+      <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="passport-title" className="w-full max-w-sm max-h-[85vh] overflow-y-auto rounded-2xl bg-card border p-4 space-y-3" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between">
-          <h3 className="font-semibold text-sm flex items-center gap-1.5"><Plane className="w-4 h-4" /> Passport journey</h3>
-          <button onClick={onClose} className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-muted" aria-label="Close"><X className="w-4 h-4" /></button>
+          <h2 id="passport-title" className="font-semibold text-base flex items-center gap-1.5"><Plane className="w-4 h-4" /> Passport journey</h2>
+          <button onClick={onClose} className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-muted" aria-label="Close passport journey"><X className="w-4 h-4" /></button>
         </div>
         {loading ? (
           <p className="text-xs text-muted-foreground text-center py-4">Stamping passports…</p>

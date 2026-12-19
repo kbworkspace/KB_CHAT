@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuthStore } from '../../store/auth'
 import { useChatStore } from '../../store/chat'
@@ -15,6 +15,8 @@ import {
   backupApi,
 } from '../../services/api'
 import { wallpaperStyle, customWallpaperUrl } from '../../utils/wallpapers'
+import { displayAbout } from '../../utils/aboutText'
+import { useEscapeKey, useFocusTrap } from '../../hooks/useDismiss'
 import { useSettingsStore } from '../../store/settings'
 import {
   ArrowLeft,
@@ -158,7 +160,7 @@ function BroadcastManager({ showSend }: { showSend: boolean }) {
     <div className="space-y-2">
       <button
         onClick={() => setShowCreate((v) => !v)}
-        className="w-full py-2 rounded-xl bg-background border border-[var(--k-border)] text-xs font-medium hover:bg-muted transition-colors flex items-center justify-center gap-1.5"
+        className="w-full min-h-[44px] py-2 rounded-xl bg-background border border-[var(--k-border)] text-xs font-medium hover:bg-muted transition-colors flex items-center justify-center gap-1.5"
       >
         <Plus className="w-3.5 h-3.5" /> New list
       </button>
@@ -168,18 +170,20 @@ function BroadcastManager({ showSend }: { showSend: boolean }) {
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="List name (e.g. Family)"
+            aria-label="Broadcast list name"
             maxLength={100}
-            className="w-full px-3 py-2 rounded-xl border outline-none text-sm"
+            className="w-full min-h-[44px] px-3 py-2 rounded-xl border outline-none text-base"
             style={fieldStyle}
           />
           <input
             value={usernames}
             onChange={(e) => setUsernames(e.target.value)}
             placeholder="@usernames, comma separated"
-            className="w-full px-3 py-2 rounded-xl border outline-none text-sm"
+            aria-label="Broadcast list usernames"
+            className="w-full min-h-[44px] px-3 py-2 rounded-xl border outline-none text-base"
             style={fieldStyle}
           />
-          <button onClick={create} disabled={creating} className="w-full py-2 rounded-xl btn-primary text-sm font-medium disabled:opacity-50">
+          <button onClick={create} disabled={creating} className="w-full min-h-[44px] py-2 rounded-xl btn-primary text-sm font-medium disabled:opacity-50">
             {creating ? 'Creating…' : 'Create list'}
           </button>
         </div>
@@ -201,7 +205,7 @@ function BroadcastManager({ showSend }: { showSend: boolean }) {
               </p>
               <div className="flex items-center gap-1 shrink-0">
                 <span className="text-[11px] text-muted-foreground">{l.member_count ?? 0} people</span>
-                <button onClick={() => remove(l.id)} className="p-1.5 rounded-full hover:bg-muted text-muted-foreground hover:text-destructive" aria-label="Delete list">
+                <button onClick={() => remove(l.id)} className="touch-44 p-1.5 rounded-full hover:bg-muted text-muted-foreground hover:text-destructive" aria-label="Delete list">
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -218,14 +222,15 @@ function BroadcastManager({ showSend }: { showSend: boolean }) {
                     }
                   }}
                   placeholder={`Broadcast to ${l.name}…`}
+                  aria-label={`Broadcast message to ${l.name}`}
                   maxLength={4000}
-                  className="flex-1 min-w-0 px-3 py-2 rounded-xl border outline-none text-sm"
+                  className="flex-1 min-w-0 min-h-[44px] px-3 py-2 rounded-xl border outline-none text-base"
                   style={fieldStyle}
                 />
                 <button
                   onClick={() => send(l.id)}
                   disabled={sendingId === l.id || !(drafts[l.id] || '').trim()}
-                  className="px-3 rounded-xl btn-primary disabled:opacity-40 shrink-0"
+                  className="min-w-[44px] min-h-[44px] px-3 rounded-xl btn-primary disabled:opacity-40 shrink-0"
                   aria-label="Send broadcast"
                 >
                   <Send className="w-4 h-4" />
@@ -573,6 +578,9 @@ export function WhatsAppSettings({
   const [savingProfile, setSavingProfile] = useState(false)
   const [profileMsg, setProfileMsg] = useState<string | null>(null)
   const [showQr, setShowQr] = useState(false)
+  const qrDialogRef = useRef<HTMLDivElement>(null)
+  useEscapeKey(() => setShowQr(false), showQr)
+  useFocusTrap(qrDialogRef, showQr)
   const [notice, setNotice] = useState<string | null>(null)
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null)
 
@@ -615,7 +623,7 @@ export function WhatsAppSettings({
 
   const startEdit = () => {
     setEditName(user?.display_name || '')
-    setEditAbout(user?.about || '')
+    setEditAbout(displayAbout(user?.about))
     setProfileMsg(null)
     setEditing(true)
   }
@@ -688,11 +696,11 @@ export function WhatsAppSettings({
               </div>
               {s.is_current
                 ? <span className="text-xs text-muted-foreground shrink-0">✓ Current</span>
-                : <button onClick={() => handleDeleteSession(s.id)} className="text-xs px-2 py-0.5 rounded-lg bg-background border border-[var(--k-border)] hover:text-destructive hover:border-destructive/40 transition-colors shrink-0">Log out</button>}
+                : <button onClick={() => handleDeleteSession(s.id)} className="text-xs min-h-[44px] px-3 py-0.5 rounded-lg bg-background border border-[var(--k-border)] hover:text-destructive hover:border-destructive/40 transition-colors shrink-0">Log out</button>}
             </div>
           ))}
           {sessions.length > 1 && (
-            <button onClick={() => sessionsApi.logoutOthers().then(() => setSessions(sessions.filter(s => s.is_current)))} className="mt-1 w-full py-1.5 rounded-lg bg-background border border-[var(--k-border)] text-xs hover:bg-muted transition-colors">
+            <button onClick={() => sessionsApi.logoutOthers().then(() => setSessions(sessions.filter(s => s.is_current)))} className="mt-1 w-full min-h-[44px] py-1.5 rounded-lg bg-background border border-[var(--k-border)] text-xs hover:bg-muted transition-colors">
               Log out other sessions
             </button>
           )}
@@ -726,9 +734,9 @@ export function WhatsAppSettings({
                   <span className="text-muted-foreground shrink-0">Password</span>
                   <span className="font-medium">••••••••</span>
                 </div>
-                <input type="password" value={currentPwd} onChange={e => setCurrentPwd(e.target.value)} placeholder="Current password" className="auth-input w-full px-3 py-2 rounded-lg text-sm mt-1" />
-                <input type="password" value={newPwd} onChange={e => setNewPwd(e.target.value)} placeholder="New password (min 6)" className="auth-input w-full px-3 py-2 rounded-lg text-sm mt-1.5" />
-                <button onClick={handleChangePwd} className="auth-submit-btn w-full py-2 rounded-lg text-white text-sm font-medium mt-1.5" disabled={changingPassword}>
+                <input type="password" value={currentPwd} onChange={e => setCurrentPwd(e.target.value)} placeholder="Current password" aria-label="Current password" autoComplete="current-password" className="auth-input w-full min-h-[44px] px-3 py-2 rounded-lg text-base mt-1" />
+                <input type="password" value={newPwd} onChange={e => setNewPwd(e.target.value)} placeholder="New password (min 6)" aria-label="New password" autoComplete="new-password" className="auth-input w-full min-h-[44px] px-3 py-2 rounded-lg text-base mt-1.5" />
+                <button onClick={handleChangePwd} className="auth-submit-btn w-full min-h-[44px] py-2 rounded-lg text-white text-sm font-medium mt-1.5" disabled={changingPassword}>
                   {changingPassword ? 'Updating...' : 'Update password'}
                 </button>
                 {pwdMsg && <p className="text-xs text-center p-1.5 rounded-lg bg-background mt-1.5">{pwdMsg}</p>}
@@ -763,7 +771,7 @@ export function WhatsAppSettings({
               <InfoRow title="Ad preferences in Accounts Centre" sub="Kryzen shows no ads — there's nothing to prefer." />
             </div>
           </div>
-          <button onClick={handleLogout} className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-medium text-red-500 hover:bg-red-500/10 transition-colors text-sm">
+          <button onClick={handleLogout} className="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 rounded-xl font-medium text-red-500 hover:bg-red-500/10 transition-colors text-sm">
             <LogOut className="w-4 h-4" /> Log out
           </button>
         </div>
@@ -815,7 +823,7 @@ export function WhatsAppSettings({
                     <p className="text-sm font-medium truncate">{b.display_name || b.username}</p>
                     <p className="text-xs text-muted-foreground truncate">@{b.username}</p>
                   </div>
-                  <button onClick={() => handleUnblock(b.user_id)} className="text-xs px-2.5 py-1 rounded-lg bg-background border border-[var(--k-border)] hover:bg-muted transition-colors shrink-0">Unblock</button>
+                  <button onClick={() => handleUnblock(b.user_id)} className="text-xs min-h-[44px] px-3 py-1 rounded-lg bg-background border border-[var(--k-border)] hover:bg-muted transition-colors shrink-0">Unblock</button>
                 </div>
               ))}
             </div>
@@ -842,7 +850,7 @@ export function WhatsAppSettings({
           {showPrivacy ? (
             <div>
               <div className="flex justify-end mb-1">
-                <button onClick={()=>setShowPrivacy(false)} className="text-xs px-2 py-1 rounded-lg bg-background border border-[var(--k-border)] hover:bg-muted transition-colors">Close</button>
+                <button onClick={()=>setShowPrivacy(false)} className="text-xs min-h-[44px] px-3 py-1 rounded-lg bg-background border border-[var(--k-border)] hover:bg-muted transition-colors">Close</button>
               </div>
               <PrivacyCenter />
             </div>
@@ -1234,7 +1242,7 @@ export function WhatsAppSettings({
           <button onClick={onBack} className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-muted transition-colors shrink-0" aria-label="Back">
             <ArrowLeft className="w-5 h-5" />
           </button>
-          <p className="flex-1 font-bold text-[17px] truncate tracking-tight px-1">{user?.display_name || 'Settings'}</p>
+          <h1 className="flex-1 font-bold text-[17px] truncate tracking-tight px-1">Settings</h1>
           <button onClick={() => { setSearching((v) => !v); setQuery('') }} aria-expanded={searching} className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-muted transition-colors shrink-0" aria-label="Search settings">
             <Search className="w-5 h-5" />
           </button>
@@ -1273,7 +1281,7 @@ export function WhatsAppSettings({
             {user?.about && !editing && (
               <div className="flex justify-center mb-2">
                 <div className="relative rounded-2xl bg-elevated border border-subtle px-6 py-2.5 max-w-[85%]">
-                  <p className="text-[15px] font-semibold tracking-wide">{user.about}</p>
+                  <p className="text-[15px] font-semibold tracking-wide">{displayAbout(user.about)}</p>
                   <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2.5 h-2.5 rotate-45 bg-elevated border-b border-r border-subtle" />
                 </div>
               </div>
@@ -1311,6 +1319,7 @@ export function WhatsAppSettings({
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
                   placeholder="Display name"
+                  aria-label="Display name"
                   maxLength={100}
                   className="w-full px-3 py-2.5 rounded-xl bg-elevated border border-medium outline-none text-sm text-center"
                 />
@@ -1318,6 +1327,7 @@ export function WhatsAppSettings({
                   value={editAbout}
                   onChange={(e) => setEditAbout(e.target.value)}
                   placeholder="About (shown in the bubble)"
+                  aria-label="About"
                   maxLength={140}
                   className="w-full px-3 py-2.5 rounded-xl bg-elevated border border-medium outline-none text-sm text-center"
                 />
@@ -1374,7 +1384,8 @@ export function WhatsAppSettings({
       {/* QR / handle modal */}
       {showQr && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-6" onClick={() => setShowQr(false)}>
-          <div className="bg-card border border-border rounded-3xl p-6 w-full max-w-xs text-center" onClick={(e) => e.stopPropagation()}>
+          <div ref={qrDialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="my-code-title" className="bg-card border border-border rounded-3xl p-6 w-full max-w-xs text-center" onClick={(e) => e.stopPropagation()}>
+            <h2 id="my-code-title" className="sr-only">My code</h2>
             {user?.avatar_url ? (
               <img src={user.avatar_url} alt="" className="w-16 h-16 rounded-full object-cover mx-auto ring-2 ring-[var(--k-border)]" />
             ) : (
@@ -1384,10 +1395,10 @@ export function WhatsAppSettings({
             )}
             <p className="mt-2 font-bold">{user?.display_name}</p>
             <p className="text-sm text-muted-foreground">@{user?.username}</p>
-            <button onClick={copyHandle} className="mt-3 w-full py-2 rounded-xl bg-elevated border border-medium text-sm font-medium">
+            <button onClick={copyHandle} className="mt-3 w-full min-h-[44px] py-2 rounded-xl bg-elevated border border-medium text-sm font-medium">
               Copy handle
             </button>
-            <button onClick={() => setShowQr(false)} className="mt-2 w-full py-2 rounded-xl btn-primary text-sm font-medium flex items-center justify-center gap-1.5">
+            <button onClick={() => setShowQr(false)} className="mt-2 w-full min-h-[44px] py-2 rounded-xl btn-primary text-sm font-medium flex items-center justify-center gap-1.5">
               <X className="w-4 h-4" /> Done
             </button>
           </div>

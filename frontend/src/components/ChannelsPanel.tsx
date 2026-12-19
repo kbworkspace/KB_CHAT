@@ -42,7 +42,7 @@ import {
 import { PollCard } from './PollPanel'
 import { channelApi, uploadApi } from '../services/api'
 import { useAuthStore } from '../store/auth'
-import { useEscapeKey } from '../hooks/useDismiss'
+import { useEscapeKey, useFocusTrap } from '../hooks/useDismiss'
 import { compact, compactPlural } from '../utils/format'
 
 /**
@@ -171,6 +171,14 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
   const [editError, setEditError] = useState<string | null>(null)
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
   useEscapeKey(() => { if (edit && !savingEdit) setEdit(null) }, !!edit)
+  const editDialogRef = useRef<HTMLDivElement>(null)
+  const pollDialogRef = useRef<HTMLDivElement>(null)
+  const cardMenuRef = useRef<HTMLDivElement>(null)
+  const wizardRef = useRef<HTMLDivElement>(null)
+  useFocusTrap(editDialogRef, !!edit)
+  useFocusTrap(pollDialogRef, !!pollForm)
+  useFocusTrap(cardMenuRef, !!cardMenu)
+  useFocusTrap(wizardRef, !!wizard)
   const composerRef = useRef<HTMLTextAreaElement>(null)
   const feedRef = useRef<HTMLDivElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -845,11 +853,12 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
             onClick={() => toggleMute(openChannel.id)}
             className="p-2 rounded-full hover:bg-muted transition-colors touch-44 text-secondary"
             aria-label={mutedMap[openChannel.id] ? 'Unmute channel' : 'Mute channel'}
+            aria-pressed={!!mutedMap[openChannel.id]}
           >
             {mutedMap[openChannel.id] ? <BellOff className="w-5 h-5" /> : <Bell className="w-5 h-5" />}
           </button>
           <div className="relative">
-            <button onClick={() => setMenuOpen((v) => !v)} className="p-2 rounded-full hover:bg-muted transition-colors touch-44" aria-label="Channel menu">
+            <button onClick={() => setMenuOpen((v) => !v)} className="p-2 rounded-full hover:bg-muted transition-colors touch-44" aria-label="Channel menu" aria-haspopup="menu" aria-expanded={menuOpen}>
               <MoreVertical className="w-5 h-5" />
             </button>
             {menuOpen && (
@@ -874,7 +883,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                     </button>
                   )}
                   {openChannel.is_owner && (
-                    <button onClick={() => remove(openChannel.id)} className="w-full text-left px-3 py-2 hover:bg-muted text-destructive flex items-center gap-2">
+                    <button onClick={() => remove(openChannel.id)} className="w-full text-left px-3 min-h-[44px] hover:bg-muted text-destructive flex items-center gap-2">
                       <Trash2 className="w-4 h-4" /> Delete channel
                     </button>
                   )}
@@ -929,13 +938,14 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                     <button
                       onClick={() => toggleMute(openChannel.id)}
                       className={`p-2 rounded-full border border-subtle transition-all active:scale-95 touch-44 ${mutedMap[openChannel.id] ? 'text-tertiary' : 'text-primary'}`}
-                      aria-label="Toggle notifications"
+                      aria-label={mutedMap[openChannel.id] ? 'Unmute channel' : 'Mute channel'}
+                      aria-pressed={!!mutedMap[openChannel.id]}
                     >
                       {mutedMap[openChannel.id] ? <BellOff className="w-4 h-4" /> : <Bell className="w-4 h-4" />}
                     </button>
                   )}
                   {openChannel.is_owner && (
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-primary border border-subtle px-2.5 py-1 rounded-full">Owner</span>
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-primary border border-subtle px-2.5 py-1 rounded-full">Owner</span>
                   )}
                 </div>
               </div>
@@ -946,6 +956,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
               {(['posts', 'media', 'about'] as const).map((t) => (
                 <button
                   key={t}
+                  aria-pressed={profileTab === t}
                   onClick={() => setProfileTab(t)}
                   className={`flex-1 py-1.5 min-h-[44px] rounded-full text-[13px] font-semibold capitalize transition-all ${
                     profileTab === t ? 'gradient-primary text-white shadow' : 'text-tertiary'
@@ -956,7 +967,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
               ))}
             </div>
 
-            {msg && <p className="px-4 pt-1 text-xs text-muted-foreground">{msg}</p>}
+            {msg && <p role="status" className="px-4 pt-1 text-xs text-muted-foreground">{msg}</p>}
 
             {profileTab === 'about' ? (
               <div className="m-3 rounded-[20px] bg-elevated border border-subtle p-4 space-y-3">
@@ -1101,7 +1112,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                                     <p className="text-[11px] text-tertiary">{fmtPostTime(p.created_at)}</p>
                                   </div>
                                   {isLatest && (
-                                    <span className="text-[10px] font-bold uppercase tracking-wider text-white gradient-primary px-2.5 py-1 rounded-full shrink-0 shadow">New</span>
+                                    <span className="text-[11px] font-bold uppercase tracking-wider text-white gradient-primary px-2.5 py-1 rounded-full shrink-0 shadow">New</span>
                                   )}
                                 </div>
                                 {imgs.length > 0 && (
@@ -1132,6 +1143,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                                     onClick={() => setReactFor((cur) => (cur === p.id ? null : p.id))}
                                     className={`h-8 px-2.5 rounded-full hover:bg-muted flex items-center justify-center gap-1 text-[13px] transition-all active:scale-90 touch-44 ${reactFor === p.id ? 'bg-muted text-primary' : 'text-tertiary hover:text-primary'}`}
                                     aria-label="React to post"
+                                    aria-expanded={reactFor === p.id}
                                     title="React"
                                   >
                                     <span className="text-[15px] leading-none">❤️</span>
@@ -1143,6 +1155,8 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                                       className={`h-8 px-2.5 rounded-full border flex items-center gap-1 text-[13px] transition-all active:scale-90 touch-44 ${r.mine ? 'border-primary/60 text-primary' : 'border-subtle text-secondary'}`}
                                       style={r.mine ? { background: 'rgba(var(--accent-rgb),0.12)' } : { background: 'rgba(255,255,255,0.04)' }}
                                       title={r.mine ? 'Remove reaction' : 'React'}
+                                      aria-label={`${r.mine ? 'Remove' : 'Add'} ${r.emoji} reaction`}
+                                      aria-pressed={!!r.mine}
                                     >
                                       <span className="leading-none">{r.emoji}</span>
                                       <span className="text-[12px] font-bold">{r.count}</span>
@@ -1181,6 +1195,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                                           className={`text-[22px] p-1.5 rounded-xl transition-all active:scale-90 min-w-[44px] min-h-[44px] flex items-center justify-center ${mine ? 'ring-2 ring-primary' : 'hover:bg-muted'}`}
                                           style={mine ? { background: 'rgba(var(--accent-rgb),0.15)' } : undefined}
                                           aria-label={`React ${e}`}
+                                          aria-pressed={mine}
                                         >
                                           {e}
                                         </button>
@@ -1220,10 +1235,10 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                     onChange={(e) => { setDraft(e.target.value); autogrow(e.target) }}
                     onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') post(openChannel.id) }}
                     placeholder="Write an update…"
+                    aria-label="Channel update"
                     title="Enter for new line"
                     className="flex-1 min-w-0 bg-transparent outline-none text-[15px] py-1.5 px-2 resize-none max-h-32 overflow-y-auto"
                     style={{ color: '#f0f0ff', caretColor: '#f0f0ff' }}
-                    aria-label="Write an update"
                   />
                   <button onClick={() => fileRef.current?.click()} disabled={uploading} className="p-2 rounded-full text-tertiary hover:text-secondary touch-44 disabled:opacity-40" aria-label="Attach photo or video">
                     <Paperclip className="w-5 h-5" />
@@ -1267,9 +1282,9 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
         {/* Owner edit dialog (PATCH) — name, desc, icon, theme, avatar, cover */}
         {edit && openChannel?.is_owner && (
           <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4" onClick={() => !savingEdit && setEdit(null)}>
-            <div role="dialog" aria-label="Edit channel" className="bg-card border border-border rounded-t-3xl sm:rounded-3xl w-full sm:max-w-md p-5 animate-slide-up max-h-[90dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <div ref={editDialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="edit-channel-title" className="bg-card border border-border rounded-t-3xl sm:rounded-3xl w-full sm:max-w-md p-5 animate-slide-up max-h-[90dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
               <div className="flex items-center justify-between mb-4">
-                <p className="font-bold text-[17px] tracking-tight">Edit channel</p>
+                <h2 id="edit-channel-title" className="font-bold text-[17px] tracking-tight">Edit channel</h2>
                 <button onClick={() => !savingEdit && setEdit(null)} className="p-2 rounded-full hover:bg-muted touch-44" aria-label="Cancel editing">
                   <X className="w-5 h-5" />
                 </button>
@@ -1311,8 +1326,9 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                     onChange={(e) => setEdit({ ...edit, name: e.target.value })}
                     onKeyDown={(e) => { if (e.key === 'Enter') void saveEdit() }}
                     placeholder="Channel name"
+                    aria-label="Channel name"
                     maxLength={100}
-                    className="mt-1 w-full px-4 py-2.5 rounded-xl border outline-none text-sm min-h-[44px]"
+                    className="mt-1 w-full px-4 py-2.5 rounded-xl border outline-none text-base min-h-[44px]"
                     style={fieldStyle}
                   />
                 </div>
@@ -1324,8 +1340,9 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                     onChange={(e) => setEdit({ ...edit, desc: e.target.value })}
                     onKeyDown={(e) => { if (e.key === 'Enter') void saveEdit() }}
                     placeholder="What is this channel about? (optional)"
+                    aria-label="Channel description"
                     maxLength={500}
-                    className="mt-1 w-full px-4 py-2.5 rounded-xl border outline-none text-sm min-h-[44px]"
+                    className="mt-1 w-full px-4 py-2.5 rounded-xl border outline-none text-base min-h-[44px]"
                     style={fieldStyle}
                   />
                 </div>
@@ -1343,7 +1360,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                   <p className="text-xs font-semibold text-muted-foreground mb-1.5">Category</p>
                   <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
                     {[{ id: '', label: 'General' }, ...CATEGORIES.map((k) => ({ id: k.id, label: `${k.emoji} ${k.label}` }))].map((o) => (
-                      <button key={o.id || 'none'} onClick={() => setEdit({ ...edit, category: o.id })} className={`shrink-0 px-3 py-2 rounded-full text-xs font-bold transition-all active:scale-95 min-h-[40px] ${edit.category === o.id ? 'text-white' : 'bg-muted text-muted-foreground'}`} style={edit.category === o.id ? { background: 'linear-gradient(90deg,#4f46e5,#d946ef)' } : undefined}>
+                      <button key={o.id || 'none'} onClick={() => setEdit({ ...edit, category: o.id })} aria-pressed={edit.category === o.id} className={`shrink-0 px-3 py-2 rounded-full text-xs font-bold transition-all active:scale-95 min-h-[44px] ${edit.category === o.id ? 'text-white' : 'bg-muted text-muted-foreground'}`} style={edit.category === o.id ? { background: 'linear-gradient(90deg,#4f46e5,#d946ef)' } : undefined}>
                         {o.label}
                       </button>
                     ))}
@@ -1383,7 +1400,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                   <p className="text-xs font-semibold text-muted-foreground mb-1.5 mt-3">Inbuilt art — offline (no photo)</p>
                   <div className="grid grid-cols-4 gap-2">
                     {COVERS.map((g, i) => (
-                      <button key={`art-${i}`} onClick={() => setEdit({ ...edit, cover_theme: edit.cover_theme === `art-${i}` ? '' : `art-${i}`, cover_url: '' })} className={`h-10 rounded-xl transition-all active:scale-95 ${edit.cover_theme === `art-${i}` ? 'ring-2 ring-primary' : 'hover:opacity-90'}`} style={{ background: `linear-gradient(120deg, ${g[0]}, ${g[1]})` }} title={`Art ${i + 1}`} aria-label={`Inbuilt art ${i + 1}`} />
+                      <button key={`art-${i}`} onClick={() => setEdit({ ...edit, cover_theme: edit.cover_theme === `art-${i}` ? '' : `art-${i}`, cover_url: '' })} className={`min-h-[44px] rounded-xl transition-all active:scale-95 ${edit.cover_theme === `art-${i}` ? 'ring-2 ring-primary' : 'hover:opacity-90'}`} aria-pressed={edit.cover_theme === `art-${i}`} style={{ background: `linear-gradient(120deg, ${g[0]}, ${g[1]})` }} title={`Art ${i + 1}`} aria-label={`Inbuilt art ${i + 1}`} />
                     ))}
                   </div>
                 </div>
@@ -1432,11 +1449,11 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
         {/* Owner poll creator */}
         {pollForm && openChannel?.is_owner && (
           <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4" onClick={() => !creatingPoll && setPollForm(null)}>
-            <div role="dialog" aria-label="Create poll" className="bg-card border border-border rounded-t-3xl sm:rounded-3xl w-full sm:max-w-md p-5 animate-slide-up max-h-[90dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <div ref={pollDialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="create-poll-title" className="bg-card border border-border rounded-t-3xl sm:rounded-3xl w-full sm:max-w-md p-5 animate-slide-up max-h-[90dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
               <div className="flex items-center justify-between mb-3">
-                <p className="font-bold text-[17px] tracking-tight flex items-center gap-2">
+                <h2 id="create-poll-title" className="font-bold text-[17px] tracking-tight flex items-center gap-2">
                   <BarChart3 className="w-5 h-5 text-primary" /> New poll
-                </p>
+                </h2>
                 <button onClick={() => !creatingPoll && setPollForm(null)} className="p-2 rounded-full hover:bg-muted touch-44" aria-label="Cancel poll">
                   <X className="w-5 h-5" />
                 </button>
@@ -1446,8 +1463,9 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                 value={pollForm.question}
                 onChange={(e) => setPollForm({ ...pollForm, question: e.target.value })}
                 placeholder="Ask something…"
+                aria-label="Poll question"
                 maxLength={200}
-                className="w-full px-4 py-2.5 rounded-xl border outline-none text-sm min-h-[44px]"
+                className="w-full px-4 py-2.5 rounded-xl border outline-none text-base min-h-[44px]"
                 style={fieldStyle}
               />
               <div className="space-y-2 mt-3">
@@ -1457,6 +1475,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                       value={opt}
                       onChange={(e) => { const n = [...pollForm.options]; n[i] = e.target.value; setPollForm({ ...pollForm, options: n }) }}
                       placeholder={`Option ${i + 1}`}
+                      aria-label={`Poll option ${i + 1}`}
                       maxLength={100}
                       className="flex-1 min-w-0 px-4 py-2.5 rounded-xl border outline-none text-sm min-h-[44px]"
                       style={fieldStyle}
@@ -1499,12 +1518,12 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
           {channels[0]?.avatar_url ? <img src={channels[0].avatar_url} alt="" className="w-full h-full object-cover rounded-full" /> : channels[0]?.icon ? <span className="text-xl min-[380px]:text-2xl">{channels[0].icon}</span> : 'K'}
         </div>
         <div className="flex-1 min-w-0">
-          <p className="font-extrabold text-[19px] min-[380px]:text-[22px] tracking-tight flex items-center gap-1.5 text-white truncate">
+          <h1 className="font-extrabold text-[19px] min-[380px]:text-[22px] tracking-tight flex items-center gap-1.5 text-white truncate">
             <span className="truncate">Channels</span>
             {channels.length > 0 && (
               <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-md text-white shrink-0" style={{ background: 'rgba(168,85,247,0.55)' }}>{channels.length}</span>
             )}
-          </p>
+          </h1>
           <p className="text-[12px] min-[380px]:text-[13px] mt-0 truncate" style={{ color: '#9ca3af' }}>Discover. Follow. Be part of the conversation.</p>
         </div>
         <button onClick={() => setMsg('You are all caught up')} className="relative p-1 text-slate-200 touch-44 shrink-0" aria-label="Channel updates">
@@ -1554,7 +1573,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
               <X className="w-4 h-4 text-slate-400" />
             </button>
           ) : (
-            <button onClick={() => { setSortAz((v) => !v); setMsg(sortAz ? 'Sorted by newest' : 'Sorted A–Z') }} className={`p-2 rounded-full hover:bg-white/10 touch-44 ${sortAz ? 'ring-2 ring-primary' : ''}`} aria-label="Toggle A to Z sort" title={sortAz ? 'Sorted A–Z (tap for newest)' : 'Sort A–Z'}>
+            <button onClick={() => { setSortAz((v) => !v); setMsg(sortAz ? 'Sorted by newest' : 'Sorted A–Z') }} className={`p-2 rounded-full hover:bg-white/10 touch-44 ${sortAz ? 'ring-2 ring-primary' : ''}`} aria-label="Toggle A to Z sort" aria-pressed={sortAz} title={sortAz ? 'Sorted A–Z (tap for newest)' : 'Sort A–Z'}>
               <SlidersHorizontal className="w-5 h-5 text-slate-300" />
             </button>
           )}
@@ -1571,6 +1590,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
               return (
                 <button
                   key={t.id}
+                  aria-pressed={active}
                   onClick={() => setTab(t.id)}
                   className="shrink-0 flex-1 min-w-fit py-2 min-[380px]:py-2.5 min-h-[44px] min-[380px]:min-h-[48px] px-3 rounded-full text-[13px] min-[380px]:text-[14px] font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all"
                   style={active ? { background: 'linear-gradient(90deg,#3b82f6,#d946ef)', boxShadow: '0 4px 20px rgba(217,70,239,0.35), inset 0 -2px 0 rgba(34,211,238,0.8)', color: '#fff' } : { color: '#9ca3af' }}
@@ -1586,7 +1606,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
         )}
       </div>
 
-      {msg && <p className="px-4 pt-1.5 text-xs text-muted-foreground shrink-0">{msg}</p>}
+      {msg && <p role="status" className="px-4 pt-1.5 text-xs text-muted-foreground shrink-0">{msg}</p>}
 
       <div className="flex-1 overflow-y-auto min-h-0 pb-4">
         {loading ? (
@@ -1669,7 +1689,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
           <div className="px-4 pt-3 pb-6">
             <div className="flex items-center gap-2 pb-2.5">
               <LayoutGrid className="w-4 h-4 text-purple-300" />
-              <p className="text-[15px] font-extrabold text-white">All Channels</p>
+              <h2 className="text-[15px] font-extrabold text-white">All Channels</h2>
               <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-md text-white" style={{ background: 'rgba(168,85,247,0.35)' }}>{channels.length}</span>
             </div>
             <div className="rounded-[20px] overflow-hidden" style={{ background: '#0d0d24', border: '1px solid rgba(255,255,255,0.06)' }}>
@@ -1684,17 +1704,17 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                 <img src={HERO_IMG} alt="" className="absolute inset-0 w-full h-full object-cover" />
                 <div className="absolute inset-0" style={{ background: 'linear-gradient(90deg, rgba(8,8,26,0.94) 25%, rgba(8,8,26,0.55) 60%, rgba(8,8,26,0.2) 100%)' }} />
                 <div className="relative p-3.5 min-[380px]:p-4 min-h-[150px] flex flex-col justify-center">
-                  <p className="text-[10px] min-[380px]:text-[11px] font-extrabold uppercase tracking-[0.15em] text-orange-300 flex items-center gap-1.5">🔥 Featured</p>
-                  <p className="text-[18px] min-[380px]:text-[21px] leading-[1.2] font-extrabold text-white mt-1">Discover Amazing<br /><span style={{ background: 'linear-gradient(90deg,#c4b5fd,#f472b6)', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}>Communities & Creators</span></p>
+                  <p className="text-[11px] min-[380px]:text-[11px] font-extrabold uppercase tracking-[0.15em] text-orange-300 flex items-center gap-1.5">🔥 Featured</p>
+                  <h2 className="text-[18px] min-[380px]:text-[21px] leading-[1.2] font-extrabold text-white mt-1">Discover Amazing<br /><span style={{ background: 'linear-gradient(90deg,#c4b5fd,#f472b6)', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}>Communities & Creators</span></h2>
                   <p className="text-[12px] mt-1 max-w-[220px]" style={{ color: '#cbd5e1' }}>Join channels, meet new people, and be part of something great.</p>
                   <div className="flex items-center justify-between mt-2.5 gap-2">
-                    <button onClick={() => document.getElementById('trending-channels')?.scrollIntoView({ behavior: 'smooth' })} className="shrink-0 px-4 min-[380px]:px-5 py-2 min-[380px]:py-2.5 rounded-full text-[13px] min-[380px]:text-[14px] font-bold text-white flex items-center gap-1.5 whitespace-nowrap transition-all active:scale-95" style={{ background: 'linear-gradient(90deg,#3b82f6,#e879f9)', boxShadow: '0 4px 20px rgba(217,70,239,0.4)' }}>
+                    <button onClick={() => document.getElementById('trending-channels')?.scrollIntoView({ behavior: 'smooth' })} className="shrink-0 min-h-[44px] px-4 min-[380px]:px-5 py-2 min-[380px]:py-2.5 rounded-full text-[13px] min-[380px]:text-[14px] font-bold text-white flex items-center gap-1.5 whitespace-nowrap transition-all active:scale-95" style={{ background: 'linear-gradient(90deg,#3b82f6,#e879f9)', boxShadow: '0 4px 20px rgba(217,70,239,0.4)' }}>
                       Explore Now <ArrowRight className="w-3.5 h-3.5 min-[380px]:w-4 min-[380px]:h-4 shrink-0" />
                     </button>
                     {channels.length > 0 && (
                       <div className="hidden min-[340px]:block shrink-0 text-right">
                         <p className="text-[12px] min-[380px]:text-[13px] font-extrabold text-white leading-none whitespace-nowrap">{channels.length}</p>
-                        <p className="text-[10px] min-[380px]:text-[11px] mt-0.5 whitespace-nowrap" style={{ color: '#9ca3af' }}>{channels.length === 1 ? 'channel' : 'channels'} to explore</p>
+                        <p className="text-[11px] min-[380px]:text-[11px] mt-0.5 whitespace-nowrap" style={{ color: '#9ca3af' }}>{channels.length === 1 ? 'channel' : 'channels'} to explore</p>
                       </div>
                     )}
                   </div>
@@ -1711,9 +1731,9 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                 <div className="flex items-center justify-between px-3 min-[380px]:px-4 pb-2">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <Rocket className="w-4 h-4 min-[380px]:w-5 min-[380px]:h-5 text-pink-300 shrink-0" />
-                    <p className="text-[15px] min-[380px]:text-[17px] font-extrabold text-white truncate">Trending Channels</p>
+                    <h2 className="text-[15px] min-[380px]:text-[17px] font-extrabold text-white truncate">Trending Channels</h2>
                   </div>
-                  <button onClick={() => setTab('all')} className="text-[13px] min-[380px]:text-[14px] font-semibold text-purple-400 flex items-center gap-1 shrink-0">
+                  <button onClick={() => setTab('all')} className="min-h-[44px] px-2 -mr-2 text-[13px] min-[380px]:text-[14px] font-semibold text-purple-300 flex items-center gap-1 shrink-0">
                     View all <span>→</span>
                   </button>
                 </div>
@@ -1726,13 +1746,9 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                       ? asDate(c.created_at)!.toLocaleDateString(undefined, { month: 'short', year: 'numeric' })
                       : '—'
                     return (
-                      <div
+                      <article
                         key={c.id}
                         onClick={() => tapCard(c)}
-                        role="button"
-                        tabIndex={0}
-                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tapCard(c) } }}
-                        aria-label={canOpen ? `Open ${c.name}` : `Follow ${c.name}`}
                         className="snap-start shrink-0 w-[172px] min-[380px]:w-[190px] rounded-[18px] overflow-hidden transition-all active:scale-[0.98] cursor-pointer"
                         style={{ background: '#0d0d24', border: `1px solid ${isFeatured ? 'rgba(168,85,247,0.4)' : 'rgba(52,211,153,0.35)'}`, boxShadow: '0 6px 22px rgba(0,0,0,0.5)' }}
                       >
@@ -1745,7 +1761,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                           )}
                           <button
                             onClick={(e) => { e.stopPropagation(); setCardMenu(c) }}
-                            className="absolute top-2 right-2 w-7 h-7 rounded-full flex items-center justify-center text-white"
+                            className="absolute top-1 right-1 w-11 h-11 rounded-full flex items-center justify-center text-white"
                             style={{ background: 'rgba(0,0,0,0.45)', backdropFilter: 'blur(10px)' }}
                             aria-label={`Options for ${c.name}`}
                           >
@@ -1768,17 +1784,17 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                               const catId = categoryOf(c)
                               const cat = CATEGORIES.find((k) => k.id === catId)
                               return cat ? (
-                                <span className="ml-1 px-2 py-1 rounded-full text-[10px] font-bold flex items-center gap-1 shrink-0" style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', color: '#cbd5e1' }}>
+                                <span className="ml-1 px-2 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 shrink-0" style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', color: '#cbd5e1' }}>
                                   {cat.emoji} {cat.label}
                                 </span>
                               ) : null
                             })()}
                           </div>
-                          <p className="text-[14px] min-[380px]:text-[15px] font-extrabold truncate tracking-tight text-white">
+                          <button type="button" onClick={(e) => { e.stopPropagation(); tapCard(c) }} aria-label={canOpen ? `Open ${c.name}` : `Follow ${c.name}`} className="block w-full min-h-[44px] text-left text-[14px] min-[380px]:text-[15px] font-extrabold truncate tracking-tight text-white">
                             {c.name}
-                          </p>
+                          </button>
                           <p className="text-[11px] min-[380px]:text-[12px] truncate" style={{ color: '#9ca3af' }}>{(c.description || '').split('\n')[0] || 'Build. Share. Grow.'}</p>
-                          <div className="flex items-center gap-2 mt-2 text-[10px] min-[380px]:text-[11px] font-bold text-white">
+                          <div className="flex items-center gap-2 mt-2 text-[11px] min-[380px]:text-[11px] font-bold text-white">
                             <span className="flex items-center gap-0.5 whitespace-nowrap"><Users className="w-3 h-3 shrink-0" style={{ color: '#f472b6' }} /> {compact(c.follower_count ?? 0)}</span>
                             <span className="flex items-center gap-0.5 whitespace-nowrap"><MessageSquare className="w-3 h-3 shrink-0" style={{ color: '#9ca3af' }} /> {c.post_count ?? 0}</span>
                             <span className="flex items-center gap-0.5 whitespace-nowrap"><Calendar className="w-3 h-3 shrink-0" style={{ color: '#9ca3af' }} /> {created}</span>
@@ -1787,21 +1803,25 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                             <span>Followers</span><span>Posts</span><span>Created</span>
                           </div>
                           {!c.is_owner && !c.followed ? (
-                            <button onClick={(e) => { e.stopPropagation(); follow(c.id, true) }} className="w-full mt-2.5 py-2 rounded-full text-[13px] font-bold text-white flex items-center justify-center gap-2 transition-all active:scale-[0.98]" style={{ background: 'linear-gradient(90deg,#3b82f6,#8b5cf6)' }}>
+                            <button onClick={(e) => { e.stopPropagation(); follow(c.id, true) }} className="w-full min-h-[44px] mt-2.5 py-2 rounded-full text-[13px] font-bold text-white flex items-center justify-center gap-2 transition-all active:scale-[0.98]" style={{ background: 'linear-gradient(90deg,#3b82f6,#8b5cf6)' }}>
                               <Users className="w-3.5 h-3.5" /> Follow
                             </button>
+                          ) : c.is_owner ? (
+                            <span className="w-full min-h-[44px] mt-2.5 py-2 rounded-full text-[13px] font-bold flex items-center justify-center gap-2" style={{ background: 'rgba(168,85,247,0.15)', border: '1px solid rgba(168,85,247,0.4)', color: '#c4b5fd' }}>
+                              <Check className="w-3.5 h-3.5" /> Owner
+                            </span>
                           ) : (
-                            <button onClick={(e) => { e.stopPropagation(); if (!c.is_owner) follow(c.id, false) }} className="w-full mt-2.5 py-2 rounded-full text-[13px] font-bold flex items-center justify-center gap-2 transition-all active:scale-[0.98]" style={c.is_owner ? { background: 'rgba(168,85,247,0.15)', border: '1px solid rgba(168,85,247,0.4)', color: '#c4b5fd' } : { background: 'rgba(16,185,129,0.15)', border: '1px solid rgba(16,185,129,0.4)', color: '#6ee7b7' }}>
-                              <Check className="w-3.5 h-3.5" /> {c.is_owner ? 'Owner' : 'Following'}
+                            <button onClick={(e) => { e.stopPropagation(); follow(c.id, false) }} aria-pressed="true" className="w-full min-h-[44px] mt-2.5 py-2 rounded-full text-[13px] font-bold flex items-center justify-center gap-2 transition-all active:scale-[0.98]" style={{ background: 'rgba(16,185,129,0.15)', border: '1px solid rgba(16,185,129,0.4)', color: '#6ee7b7' }}>
+                              <Check className="w-3.5 h-3.5" /> Following
                             </button>
                           )}
                         </div>
-                      </div>
+                      </article>
                     )
                   })}
                   {activeCat && [...featured, ...trendingRows.slice(0, 2)].filter((c: any) => matchesCat(c, activeCat)).length === 0 && (
                     <p className="px-4 py-3 text-[13px]" style={{ color: '#9ca3af' }}>
-                      Indha category-la innum channel illa — <button onClick={() => setActiveCat(null)} className="font-bold text-purple-300">Clear</button> pannunga.
+                      Indha category-la innum channel illa — <button onClick={() => setActiveCat(null)} className="min-h-[44px] px-2 font-bold text-purple-300">Clear</button> pannunga.
                     </p>
                   )}
                 </div>
@@ -1811,9 +1831,9 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
             <section>
               <div className="flex items-center gap-1.5 px-3 min-[380px]:px-4 pb-2">
                 <Flame className="w-4 h-4 min-[380px]:w-5 min-[380px]:h-5 text-pink-400 shrink-0" fill="currentColor" />
-                <p className="text-[15px] min-[380px]:text-[17px] font-extrabold text-white truncate">Popular Right Now</p>
+                <h2 className="text-[15px] min-[380px]:text-[17px] font-extrabold text-white truncate">Popular Right Now</h2>
                 {activeCat && (
-                  <button onClick={() => setActiveCat(null)} className="ml-auto text-[12px] font-bold text-purple-300 shrink-0">
+                  <button onClick={() => setActiveCat(null)} className="ml-auto min-h-[44px] px-2 -mr-2 text-[12px] font-bold text-purple-300 shrink-0">
                     Clear ✕
                   </button>
                 )}
@@ -1826,21 +1846,22 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                   return (
                     <button
                       key={cat.id}
+                      aria-pressed={active}
                       onClick={() => {
                         if (active) setActiveCat(null)
                         else { setActiveCat(cat.id); setQuery('') }
                       }}
-                      className="shrink-0 flex items-center gap-1.5 px-3 min-[380px]:px-4 py-2 min-[380px]:py-2.5 rounded-full text-[12px] min-[380px]:text-[13px] font-bold transition-all active:scale-95 whitespace-nowrap"
+                      className="shrink-0 min-h-[44px] flex items-center gap-1.5 px-3 min-[380px]:px-4 py-2 min-[380px]:py-2.5 rounded-full text-[12px] min-[380px]:text-[13px] font-bold transition-all active:scale-95 whitespace-nowrap"
                       style={active ? { background: 'linear-gradient(90deg,#3b82f6,#d946ef)', color: '#fff' } : { background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)', color: cat.color }}
                     >
                       <Icon className="w-4 h-4" /> <span style={{ color: active ? '#fff' : '#cbd5e1' }}>{cat.label}</span>
                       {count > 0 && (
-                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full" style={active ? { background: 'rgba(255,255,255,0.25)', color: '#fff' } : { background: 'rgba(168,85,247,0.3)', color: '#fff' }}>{count}</span>
+                        <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-full" style={active ? { background: 'rgba(255,255,255,0.25)', color: '#fff' } : { background: 'rgba(168,85,247,0.3)', color: '#fff' }}>{count}</span>
                       )}
                     </button>
                   )
                 })}
-                <button onClick={() => setTab('all')} className="shrink-0 w-10 h-10 rounded-full flex items-center justify-center text-slate-300" style={{ background: 'rgba(255,255,255,0.05)' }} aria-label="More categories">
+                <button onClick={() => setTab('all')} className="shrink-0 w-11 h-11 rounded-full flex items-center justify-center text-slate-300" style={{ background: 'rgba(255,255,255,0.05)' }} aria-label="More categories">
                   <ChevronRight className="w-5 h-5" />
                 </button>
               </div>
@@ -1863,7 +1884,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
       {/* Per-card action sheet (3-dot on trending cards) */}
       {cardMenu && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4" onClick={() => setCardMenu(null)}>
-          <div role="dialog" aria-label={`Options for ${cardMenu.name}`} className="bg-card border border-border rounded-t-3xl sm:rounded-3xl w-full sm:max-w-sm p-3 animate-slide-up" onClick={(e) => e.stopPropagation()}>
+          <div ref={cardMenuRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Options for ${cardMenu.name}`} className="bg-card border border-border rounded-t-3xl sm:rounded-3xl w-full sm:max-w-sm p-3 animate-slide-up" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-3 px-2 py-2">
               <div className="w-11 h-11 rounded-full flex items-center justify-center text-white font-extrabold shrink-0 overflow-hidden" style={avatarStyleOf(cardMenu)}>
                 {cardMenu.avatar_url ? <img src={cardMenu.avatar_url} alt="" className="w-full h-full object-cover" /> : avatarLetter(cardMenu.name)}
@@ -1904,14 +1925,14 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
       {/* Create wizard */}
       {wizard && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4" onClick={() => !creating && setWizard(null)}>
-          <div className="bg-card border border-border rounded-t-3xl sm:rounded-3xl w-full sm:max-w-md p-5 animate-slide-up max-h-[90dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+          <div ref={wizardRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="new-channel-title" className="bg-card border border-border rounded-t-3xl sm:rounded-3xl w-full sm:max-w-md p-5 animate-slide-up max-h-[90dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-1">
-              <p className="font-bold text-[17px] tracking-tight">New channel</p>
-              <button onClick={() => !creating && setWizard(null)} className="p-2 rounded-full hover:bg-muted touch-44" aria-label="Close">
+              <h2 id="new-channel-title" className="font-bold text-[17px] tracking-tight">New channel</h2>
+              <button onClick={() => !creating && setWizard(null)} className="p-2 rounded-full hover:bg-muted touch-44" aria-label="Close new channel">
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="flex items-center gap-1.5 mb-4">
+            <div className="flex items-center gap-1.5 mb-4" aria-hidden="true">
               {[1, 2, 3].map((s) => (
                 <span key={s} className={`h-1 flex-1 rounded-full transition-all ${wizard.step >= s ? 'gradient-primary' : 'bg-muted'}`} />
               ))}
@@ -1938,8 +1959,9 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                     onChange={(e) => setWizard({ ...wizard, name: e.target.value })}
                     onKeyDown={(e) => { if (e.key === 'Enter' && wizard.name.trim()) setWizard({ ...wizard, step: 2 }) }}
                     placeholder="Channel name"
+                    aria-label="Channel name"
                     maxLength={100}
-                    className="flex-1 min-w-0 px-4 py-2.5 rounded-xl border outline-none text-sm"
+                    className="flex-1 min-w-0 min-h-[44px] px-4 py-2.5 rounded-xl border outline-none text-base"
                     style={fieldStyle}
                   />
                 </div>
@@ -1957,7 +1979,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                   <p className="text-xs font-semibold text-muted-foreground mb-1.5">Category</p>
                   <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
                     {[{ id: '', label: 'General' }, ...CATEGORIES.map((k) => ({ id: k.id, label: `${k.emoji} ${k.label}` }))].map((o) => (
-                      <button key={o.id || 'none'} onClick={() => setWizard({ ...wizard, category: o.id })} className={`shrink-0 px-3 py-2 rounded-full text-xs font-bold transition-all active:scale-95 min-h-[40px] ${wizard.category === o.id ? 'text-white' : 'bg-muted text-muted-foreground'}`} style={wizard.category === o.id ? { background: 'linear-gradient(90deg,#4f46e5,#d946ef)' } : undefined}>
+                      <button key={o.id || 'none'} onClick={() => setWizard({ ...wizard, category: o.id })} aria-pressed={wizard.category === o.id} className={`shrink-0 px-3 py-2 rounded-full text-xs font-bold transition-all active:scale-95 min-h-[44px] ${wizard.category === o.id ? 'text-white' : 'bg-muted text-muted-foreground'}`} style={wizard.category === o.id ? { background: 'linear-gradient(90deg,#4f46e5,#d946ef)' } : undefined}>
                         {o.label}
                       </button>
                     ))}
@@ -2004,6 +2026,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                   onChange={(e) => setWizard({ ...wizard, desc: e.target.value })}
                   onKeyDown={(e) => { if (e.key === 'Enter') setWizard({ ...wizard, step: 3 }) }}
                   placeholder="What is this channel about?"
+                  aria-label="Channel description"
                   maxLength={500}
                   className="w-full px-4 py-2.5 rounded-xl border outline-none text-sm"
                   style={fieldStyle}
@@ -2127,7 +2150,8 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
             <button
               onClick={() => toggleMute(c.id)}
               className={`p-2 rounded-full hover:bg-muted transition-all active:scale-90 touch-44 ${mutedMap[c.id] ? 'text-tertiary' : 'text-primary'}`}
-              aria-label={mutedMap[c.id] ? 'Unmute' : 'Mute'}
+              aria-label={mutedMap[c.id] ? `Unmute ${c.name}` : `Mute ${c.name}`}
+              aria-pressed={!!mutedMap[c.id]}
             >
               {mutedMap[c.id] ? <BellOff className="w-4 h-4" /> : <Bell className="w-4 h-4" />}
             </button>

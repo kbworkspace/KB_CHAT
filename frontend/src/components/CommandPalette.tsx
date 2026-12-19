@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { Search, MessageSquare, Users, Image, Phone, Settings, Bookmark, Moon, Sun, LogOut, Bell, Plus, BarChart3, Palette, Megaphone } from 'lucide-react'
+import { useFocusTrap } from '../hooks/useDismiss'
 
 interface Command {
   id: string
@@ -14,6 +15,8 @@ export function CommandPalette({ open, onClose, commands }: { open: boolean, onC
   const [query, setQuery] = useState('')
   const [selectedIdx, setSelectedIdx] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useFocusTrap(dialogRef, open)
 
   const filtered = useMemo(() => {
     if (!query) return commands
@@ -43,10 +46,10 @@ export function CommandPalette({ open, onClose, commands }: { open: boolean, onC
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center pt-[15vh] px-4" onClick={onClose}>
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-      <div role="dialog" aria-modal="true" aria-label="Command palette" className="relative w-full max-w-lg bg-card rounded-2xl shadow-2xl border overflow-hidden" onClick={e => e.stopPropagation()}>
+      <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Command palette" className="relative w-full max-w-lg bg-card rounded-2xl shadow-2xl border overflow-hidden" onClick={e => e.stopPropagation()}>
         <div className="flex items-center gap-3 px-4 py-3 border-b">
           <Search className="w-4 h-4 text-muted-foreground shrink-0" />
-          <input ref={inputRef} aria-label="Search commands" value={query} onChange={e => setQuery(e.target.value)} placeholder="Type a command..." className="flex-1 bg-transparent outline-none text-sm" />
+          <input ref={inputRef} aria-label="Search commands" value={query} onChange={e => setQuery(e.target.value)} placeholder="Type a command..." className="flex-1 min-w-0 min-h-[44px] bg-transparent outline-none text-base" />
           <kbd className="text-[11px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground">ESC</kbd>
         </div>
         <div className="max-h-80 overflow-y-auto py-2">
@@ -56,7 +59,7 @@ export function CommandPalette({ open, onClose, commands }: { open: boolean, onC
               {cmds.map(cmd => {
                 const idx = filtered.indexOf(cmd)
                 return (
-                  <button key={cmd.id} onClick={() => { cmd.action(); onClose() }} onMouseEnter={() => setSelectedIdx(idx)} className={`w-full flex items-center gap-3 px-4 min-h-[44px] text-sm transition ${idx === selectedIdx ? 'bg-primary/10 text-primary' : 'hover:bg-muted'}`}>
+                  <button key={cmd.id} onClick={() => { cmd.action(); onClose() }} onMouseEnter={() => setSelectedIdx(idx)} aria-current={idx === selectedIdx ? 'true' : undefined} className={`w-full flex items-center gap-3 px-4 min-h-[44px] text-sm transition ${idx === selectedIdx ? 'bg-primary/10 text-primary font-semibold shadow-[inset_3px_0_0_var(--accent-primary)]' : 'hover:bg-muted'}`}>
                     <span className="w-5 h-5 flex items-center justify-center">{cmd.icon}</span>
                     <span className="flex-1 text-left">{cmd.label}</span>
                     {cmd.shortcut && <kbd className="text-[11px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground">{cmd.shortcut}</kbd>}

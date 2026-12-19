@@ -111,7 +111,7 @@ afterEach(() => {
 describe('Channel owner edit', () => {
   it('owner sees Edit channel; non-owner does not', async () => {
     await openEditDialog()
-    expect(host.querySelector('[aria-label="Edit channel"]')).not.toBeNull()
+    expect(host.querySelector('[role="dialog"][aria-labelledby="edit-channel-title"]')).not.toBeNull()
     act(() => {
       root.unmount()
     })
@@ -155,7 +155,7 @@ describe('Channel owner edit', () => {
     expect(cUpdate).toHaveBeenCalledWith(1, { name: 'World', description: 'New desc', icon: null, cover_theme: null, avatar_url: null, cover_url: null, category: null, avatar_theme: null })
     // Visible channel updates immediately from the response; dialog closes.
     expect(host.textContent).toContain('World')
-    expect(host.querySelector('[aria-label="Edit channel"]')).toBeNull()
+    expect(host.querySelector('[role="dialog"][aria-labelledby="edit-channel-title"]')).toBeNull()
   })
 
   it('duplicate submission is prevented', async () => {
@@ -189,7 +189,7 @@ describe('Channel owner edit', () => {
       Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Save changes')!
         .dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
-    expect(host.querySelector('[aria-label="Edit channel"]')).not.toBeNull()
+    expect(host.querySelector('[role="dialog"][aria-labelledby="edit-channel-title"]')).not.toBeNull()
     expect((host.querySelector('#channel-edit-name') as HTMLInputElement).value).toBe('Kept')
     expect(host.textContent).toContain('nope')
     expect(host.textContent).toContain('News 1')
@@ -203,7 +203,7 @@ describe('Channel owner edit', () => {
         .dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
     expect(cUpdate).not.toHaveBeenCalled()
-    expect(host.querySelector('[aria-label="Edit channel"]')).toBeNull()
+    expect(host.querySelector('[role="dialog"][aria-labelledby="edit-channel-title"]')).toBeNull()
     expect(host.textContent).toContain('News 1')
     expect(host.textContent).not.toContain('Discarded')
   })
@@ -211,7 +211,7 @@ describe('Channel owner edit', () => {
   it('all edit controls are named', async () => {
     await openEditDialog()
     const unnamed = Array.from(
-      host.querySelector('[aria-label="Edit channel"]')!.querySelectorAll('button'),
+      host.querySelector('[role="dialog"][aria-labelledby="edit-channel-title"]')!.querySelectorAll('button'),
     ).filter((b) => !(b.getAttribute('aria-label') || (b as HTMLElement).textContent!.trim()))
     expect(unnamed).toEqual([])
     expect(host.querySelector('#channel-edit-name')).not.toBeNull()

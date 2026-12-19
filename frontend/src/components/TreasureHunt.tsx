@@ -104,7 +104,7 @@ export function TreasureHunt({
           <p className="text-[11px] leading-snug">
             <span className="font-bold text-primary">Clue {next + 1}:</span> {hunt.clues[next].t}
           </p>
-          <p className="text-[10px] opacity-60 mt-1">within {hunt.clues[next].r} m to unlock</p>
+          <p className="text-[11px] opacity-60 mt-1">within {hunt.clues[next].r} m to unlock</p>
         </div>
       )}
 

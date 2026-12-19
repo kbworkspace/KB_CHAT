@@ -193,7 +193,7 @@ export function getAccentVars(color: string): Record<string, string> {
   const P = ACCENT_HUES[color] || ACCENT_HUES.violet
   const rot = (h: number, d: number) => (h + d + 360) % 360
   const S = { h: rot(P.h, 28), s: P.s, l: Math.min(P.l + 6, 74) }
-  const T = { h: rot(P.h, 56), s: P.s, l: Math.min(P.l + 12, 82) }
+  const T = { h: rot(P.h, 56), s: P.s, l: Math.max(70, Math.min(P.l + 12, 82)) }
   const C = { h: rot(P.h, 180), s: P.s, l: P.l }
   const Pi = { h: rot(P.h, 300), s: P.s, l: P.l }
   const tri = (c: AccentHsl) => `${c.h} ${c.s}% ${c.l}%`
@@ -212,11 +212,11 @@ export function getAccentVars(color: string): Record<string, string> {
     '--cyan-rgb': rgb(C),
     '--pink': hsl(Pi),
     '--pink-rgb': rgb(Pi),
-    '--accent-glow': hsla(P, 0.4),
-    '--accent-subtle': hsla(P, 0.1),
-    '--border-accent': hsla(P, 0.25),
-    '--cyan-glow': hsla(C, 0.35),
-    '--pink-glow': hsla(Pi, 0.3),
+    '--accent-glow': hsla(P, 0.2),
+    '--accent-subtle': hsla(P, 0.09),
+    '--border-accent': hsla(P, 0.3),
+    '--cyan-glow': hsla(C, 0.18),
+    '--pink-glow': hsla(Pi, 0.16),
     // Readable text on top of the accent (white, or near-black for light accents like gold).
     '--accent-contrast': luminance(hslToRgb(P.h, P.s, P.l)) > 0.35 ? '#1a1204' : '#ffffff',
   }

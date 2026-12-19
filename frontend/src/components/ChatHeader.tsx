@@ -75,7 +75,7 @@ export function ChatHeader({
         : ''
 
   return (
-    <div className="chat-header" style={{ background: 'rgba(6,6,14,0.92)', backdropFilter: 'blur(40px) saturate(200%)', WebkitBackdropFilter: 'blur(40px) saturate(200%)', borderBottom: '1px solid rgba(255,255,255,0.06)', boxShadow: '0 4px 24px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.04)' }}>
+    <header className="chat-header">
       {/* Back button - mobile only */}
       {onBack && (
         <button onClick={onBack} className="chat-header-back" aria-label="Back" title="Back">
@@ -162,6 +162,6 @@ export function ChatHeader({
           )}
         </div>
       </div>
-    </div>
+    </header>
   )
 }

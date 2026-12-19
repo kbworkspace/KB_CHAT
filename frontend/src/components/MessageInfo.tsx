@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { X, Check, CheckCheck } from 'lucide-react'
 import { msgApi } from '../services/api'
-import { useEscapeKey } from '../hooks/useDismiss'
+import { useEscapeKey, useFocusTrap } from '../hooks/useDismiss'
 
 interface ReceiptUser {
   user_id: number
@@ -14,7 +14,9 @@ interface ReceiptUser {
 export function MessageInfo({ msgId, onClose }: { msgId: number; onClose: () => void }) {
   const [data, setData] = useState<{ read: ReceiptUser[]; delivered: ReceiptUser[]; sent: ReceiptUser[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
   useEscapeKey(onClose)
+  useFocusTrap(dialogRef)
 
   useEffect(() => {
     let live = true
@@ -56,10 +58,10 @@ export function MessageInfo({ msgId, onClose }: { msgId: number; onClose: () => 
 
   return (
     <div className="fixed inset-0 z-[90] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label="Message info" className="bg-card rounded-2xl shadow-2xl max-w-xs w-full p-4 space-y-4 max-h-[80vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+      <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="message-info-title" className="bg-card rounded-2xl shadow-2xl max-w-xs w-full p-4 space-y-4 max-h-[80vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between">
-          <p className="text-sm font-semibold">Message info</p>
-          <button onClick={onClose} className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-muted" aria-label="Close">
+          <h2 id="message-info-title" className="text-base font-semibold">Message info</h2>
+          <button onClick={onClose} className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-muted" aria-label="Close message info">
             <X className="w-4 h-4" />
           </button>
         </div>

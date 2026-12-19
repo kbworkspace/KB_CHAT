@@ -668,7 +668,7 @@ export default function AdminPage() {
                     }`}
                   >
                     {busy === `udel${u.id}` ? (
-                      <span className="text-[10px] font-bold">…</span>
+                      <span className="text-[11px] font-bold">…</span>
                     ) : (
                       <UserMinus className="w-3.5 h-3.5" aria-hidden="true" />
                     )}

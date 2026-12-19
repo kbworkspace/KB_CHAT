@@ -3,16 +3,17 @@ import { useAuthStore } from '../store/auth'
 import { uploadApi, usersApi } from '../services/api'
 import { X, Camera, QrCode, Trash2, Eye, BadgeCheck, LogOut, AtSign } from 'lucide-react'
 import { initials } from '../utils/format'
+import { displayAbout } from '../utils/aboutText'
 import { totalXp, sentCount, levelFor } from '../utils/levels'
 import QRProfile from './QRProfile'
-import { useEscapeKey } from '../hooks/useDismiss'
+import { useEscapeKey, useFocusTrap } from '../hooks/useDismiss'
 
 const ABOUT_MAX = 140
 
 export function ProfilePanel({ onClose }: { onClose:()=>void }) {
   const { user, setUser, logout } = useAuthStore()
   const [displayName, setDisplayName]=useState(user?.display_name || '')
-  const [about, setAbout]=useState(user?.about || '')
+  const [about, setAbout]=useState(displayAbout(user?.about))
   const [saving, setSaving]=useState(false)
   const [uploading, setUploading]=useState(false)
   const [msg, setMsg]=useState<string | null>(null)
@@ -37,7 +38,9 @@ export function ProfilePanel({ onClose }: { onClose:()=>void }) {
   const [fit, setFit]=useState<'cover'|'contain'>('cover')
   const [removing, setRemoving]=useState(false)
   const avatarInputRef = useRef<HTMLInputElement>(null)
+  const previewRef = useRef<HTMLDivElement>(null)
   useEscapeKey(() => setShowPreview(false), showPreview)
+  useFocusTrap(previewRef, showPreview)
 
   const handleSave=async ()=>{
     setSaving(true)
@@ -105,7 +108,7 @@ export function ProfilePanel({ onClose }: { onClose:()=>void }) {
 
   if (!user) return null
   const avatarSrc = preview || user.avatar_url
-  const dirty = displayName !== (user.display_name || '') || about !== (user.about || '')
+  const dirty = displayName !== (user.display_name || '') || about !== displayAbout(user.about)
   const verified = (user as any).email_verified
   return (
     <div className="h-full flex flex-col bg-card">
@@ -242,9 +245,9 @@ export function ProfilePanel({ onClose }: { onClose:()=>void }) {
 
       {showPreview && avatarSrc && (
         <div className="fixed inset-0 z-[90] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={()=> setShowPreview(false)}>
-          <div role="dialog" aria-modal="true" aria-label="Photo preview" className="relative bg-card rounded-2xl overflow-hidden shadow-2xl max-w-sm w-full max-h-[90vh] overflow-y-auto" onClick={e=> e.stopPropagation()}>
+          <div ref={previewRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="photo-preview-title" className="relative bg-card rounded-2xl overflow-hidden shadow-2xl max-w-sm w-full max-h-[90vh] overflow-y-auto" onClick={e=> e.stopPropagation()}>
             <div className="p-3 border-b flex items-center justify-between">
-              <span className="text-sm font-medium">Photo preview</span>
+              <h2 id="photo-preview-title" className="text-base font-semibold">Photo preview</h2>
               <button aria-label="Close photo preview" onClick={()=> setShowPreview(false)} className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-muted"><X className="w-4 h-4"/></button>
             </div>
             <div className="p-4 flex items-center justify-center bg-muted/30">

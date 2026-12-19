@@ -104,7 +104,7 @@ export function ThemePicker({ onClose }: { onClose: () => void }) {
                     <div className="w-8 h-8 rounded-full flex items-center justify-center text-base">{theme.icon}</div>
                     <div className="text-left">
                       <p className="text-xs font-medium">{theme.name}</p>
-                      <p className="text-[10px] text-muted-foreground">{theme.description}</p>
+                      <p className="text-[11px] text-muted-foreground">{theme.description}</p>
                     </div>
                   </div>
                   {/* Mini bubbles */}

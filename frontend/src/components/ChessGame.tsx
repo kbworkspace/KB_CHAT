@@ -397,7 +397,7 @@ export function ChessGame({
           </span>
         )}
       </div>
-      <p className="text-[10px] opacity-60 mt-1">White moves first · promotions auto-queen</p>
+      <p className="text-[11px] opacity-60 mt-1">White moves first · promotions auto-queen</p>
     </div>
   )
 }

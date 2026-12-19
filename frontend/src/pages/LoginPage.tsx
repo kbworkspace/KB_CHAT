@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { startAuthentication } from '@simplewebauthn/browser'
 import { passkeyApi } from '../services/api'
+import { usePrefersReducedMotion } from '../hooks/useMediaQuery'
 
 type Particle = { left: string; size: number; duration: string; delay: string; color: string; bottom: string }
 type DemoMsg = { id: number; from: 'them' | 'me'; text: string; likes: number; liked: boolean }
@@ -72,7 +73,8 @@ function DemoChat({ idPrefix }: { idPrefix: string }) {
               type="button"
               onClick={() => toggleLike(m.id)}
               aria-label={m.liked ? 'Unlike message' : 'Like message'}
-              className={`auth-react-bar absolute -bottom-2.5 ${m.from === 'me' ? 'left-2' : 'right-2'} flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold shadow-lg ${m.liked ? 'bg-pink-500 text-white' : 'bg-black/60 text-white/80 border border-white/15'}`}
+              aria-pressed={m.liked}
+              className={`auth-react-bar absolute -bottom-5 ${m.from === 'me' ? 'left-2' : 'right-2'} min-w-[44px] min-h-[44px] flex items-center justify-center gap-1 px-2 rounded-full text-[11px] font-bold shadow-lg ${m.liked ? 'bg-pink-500 text-white' : 'bg-black/60 text-white/80 border border-white/15'}`}
             >
               <Heart key={`${m.id}-${m.liked}`} className={`w-3 h-3 auth-like-pop ${m.liked ? 'fill-current' : ''}`} />
               {m.likes > 0 && m.likes}
@@ -92,13 +94,13 @@ function DemoChat({ idPrefix }: { idPrefix: string }) {
           onKeyDown={e => { if (e.key === 'Enter') send() }}
           placeholder="Type here, hit Enter…"
           aria-label="Try the live demo chat"
-          className="flex-1 min-w-0 bg-white/10 border border-white/15 rounded-full px-4 py-2 text-[13px] text-white placeholder:text-white/40 outline-none focus:border-cyan-300/60 focus:bg-white/15 transition-colors"
+          className="flex-1 min-w-0 min-h-[44px] bg-white/10 border border-white/15 rounded-full px-4 py-2 text-base text-white placeholder:text-white/60 outline-none focus:border-cyan-300/60 focus:bg-white/15 transition-colors"
         />
         <button
           type="button"
           onClick={send}
           aria-label="Send demo message"
-          className="w-9 h-9 shrink-0 rounded-full kryzen-accent-gradient flex items-center justify-center text-white shadow-lg hover:scale-110 active:scale-90 transition-transform"
+          className="w-11 h-11 shrink-0 rounded-full kryzen-accent-gradient flex items-center justify-center text-white shadow-lg active:scale-95 transition-transform"
         >
           <Send className="w-4 h-4" />
         </button>
@@ -123,6 +125,7 @@ export default function LoginPage() {
   const [glow, setGlow] = useState({ x: 50, y: 28 })
   const [tilt, setTilt] = useState({ rx: 0, ry: 0, active: false })
   const [mag, setMag] = useState({ x: 0, y: 0 })
+  const reducedMotion = usePrefersReducedMotion()
   const { login, loading, setToken, setUser } = useAuthStore()
   const nav = useNavigate()
 
@@ -131,6 +134,7 @@ export default function LoginPage() {
   const [chars, setChars] = useState(TYPE_WORDS[0].length)
   const [deleting, setDeleting] = useState(true)
   useEffect(() => {
+    if (reducedMotion) return
     const word = TYPE_WORDS[wordIdx % TYPE_WORDS.length]
     let delay = deleting ? 32 : 65
     if (!deleting && chars === word.length) delay = 1700
@@ -145,11 +149,11 @@ export default function LoginPage() {
       setChars(c => c + (deleting ? -1 : 1))
     }, delay)
     return () => clearTimeout(t)
-  }, [chars, deleting, wordIdx])
-  const typed = TYPE_WORDS[wordIdx % TYPE_WORDS.length].slice(0, chars)
+  }, [chars, deleting, wordIdx, reducedMotion])
+  const typed = reducedMotion ? TYPE_WORDS[0] : TYPE_WORDS[wordIdx % TYPE_WORDS.length].slice(0, chars)
 
   const particles = useMemo<Particle[]>(
-    () =>
+    () => reducedMotion ? [] :
       Array.from({ length: 26 }, (_, i) => ({
         left: `${(i * 37.7 + 11) % 100}%`,
         bottom: `${(i * 23.3) % 40}%`,
@@ -158,7 +162,7 @@ export default function LoginPage() {
         delay: `${(i * 0.7) % 8}s`,
         color: i % 3 === 0 ? '#a78bfa' : i % 3 === 1 ? '#67e8f9' : '#f9a8d4',
       })),
-    []
+    [reducedMotion]
   )
 
   const isDeactivatedErr = (err: any) => err?.response?.status === 403
@@ -265,29 +269,32 @@ export default function LoginPage() {
   }
 
   const onTilt = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (reducedMotion) return
     const r = e.currentTarget.getBoundingClientRect()
     const px = (e.clientX - r.left) / r.width - 0.5
     const py = (e.clientY - r.top) / r.height - 0.5
     setTilt({ rx: -py * 7, ry: px * 9, active: true })
   }
   const onMag = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (reducedMotion) return
     const r = e.currentTarget.getBoundingClientRect()
     setMag({ x: ((e.clientX - r.left) / r.width - 0.5) * 8, y: ((e.clientY - r.top) / r.height - 0.5) * 6 })
   }
 
   return (
-    <div
+    <main
       className="auth-stage min-h-screen relative overflow-hidden flex flex-col lg:flex-row"
       style={{ ['--mx' as any]: `${glow.x}%`, ['--my' as any]: `${glow.y}%` } as React.CSSProperties}
       onMouseMove={(e) => {
+        if (reducedMotion) return
         const r = e.currentTarget.getBoundingClientRect()
         setGlow({ x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100 })
       }}
     >
-      <div className="auth-grid-overlay" />
-      <div className="auth-orb auth-orb-a" />
-      <div className="auth-orb auth-orb-b" />
-      <div className="auth-orb auth-orb-c" />
+      <div className="auth-grid-overlay" aria-hidden="true" />
+      <div className="auth-orb auth-orb-a" aria-hidden="true" />
+      <div className="auth-orb auth-orb-b" aria-hidden="true" />
+      <div className="auth-orb auth-orb-c" aria-hidden="true" />
       {particles.map((p, i) => (
         <span
           key={i}
@@ -317,8 +324,8 @@ export default function LoginPage() {
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-primary text-[11px] font-semibold tracking-wide">
               <Sparkles className="w-3 h-3" /> WELCOME BACK
             </span>
-            <h1 className="mt-3 text-4xl font-extrabold tracking-tight leading-[1.05] min-h-[5.2rem]">
-              Sign in to<br /><span className="auth-gradient-word">{typed}</span><span className="auth-caret" />
+            <h1 aria-label="Sign in to your universe" className="mt-3 text-4xl font-extrabold tracking-tight leading-[1.05] min-h-[5.2rem]">
+              <span aria-hidden="true">Sign in to<br /><span className="auth-gradient-word">{typed}</span>{!reducedMotion && <span className="auth-caret" />}</span>
             </h1>
             <p className="text-muted-foreground mt-2 text-sm">Pick up every conversation right where you left it.</p>
           </div>
@@ -369,7 +376,7 @@ export default function LoginPage() {
                 <div>
                   <div className="flex items-center justify-between">
                     <label htmlFor="login-password" className="text-[13px] font-semibold text-muted-foreground">Password</label>
-                    <Link to="/forgot-password" className="text-sm text-primary hover:underline font-medium px-2 py-2 -mr-2">Forgot?</Link>
+                    <Link to="/forgot-password" className="min-h-[44px] inline-flex items-center text-sm text-primary hover:underline font-medium px-2 py-2 -mr-2">Forgot?</Link>
                   </div>
                   <div className="auth-field auth-input mt-1.5 flex items-center gap-2.5 px-4 min-w-0 max-w-full overflow-hidden">
                     <Lock className="w-4 h-4 text-muted-foreground shrink-0" />
@@ -387,7 +394,7 @@ export default function LoginPage() {
                       type="button"
                       onClick={() => setShow(!show)}
                       aria-label={show ? 'Hide password' : 'Show password'}
-                      className="w-10 h-10 shrink-0 flex items-center justify-center text-muted-foreground hover:text-foreground transition-all"
+                      className="w-11 h-11 shrink-0 flex items-center justify-center text-muted-foreground hover:text-foreground transition-all"
                     >
                       {show ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -428,7 +435,7 @@ export default function LoginPage() {
                   <button disabled={verifyBusy} className="auth-submit-btn w-full py-3 mt-3 rounded-xl text-white font-semibold disabled:opacity-50">
                     {verifyBusy ? 'Verifying...' : 'Verify & sign in'}
                   </button>
-                  <button type="button" disabled={verifyBusy} onClick={handleResend} className="mt-1 min-h-[40px] px-2 -ml-2 text-sm text-primary hover:underline font-medium disabled:opacity-50">
+                  <button type="button" disabled={verifyBusy} onClick={handleResend} className="mt-1 min-h-[44px] px-2 -ml-2 text-sm text-primary hover:underline font-medium disabled:opacity-50">
                     Resend code
                   </button>
                 </form>
@@ -473,7 +480,7 @@ export default function LoginPage() {
           </div>
 
           <p className="auth-form-entrance text-sm text-center text-muted-foreground mt-5">
-            New to Kryzen? <Link to="/signup" className="text-primary font-bold hover:underline">Create an account</Link>
+            New to Kryzen? <Link to="/signup" className="inline-flex min-h-[44px] items-center px-1 text-primary font-bold hover:underline">Create an account</Link>
           </p>
           <div className="auth-form-entrance mt-4 flex items-center justify-center gap-4 text-[11px] text-muted-foreground">
             <span className="flex items-center gap-1"><ShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> Encrypted</span>
@@ -484,11 +491,11 @@ export default function LoginPage() {
       </div>
 
       {/* ── Right: animated showcase (desktop) ─────── */}
-      <div className="hidden lg:flex flex-1 items-center justify-center p-10 relative overflow-hidden">
-        <div className="absolute inset-0 kryzen-accent-cover opacity-80" />
-        <div className="auth-mesh-bg" />
-        <div className="auth-marquee-ring absolute w-[560px] h-[560px] rounded-full opacity-20 blur-sm" />
-        <div className="auth-spin-slow absolute w-[440px] h-[440px] rounded-full border border-dashed border-white/20" />
+      <section aria-label="Kryzen preview" className="hidden lg:flex flex-1 items-center justify-center p-10 relative overflow-hidden">
+        <div className="absolute inset-0 kryzen-accent-cover opacity-55" aria-hidden="true" />
+        <div className="auth-mesh-bg" aria-hidden="true" />
+        <div className="auth-marquee-ring absolute w-[560px] h-[560px] rounded-full opacity-10 blur-sm" aria-hidden="true" />
+        <div className="auth-spin-slow absolute w-[440px] h-[440px] rounded-full border border-dashed border-white/10" aria-hidden="true" />
 
         <div className="relative w-full max-w-md text-white my-auto">
           <div className="auth-showcase-bubble auth-float-slow auth-bubble-hover rounded-3xl p-4 bg-white/10 border border-white/15 backdrop-blur-xl shadow-2xl" style={{ animationDelay: '0.1s' }}>
@@ -532,7 +539,7 @@ export default function LoginPage() {
             </div>
           </div>
         </div>
-      </div>
-    </div>
+      </section>
+    </main>
   )
 }

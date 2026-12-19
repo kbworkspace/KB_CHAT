@@ -183,7 +183,7 @@ export function Leaderboard({ onClose }: { onClose: () => void }) {
                   <div className="w-12 h-12 rounded-xl flex items-center justify-center text-lg font-bold" style={{ background: 'rgba(var(--accent-rgb), 0.15)', color: 'var(--accent-primary)' }}>
                     {String(item.val).padStart(2, '0')}
                   </div>
-                  <p className="text-[10px] text-muted-foreground mt-1">{item.label}</p>
+                  <p className="text-[11px] text-muted-foreground mt-1">{item.label}</p>
                 </div>
               ))}
             </div>
@@ -253,7 +253,7 @@ export function Leaderboard({ onClose }: { onClose: () => void }) {
                   </div>
                   <Medal className="w-5 h-5 text-gray-300 mb-1" />
                   <p className="text-xs font-medium text-center max-w-[70px] truncate">{data.users[1]?.display_name || data.users[1]?.username}</p>
-                  <p className="text-[10px] text-primary font-bold">{data.users[1]?.message_count}</p>
+                  <p className="text-[11px] text-primary font-bold">{data.users[1]?.message_count}</p>
                 </div>
                 {/* 1st place */}
                 <div className="flex flex-col items-center">
@@ -267,7 +267,7 @@ export function Leaderboard({ onClose }: { onClose: () => void }) {
                   </div>
                   <Crown className="w-6 h-6 text-yellow-500 mb-1" />
                   <p className="text-xs font-medium text-center max-w-[70px] truncate">{data.users[0]?.display_name || data.users[0]?.username}</p>
-                  <p className="text-[10px] text-primary font-bold">{data.users[0]?.message_count}</p>
+                  <p className="text-[11px] text-primary font-bold">{data.users[0]?.message_count}</p>
                 </div>
                 {/* 3rd place */}
                 <div className="flex flex-col items-center">
@@ -276,7 +276,7 @@ export function Leaderboard({ onClose }: { onClose: () => void }) {
                   </div>
                   <Medal className="w-5 h-5 text-amber-600 mb-1" />
                   <p className="text-xs font-medium text-center max-w-[70px] truncate">{data.users[2]?.display_name || data.users[2]?.username}</p>
-                  <p className="text-[10px] text-primary font-bold">{data.users[2]?.message_count}</p>
+                  <p className="text-[11px] text-primary font-bold">{data.users[2]?.message_count}</p>
                 </div>
               </div>
             )}
@@ -297,7 +297,7 @@ export function Leaderboard({ onClose }: { onClose: () => void }) {
                     <Flame className="w-3 h-3 text-orange-500" />
                     <span className="text-sm font-bold text-primary">{u.message_count}</span>
                   </div>
-                  <p className="text-[10px] text-muted-foreground">msgs</p>
+                  <p className="text-[11px] text-muted-foreground">msgs</p>
                 </div>
                 {u.is_online && <div className="w-2 h-2 rounded-full bg-green-500 shrink-0" />}
               </div>

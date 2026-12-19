@@ -160,6 +160,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
         onClick={() => setViewOnce(v => !v)}
         className="composer-action-btn"
         aria-label="View once"
+        aria-pressed={viewOnce}
         title={viewOnce ? 'View-once ON: message deletes after first view' : 'Send as view-once'}
         style={viewOnce ? { color: 'var(--accent-secondary)', background: 'var(--accent-subtle)' } : undefined}
       >
@@ -171,6 +172,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
         onClick={() => setPassport(v => !v)}
         className="composer-action-btn"
         aria-label="Passport message"
+        aria-pressed={passport}
         title={passport ? 'Passport ON: each hand forwards it exactly once' : 'Send as passport (forward-once chain)'}
         style={passport ? { color: 'var(--accent-secondary)', background: 'var(--accent-subtle)' } : undefined}
       >
@@ -183,6 +185,8 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
             onClick={() => { setShowEffects(v => !v); setShowMedia(false); setShowGames(false); setShowLive(false) }}
           className="composer-action-btn"
           aria-label="Send with effect"
+          aria-pressed={!!effect}
+          aria-expanded={showEffects}
           title={effect ? `Effect: ${effect} (tap to change)` : 'Send with effect'}
           style={effect ? { color: 'var(--accent-secondary)', background: 'var(--accent-subtle)' } : undefined}
         >
@@ -193,7 +197,8 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
           <div className="fixed left-1/2 -translate-x-1/2 bottom-40 z-40 w-52 max-w-[calc(100vw-24px)] rounded-2xl border bg-card p-1.5 shadow-xl">
             <button
               onClick={() => { setEffect(null); setShowEffects(false); setShowMore(false) }}
-              className={`w-full text-left px-3 py-2 rounded-xl text-sm hover:bg-muted flex items-center gap-2 ${!effect ? 'text-primary font-medium' : ''}`}
+              aria-pressed={!effect}
+              className={`w-full min-h-[44px] text-left px-3 py-2 rounded-xl text-sm hover:bg-muted flex items-center gap-2 ${!effect ? 'text-primary font-medium' : ''}`}
             >
               <span className="w-5 text-center">🚫</span> None
             </button>
@@ -201,7 +206,8 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
               <button
                 key={o.kind}
                 onClick={() => { setEffect(o.kind); setShowEffects(false); setShowMore(false) }}
-                className={`w-full text-left px-3 py-2 rounded-xl text-sm hover:bg-muted flex items-center gap-2 ${effect === o.kind ? 'text-primary font-medium' : ''}`}
+                aria-pressed={effect === o.kind}
+                className={`w-full min-h-[44px] text-left px-3 py-2 rounded-xl text-sm hover:bg-muted flex items-center gap-2 ${effect === o.kind ? 'text-primary font-medium' : ''}`}
               >
                 <span className="w-5 text-center text-base">{o.emoji}</span> {o.label}
               </button>
@@ -318,12 +324,13 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
                     onChange={(e) => setWatchUrl(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); sendWatchRoom() } }}
                     placeholder="YouTube / mp4 link…"
+                    aria-label="Watch together video link"
                     inputMode="url"
-                    className="flex-1 min-w-0 px-2.5 py-2 rounded-xl bg-muted text-sm outline-none"
+                    className="flex-1 min-w-0 min-h-[44px] px-2.5 py-2 rounded-xl bg-muted text-base outline-none"
                   />
                   <button
                     onClick={sendWatchRoom}
-                    className="px-3 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-bold shrink-0"
+                    className="min-h-[44px] px-3 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-bold shrink-0"
                   >
                     Start
                   </button>
@@ -343,6 +350,8 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
           onClick={() => { setShowLive(v => !v); setShowMedia(false); setShowEffects(false); setShowGames(false) }}
           className="composer-action-btn"
           aria-label="Share live location"
+          aria-pressed={sharingLive}
+          aria-expanded={showLive}
           title="Share live location (updates in real time)"
           style={sharingLive ? { color: 'var(--accent-secondary)', background: 'var(--accent-subtle)' } : undefined}
         >
@@ -712,7 +721,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
   }
 
   return (
-    <div className="composer-wrapper relative z-20" style={{ background: 'rgba(6,6,14,0.97)', backdropFilter: 'blur(40px) saturate(200%)', WebkitBackdropFilter: 'blur(40px) saturate(200%)', borderTop: '1px solid rgba(255,255,255,0.05)', boxShadow: '0 -4px 24px rgba(0,0,0,0.4)' }}>
+    <div className="composer-wrapper relative z-20">
       {/* Reply preview */}
       {replyTo && (
         <div className="composer-reply-preview">
@@ -734,7 +743,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
           </div>
           <div className="flex justify-between items-center text-[11px] mt-1" style={{ color: 'var(--text-secondary)' }}>
             <span>Uploading {progress}%</span>
-            <button onClick={() => abortRef.current?.abort()} className="font-medium px-2 min-h-[40px]" style={{ color: 'var(--error)' }}>Cancel</button>
+            <button onClick={() => abortRef.current?.abort()} className="font-medium px-2 min-h-[44px]" style={{ color: 'var(--error)' }}>Cancel</button>
           </div>
         </div>
       )}
@@ -743,7 +752,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
       {uploadError && (
         <div className="composer-upload-error" role="alert">
           <span>{uploadError}</span>
-          <button onClick={() => setUploadError(null)} className="font-medium underline px-2 min-h-[40px]">Dismiss</button>
+          <button onClick={() => setUploadError(null)} className="font-medium underline px-2 min-h-[44px]">Dismiss</button>
         </div>
       )}
 
@@ -751,7 +760,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
       {canUndoRewrite && !uploading && (
         <div className="composer-upload-error" style={{ borderColor: 'var(--accent-subtle)' }}>
           <span>✨ Rewritten with AI</span>
-          <button onClick={undoRewrite} className="font-medium underline flex items-center gap-1 px-2 min-h-[40px]">
+          <button onClick={undoRewrite} className="font-medium underline flex items-center gap-1 px-2 min-h-[44px]">
             <Undo2 className="w-3 h-3" /> Undo
           </button>
         </div>
@@ -768,7 +777,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
         />
       )}
       {showMore && (
-        <div data-testid="more-actions-sheet" role="menu" aria-label="More actions" className="absolute bottom-full left-2 right-2 z-30 mb-2 rounded-2xl border bg-card p-2 shadow-xl flex flex-wrap items-stretch gap-1">
+        <div data-testid="more-actions-sheet" aria-label="More actions" className="absolute bottom-full left-2 right-2 z-30 mb-2 rounded-2xl border bg-card p-2 shadow-xl flex flex-wrap items-stretch gap-1">
           <span className="w-full px-2 pt-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">More actions</span>
           {renderExtras()}
         </div>
@@ -814,7 +823,6 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
           onClick={() => { setShowMore(v => !v); setShowMedia(false); closeSubPopups() }}
           className="composer-action-btn"
           aria-label="More actions"
-          aria-haspopup="menu"
           aria-expanded={showMore}
           title="More actions"
           style={(viewOnce || passport || effect || sharingLive) ? { color: 'var(--accent-secondary)', background: 'var(--accent-subtle)' } : undefined}

@@ -4,6 +4,7 @@ import { Search, X, ArrowLeft, User, MessageSquare, Users } from 'lucide-react'
 import { useChatStore } from '../store/chat'
 import { usersApi, msgApi } from '../services/api'
 import { useDebounce } from '../hooks/useDebounce'
+import { useFocusTrap } from '../hooks/useDismiss'
 import { prettyPreview } from '../utils/messageEffects'
 
 type Person = {
@@ -47,6 +48,8 @@ export function GlobalSearch({ open, onClose, onOpenConversation }: {
   const [retryTick, setRetryTick] = useState(0)
   const debounced = useDebounce(query.trim(), 350)
   const inputRef = useRef<HTMLInputElement>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useFocusTrap(dialogRef, open)
   const seq = useRef(0)
   const conversations = useChatStore((s: any) => s.conversations)
 
@@ -143,7 +146,7 @@ export function GlobalSearch({ open, onClose, onOpenConversation }: {
   }
 
   return (
-    <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="Global search">
+    <div ref={dialogRef} tabIndex={-1} className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="Global search">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} aria-hidden="true" />
       <div className="relative mx-auto mt-0 sm:mt-[10vh] w-full sm:max-w-lg h-full sm:h-auto sm:max-h-[75vh] bg-card sm:rounded-2xl border-0 sm:border border-border flex flex-col overflow-hidden">
         <div className="flex items-center gap-2.5 px-4 py-3 border-b border-border">
@@ -179,7 +182,7 @@ export function GlobalSearch({ open, onClose, onOpenConversation }: {
             }}
             placeholder="Search people, messages, chats…"
             autoComplete="off"
-            className="flex-1 min-w-0 bg-transparent outline-none text-[15px] py-2"
+            className="flex-1 min-w-0 min-h-[44px] bg-transparent outline-none text-base py-2"
           />
           {query ? (
             <button

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { shouldDismissSwipe, useEscapeKey } from '../hooks/useDismiss'
+import { shouldDismissSwipe, useEscapeKey, useFocusTrap } from '../hooks/useDismiss'
 
 interface BottomSheetProps {
   open: boolean
@@ -12,22 +12,8 @@ export function BottomSheet({ open, onClose, title, children }: BottomSheetProps
   const sheetRef = useRef<HTMLDivElement>(null)
   const gesture = useRef<{ y: number; t: number } | null>(null)
   const historyPushed = useRef(false)
-  const closeRef = useRef<HTMLButtonElement>(null)
-
   useEscapeKey(onClose, open)
-
-  // Move focus into the sheet when it opens (screen-reader/keyboard users
-  // land on the dismiss control, not behind the overlay).
-  useEffect(() => {
-    if (open) {
-      const t = setTimeout(() => {
-        try {
-          closeRef.current?.focus()
-        } catch {}
-      }, 60)
-      return () => clearTimeout(t)
-    }
-  }, [open])
+  useFocusTrap(sheetRef, open)
 
   useEffect(()=>{
     if (open) {
@@ -86,6 +72,8 @@ export function BottomSheet({ open, onClose, title, children }: BottomSheetProps
       <div className={`bottom-sheet-overlay ${open ? 'open' : ''}`} onClick={onClose} />
       <div
         ref={sheetRef}
+        tabIndex={-1}
+        aria-hidden={!open}
         className={`bottom-sheet ${open ? 'open' : ''}`}
         role="dialog"
         aria-modal="true"
@@ -97,7 +85,7 @@ export function BottomSheet({ open, onClose, title, children }: BottomSheetProps
         {title && (
           <div data-sheet-chrome className="flex items-center justify-between px-4 py-3 border-b border-border">
             <h3 className="font-semibold text-sm">{title}</h3>
-            <button ref={closeRef} onClick={onClose} aria-label="Close" className="text-sm text-muted-foreground px-2 min-h-[44px] min-w-[44px] flex items-center justify-center">Done</button>
+            <button onClick={onClose} aria-label="Close" className="text-sm text-muted-foreground px-2 min-h-[44px] min-w-[44px] flex items-center justify-center">Done</button>
           </div>
         )}
         <div className="px-2 py-2">
@@ -118,7 +106,7 @@ export function BottomSheetAction({ icon, label, onClick, destructive }: {
   return (
     <button
       onClick={onClick}
-      className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium active:bg-muted transition-colors ${destructive ? 'text-destructive' : ''}`}
+      className={`w-full min-h-[48px] flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium active:bg-muted transition-colors ${destructive ? 'text-destructive' : ''}`}
     >
       {icon && <span className="w-5 h-5 flex items-center justify-center">{icon}</span>}
       {label}

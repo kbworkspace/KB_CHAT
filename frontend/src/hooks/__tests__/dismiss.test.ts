@@ -8,7 +8,9 @@ import { createRoot, type Root } from 'react-dom/client'
 import React from 'react'
 import {
   exceedsTolerance,
+  getFocusableElements,
   shouldDismissSwipe,
+  useFocusTrap,
   useLongPress,
 } from '../useDismiss'
 
@@ -135,5 +137,77 @@ describe('useLongPress', () => {
     fire(el, 'pointerup')
     fire(el, 'click')
     expect(onParentClick).toHaveBeenCalledTimes(1)
+  })
+})
+
+
+describe('useFocusTrap', () => {
+  let host: HTMLDivElement
+  let root: Root
+
+  function Dialog({ open }: { open: boolean }) {
+    const ref = React.useRef<HTMLDivElement>(null)
+    useFocusTrap(ref, open)
+    if (!open) return null
+    return React.createElement(
+      'div',
+      { ref, tabIndex: -1, role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Test dialog' },
+      React.createElement('button', { id: 'first' }, 'First'),
+      React.createElement('button', { id: 'disabled', disabled: true }, 'Disabled'),
+      React.createElement('button', { id: 'last' }, 'Last'),
+    )
+  }
+
+  beforeEach(() => {
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    root = createRoot(host)
+  })
+
+  afterEach(() => {
+    act(() => root.unmount())
+    host.remove()
+  })
+
+  it('moves focus inside, wraps Tab both ways, and restores the opener', () => {
+    const renderWithOpener = (open: boolean) =>
+      React.createElement(
+        React.Fragment,
+        null,
+        React.createElement('button', { id: 'opener' }, 'Open'),
+        React.createElement(Dialog, { open }),
+      )
+    act(() => {
+      root.render(renderWithOpener(false))
+    })
+    const opener = host.querySelector('#opener') as HTMLButtonElement
+    opener.focus()
+
+    act(() => {
+      root.render(renderWithOpener(true))
+    })
+    const first = host.querySelector('#first') as HTMLButtonElement
+    const last = host.querySelector('#last') as HTMLButtonElement
+    expect(document.activeElement).toBe(first)
+    expect(getFocusableElements(host.querySelector('[role="dialog"]') as HTMLElement)).toEqual([
+      first,
+      last,
+    ])
+
+    last.focus()
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }),
+    )
+    expect(document.activeElement).toBe(first)
+
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }),
+    )
+    expect(document.activeElement).toBe(last)
+
+    act(() => {
+      root.render(renderWithOpener(false))
+    })
+    expect(document.activeElement).toBe(opener)
   })
 })

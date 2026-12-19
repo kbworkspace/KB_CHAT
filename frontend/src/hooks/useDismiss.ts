@@ -120,3 +120,98 @@ export function useLongPress({ threshold = 500, tolerance = 10, onLongPress }: L
     } as const,
   }
 }
+
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'textarea:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'audio[controls]',
+  'video[controls]',
+  '[contenteditable="true"]',
+  '[tabindex]:not([tabindex="-1"])',
+].join(',')
+
+/** Focusable descendants in DOM order, excluding hidden/disabled controls. */
+export function getFocusableElements(container: HTMLElement): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter((el) => {
+    if (el.tabIndex < 0) return false
+    if ((el as HTMLButtonElement).disabled) return false
+    if (el.closest('[hidden], [aria-hidden="true"]')) return false
+    const style = window.getComputedStyle(el)
+    return style.display !== 'none' && style.visibility !== 'hidden'
+  })
+}
+
+const focusTrapStack: object[] = []
+
+/**
+ * Modal focus management: move focus inside on open, keep Tab/Shift+Tab
+ * within the topmost dialog, and restore focus to the opener on close.
+ * Existing autofocus inside the dialog is respected.
+ */
+export function useFocusTrap(
+  containerRef: React.RefObject<HTMLElement | null>,
+  active = true,
+  initialFocus: 'first' | 'container' | React.RefObject<HTMLElement | null> = 'first',
+) {
+  useEffect(() => {
+    if (!active) return
+    const container = containerRef.current
+    if (!container) return
+
+    const token = {}
+    focusTrapStack.push(token)
+    const previouslyFocused =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null
+
+    if (!container.contains(document.activeElement)) {
+      const target =
+        initialFocus === 'container'
+          ? container
+          : initialFocus === 'first'
+            ? getFocusableElements(container)[0] || container
+            : initialFocus.current || getFocusableElements(container)[0] || container
+      target.focus({ preventScroll: true })
+    }
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return
+      if (focusTrapStack[focusTrapStack.length - 1] !== token) return
+      const focusable = getFocusableElements(container)
+      if (focusable.length === 0) {
+        event.preventDefault()
+        container.focus({ preventScroll: true })
+        return
+      }
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      const current = document.activeElement
+      if (event.shiftKey && (current === first || !container.contains(current))) {
+        event.preventDefault()
+        last.focus({ preventScroll: true })
+      } else if (!event.shiftKey && (current === last || !container.contains(current))) {
+        event.preventDefault()
+        first.focus({ preventScroll: true })
+      }
+    }
+
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown, true)
+      const index = focusTrapStack.indexOf(token)
+      if (index >= 0) focusTrapStack.splice(index, 1)
+      const currentFocus = document.activeElement
+      if (
+        previouslyFocused &&
+        previouslyFocused !== document.body &&
+        previouslyFocused.isConnected &&
+        !container.contains(previouslyFocused) &&
+        (currentFocus === document.body || container.contains(currentFocus))
+      ) {
+        previouslyFocused.focus({ preventScroll: true })
+      }
+    }
+  }, [active, containerRef, initialFocus])
+}

@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from 'react'
 import { X, Eye, Reply, ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react'
 import { statusApi, convApi, msgApi } from '../services/api'
+import { useFocusTrap } from '../hooks/useDismiss'
 
 export function StatusViewer({ statuses, startIndex, onClose }: { statuses:any[], startIndex:number, onClose:()=>void }) {
   const [idx, setIdx]=useState(startIndex)
@@ -10,6 +11,8 @@ export function StatusViewer({ statuses, startIndex, onClose }: { statuses:any[]
   const [replyState, setReplyState]=useState<'idle'|'sending'|'sent'|'error'>('idle')
   const sendReply=async()=>{ const t=reply.trim(); if(!t||!cur||replyState==='sending') return; setReplyState('sending'); try{ const c=await convApi.create({ participant_id:cur.user_id }); const cid=c?.data?.id; if(!cid) throw new Error('no conversation'); await msgApi.send(cid,{ content:t }); setReply(''); setReplyState('sent') }catch{ setReplyState('error') } }
   const timerRef=useRef<any>(null)
+  const dialogRef=useRef<HTMLDivElement>(null)
+  useFocusTrap(dialogRef, !!statuses[idx], 'container')
   const cur=statuses[idx]
 
   useEffect(()=>{
@@ -50,7 +53,7 @@ export function StatusViewer({ statuses, startIndex, onClose }: { statuses:any[]
   if (!cur) return null
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Status viewer" className="fixed inset-0 z-[90] bg-black flex flex-col fullscreen-modal" onClick={()=> setPaused(!paused)}>
+    <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Status viewer" className="fixed inset-0 z-[90] bg-black flex flex-col fullscreen-modal" onClick={()=> setPaused(!paused)}>
       {/* progress */}
       <div className="flex gap-1 p-2 pt-[max(8px,env(safe-area-inset-top))]">
         {statuses.map((_,i)=> (

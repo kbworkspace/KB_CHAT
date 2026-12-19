@@ -169,9 +169,9 @@ export function ChatSidebar({
   }
 
   return (
-    <div className="conv-panel col-12 col-lg-4 col-xl-3">
+    <aside className="conv-panel col-12 col-lg-4 col-xl-3" aria-label="Conversations">
       {/* Mobile Header */}
-      <div className="mobile-header" style={{ background: 'rgba(6,6,14,0.92)', backdropFilter: 'blur(40px) saturate(200%)', WebkitBackdropFilter: 'blur(40px) saturate(200%)', borderBottom: '1px solid rgba(255,255,255,0.06)', boxShadow: '0 4px 24px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.04)' }}>
+      <header className="mobile-header">
         <h1 className="mobile-header-title gradient-text" style={{ fontWeight: 800 }}>Kryzen</h1>
         <button
           onClick={onLeaderboard}
@@ -269,7 +269,7 @@ export function ChatSidebar({
             </div>
           )}
         </button>
-      </div>
+      </header>
 
       {/* Search: one prominent filter field. Global search (people,
           messages, chats) is an icon beside it on desktop — not a second
@@ -368,13 +368,13 @@ export function ChatSidebar({
                   value={groupTitle}
                   onChange={e => setGroupTitle(e.target.value)}
                   placeholder="Group name" aria-label="Group name"
-                  className="w-full px-3 py-2.5 rounded-xl bg-elevated border border-medium outline-none text-sm"
+                  className="w-full min-h-[44px] px-3 py-2.5 rounded-xl bg-elevated border border-medium outline-none text-base"
                 />
                 <div className="flex flex-wrap gap-1.5">
                   {groupMembers.map((m: any) => (
                     <span key={m.id} className="pl-3 pr-1 py-0.5 rounded-full gradient-primary text-white text-xs flex items-center gap-1">
                       {m.display_name}
-                      <button onClick={() => setGroupMembers(gm => gm.filter((x: any) => x.id !== m.id))} aria-label={`Remove ${m.display_name || m.username || 'member'}`} title="Remove member" className="w-9 h-9 -my-1 flex items-center justify-center rounded-full text-white/90 hover:bg-white/15"><span aria-hidden="true">×</span></button>
+                      <button onClick={() => setGroupMembers(gm => gm.filter((x: any) => x.id !== m.id))} aria-label={`Remove ${m.display_name || m.username || 'member'}`} title="Remove member" className="w-11 h-11 -my-2 flex items-center justify-center rounded-full text-white/90 hover:bg-white/15"><span aria-hidden="true">×</span></button>
                     </span>
                   ))}
                 </div>
@@ -438,7 +438,7 @@ export function ChatSidebar({
                 ))}
               </div>
               <div className="p-3 border-t border-border flex gap-2">
-                <button onClick={() => setShareContact(null)} className="flex-1 py-2 rounded-xl bg-muted transition-colors hover:bg-muted/80">Cancel</button>
+                <button onClick={() => setShareContact(null)} className="flex-1 min-h-[44px] py-2 rounded-xl bg-muted transition-colors hover:bg-muted/80">Cancel</button>
                 <button onClick={async () => {
                   const ids: number[] = []
                   conversations.forEach((c: any) => {
@@ -452,12 +452,12 @@ export function ChatSidebar({
                     try { await st.sendMessage(cid, body, undefined, undefined, 'contact') } catch {}
                   }
                   setShareContact(null)
-                }} className="flex-1 py-2 rounded-xl bg-primary text-primary-foreground font-medium transition-colors hover:bg-primary/90">Share</button>
+                }} className="flex-1 min-h-[44px] py-2 rounded-xl bg-primary text-primary-foreground font-medium transition-colors hover:bg-primary/90">Share</button>
               </div>
             </div>
           </div>
         )}
       </div>
-    </div>
+    </aside>
   )
 }

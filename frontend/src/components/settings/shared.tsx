@@ -28,7 +28,7 @@ import {
 
 export function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
-    <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-tertiary pt-1">{children}</p>
+    <h2 className="text-[11px] font-bold uppercase tracking-[0.08em] text-tertiary pt-1">{children}</h2>
   )
 }
 
@@ -349,6 +349,8 @@ export function ThemePackPicker() {
         return (
           <button
             key={p.id}
+            aria-pressed={active}
+            aria-label={`${p.label} theme pack`}
             onClick={() => update({ theme: p.theme, accent_color: p.accent, chat_wallpaper: p.wallpaper })}
             className={`relative h-20 overflow-hidden rounded-xl border text-left transition-all active:scale-[0.98] ${
               active
@@ -362,7 +364,7 @@ export function ThemePackPicker() {
               {p.label}
             </span>
             {active && (
-              <span className="absolute top-1.5 right-1.5 text-[10px] px-1.5 py-0.5 rounded-full bg-primary text-primary-foreground font-bold">
+              <span className="absolute top-1.5 right-1.5 text-[11px] px-1.5 py-0.5 rounded-full bg-primary text-primary-foreground font-bold">
                 On
               </span>
             )}
@@ -382,6 +384,8 @@ export function ThemeStorePresets() {
         return (
           <button
             key={t.id}
+            aria-pressed={active}
+            aria-label={`${t.name} theme`}
             onClick={() => setTheme(t.id)}
             className={`relative overflow-hidden rounded-xl border text-left transition-all active:scale-[0.98] ${
               active
@@ -407,7 +411,7 @@ export function ThemeStorePresets() {
               </div>
             </div>
             {active && (
-              <span className="absolute top-1.5 right-1.5 text-[10px] px-1.5 py-0.5 rounded-full bg-primary text-primary-foreground font-bold">
+              <span className="absolute top-1.5 right-1.5 text-[11px] px-1.5 py-0.5 rounded-full bg-primary text-primary-foreground font-bold">
                 On
               </span>
             )}
@@ -443,9 +447,10 @@ export function LanguagePicker() {
         return (
           <button
             key={l.id}
+            aria-pressed={selected}
             disabled={!available}
             onClick={() => update({ app_language: l.id } as any)}
-            className="w-full flex items-center gap-4 py-3 text-left disabled:cursor-default"
+            className="w-full min-h-[52px] flex items-center gap-4 py-3 text-left disabled:cursor-default"
           >
             <span
               className={`w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 ${

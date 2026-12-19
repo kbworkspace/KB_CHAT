@@ -385,7 +385,7 @@ export default function KBAIPage() {
               {loading ? 'Thinking…' : imgLoading ? 'Dreaming up your image…' : anaLoading ? 'Reading your file…' : searchLoading ? 'Searching your chats…' : 'Your personal assistant'}
               {aiStatus && !loading && (
                 <span
-                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${
+                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[11px] font-semibold ${
                     aiStatus.live ? 'bg-green-500/15 text-green-500' : 'bg-amber-500/15 text-amber-500'
                   }`}
                   title={aiStatus.live ? `Live model: ${aiStatus.model || aiStatus.provider}` : 'Answering from the built-in help guide — no cloud model configured'}

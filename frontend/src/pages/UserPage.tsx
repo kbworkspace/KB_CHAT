@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useAuthStore } from '../store/auth'
 import { convApi, usersApi } from '../services/api'
 import { stashPendingProfile } from '../utils/invite'
+import { displayAbout } from '../utils/aboutText'
 import { MessageCircle, UserPlus, Settings as SettingsIcon } from 'lucide-react'
 
 /**
@@ -112,7 +113,7 @@ export default function UserPage() {
             )}
             <h1 className="text-2xl font-bold">{profile.display_name || profile.username}</h1>
             <p className="text-muted-foreground text-sm mb-1">@{profile.username}</p>
-            {profile.about && <p className="text-sm mt-2">{profile.about}</p>}
+            {profile.about && <p className="text-sm mt-2">{displayAbout(profile.about)}</p>}
             <div className="mt-5 flex gap-2">
               {isSelf ? (
                 <button onClick={() => nav('/settings')} className="flex-1 py-3 rounded-2xl btn-secondary font-bold text-[15px] min-h-[44px] flex items-center justify-center gap-2">
