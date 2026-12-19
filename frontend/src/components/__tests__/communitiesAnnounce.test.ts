@@ -12,6 +12,7 @@ vi.mock('../../services/api', () => ({
   communityApi: {
     list: vi.fn(),
     create: vi.fn(),
+    update: vi.fn(),
     remove: vi.fn(),
     addGroup: vi.fn(),
     removeGroup: vi.fn(),
@@ -105,7 +106,7 @@ afterEach(() => {
   host.remove()
 })
 
-describe('Communities discover view', () => {
+describe('Communities home', () => {
   function bigList() {
     const mk = (id: number, name: string, members: number) => ({
       id,
@@ -118,34 +119,34 @@ describe('Communities discover view', () => {
     return [mk(1, 'Alpha', 10), mk(2, 'Beta', 8), mk(3, 'Gamma', 5), mk(4, 'Delta', 1)]
   }
 
-  it('renders hero, gradient tabs and rank-badged trending cards', async () => {
+  it('groups owned and joined honestly with no trending or discover claim', async () => {
     cList.mockResolvedValue({ success: true, data: bigList() })
     renderPanel()
     await act(async () => {})
-    expect(host.textContent).toContain('Join. Share. Grow Together.')
-    expect(host.textContent).toContain('Trending Communities')
-    // Rank badges follow member order: Alpha > Beta > Gamma.
-    expect(host.textContent).toContain('Trending')
-    expect(host.textContent).toContain('Rising')
-    expect(host.textContent).toContain('Popular')
-    // Real numbers, compacted.
-    expect(host.textContent).toContain('10 members')
-    // Directory below the fold for the rest.
-    expect(host.querySelector('#all-communities')).not.toBeNull()
+    expect(host.textContent).toContain('Groups you own or belong to')
+    expect(host.textContent).toContain('Owned by you')
+    expect(host.textContent).toContain('You’re in')
+    expect(host.textContent).not.toContain('Trending')
+    expect(host.textContent).not.toContain('Rising')
+    expect(host.textContent).not.toContain('Popular')
+    expect(host.textContent).not.toContain('Discover')
+    // Incomplete rosters: summed counts are memberships, not unique members.
+    expect(host.textContent).toContain('10 group memberships')
     expect(host.querySelector('[aria-label="Open Delta"]')).not.toBeNull()
   })
 
-  it('Create pill opens the community wizard', async () => {
+  it('Create opens the community form dialog', async () => {
     cList.mockResolvedValue({ success: true, data: bigList() })
     renderPanel()
     await act(async () => {})
     const createBtn = Array.from(host.querySelectorAll('button')).find((b) =>
-      b.textContent!.includes('Create your own community'),
+      b.textContent!.trim() === 'Create',
     )
     expect(createBtn).not.toBeUndefined()
     act(() => {
       createBtn!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
+    expect(host.querySelector('[role="dialog"]')).not.toBeNull()
     expect(host.querySelector('input[placeholder^="Community name"]')).not.toBeNull()
   })
 })
@@ -158,7 +159,7 @@ describe('Community announcement thread', () => {
     expect(thread).not.toBeNull()
     expect(thread!.textContent).toContain('Hello all')
     // Own message aligns right, WhatsApp-style.
-    expect(thread!.querySelector('.justify-end')).not.toBeNull()
+    expect(thread!.querySelector('.communities-bubble-mine')).not.toBeNull()
   })
 
   it('member view is read-only with the admin notice', async () => {
@@ -166,7 +167,7 @@ describe('Community announcement thread', () => {
     await openCommunity()
     expect(host.querySelector('[aria-label="Announcement thread"]')).not.toBeNull()
     expect(host.querySelector('[aria-label="Send announcement"]')).toBeNull()
-    expect(host.textContent).toContain('Only admins can send messages here.')
+    expect(host.textContent).toContain('Only the community owner can send announcements here.')
   })
 
   it('sending an announcement refreshes the thread', async () => {
