@@ -12,7 +12,12 @@ export function swSupported(): boolean {
 export async function registerAppSW(): Promise<boolean> {
   if (!swSupported()) return false;
   try {
-    await navigator.serviceWorker.register(APP_SW_URL, { scope: '/' });
+    const registration = await navigator.serviceWorker.register(APP_SW_URL, {
+      scope: '/',
+      updateViaCache: 'none',
+    });
+    // A deploy must not wait for the browser's periodic SW update check.
+    await registration.update().catch(() => undefined);
     return true;
   } catch {
     return false;

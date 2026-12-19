@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Phone, Video, PhoneMissed, PhoneIncoming, PhoneOutgoing, X, Search, RotateCcw, Users,
 } from 'lucide-react'
@@ -45,20 +45,48 @@ export function CallsPanel({ onClose, onCallBack }: {
   const [showNewCall, setShowNewCall] = useState(false)
   const meId = useAuthStore((s) => s.user?.id)
   const conversations = useChatStore((s: any) => s.conversations)
+  const newCallButtonRef = useRef<HTMLButtonElement | null>(null)
+  const loadSequenceRef = useRef(0)
 
   const load = useCallback(() => {
+    const sequence = ++loadSequenceRef.current
     setLoading(true)
     setError(null)
     callsApi.history()
       .then((r: any) => {
+        // StrictMode/reopen can start overlapping loads. Only the newest
+        // response may paint; a stale response must not shrink Call again
+        // or leave a loading announcement over finished content.
+        if (sequence !== loadSequenceRef.current) return
         if (r.success) setRawCalls(Array.isArray(r.data) ? r.data : [])
         else setError(r.message || 'Could not load your calls.')
       })
-      .catch(() => setError('Could not load your calls. Check your connection and try again.'))
-      .finally(() => setLoading(false))
+      .catch(() => {
+        if (sequence !== loadSequenceRef.current) return
+        setError('Could not load your calls. Check your connection and try again.')
+      })
+      .finally(() => {
+        if (sequence === loadSequenceRef.current) setLoading(false)
+      })
   }, [])
 
   useEffect(load, [load])
+
+  // The picker is the topmost Calls layer. Capture Escape before ChatPage's
+  // bubble-phase handler can close the whole Calls panel to Chats.
+  useEffect(() => {
+    if (!showNewCall) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopPropagation()
+      setShowNewCall(false)
+      setSearch('')
+      requestAnimationFrame(() => newCallButtonRef.current?.focus())
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [showNewCall])
 
   const calls = useMemo(() => normalizeCalls(rawCalls, meId), [rawCalls, meId])
   const missedCount = calls.filter((c) => c.missed).length
@@ -69,9 +97,8 @@ export function CallsPanel({ onClose, onCallBack }: {
     return c.peerName.toLowerCase().includes(query) || (c.peerUsername || '').toLowerCase().includes(query)
   })
   const groups = groupCallsByDay(visible)
-  const recents = recentCallPeople(calls)
 
-  const people = useMemo(() => {
+  const allPeople = useMemo(() => {
     const byId = new Map<number, CallBackTarget & { username?: string | null }>()
     for (const conv of conversations || []) {
       if (conv?.is_group) continue
@@ -86,10 +113,33 @@ export function CallsPanel({ onClose, onCallBack }: {
         username: other.username || null,
       })
     }
-    return [...byId.values()]
-      .filter((p) => !query || p.peerName.toLowerCase().includes(query) || (p.username || '').toLowerCase().includes(query))
-      .sort((a, b) => a.peerName.localeCompare(b.peerName))
-  }, [conversations, meId, query])
+    return [...byId.values()].sort((a, b) => a.peerName.localeCompare(b.peerName))
+  }, [conversations, meId])
+
+  const people = useMemo(
+    () =>
+      allPeople.filter(
+        (p) =>
+          !query ||
+          p.peerName.toLowerCase().includes(query) ||
+          (p.username || '').toLowerCase().includes(query),
+      ),
+    [allPeople, query],
+  )
+  const recents = useMemo(
+    () =>
+      recentCallPeople(
+        calls,
+        8,
+        allPeople.map((person) => ({
+          peerId: person.peerId,
+          peerName: person.peerName,
+          peerUsername: person.username,
+          conversationId: person.conversationId,
+        })),
+      ),
+    [calls, allPeople],
+  )
 
   const startCall = (call: NormalizedCall, type: CallType) => {
     if (!onCallBack || call.peerId == null) return
@@ -128,7 +178,7 @@ export function CallsPanel({ onClose, onCallBack }: {
   }
 
   return (
-    <section className="calls-panel" aria-labelledby="calls-title">
+    <section className="calls-panel" aria-labelledby="calls-title" aria-busy={loading}>
       <header className="calls-head">
         <div className="calls-head-text">
           <h2 id="calls-title" className="calls-title">Calls</h2>
@@ -139,6 +189,7 @@ export function CallsPanel({ onClose, onCallBack }: {
         </div>
         {onCallBack && (
           <button
+            ref={newCallButtonRef}
             type="button"
             className="calls-new-btn"
             aria-expanded={showNewCall}
@@ -159,7 +210,8 @@ export function CallsPanel({ onClose, onCallBack }: {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search calls"
+            placeholder="Search calls and people"
+            aria-label="Search calls and people"
             type="search"
             autoComplete="off"
           />
@@ -261,8 +313,8 @@ export function CallsPanel({ onClose, onCallBack }: {
         )}
 
         {loading ? (
-          <div className="calls-skeleton" aria-busy="true" aria-label="Loading calls">
-            {[0, 1, 2, 3].map((i) => <div key={i} className="calls-skeleton-row" />)}
+          <div className="calls-skeleton" role="status" aria-label="Loading calls">
+            {[0, 1, 2, 3].map((i) => <div key={i} className="calls-skeleton-row" aria-hidden="true" />)}
           </div>
         ) : error ? (
           <div className="calls-empty" role="alert">
@@ -273,7 +325,7 @@ export function CallsPanel({ onClose, onCallBack }: {
               <RotateCcw className="w-4 h-4" aria-hidden="true" /> Try again
             </button>
           </div>
-        ) : visible.length === 0 ? (
+        ) : visible.length === 0 && !showNewCall ? (
           <div className="calls-empty">
             <Phone className="w-8 h-8" aria-hidden="true" />
             <p className="calls-empty-title">

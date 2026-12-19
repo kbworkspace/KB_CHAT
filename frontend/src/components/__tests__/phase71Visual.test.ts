@@ -27,7 +27,7 @@ describe('Phase 7.1 Status visual fixes', () => {
     expect(voice).toContain('Stop &amp; preview')
     expect(voice).toContain('Discard recording')
     expect(voice).toContain('createAnalyser')
-    expect(voice).toContain('Microphone blocked')
+    expect(voice).toContain("mediaPermissionError(e, 'microphone')")
     expect(phase71).toContain('min-height: 60px')
   })
 

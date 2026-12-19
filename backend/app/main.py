@@ -379,8 +379,13 @@ if frontend_dist.exists():
         class _CacheStaticFiles(_StaticFiles):
             async def get_response(self, path, scope):
                 response = await super().get_response(path, scope)
+                # Only hashed files that actually exist are immutable. A
+                # deleted chunk from a previous deploy must be a plain,
+                # uncached 404 — never HTML and never cached as an asset.
                 response.headers["Cache-Control"] = (
                     "public, max-age=31536000, immutable"
+                    if response.status_code == 200
+                    else "no-store"
                 )
                 return response
 
@@ -407,15 +412,33 @@ if frontend_dist.exists():
             and target_file.is_file()
             and str(target_file).startswith(str(frontend_dist.resolve()))
         ):
-            return FileResponse(
-                str(target_file), headers={"Cache-Control": "no-cache, must-revalidate"}
+            cache_control = (
+                "no-store"
+                if full_path in ("index.html", "app-sw.js", "firebase-messaging-sw.js")
+                else "no-cache, must-revalidate"
             )
+            return FileResponse(
+                str(target_file), headers={"Cache-Control": cache_control}
+            )
+
+        # Missing files are not SPA routes. Returning index.html for a
+        # deleted hashed JS/CSS chunk makes the browser report a MIME-type
+        # module error; a plain 404 lets the shell recovery reload cleanly.
+        static_suffixes = {
+            ".js", ".css", ".map", ".json", ".webmanifest", ".png", ".jpg",
+            ".jpeg", ".gif", ".webp", ".avif", ".svg", ".ico", ".woff",
+            ".woff2", ".ttf", ".txt", ".xml",
+        }
+        if full_path.startswith("assets/") or pathlib.Path(full_path).suffix.lower() in static_suffixes:
+            from fastapi import HTTPException
+
+            raise HTTPException(status_code=404, detail="Not Found")
 
         # Fallback to index.html for all React Router SPA paths (/chat, /login, /signup, etc.)
         index_file = frontend_dist / "index.html"
         if index_file.is_file():
             return FileResponse(
-                str(index_file), headers={"Cache-Control": "no-cache, must-revalidate"}
+                str(index_file), headers={"Cache-Control": "no-store"}
             )
         return {"detail": "Frontend not found"}
 else:
@@ -541,8 +564,13 @@ async def security_headers(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    # Camera/microphone/location are core contextual chat features. Allow
+    # only this origin to prompt for them; embedded third parties still
+    # cannot. Empty allowlists silently blocked camera/location
+    # prompts while microphone worked.
     response.headers["Permissions-Policy"] = (
-        "camera=(), microphone=(self), geolocation=()"
+        "camera=(self), microphone=(self), geolocation=(self), "
+        "display-capture=(self)"
     )
     # minimal CSP for API + SPA; allow self, inline styles/scripts needed for Vite + Tailwind
     # NOTE: media-src must include res.cloudinary.com — voice clips served from

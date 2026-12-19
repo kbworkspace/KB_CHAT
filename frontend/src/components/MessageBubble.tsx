@@ -17,6 +17,7 @@ import { useToastStore } from '../store/toast'
 import { parseContactCard } from '../utils/messageEffects'
 import { renderFormattedText } from '../utils/formattedText'
 import { parseLiveSessionId } from '../utils/liveLocation'
+import { menuPositionForAnchor, type MenuPosition } from '../utils/menuPosition'
 import { LiveLocationCard } from './LiveLocationCard'
 import { TicTacToeGame, isTTTChallenge } from './TicTacToeGame'
 import { RpsGame, isRpsChallenge, type RpsChoice } from './RockPaperScissors'
@@ -494,6 +495,9 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
     a?.cloudinary_url || (a as any)?.url || ((typeof a?.file_path === 'string' && a.file_path.startsWith('/api')) ? a.file_path : `/api/uploads/file/${a?.filename || ''}`)
   const isSaved = savedIds?.has(msg.id)
   const [showMenu, setShowMenu]=useState(false)
+  const [menuPos, setMenuPos] = useState<MenuPosition | null>(null)
+  const menuTriggerRef = useRef<HTMLButtonElement | null>(null)
+  const menuRef = useRef<HTMLDivElement | null>(null)
   const [showInfo, setShowInfo]=useState(false)
   // WhatsApp-style interactions: single tap opens the sheet, double-tap
   // opens reactions, right-swipe replies. The tap timer lets a second tap
@@ -528,6 +532,82 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
     setShowReactPicker(false)
     setShowCustomEmoji(false)
   }
+
+  // The actions menu must portal out of the bubble: the bubble and message
+  // row are overflow-hidden, so an absolute menu was present in the
+  // accessibility tree but clipped/invisible on screen.
+  const positionMenu = () => {
+    const rect = menuTriggerRef.current?.getBoundingClientRect()
+    if (!rect || typeof window === 'undefined') return null
+    return menuPositionForAnchor(rect, {
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
+      menuWidth: 208,
+      preferredHeight: 460,
+      align: isOwn ? 'end' : 'start',
+    })
+  }
+  const closeMenu = (restoreFocus = false) => {
+    setShowMenu(false)
+    setMenuPos(null)
+    if (restoreFocus) requestAnimationFrame(() => menuTriggerRef.current?.focus())
+  }
+  const toggleMenu = () => {
+    if (showMenu) {
+      closeMenu(true)
+      return
+    }
+    setMenuPos(positionMenu())
+    setShowMenu(true)
+  }
+
+  useEffect(() => {
+    if (!showMenu) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        // Topmost layer only: do not let ChatPage also exit the conversation.
+        event.preventDefault()
+        event.stopPropagation()
+        closeMenu(true)
+        return
+      }
+      if (event.key === 'Tab') {
+        event.preventDefault()
+        closeMenu(true)
+        return
+      }
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+      const items = Array.from(
+        menuRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') || [],
+      )
+      if (!items.length) return
+      event.preventDefault()
+      const current = items.indexOf(document.activeElement as HTMLButtonElement)
+      const next =
+        event.key === 'Home'
+          ? 0
+          : event.key === 'End'
+            ? items.length - 1
+            : event.key === 'ArrowDown'
+              ? (current + 1) % items.length
+              : (current - 1 + items.length) % items.length
+      items[next]?.focus()
+    }
+    const reposition = () => setMenuPos(positionMenu())
+    window.addEventListener('keydown', onKeyDown, true)
+    window.addEventListener('resize', reposition)
+    window.addEventListener('scroll', reposition, true)
+    requestAnimationFrame(() => {
+      menuRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
+    })
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true)
+      window.removeEventListener('resize', reposition)
+      window.removeEventListener('scroll', reposition, true)
+    }
+    // positionMenu reads the live trigger rect; isOwn is stable per message.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showMenu, isOwn])
   const safeCopy = onCopy || ((t:string)=> navigator.clipboard.writeText(t))
   const toast = useToastStore((s) => s.push)
   const safeForward = onForward || (()=>{})
@@ -1030,43 +1110,59 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
           </div>
           {!isGameCard ? (
           <div className={`absolute ${isOwn?'left-0 -translate-x-full':'right-0 translate-x-full'} top-1/2 -translate-y-1/2 hidden sm:flex items-center gap-1 p-1 rounded-full kryzen-msg-actions z-10 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto transition-opacity`}>
-            <button onClick={()=>setShowMenu(!showMenu)} className="w-11 h-11 flex items-center justify-center hover:bg-muted rounded-full" title="More actions" aria-label="More message actions" aria-haspopup="menu" aria-expanded={showMenu}><MoreHorizontal className="w-3.5 h-3.5"/></button>
+            <button ref={menuTriggerRef} onClick={toggleMenu} className="w-11 h-11 flex items-center justify-center hover:bg-muted rounded-full" title="More actions" aria-label="More message actions" aria-haspopup="menu" aria-expanded={showMenu}><MoreHorizontal className="w-3.5 h-3.5"/></button>
             {isOwn && !msg.is_deleted && !(msg as any).view_once && <>
               <button onClick={()=>onEdit(msg)} className="w-11 h-11 flex items-center justify-center hover:bg-muted rounded-full" title="Edit" aria-label="Edit message"><Edit3 className="w-3.5 h-3.5"/></button>
               <button onClick={()=>onDelete(msg)} className="w-11 h-11 flex items-center justify-center hover:bg-muted rounded-full text-destructive" title="Delete" aria-label="Delete message"><Trash2 className="w-3.5 h-3.5"/></button>
             </>}
           </div>
           ) : null}
-          {showMenu && !isGameCard && (
-            <div className={`absolute ${isOwn?'left-0' : 'right-0'} top-full mt-2 w-48 rounded-xl kryzen-dropdown-glass py-1 z-20 text-sm`} aria-label="Message actions">
+          {showMenu && !isGameCard && createPortal(
+            <>
+              <button
+                type="button"
+                aria-label="Close message actions"
+                onClick={(e)=>{ e.stopPropagation(); closeMenu(true) }}
+                className="fixed inset-0 z-[80] bg-transparent border-0 p-0 cursor-default"
+              />
+              <div
+                ref={menuRef}
+                role="menu"
+                aria-label="Message actions"
+                className="fixed z-[81] w-52 overflow-y-auto rounded-xl kryzen-dropdown-glass py-1 text-sm shadow-2xl"
+                style={menuPos ? { top: menuPos.top, left: menuPos.left, maxHeight: menuPos.maxHeight } : { top: 8, left: 8, maxHeight: 'calc(100vh - 16px)' }}
+                onClick={(e)=>e.stopPropagation()}
+              >
               {!msg.is_deleted && (
-              <button onClick={()=>{ onReply(msg); setShowMenu(false)}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2"><Reply className="w-3.5 h-3.5"/> Reply</button>
+              <button role="menuitem" onClick={()=>{ onReply(msg); closeMenu()}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2"><Reply className="w-3.5 h-3.5"/> Reply</button>
               )}
               {!isMedia && (
-              <button onClick={()=>{ safeCopy(content || ''); setShowMenu(false)}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2"><Copy className="w-3.5 h-3.5"/> Copy</button>
+              <button role="menuitem" onClick={()=>{ safeCopy(content || ''); closeMenu()}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2"><Copy className="w-3.5 h-3.5"/> Copy</button>
               )}
               {speechSupported() && !msg.is_deleted && !isMedia && !!content?.trim() && (
-                <button onClick={listen} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2"><Volume2 className="w-3.5 h-3.5"/> {speaking ? 'Stop' : 'Listen'}</button>
+                <button role="menuitem" onClick={listen} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2"><Volume2 className="w-3.5 h-3.5"/> {speaking ? 'Stop' : 'Listen'}</button>
               )}
-              <button onClick={()=>{ safeForward(msg); setShowMenu(false)}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2"><Forward className="w-3.5 h-3.5"/> Forward</button>
-              <button onClick={()=>{ safeSave(msg); setShowMenu(false)}} className={`w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2 ${isSaved? 'text-primary' : ''}`}><Bookmark className="w-3.5 h-3.5"/> {isSaved? 'Unsave':'Save'}</button>
-              {onPin && !isMedia && <button onClick={()=>{ onPin(msg); setShowMenu(false)}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2"><Pin className="w-3.5 h-3.5"/> {(msg as any).is_pinned ? 'Unpin' : 'Pin'}</button>}
-              <button onClick={()=>{ safeSelect(msg); setShowMenu(false)}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2"><Flag className="w-3.5 h-3.5"/> Select</button>
+              <button role="menuitem" onClick={()=>{ safeForward(msg); closeMenu()}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2"><Forward className="w-3.5 h-3.5"/> Forward</button>
+              <button role="menuitem" onClick={()=>{ safeSave(msg); closeMenu()}} className={`w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2 ${isSaved? 'text-primary' : ''}`}><Bookmark className="w-3.5 h-3.5"/> {isSaved? 'Unsave':'Save'}</button>
+              {onPin && !isMedia && <button role="menuitem" onClick={()=>{ onPin(msg); closeMenu()}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2"><Pin className="w-3.5 h-3.5"/> {(msg as any).is_pinned ? 'Unpin' : 'Pin'}</button>}
+              <button role="menuitem" onClick={()=>{ safeSelect(msg); closeMenu()}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2"><Flag className="w-3.5 h-3.5"/> Select</button>
               {!isOwn && onReport && !msg.is_deleted && (
-                <button onClick={()=>{ safeReport(msg); setShowMenu(false)}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2 text-amber-400"><Flag className="w-3.5 h-3.5"/> Report</button>
+                <button role="menuitem" onClick={()=>{ safeReport(msg); closeMenu()}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2 text-amber-400"><Flag className="w-3.5 h-3.5"/> Report</button>
               )}
               {isOwn && !msg.is_deleted && (
-                <button onClick={()=>{ setShowInfo(true); setShowMenu(false)}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2"><Info className="w-3.5 h-3.5"/> Info</button>
+                <button role="menuitem" onClick={()=>{ setShowInfo(true); closeMenu()}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2"><Info className="w-3.5 h-3.5"/> Info</button>
               )}
               {onAIAction && actionMsg && content && !msg.is_deleted && !isMedia && (
                 <>
                   <div className="border-t my-1"/>
-                  <button onClick={()=>{ onAIAction(actionMsg, 'summarize'); setShowMenu(false)}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2 text-primary"><Sparkles className="w-3.5 h-3.5"/> Summarize</button>
-                  <button onClick={()=>{ onTranslateAction?.(actionMsg); setShowMenu(false)}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2 text-primary"><Languages className="w-3.5 h-3.5"/> Translate</button>
-                  <button onClick={()=>{ onAIAction(actionMsg, 'explain'); setShowMenu(false)}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2 text-primary"><FileText className="w-3.5 h-3.5"/> Explain</button>
+                  <button role="menuitem" onClick={()=>{ onAIAction(actionMsg, 'summarize'); closeMenu()}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2 text-primary"><Sparkles className="w-3.5 h-3.5"/> Summarize</button>
+                  <button role="menuitem" onClick={()=>{ onTranslateAction?.(actionMsg); closeMenu()}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2 text-primary"><Languages className="w-3.5 h-3.5"/> Translate</button>
+                  <button role="menuitem" onClick={()=>{ onAIAction(actionMsg, 'explain'); closeMenu()}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2 text-primary"><FileText className="w-3.5 h-3.5"/> Explain</button>
                 </>
               )}
-            </div>
+              </div>
+            </>,
+            document.body,
           )}
         </div>
         {showReactPicker && !isGameCard && !msg.is_deleted && createPortal(

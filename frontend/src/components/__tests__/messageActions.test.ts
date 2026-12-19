@@ -259,7 +259,7 @@ describe('MessageBubble action scoping', () => {
       })
       expect(onMobileMore).toHaveBeenCalledTimes(1)
       openMore()
-      const labels = Array.from(host.querySelectorAll('button')).map((b) => (b.textContent || '').trim())
+      const labels = Array.from(document.querySelectorAll('[role="menu"] button')).map((b) => (b.textContent || '').trim())
       expect(labels).toContain('Forward')
       expect(labels).toContain('Save')
       expect(labels).not.toContain('Copy')
@@ -272,10 +272,10 @@ describe('MessageBubble action scoping', () => {
     }
   })
 
-  it('text messages keep the menu without reply, react or reminders', () => {
+  it('text messages keep the full portaled menu without reminders', () => {
     renderBubble(baseMsg({ content: 'hello world' }))
     openMore()
-    const labels = Array.from(host.querySelectorAll('button')).map((b) => (b.textContent || '').trim())
+    const labels = Array.from(document.querySelectorAll('[role="menu"] button')).map((b) => (b.textContent || '').trim())
     for (const want of ['Copy', 'Forward', 'Save', 'Pin', 'Summarize', 'Translate', 'Report']) {
       expect(labels).toContain(want)
     }
@@ -371,5 +371,34 @@ describe('MessageBubble action scoping', () => {
       grow.dispatchEvent(ge)
     })
     expect(onReply).not.toHaveBeenCalled()
+  })
+
+  it('portals the actions menu and Escape closes only it, returning focus', async () => {
+    renderBubble(baseMsg({ content: 'hello menu' }))
+    const more = host.querySelector('button[aria-label="More message actions"]') as HTMLElement
+    more.focus()
+    openMore()
+    const menu = document.querySelector('[role="menu"][aria-label="Message actions"]') as HTMLElement
+    expect(menu).not.toBeNull()
+    expect(host.contains(menu)).toBe(false)
+    expect(menu.className).toContain('fixed')
+    expect(menu.style.top).not.toBe('')
+    expect(menu.style.left).not.toBe('')
+
+    const shellEscape = vi.fn()
+    window.addEventListener('keydown', shellEscape)
+    try {
+      act(() => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+      })
+      expect(document.querySelector('[role="menu"][aria-label="Message actions"]')).toBeNull()
+      expect(shellEscape).not.toHaveBeenCalled()
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 30))
+      })
+      expect(document.activeElement).toBe(more)
+    } finally {
+      window.removeEventListener('keydown', shellEscape)
+    }
   })
 })

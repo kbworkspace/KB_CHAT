@@ -13,6 +13,7 @@ import wsService from '../services/websocket'
 import { VoiceRecorder } from './VoiceRecorder'
 import { uploadApi, liveLocationApi, aiApi } from '../services/api'
 import { startLiveTracking } from '../utils/liveLocation'
+import { geolocationPermissionError, requestCurrentPosition } from '../utils/permissions'
 import { useSettingsStore } from '../store/settings'
 export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onCancelReply, disabled }: {
   onSend: (content: string, attachmentIds?: number[], type?: string, voiceDuration?: number, opts?: { view_once?: boolean, passport?: boolean }) => void,
@@ -415,7 +416,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
                 <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" /> {o.label}
               </button>
             ))}
-            <p className="px-3 py-1.5 text-[11px] opacity-60">Members see you move in real time. Stop anytime from the map card.</p>
+            <p className="px-3 py-1.5 text-[11px] opacity-60">Kryzen will ask for location only. Members see you move in real time; stop anytime from the map card.</p>
           </div>
         )}
       </div>
@@ -624,45 +625,38 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
     }
   }
 
-  const handleLiveShare = (minutes: number) => {
+  const handleLiveShare = async (minutes: number) => {
     setShowLive(false)
     setShowMore(false)
     if (disabled || sharingLive) return
-    if (!('geolocation' in navigator)) {
-      setUploadError('Geolocation not supported in this browser')
-      return
-    }
     setSharingLive(true)
     setUploadError(null)
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        try {
-          const r: any = await liveLocationApi.start({
-            conversation_id: conversationId,
-            lat: pos.coords.latitude,
-            lon: pos.coords.longitude,
-            accuracy: typeof pos.coords.accuracy === 'number' ? pos.coords.accuracy : null,
-            duration_minutes: minutes,
-          })
-          if (r?.success && r.data?.id) {
-            const sid = r.data.id as number
-            onSend(`📍 Live location\n[live:${sid}]`, undefined, 'live_location')
-            startLiveTracking(sid, r.data.expires_at ?? null)
-          } else {
-            setUploadError(r?.message || 'Could not start live location')
-          }
-        } catch (err: any) {
-          setUploadError(err.response?.data?.message || err.response?.data?.detail || 'Could not start live location')
-        } finally {
-          setSharingLive(false)
-        }
-      },
-      () => {
-        setUploadError('Location unavailable — allow location access and retry')
-        setSharingLive(false)
-      },
-      { timeout: 15000 },
-    )
+    try {
+      // Location only, requested after the user picks a duration.
+      const pos = await requestCurrentPosition('share your live location')
+      const r: any = await liveLocationApi.start({
+        conversation_id: conversationId,
+        lat: pos.coords.latitude,
+        lon: pos.coords.longitude,
+        accuracy: typeof pos.coords.accuracy === 'number' ? pos.coords.accuracy : null,
+        duration_minutes: minutes,
+      })
+      if (r?.success && r.data?.id) {
+        const sid = r.data.id as number
+        onSend(`📍 Live location\n[live:${sid}]`, undefined, 'live_location')
+        startLiveTracking(sid, r.data.expires_at ?? null, setUploadError)
+      } else {
+        setUploadError(r?.message || 'Could not start live location')
+      }
+    } catch (err: any) {
+      setUploadError(
+        err?.name === 'PermissionFlowError'
+          ? err.message
+          : err.response?.data?.message || err.response?.data?.detail || geolocationPermissionError(err, 'share your live location').message,
+      )
+    } finally {
+      setSharingLive(false)
+    }
   }
 
   const probeAudioDuration = (file: File): Promise<number | undefined> => {

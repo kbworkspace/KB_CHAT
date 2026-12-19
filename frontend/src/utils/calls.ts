@@ -126,7 +126,12 @@ export function normalizeCall(call: CallHistoryItem, meId: number | null | undef
 export function normalizeCalls(calls: CallHistoryItem[], meId: number | null | undefined): NormalizedCall[] {
   return calls
     .map((call) => normalizeCall(call, meId))
-    .sort((a, b) => (b.startedAt?.getTime() || 0) - (a.startedAt?.getTime() || 0))
+    .sort((a, b) => {
+      const byTime = (b.startedAt?.getTime() || 0) - (a.startedAt?.getTime() || 0)
+      // Deterministic tie-break: equal/missing timestamps must not reorder
+      // between panel opens and make a Call again person appear/disappear.
+      return byTime || b.id - a.id
+    })
 }
 
 export function callDayLabel(date: Date | null, now = new Date()): string {
@@ -154,14 +159,65 @@ export function groupCallsByDay(calls: NormalizedCall[], now = new Date()): { la
   return groups
 }
 
-export function recentCallPeople(calls: NormalizedCall[], limit = 8): NormalizedCall[] {
+export interface CallPersonHint {
+  peerId: number
+  peerName: string
+  peerUsername?: string | null
+  conversationId?: number | null
+}
+
+/**
+ * Latest call per person, deterministically. Conversation people are used
+ * only as identity hints: a legacy/history row with a missing peer id or an
+ * "Unknown" display name is matched by conversation, username, or exact
+ * name so the same valid person is not split into two identities (and then
+ * lost to dedupe/limit) between loads.
+ */
+export function recentCallPeople(
+  calls: NormalizedCall[],
+  limit = 8,
+  peopleHints: CallPersonHint[] = [],
+): NormalizedCall[] {
+  const byConversation = new Map<number, CallPersonHint>()
+  const byUsername = new Map<string, CallPersonHint>()
+  const byName = new Map<string, CallPersonHint>()
+  for (const hint of peopleHints) {
+    if (hint.conversationId != null) byConversation.set(hint.conversationId, hint)
+    if (hint.peerUsername) byUsername.set(hint.peerUsername.toLowerCase(), hint)
+    if (hint.peerName) byName.set(hint.peerName.trim().toLowerCase(), hint)
+  }
+
   const seen = new Set<string>()
   const people: NormalizedCall[] = []
-  for (const call of calls) {
-    const key = call.peerId != null ? `id:${call.peerId}` : `name:${call.peerName.toLowerCase()}`
+  const ordered = [...calls].sort((a, b) => {
+    const byTime = (b.startedAt?.getTime() || 0) - (a.startedAt?.getTime() || 0)
+    return byTime || b.id - a.id
+  })
+  for (const call of ordered) {
+    const hint =
+      (call.conversationId != null ? byConversation.get(call.conversationId) : undefined) ||
+      (call.peerUsername ? byUsername.get(call.peerUsername.toLowerCase()) : undefined) ||
+      byName.get(call.peerName.trim().toLowerCase())
+    const peerId = call.peerId ?? hint?.peerId ?? null
+    const peerName =
+      call.peerName && call.peerName !== 'Unknown caller' ? call.peerName : hint?.peerName || call.peerName
+    const peerUsername = call.peerUsername || hint?.peerUsername || null
+    const key =
+      peerId != null
+        ? `id:${peerId}`
+        : peerUsername
+          ? `username:${peerUsername.toLowerCase()}`
+          : `name:${peerName.trim().toLowerCase()}`
     if (seen.has(key)) continue
     seen.add(key)
-    people.push(call)
+    people.push({
+      ...call,
+      peerId,
+      peerName,
+      peerUsername,
+      conversationId: call.conversationId ?? hint?.conversationId ?? null,
+      title: peerName,
+    })
     if (people.length >= limit) break
   }
   return people

@@ -273,21 +273,30 @@ export function NotificationPermissionRow() {
   const [, bump] = useState(0)
   const permission =
     typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'
+  const guidance =
+    permission === 'granted'
+      ? 'Notifications are allowed for Kryzen.'
+      : permission === 'denied'
+        ? 'Blocked in browser/app settings. Allow notifications for Kryzen there, then return here.'
+        : permission === 'unsupported'
+          ? 'Notifications are not supported in this browser.'
+          : 'Kryzen asks only when you tap this row or turn on Desktop notifications.'
   return (
     <button
+      type="button"
+      disabled={permission !== 'default'}
       onClick={() => {
-        if ('Notification' in window) {
-          if (Notification.permission === 'default') {
-            Notification.requestPermission().then(() => bump((n) => n + 1))
-          } else {
-            alert(`Permission: ${Notification.permission}`)
-          }
+        if ('Notification' in window && Notification.permission === 'default') {
+          Notification.requestPermission().then(() => bump((n) => n + 1))
         }
       }}
-      className="settings-section w-full text-left hover:border-[var(--k-primary)]/20 transition-colors"
+      className="settings-section w-full min-h-[44px] text-left hover:border-[var(--k-primary)]/20 transition-colors disabled:cursor-default"
+      aria-label={permission === 'default' ? 'Allow notification permission' : `Notification permission ${permission}`}
     >
-      <p className="text-sm font-medium">Request notification permission</p>
-      <p className="text-xs text-muted-foreground">Current: {permission}</p>
+      <p className="text-sm font-medium">
+        {permission === 'default' ? 'Allow notifications' : `Notifications: ${permission}`}
+      </p>
+      <p className="text-xs text-muted-foreground">{guidance}</p>
     </button>
   )
 }

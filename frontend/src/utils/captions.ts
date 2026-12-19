@@ -25,7 +25,7 @@ export function fitCaption(text: string): string {
   return (text || '').replace(/\s+/g, ' ').trim().slice(0, 140)
 }
 
-export function createCaptionRecognizer(onText: CaptionSender): {
+export function createCaptionRecognizer(onText: CaptionSender, onError?: (message: string) => void): {
   start: () => boolean
   stop: () => void
 } {
@@ -75,7 +75,17 @@ export function createCaptionRecognizer(onText: CaptionSender): {
         } catch {}
       }
     }
-    rec.onerror = () => {}
+    rec.onerror = (e: any) => {
+      const error = e?.error || ''
+      if (error === 'not-allowed' || error === 'service-not-allowed') {
+        stopped = true
+        onError?.('Microphone access for captions was blocked. Allow microphone for Kryzen in browser/app settings, then turn captions on again.')
+      } else if (error === 'audio-capture') {
+        stopped = true
+        onError?.('No microphone was found for captions.')
+      }
+      // no-speech/network/aborted are transient; onend restarts while on.
+    }
     try {
       rec.start()
     } catch {

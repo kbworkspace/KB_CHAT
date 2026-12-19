@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { geolocationPermissionError, requestCurrentPosition } from '../utils/permissions'
 import { Flag, MapPin } from 'lucide-react'
 import {
   collectTH,
@@ -54,32 +55,25 @@ export function TreasureHunt({
   const solved = next < 0
   const winner = solved ? found.get(total - 1) : null
 
-  const checkIn = () => {
+  const checkIn = async () => {
     if (checking || settingUp || solved || done || next < 0) return
-    if (!('geolocation' in navigator)) {
-      setStatus('Geolocation not supported here.')
-      return
-    }
     setChecking(true)
     setStatus(null)
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setChecking(false)
-        const clue = hunt.clues[next]
-        const d = haversineM(pos.coords.latitude, pos.coords.longitude, clue.la, clue.lo)
-        if (d <= clue.r) {
-          onFound(challenge, next)
-        } else {
-          const away = d >= 1000 ? `${(d / 1000).toFixed(1)} km` : `${Math.round(d)} m`
-          setStatus(`📍 ${away} away — go closer! (within ${clue.r} m)`)
-        }
-      },
-      () => {
-        setChecking(false)
-        setStatus('Location unavailable — allow access and retry.')
-      },
-      { timeout: 15000 },
-    )
+    try {
+      const pos = await requestCurrentPosition('check in at this checkpoint')
+      const clue = hunt.clues[next]
+      const d = haversineM(pos.coords.latitude, pos.coords.longitude, clue.la, clue.lo)
+      if (d <= clue.r) {
+        onFound(challenge, next)
+      } else {
+        const away = d >= 1000 ? `${(d / 1000).toFixed(1)} km` : `${Math.round(d)} m`
+        setStatus(`📍 ${away} away — go closer! (within ${clue.r} m)`)
+      }
+    } catch (err) {
+      setStatus(geolocationPermissionError(err, 'check in at this checkpoint').message)
+    } finally {
+      setChecking(false)
+    }
   }
 
   return (

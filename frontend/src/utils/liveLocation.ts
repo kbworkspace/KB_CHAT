@@ -1,4 +1,5 @@
 import { liveLocationApi } from '../services/api'
+import { geolocationPermissionError } from './permissions'
 
 /** Extract the live session id from a live-location message body
  * (`"📍 Live location\n[live:123]"`). Null when absent/invalid. */
@@ -33,8 +34,16 @@ export function isTrackingLive(sessionId: number): boolean {
   return tracks.has(sessionId)
 }
 
-export function startLiveTracking(sessionId: number, expiresAt?: string | null): boolean {
-  if (tracks.has(sessionId) || !('geolocation' in navigator)) return false
+export function startLiveTracking(
+  sessionId: number,
+  expiresAt?: string | null,
+  onError?: (message: string) => void,
+): boolean {
+  if (tracks.has(sessionId)) return true
+  if (!('geolocation' in navigator) || !navigator.geolocation) {
+    onError?.('Location is not supported in this browser. Try a current browser or the Kryzen app.')
+    return false
+  }
   const send = async (lat: number, lon: number, acc: number | null) => {
     try {
       await liveLocationApi.update(sessionId, { lat, lon, accuracy: acc })
@@ -57,7 +66,13 @@ export function startLiveTracking(sessionId: number, expiresAt?: string | null):
       t.lastSent = now
       void send(point.lat, point.lon, point.acc)
     },
-    () => {},
+    (error) => {
+      // Permission revoked/unavailable: stop honestly instead of leaving
+      // a LIVE card that no longer updates. A timeout can recover, so
+      // keep watching for that one case.
+      if (error.code !== error.TIMEOUT) stopLiveTracking(sessionId)
+      onError?.(geolocationPermissionError(error, 'keep sharing your live location').message)
+    },
     { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 },
   )
   const flushTimer = setInterval(() => {

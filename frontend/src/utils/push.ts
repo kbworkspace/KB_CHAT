@@ -169,14 +169,16 @@ export async function unregisterWebPush(): Promise<void> {
  */
 let nativeStarted = false
 
-export async function initNativePush(): Promise<void> {
-  if (nativeStarted) return
+export async function initNativePush(opts?: { requestPermission?: boolean }): Promise<void> {
+  if (nativeStarted && !opts?.requestPermission) return
   nativeStarted = true
   try {
     if (!isNativeApp()) return
     const { PushNotifications } = await import('@capacitor/push-notifications')
     let perm: any = await PushNotifications.checkPermissions().catch(() => ({ receive: 'prompt' }))
-    if (perm?.receive === 'prompt') {
+    // Chat load may re-register an already-granted token, but must not
+    // prompt. Only an explicit notifications opt-in requests permission.
+    if (perm?.receive === 'prompt' && opts?.requestPermission) {
       perm = await PushNotifications.requestPermissions().catch(() => perm)
     }
     if (perm?.receive !== 'granted') return

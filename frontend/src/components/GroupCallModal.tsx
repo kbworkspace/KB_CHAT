@@ -8,6 +8,7 @@ import { useChatStore } from '../store/chat'
 import { useGroupCallStore } from '../store/groupCall'
 import { useFocusTrap } from '../hooks/useDismiss'
 import { formatElapsed, groupGridClass } from '../utils/calls'
+import { mediaPermissionError, requestMediaStream } from '../utils/permissions'
 
 type PeerConn = {
   pc: RTCPeerConnection
@@ -56,6 +57,8 @@ export function GroupCallModal() {
   const [, setTick] = useState(0)
   const [confirmEndAll, setConfirmEndAll] = useState(false)
   const [joinedMedia, setJoinedMedia] = useState(false)
+  const [setupAttempt, setSetupAttempt] = useState(0)
+  const [mediaError, setMediaError] = useState<string | null>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
   useFocusTrap(dialogRef, !!joined, 'container')
 
@@ -144,6 +147,10 @@ export function GroupCallModal() {
           })
         } catch {}
       }
+    }, (message) => {
+      ccRef.current = false
+      setCcOn(false)
+      setNotice(message)
     })
     if (!ctl.start()) {
       setNotice('Could not start speech recognition.')
@@ -241,12 +248,12 @@ export function GroupCallModal() {
       const wantVideo = session.call_type === 'video'
       let stream: MediaStream
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: wantVideo })
+        stream = await requestMediaStream(wantVideo ? 'camera-microphone' : 'microphone', wantVideo)
       } catch {
         try {
-          stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false })
+          stream = await requestMediaStream('microphone', false)
         } catch (err: any) {
-          if (!cancelled) setNotice(err?.message || 'Microphone unavailable.')
+          if (!cancelled) { const message = mediaPermissionError(err, 'microphone').message; setMediaError(message); setNotice(message) }
           return
         }
         if (!cancelled) {
@@ -424,7 +431,7 @@ export function GroupCallModal() {
       if (leftRef.current) return
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [joined?.session.id])
+  }, [joined?.session.id, setupAttempt])
 
   // mic/cam toggles apply to live tracks; mic state is shared with the room
   useEffect(() => {
@@ -515,7 +522,16 @@ export function GroupCallModal() {
         </div>
       </header>
 
-      {notice && <p role="status" className="call-alert call-group-notice">{notice}</p>}
+      {notice && (
+        <div role={mediaError ? 'alert' : 'status'} className="call-alert call-group-notice">
+          <span>{notice}</span>
+          {mediaError && (
+            <button type="button" className="call-alert-retry" onClick={() => { setMediaError(null); setNotice(null); setupDoneRef.current = false; setSetupAttempt((n) => n + 1) }}>
+              Try again
+            </button>
+          )}
+        </div>
+      )}
       {joinedMedia && total === 1 && (
         <p className="call-waiting">You’re in. Waiting for others to join — they can join from the group chat.</p>
       )}

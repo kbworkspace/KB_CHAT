@@ -140,7 +140,7 @@ export default function ChatPage() {
       const wantPush = useSettingsStore.getState().desktop_notifications
       import('../utils/push').then(m => {
         m.initWebPush({ desktop: wantPush })
-        m.initNativePush()
+        m.initNativePush({ requestPermission: wantPush })
       }).catch(() => {})
     })
     const token = useAuthStore.getState().token
@@ -851,7 +851,13 @@ export default function ChatPage() {
               ) : (
               <>
               {canReplyToMessage(mobileActionSheet.msg) && (
-              <BottomSheetAction primary icon={<Reply className="w-5 h-5" />} label="Reply" onClick={() => { if (mobileActionSheet.msg) { setReplyTo(replyTargetForMessage(mobileActionSheet.msg)); setMobileActionSheet({ open: false }) } }} />
+              <BottomSheetAction primary icon={<Reply className="w-5 h-5" />} label="Reply" onClick={() => { if (mobileActionSheet.msg) { setReplyTo(replyTargetForMessage(mobileActionSheet.msg, {
+                currentUserId: user?.id,
+                currentUserName: user?.display_name || user?.username,
+                isGroup: !!currentConv?.is_group,
+                conversationTitle: currentConv?.title || (currentConv as any)?.name,
+                members: currentConv?.members || [],
+              })); setMobileActionSheet({ open: false }) } }} />
               )}
               {!isMediaMsg(mobileActionSheet.msg) && (
               <BottomSheetAction icon={<Copy className="w-5 h-5" />} label="Copy" onClick={() => { if (mobileActionSheet.msg?.content) { navigator.clipboard.writeText(mobileActionSheet.msg.content); toast('Copied', 'success') }; setMobileActionSheet({ open: false }) }} />

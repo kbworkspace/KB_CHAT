@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Mic, Square, Trash2 } from 'lucide-react'
+import { mediaPermissionError, requestMediaStream, stopMediaStream } from '../utils/permissions'
 
 const MAX_VOICE_SECONDS = 300 // matches backend voice_duration cap
 
@@ -34,11 +35,8 @@ export function VoiceRecorder({ onSend, variant = 'composer' }: { onSend: (blob:
 
   const start=async ()=>{
     try {
-      if (!navigator.mediaDevices?.getUserMedia) {
-        setPermissionError('Microphone not supported in this browser')
-        return
-      }
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      // Voice asks for microphone only — never camera/location.
+      const stream = await requestMediaStream('microphone')
       streamRef.current = stream
       // Honest live level from the microphone signal (status variant).
       try {
@@ -76,7 +74,7 @@ export function VoiceRecorder({ onSend, variant = 'composer' }: { onSend: (blob:
         durationRef.current = 0
         clearInterval(timerRef.current)
         stopMeter()
-        stream.getTracks().forEach(t=> t.stop())
+        stopMediaStream(stream)
       }
       mr.start()
       setRecording(true)
@@ -90,13 +88,7 @@ export function VoiceRecorder({ onSend, variant = 'composer' }: { onSend: (blob:
       }, 1000)
     } catch (e:any) {
       stopMeter()
-      setPermissionError(
-        e?.name === 'NotAllowedError' || e?.name === 'SecurityError'
-          ? 'Microphone blocked. Allow microphone access in your browser or app settings, then try again.'
-          : e?.name === 'NotFoundError'
-            ? 'No microphone found on this device.'
-            : e?.message || 'Microphone permission denied',
-      )
+      setPermissionError(mediaPermissionError(e, 'microphone').message)
     }
   }
 
@@ -112,7 +104,7 @@ export function VoiceRecorder({ onSend, variant = 'composer' }: { onSend: (blob:
     durationRef.current = 0
     clearInterval(timerRef.current)
     stopMeter()
-    streamRef.current?.getTracks().forEach(t=> t.stop())
+    stopMediaStream(streamRef.current)
   }
 
   const fmt=(s:number)=> `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`
@@ -159,7 +151,7 @@ export function VoiceRecorder({ onSend, variant = 'composer' }: { onSend: (blob:
   return (
     <div className="flex items-center gap-2">
       {!recording ? (
-        <button onClick={start} className="composer-action-btn" title="Record voice" aria-label="Record voice message">
+        <button onClick={start} className="composer-action-btn" title="Record voice message (microphone only)" aria-label="Record voice message">
           <Mic className="w-5 h-5" />
         </button>
       ) : (
@@ -174,7 +166,7 @@ export function VoiceRecorder({ onSend, variant = 'composer' }: { onSend: (blob:
           </button>
         </div>
       )}
-      {permissionError && <span className="text-xs" style={{ color: 'var(--error)' }}>{permissionError}</span>}
+      {permissionError && <span role="alert" className="text-xs max-w-[220px]" style={{ color: 'var(--error)' }}>{permissionError}</span>}
     </div>
   )
 }

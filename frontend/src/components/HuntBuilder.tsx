@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { geolocationPermissionError, requestCurrentPosition } from '../utils/permissions'
 import { MapPin, Plus, Trash2, X } from 'lucide-react'
 import { TH_DEFAULT_RADIUS, TH_MAX_CLUES, type THClue } from '../utils/treasureHunt'
 
@@ -21,24 +22,17 @@ export function HuntBuilder({ onClose, onStart }: { onClose: () => void; onStart
   const patch = (key: number, p: Partial<Row>) =>
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)))
 
-  const useMyLocation = (key: number) => {
-    if (!('geolocation' in navigator)) {
-      setError('Geolocation not supported in this browser.')
-      return
-    }
+  const useMyLocation = async (key: number) => {
     setLocBusy(key)
     setError(null)
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        patch(key, { la: pos.coords.latitude, lo: pos.coords.longitude })
-        setLocBusy(null)
-      },
-      () => {
-        setError('Location unavailable — allow access and retry.')
-        setLocBusy(null)
-      },
-      { timeout: 15000 },
-    )
+    try {
+      const pos = await requestCurrentPosition('set this checkpoint')
+      patch(key, { la: pos.coords.latitude, lo: pos.coords.longitude })
+    } catch (err) {
+      setError(geolocationPermissionError(err, 'set this checkpoint').message)
+    } finally {
+      setLocBusy(null)
+    }
   }
 
   const valid = rows.filter(

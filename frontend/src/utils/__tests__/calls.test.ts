@@ -53,6 +53,22 @@ describe('call history normalization', () => {
     expect(recentCallPeople(calls).map((c) => c.peerName)).toEqual(['Dev', 'Asha'])
     expect(callDayLabel(null, now)).toBe('Earlier')
   })
+
+  it('keeps Call again deterministic and merges legacy identity hints', () => {
+    const calls = normalizeCalls([
+      { id: 10, caller_id: 1, callee_id: null, callee_display: 'Unknown', callee_username: 'kishore', status: 'ended', started_at: '2026-12-19T10:00:00Z', conversation_id: 44 },
+      { id: 11, caller_id: 5, callee_id: 1, caller_display: 'Kishore', caller_username: 'kishore', status: 'missed', started_at: '2026-12-19T10:00:00Z', conversation_id: 44 },
+      { id: 12, caller_id: 1, callee_id: 6, callee_display: 'Demo', status: 'ended', started_at: '2026-12-19T10:00:00Z' },
+    ], 1)
+    expect(calls.map((c) => c.id)).toEqual([12, 11, 10])
+    const recents = recentCallPeople(calls, 8, [
+      { peerId: 5, peerName: 'Kishore', peerUsername: 'kishore', conversationId: 44 },
+    ])
+    expect(recents.map((c) => [c.peerId, c.peerName])).toEqual([[6, 'Demo'], [5, 'Kishore']])
+    expect(recentCallPeople([...calls].reverse(), 8, [
+      { peerId: 5, peerName: 'Kishore', peerUsername: 'kishore', conversationId: 44 },
+    ]).map((c) => c.peerName)).toEqual(['Demo', 'Kishore'])
+  })
 })
 
 describe('call state labels and formatting', () => {

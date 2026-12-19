@@ -2,20 +2,18 @@
  *
  * Strategy (offline-first shell, network-first data):
  * - Precache the app shell on install: document, manifest, icons.
- * - Navigations: network first, fall back to the cached shell so
- *   installed/open tabs still open offline (React Router renders the
- *   route client-side; API calls fail gracefully like any offline app).
- * - Same-origin GET static assets (JS/CSS/fonts/images): stale-while-
- *   revalidate for instant repeat loads without blocking updates.
- * - Everything else (API, websockets, cross-origin): network only —
- *   the worker never serves stale data and never touches auth.
+ * - Navigations: network first and refresh the cached shell, falling back
+ *   to it only offline.
+ * - Hashed JS/CSS: cache-first only when the cached response really is
+ *   JS/CSS. A stale shell can request a deleted chunk and an SPA fallback
+ *   may answer HTML; never cache that HTML as a module, and retry the
+ *   network bypassing HTTP cache before giving up.
+ * - Other same-origin static assets: stale-while-revalidate.
+ * - Everything else (API, websockets, cross-origin): network only.
  * - Versioned cache; old caches are purged on activate.
- *
- * Deliberately separate from firebase-messaging-sw.js (push keeps its
- * own registration and lifecycle).
  */
 
-const VERSION = 'kryzen-shell-v1';
+const VERSION = 'kryzen-shell-v2';
 const SHELL = [
   '/',
   '/index.html',
@@ -51,18 +49,63 @@ function isStaticAsset(url) {
   );
 }
 
+function isCodeAsset(url) {
+  return /\.(?:js|css)$/i.test(url.pathname);
+}
+
+function hasExpectedCodeType(url, response) {
+  if (!response || !response.ok) return false;
+  const type = (response.headers.get('content-type') || '').toLowerCase();
+  if (url.pathname.endsWith('.js')) {
+    return type.includes('javascript') || type.includes('ecmascript');
+  }
+  if (url.pathname.endsWith('.css')) return type.includes('text/css');
+  return true;
+}
+
+async function fetchCodeAsset(request, url) {
+  const cache = await caches.open(VERSION);
+  const hit = await cache.match(request);
+  if (hit && hasExpectedCodeType(url, hit)) return hit;
+  if (hit) await cache.delete(request);
+
+  let fresh = await fetch(request);
+  if (!hasExpectedCodeType(url, fresh)) {
+    // The first answer may be an SPA HTML fallback for a deleted hashed
+    // chunk. Retry once bypassing HTTP cache; the document-level recovery
+    // handles the still-stale shell if this also fails.
+    fresh = await fetch(request, { cache: 'reload' });
+  }
+  if (hasExpectedCodeType(url, fresh)) {
+    await cache.put(request, fresh.clone());
+  }
+  return fresh;
+}
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin) return; // third-party: passthrough
-  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/ws')) return; // data: network only
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/ws')) return;
 
   if (request.mode === 'navigate') {
-    // App shell offline: live page when online, cached shell when offline.
     event.respondWith(
-      fetch(request).catch(() => caches.match('/index.html')),
+      fetch(request)
+        .then(async (response) => {
+          if (response && response.ok) {
+            const cache = await caches.open(VERSION);
+            await cache.put('/index.html', response.clone());
+          }
+          return response;
+        })
+        .catch(() => caches.match('/index.html')),
     );
+    return;
+  }
+
+  if (isCodeAsset(url)) {
+    event.respondWith(fetchCodeAsset(request, url));
     return;
   }
 

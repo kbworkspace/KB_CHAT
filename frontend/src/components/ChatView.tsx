@@ -1136,7 +1136,13 @@ export function ChatView({
                       isOwn={!!isOwn}
                       isGroup={!!currentConv?.is_group}
                       showAvatar={showAvatar}
-                      onReply={(m: any) => setReplyTo(replyTargetForMessage(m))}
+                      onReply={(m: any) => setReplyTo(replyTargetForMessage(m, {
+                        currentUserId: user?.id,
+                        currentUserName: user?.display_name || user?.username,
+                        isGroup: !!currentConv?.is_group,
+                        conversationTitle: (currentConv as any)?.title || (currentConv as any)?.name,
+                        members: (currentConv as any)?.members || [],
+                      }))}
                       onEdit={(m: any) => { if (m.is_encrypted || m.view_once) return; setEditTarget(m); setEditText(m.content || '') }}
                       onDelete={(m: any) => setDeleteTarget(m)}
                       onReact={onReact}

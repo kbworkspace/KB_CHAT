@@ -264,7 +264,7 @@ export function setConvAccent(convId: number, accentId: string | null): void {
 function applyDesktopPref(enabled: boolean) {
   import('../utils/push')
     .then((m) => {
-      if (enabled) m.initWebPush({ desktop: true })
+      if (enabled) { m.initWebPush({ desktop: true }); m.initNativePush({ requestPermission: true }) }
       else m.unregisterWebPush()
     })
     .catch(() => {})

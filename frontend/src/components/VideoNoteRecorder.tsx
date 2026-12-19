@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { X, RefreshCw, SwitchCamera, Send, Square } from 'lucide-react'
+import { mediaPermissionError, requestMediaStream, stopMediaStream } from '../utils/permissions'
 
 const MAX_SECONDS = 60
 
@@ -23,6 +24,7 @@ export function VideoNoteRecorder({ onClose, onSend }: { onClose: () => void; on
   const [elapsed, setElapsed] = useState(0)
   const [reviewUrl, setReviewUrl] = useState<string | null>(null)
   const [muted, setMuted] = useState(true)
+  const [attempt, setAttempt] = useState(0)
 
   const liveRef = useRef<HTMLVideoElement>(null)
   const reviewRef = useRef<HTMLVideoElement>(null)
@@ -38,20 +40,17 @@ export function VideoNoteRecorder({ onClose, onSend }: { onClose: () => void; on
     let cancelled = false
     setReady(false)
     setError(null)
-    streamRef.current?.getTracks().forEach((t) => {
-      try { t.stop() } catch {}
-    })
+    stopMediaStream(streamRef.current)
     streamRef.current = null
-    navigator.mediaDevices
-      .getUserMedia({
-        video: { facingMode: facing, width: { ideal: 480 }, height: { ideal: 480 } },
-        audio: true,
-      })
+    // A video note needs camera + microphone for its sound.
+    requestMediaStream('camera-microphone', {
+      facingMode: facing,
+      width: { ideal: 480 },
+      height: { ideal: 480 },
+    })
       .then((s) => {
         if (cancelled) {
-          s.getTracks().forEach((t) => {
-            try { t.stop() } catch {}
-          })
+          stopMediaStream(s)
           return
         }
         streamRef.current = s
@@ -61,13 +60,13 @@ export function VideoNoteRecorder({ onClose, onSend }: { onClose: () => void; on
         }
         setReady(true)
       })
-      .catch(() => {
-        if (!cancelled) setError('Camera unavailable — allow access and retry.')
+      .catch((err) => {
+        if (!cancelled) setError(mediaPermissionError(err, 'camera-microphone').message)
       })
     return () => {
       cancelled = true
     }
-  }, [facing])
+  }, [facing, attempt])
 
   // Full teardown on unmount.
   useEffect(() => {
@@ -77,9 +76,7 @@ export function VideoNoteRecorder({ onClose, onSend }: { onClose: () => void; on
       try {
         if (recorderRef.current?.state !== 'inactive') recorderRef.current?.stop()
       } catch {}
-      streamRef.current?.getTracks().forEach((t) => {
-        try { t.stop() } catch {}
-      })
+      stopMediaStream(streamRef.current)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -168,11 +165,16 @@ export function VideoNoteRecorder({ onClose, onSend }: { onClose: () => void; on
       </button>
 
       {error && !reviewUrl ? (
-        <div className="text-center max-w-xs">
+        <div className="text-center max-w-xs" role="alert">
           <p className="text-white/80 text-sm">{error}</p>
-          <button onClick={onClose} className="mt-4 px-5 py-2.5 rounded-full bg-white text-black text-sm font-semibold">
-            Close
-          </button>
+          <div className="mt-4 flex justify-center gap-2">
+            <button onClick={() => setAttempt((n) => n + 1)} className="min-h-[44px] px-5 rounded-full bg-white text-black text-sm font-semibold">
+              Try again
+            </button>
+            <button onClick={onClose} className="min-h-[44px] px-5 rounded-full bg-white/10 text-white text-sm font-semibold">
+              Close
+            </button>
+          </div>
         </div>
       ) : reviewUrl ? (
         <>
@@ -243,7 +245,7 @@ export function VideoNoteRecorder({ onClose, onSend }: { onClose: () => void; on
             </button>
             <span className="w-11" />
           </div>
-          <p className="text-white/40 text-xs mt-3">{recording ? 'Tap square to stop • max 1:00' : 'Tap red to record • max 1:00'}</p>
+          <p className="text-white/40 text-xs mt-3">{recording ? 'Tap square to stop • max 1:00' : 'Camera + microphone · tap red to record • max 1:00'}</p>
         </>
       )}
     </div>

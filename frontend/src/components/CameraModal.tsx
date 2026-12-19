@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { X, Camera, RefreshCw } from 'lucide-react'
+import { mediaPermissionError, requestMediaStream, stopMediaStream } from '../utils/permissions'
 
 /**
  * In-app camera: live preview, front/back switch, capture uploads straight
@@ -17,21 +18,18 @@ export function CameraModal({
   const [facing, setFacing] = useState<'user' | 'environment'>('user')
   const [error, setError] = useState<string | null>(null)
   const [ready, setReady] = useState(false)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let stream: MediaStream | null = null
     let live = true
     setError(null)
     setReady(false)
-    if (!('mediaDevices' in navigator) || !navigator.mediaDevices?.getUserMedia) {
-      setError('Camera not supported in this browser')
-      return
-    }
-    navigator.mediaDevices
-      .getUserMedia({ video: { facingMode: facing }, audio: false })
+    // Photo capture asks for camera only — never microphone/location.
+    requestMediaStream('camera', { facingMode: facing })
       .then((s) => {
         if (!live) {
-          s.getTracks().forEach((t) => t.stop())
+          stopMediaStream(s)
           return
         }
         stream = s
@@ -41,14 +39,14 @@ export function CameraModal({
           setReady(true)
         }
       })
-      .catch(() => {
-        if (live) setError('Camera blocked — allow access and retry')
+      .catch((err) => {
+        if (live) setError(mediaPermissionError(err, 'camera').message)
       })
     return () => {
       live = false
-      stream?.getTracks().forEach((t) => t.stop())
+      stopMediaStream(stream)
     }
-  }, [facing])
+  }, [facing, attempt])
 
   const snap = () => {
     const video = videoRef.current
@@ -87,14 +85,26 @@ export function CameraModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="p-3 border-b flex items-center justify-between">
-          <span className="text-sm font-medium">Take a photo</span>
-          <button onClick={onClose} className="p-1.5 rounded-full hover:bg-muted" aria-label="Close camera">
+          <span>
+            <span className="block text-sm font-medium">Take a photo</span>
+            <span className="block text-[11px] text-muted-foreground">Camera only · microphone and location are not used</span>
+          </span>
+          <button onClick={onClose} className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-muted" aria-label="Close camera">
             <X className="w-4 h-4" />
           </button>
         </div>
         <div className="relative bg-black aspect-[3/4] max-h-[60vh] flex items-center justify-center overflow-hidden">
           {error ? (
-            <p className="text-xs text-destructive px-6 text-center">{error}</p>
+            <div className="px-6 text-center" role="alert">
+              <p className="text-sm text-destructive">{error}</p>
+              <button
+                type="button"
+                onClick={() => setAttempt((n) => n + 1)}
+                className="mt-4 min-h-[44px] px-5 rounded-full bg-white text-black text-sm font-semibold"
+              >
+                Try again
+              </button>
+            </div>
           ) : (
             <video ref={videoRef} playsInline muted className="w-full h-full object-cover" />
           )}

@@ -6,6 +6,7 @@ import { useAuthStore } from '../store/auth'
 import { captionsSupported, createCaptionRecognizer, fitCaption, shouldSendCaption } from '../utils/captions'
 import { useFocusTrap } from '../hooks/useDismiss'
 import { callPhaseLabel, formatElapsed, type CallPhase } from '../utils/calls'
+import { mediaPermissionError, requestMediaStream } from '../utils/permissions'
 
 type CallType = 'voice' | 'video'
 
@@ -29,20 +30,8 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
   const [elapsed, setElapsed]=useState(0)
   const [permissionError, setPermissionError]=useState<string|null>(null)
   const [notice, setNotice]=useState<string|null>(null)
+  const [setupAttempt, setSetupAttempt]=useState(0)
 
-  const describeMediaError = (err: any): string => {
-    const name = err?.name || ''
-    if (name === 'NotAllowedError' || name === 'SecurityError') {
-      return 'Camera/microphone blocked. Allow access in the browser site settings (phone: App info → Permissions → Camera/Microphone) and rejoin.'
-    }
-    if (name === 'NotFoundError' || name === 'OverconstrainedError') {
-      return 'No usable camera found on this device.'
-    }
-    if (name === 'NotReadableError') {
-      return 'Camera/microphone is busy in another app. Close it and rejoin.'
-    }
-    return err?.message || 'Could not access camera/microphone.'
-  }
   const [connected, setConnected]=useState(false)
   const [reconnecting, setReconnecting]=useState(false)
   const dialogRef=useRef<HTMLDivElement>(null)
@@ -201,7 +190,10 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
 
   // setup media + peer connection - ONLY runs once when open becomes true
   useEffect(()=>{
-    if (!open || setupDoneRef.current) return
+    // Incoming calls must not ask for mic/camera until Accept is tapped.
+    // The caller only sends the offer after acceptance, so media setup
+    // can safely wait for that explicit action.
+    if (!open || !hasAccepted || setupDoneRef.current) return
     setupDoneRef.current = true
     let cancelled=false
 
@@ -218,22 +210,23 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
         const wantVideo = type==='video'
         let stream: MediaStream
         try {
-          stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: wantVideo })
+          stream = await requestMediaStream(wantVideo ? 'camera-microphone' : 'microphone', wantVideo)
         } catch (err: any) {
-          // Video calls survive a missing/busy camera by downgrading to
-          // audio instead of dying. Audio failure is still fatal.
-          if (wantVideo && err?.name !== 'NotAllowedError' && err?.name !== 'SecurityError') {
+          // Video calls survive a denied/missing/busy camera by asking
+          // for microphone only and downgrading to audio. Audio failure
+          // is still fatal.
+          if (wantVideo) {
             try {
-              stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false })
+              stream = await requestMediaStream('microphone', false)
             } catch (err2: any) {
-              setPermissionError(describeMediaError(err2))
+              setPermissionError(mediaPermissionError(err2, 'microphone').message)
               return
             }
             setCamOn(false)
             setVideoLive(false)
             setNotice('Camera unavailable — continuing with audio only.')
           } else {
-            setPermissionError(describeMediaError(err))
+            setPermissionError(mediaPermissionError(err, wantVideo ? 'camera-microphone' : 'microphone').message)
             return
           }
         }
@@ -316,7 +309,7 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
         }
 
       } catch (err:any) {
-        setPermissionError(describeMediaError(err))
+        setPermissionError(mediaPermissionError(err, type === 'video' ? 'camera-microphone' : 'microphone').message)
       }
     }
     setup()
@@ -436,7 +429,7 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
       setConnected(false)
       setElapsed(0)
     }
-  }, [open, type, callId, peerId]) // NOT isIncoming - uses isCallerRef instead
+  }, [open, hasAccepted, setupAttempt, type, callId, peerId]) // NOT isIncoming - uses isCallerRef instead
 
   const stopShare = async (silent = false) => {
     try { screenStreamRef.current?.getTracks().forEach(t=>t.stop()) } catch {}
@@ -694,6 +687,10 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
           wsService.send({ type: 'group_call.caption', payload: { conversation_id: conversationId, text: fitCaption(text) } })
         } catch {}
       }
+    }, (message) => {
+      ccRef.current = false
+      setCcOn(false)
+      setNotice(message)
     })
     if (!ctl.start()) {
       setNotice('Could not start speech recognition.')
@@ -790,15 +787,18 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
             </div>
             <p className="call-stage-name">{peerName}</p>
             <p className="call-stage-phase">{phaseText}</p>
-            {phase === 'incoming' && <p className="call-stage-hint">Accept to join, or decline to let them know you can’t talk.</p>}
+            {phase === 'incoming' && <p className="call-stage-hint">Accept to join — Kryzen will then ask for {type === 'video' ? 'camera and microphone' : 'microphone'} access. Decline to let them know you can’t talk.</p>}
             {phase === 'calling' && <p className="call-stage-hint">Ringing… you can mute or turn your camera off before they answer.</p>}
             {phase === 'reconnecting' && <p className="call-stage-hint">Stay on this screen — Kryzen will keep trying. You can end the call at any time.</p>}
           </>
         )}
         {permissionError && (
           <div role="alert" className="call-alert call-alert-error">
-            <strong>Camera or microphone unavailable</strong>
+            <strong>{type === 'video' ? 'Camera or microphone unavailable' : 'Microphone unavailable'}</strong>
             <span>{permissionError}</span>
+            <button type="button" className="call-alert-retry" onClick={() => { setPermissionError(null); setupDoneRef.current = false; setSetupAttempt((n) => n + 1) }}>
+              Try again
+            </button>
           </div>
         )}
         {!permissionError && notice && <p role="status" className="call-alert">{notice}</p>}

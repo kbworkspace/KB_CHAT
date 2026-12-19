@@ -4894,6 +4894,11 @@ button:disabled, input:disabled, select:disabled, textarea:disabled,
   display: flex; flex-direction: column; gap: 3px;
 }
 .call-alert-error { border-color: rgba(251,113,133,0.55); color: #ffe4e6; text-align: left; }
+.call-alert-retry {
+  align-self: flex-start; min-height: 44px; margin-top: 8px; padding: 0 18px;
+  border-radius: 999px; background: #fff; color: #111; font-weight: 700;
+}
+.call-alert-retry:focus-visible { outline: 3px solid #fbbf24; outline-offset: 2px; }
 .call-caption {
   max-width: 560px; padding: 10px 16px; border-radius: 18px; font-size: 15.5px; line-height: 1.45;
   background: rgba(0,0,0,0.66); border: 1px solid rgba(255,255,255,0.16); color: #fff;

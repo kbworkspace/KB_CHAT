@@ -9,8 +9,11 @@ import 'bootstrap/dist/css/bootstrap-grid.min.css'
 import './index.css'
 import { registerAppSW } from './utils/pwa'
 import { initSentry } from './lib/sentry'
+import { clearChunkRecoveryMarker, installChunkRecoveryHandlers } from './utils/chunkRecovery'
 
 initSentry()
+installChunkRecoveryHandlers()
+clearChunkRecoveryMarker()
 
 // App-shell worker makes repeat loads instant and keeps installed tabs
 // openable offline. Production only: in dev it would cache unhashed modules.

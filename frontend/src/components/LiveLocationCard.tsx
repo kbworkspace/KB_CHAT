@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { MapPin, Navigation, Square } from 'lucide-react'
 import wsService from '../services/websocket'
+import { geolocationPermissionError, requestCurrentPosition } from '../utils/permissions'
 import { liveLocationApi } from '../services/api'
 import {
   osmEmbedUrl,
@@ -51,6 +52,8 @@ export function LiveLocationCard({
   const [session, setSession] = useState<LiveSession | null>(null)
   const [loadError, setLoadError] = useState(false)
   const [stopping, setStopping] = useState(false)
+  const [resumeError, setResumeError] = useState<string | null>(null)
+  const [resuming, setResuming] = useState(false)
   const [, setTick] = useState(0)
   const mine = isOwn || (myId != null && sharerId != null && myId === sharerId)
   const tracking = isTrackingLive(sessionId)
@@ -108,9 +111,22 @@ export function LiveLocationCard({
     setStopping(false)
   }
 
-  const handleResume = () => {
-    if (session?.expires_at) startLiveTracking(sessionId, session.expires_at)
-    setTick((t) => t + 1)
+  const handleResume = async () => {
+    if (!session?.expires_at || resuming) return
+    setResuming(true)
+    setResumeError(null)
+    try {
+      // Ask for location only when the owner explicitly resumes sharing.
+      await requestCurrentPosition('resume sharing your live location')
+      if (!startLiveTracking(sessionId, session.expires_at, setResumeError)) {
+        setResumeError('Could not resume live updates on this device.')
+      }
+    } catch (err) {
+      setResumeError(geolocationPermissionError(err, 'resume sharing your live location').message)
+    } finally {
+      setResuming(false)
+      setTick((t) => t + 1)
+    }
   }
 
   if (loadError && !session) {
@@ -200,12 +216,14 @@ export function LiveLocationCard({
           {!tracking && (
             <button
               onClick={handleResume}
+              disabled={resuming}
               className="w-full mt-1 py-1.5 rounded-lg bg-muted hover:bg-accent text-xs font-medium"
               title="This device stopped sending updates (e.g. after a reload)"
             >
-              Resume live updates
+              {resuming ? 'Asking for location…' : 'Resume live updates'}
             </button>
           )}
+          {resumeError && <p role="alert" className="mt-1 text-xs text-destructive">{resumeError}</p>}
         </div>
       )}
     </div>
