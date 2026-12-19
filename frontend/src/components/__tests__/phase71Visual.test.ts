@@ -48,18 +48,16 @@ describe('Phase 7.1 Status visual fixes', () => {
   })
 })
 
-describe('Phase 7.1 Channels visual fixes', () => {
-  it('tabbar fits all three views with full accessible names', () => {
-    expect(channels).toContain("ariaLabel: 'All Channels'")
-    expect(channels).toContain('role="tablist"')
-    expect(phase71).toContain('grid-template-columns: repeat(3, minmax(0, 1fr))')
+describe('Phase 7.1 Channels visual fixes (superseded by Phase 10)', () => {
+  it('segmented views fit with full accessible names and real counts', () => {
+    expect(channels).toContain("'Your channels'")
+    expect(channels).toContain('channels-segmented')
+    expect(channels).toContain('groups.counts[t.id]')
   })
 
-  it('created metadata has room and category row is keyboard reachable', () => {
-    expect(phase71).toContain('minmax(0, 1.28fr)')
-    expect(phase71).toContain('clamp(226px, 68vw, 250px)')
-    expect(channels).toContain('Channel categories, scroll horizontally for more')
+  it('category chips are reachable and detail tabs support arrow keys', () => {
+    expect(channels).toContain('aria-label="Channel categories"')
     expect(channels).toContain("e.key === 'ArrowRight'")
-    expect(phase71).toContain('scroll-snap-type: x proximity')
+    expect(channels).toContain('role="tablist"')
   })
 })

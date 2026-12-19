@@ -18,6 +18,7 @@ vi.mock('../../services/api', () => ({
     unfollow: vi.fn(),
     posts: vi.fn(),
     post: vi.fn(),
+    polls: vi.fn().mockResolvedValue({ success: true, data: [] }),
   },
   uploadApi: { upload: vi.fn() },
 }))
@@ -67,7 +68,12 @@ async function openOwnedChannel() {
   cPosts.mockResolvedValue({ success: true, data: [] })
   renderPanel()
   await act(async () => {})
-  // Row avatar button opens the channel (owned channels are openable).
+  // Phase 10: owned channels live under Your channels.
+  act(() => {
+    host.querySelector('[aria-label="Your channels"]')!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  })
+  // Card button opens the channel (owned channels are openable).
   const card = host.querySelector('[aria-label="Open News 1"]') as HTMLElement
   act(() => {
     card.dispatchEvent(new MouseEvent('click', { bubbles: true }))
@@ -125,6 +131,10 @@ describe('Channel owner edit', () => {
     cPosts.mockResolvedValue({ success: true, data: [] })
     renderPanel()
     await act(async () => {})
+    act(() => {
+      host.querySelector('[aria-label="Following channels"]')!
+        .dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
     const card = host.querySelector('[aria-label="Open News 2"]') as HTMLElement
     act(() => {
       card.dispatchEvent(new MouseEvent('click', { bubbles: true }))

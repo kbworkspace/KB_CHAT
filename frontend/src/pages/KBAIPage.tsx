@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, lazy, Suspense } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Send, Sparkles, Trash2, Copy, Check, Square, Image as ImageIcon, Download, Paperclip, X, Search, MessageCircle } from 'lucide-react'
+import { ArrowLeft, Send, Sparkles, Trash2, Copy, Check, Square, Image as ImageIcon, Download, Paperclip, X, Search, MessageCircle } from 'lucide-react'
 import { aiApi, agentApi } from '../services/api'
 import { IMAGE_MODELS, type ImageModelId } from '../components/AiArtDialog'
 import { useAuthStore } from '../store/auth'
@@ -374,8 +374,17 @@ export default function KBAIPage() {
       </div>
       {/* Header */}
       <div className="shrink-0 relative p-4 border-b border-white/10 flex items-center justify-between" style={{ background: 'rgba(10,10,26,0.72)', backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)' }}>
-        <div className="flex items-center gap-3">
-          <div className="relative">
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={() => nav('/chat')}
+            aria-label="Back to chats"
+            title="Back to chats"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors shrink-0"
+          >
+            <ArrowLeft className="w-5 h-5" aria-hidden="true" />
+          </button>
+          <div className="relative shrink-0">
             <div className="absolute -inset-1.5 rounded-2xl kryzen-accent-gradient opacity-60 blur-md" aria-hidden />
             <AiFace size={42} state={loading || imgLoading || anaLoading || searchLoading ? 'thinking' : 'idle'} label="Kryzen AI" />
           </div>
@@ -398,7 +407,7 @@ export default function KBAIPage() {
           </div>
         </div>
         {messages.length > 0 && (
-          <button onClick={clearChat} className="p-2 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors" title="Clear chat">
+          <button onClick={clearChat} aria-label="Clear chat" className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors shrink-0" title="Clear chat">
             <Trash2 className="w-4 h-4" />
           </button>
         )}

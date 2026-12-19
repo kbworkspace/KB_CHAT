@@ -15,11 +15,18 @@ export function ChatModals({
   showCommandPalette, setShowCommandPalette,
   conversations, onForward,
   onNewChat, onNewGroup, onNewStatus,
-  onSettings, onSaved, onCalls, onNotifications,
+  onSettings, onSaved, onCalls, onNotifications, onOpenNav,
   onToggleTheme, onLogout,
   onCallAccept, onCallRejectOrEnd, onCallMissed
 }: any) {
   const toast = useToastStore(s => s.push)
+  const openNav = (tab: string) => {
+    onOpenNav?.(tab)
+    if (tab === 'ai') return // routes to /ai; focus belongs to that page
+    requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>(`[data-nav-tab="${tab}"]`)?.focus({ preventScroll: true })
+    })
+  }
   const closeForward = () => setForwardMsg(null)
   // Non-destructive picker: backdrop + Escape dismiss like other overlays.
   const forwardRef = useRef<HTMLDivElement>(null)
@@ -66,10 +73,18 @@ export function ChatModals({
           onNewStatus,
           onSettings,
           onSaved,
-          onCalls,
+          onCalls: () => (onOpenNav ? openNav('calls') : onCalls()),
           onNotifications,
           onToggleTheme,
-          onLogout
+          onLogout,
+          // Navigation commands use the exact nav handler, then land focus
+          // on the matching nav item once the palette has closed (the focus
+          // trap restores the opener first; this runs after it).
+          onOpenChats: () => openNav('chats'),
+          onOpenStatus: () => openNav('status'),
+          onOpenCommunities: () => openNav('communities'),
+          onOpenChannels: () => openNav('channels'),
+          onOpenAI: () => openNav('ai'),
         })}
       />
       {forwardMsg && (

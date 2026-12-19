@@ -10,17 +10,15 @@ const css = read('src/index.css')
 const phase62 = css.slice(css.indexOf('PHASE 6.2'))
 
 describe('Phase 6.2 channels + mood rows', () => {
-  it('trending row is a labelled, focusable, drag/keyboard scroll region', () => {
+  it('channels list is honest and reachable (Phase 10 superseded the trending row)', () => {
     const panel = read('src/components/ChannelsPanel.tsx')
-    expect(panel).toContain('data-testid="channel-card-row"')
-    expect(panel).toContain('aria-label="Trending channels, scroll horizontally for more"')
-    expect(panel).toContain('tabIndex={0}')
-    expect(panel).toContain('onCardRowPointerMove')
-    expect(panel).toContain('onCardRowKeyDown')
-    expect(phase62).toContain('scroll-snap-type: x proximity')
-    expect(phase62).toContain('user-select: none')
-    expect(phase62).toContain('touch-action: pan-x pan-y')
-    expect(phase62).toContain('.channel-meta-grid')
+    // No inferred trending/featured ranking; most-followed is a plain
+    // follower-count sort in a normal vertical list, nothing to drag.
+    expect(panel).toContain('Most followed')
+    expect(panel).toContain('By follower count')
+    expect(panel).not.toContain('Trending')
+    expect(panel).toContain('channels-category-row')
+    expect(panel).toContain('aria-label="Channel categories"')
   })
 
   it('mood row is focusable, snap-scrolling and compact on narrow screens', () => {

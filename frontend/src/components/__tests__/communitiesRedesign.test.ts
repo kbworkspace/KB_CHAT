@@ -280,7 +280,7 @@ describe('Phase 9 Communities', () => {
 
   it('CSS is scoped and covers accessibility preferences', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/index.css'), 'utf8')
-    const phase9 = css.slice(css.indexOf('PHASE 9 — Communities'))
+    const phase9 = css.slice(css.indexOf('PHASE 9 — Communities'), css.indexOf('Phase 9.2'))
     expect(phase9).toContain('.communities-card')
     expect(phase9).toContain('prefers-reduced-motion')
     expect(phase9).toContain('prefers-reduced-transparency')

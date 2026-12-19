@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
-import { Search, MessageSquare, Users, Image, Phone, Settings, Bookmark, Moon, Sun, LogOut, Bell, Plus, BarChart3, Palette, Megaphone } from 'lucide-react'
+import { Search, MessageSquare, Users, Image, Phone, Settings, Bookmark, Moon, LogOut, Bell, Megaphone, Radio, Network, Sparkles } from 'lucide-react'
 import { useFocusTrap } from '../hooks/useDismiss'
 
 interface Command {
@@ -9,6 +9,8 @@ interface Command {
   shortcut?: string
   action: () => void
   category: string
+  // Search synonyms (e.g. "stories" finds Open Status).
+  keywords?: string
 }
 
 export function CommandPalette({ open, onClose, commands }: { open: boolean, onClose: () => void, commands: Command[] }) {
@@ -21,7 +23,7 @@ export function CommandPalette({ open, onClose, commands }: { open: boolean, onC
   const filtered = useMemo(() => {
     if (!query) return commands
     const q = query.toLowerCase()
-    return commands.filter(c => c.label.toLowerCase().includes(q) || c.category.toLowerCase().includes(q))
+    return commands.filter(c => c.label.toLowerCase().includes(q) || c.category.toLowerCase().includes(q) || (c.keywords || '').toLowerCase().includes(q))
   }, [query, commands])
 
   useEffect(() => { if (open) { setQuery(''); setSelectedIdx(null); setTimeout(() => inputRef.current?.focus(), 50) } }, [open])
@@ -79,14 +81,23 @@ export function buildCommands(actions: {
   onNewChat: () => void; onNewGroup: () => void; onNewStatus: () => void;
   onSettings: () => void; onSaved: () => void; onCalls: () => void;
   onNotifications: () => void; onToggleTheme: () => void; onLogout: () => void;
+  // Main-section navigation (Phase 9.2): same handlers as the nav rail/bar.
+  onOpenChats?: () => void; onOpenStatus?: () => void;
+  onOpenCommunities?: () => void; onOpenChannels?: () => void; onOpenAI?: () => void;
 }): Command[] {
+  const noop = () => {}
   return [
     { id: 'new-chat', label: 'New chat', icon: <MessageSquare className="w-4 h-4" />, action: actions.onNewChat, category: 'Actions' },
     { id: 'new-group', label: 'New group', icon: <Users className="w-4 h-4" />, action: actions.onNewGroup, category: 'Actions' },
     { id: 'new-status', label: 'New status', icon: <Image className="w-4 h-4" />, action: actions.onNewStatus, category: 'Actions' },
+    { id: 'open-chats', label: 'Open Chats', icon: <MessageSquare className="w-4 h-4" />, action: actions.onOpenChats || noop, category: 'Navigation', keywords: 'home conversations messages inbox' },
+    { id: 'open-status', label: 'Open Status', icon: <Radio className="w-4 h-4" />, action: actions.onOpenStatus || noop, category: 'Navigation', keywords: 'stories updates moments' },
+    { id: 'open-communities', label: 'Open Communities', icon: <Network className="w-4 h-4" />, action: actions.onOpenCommunities || noop, category: 'Navigation', keywords: 'community groups announcements' },
+    { id: 'open-channels', label: 'Open Channels', icon: <Megaphone className="w-4 h-4" />, action: actions.onOpenChannels || noop, category: 'Navigation', keywords: 'channel broadcast follow discover' },
+    { id: 'open-ai', label: 'Open AI', icon: <Sparkles className="w-4 h-4" />, action: actions.onOpenAI || noop, category: 'Navigation', keywords: 'kryzen ai assistant bot' },
     { id: 'saved', label: 'Saved messages', icon: <Bookmark className="w-4 h-4" />, shortcut: '', action: actions.onSaved, category: 'Navigation' },
     { id: 'broadcasts', label: 'Broadcast lists', icon: <Megaphone className="w-4 h-4" />, shortcut: '', action: () => window.dispatchEvent(new Event('kb:open-broadcasts')), category: 'Navigation' },
-    { id: 'calls', label: 'Calls', icon: <Phone className="w-4 h-4" />, action: actions.onCalls, category: 'Navigation' },
+    { id: 'calls', label: 'Open Calls', icon: <Phone className="w-4 h-4" />, action: actions.onCalls, category: 'Navigation', keywords: 'call history missed voice video' },
     { id: 'notifications', label: 'Notifications', icon: <Bell className="w-4 h-4" />, action: actions.onNotifications, category: 'Navigation' },
     { id: 'settings', label: 'Settings', icon: <Settings className="w-4 h-4" />, action: actions.onSettings, category: 'Navigation' },
     { id: 'theme', label: 'Toggle theme', icon: <Moon className="w-4 h-4" />, shortcut: '', action: actions.onToggleTheme, category: 'Appearance' },

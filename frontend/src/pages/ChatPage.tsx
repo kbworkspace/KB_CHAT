@@ -7,7 +7,7 @@ import { ChatSidebar } from '../components/ChatSidebar'
 import { ChatView } from '../components/ChatView'
 import { ChatPanels } from '../components/ChatPanels'
 import { ChatModals } from '../components/ChatModals'
-import { MobileNav } from '../components/MobileNav'
+import { DesktopNav, MobileNav, type NavTab } from '../components/MobileNav'
 import { BottomSheet, BottomSheetAction } from '../components/BottomSheet'
 import { DeleteDialog } from '../components/DeleteDialog'
 import { ReportDialog } from '../components/ReportDialog'
@@ -69,7 +69,9 @@ export default function ChatPage() {
       window.removeEventListener('orientationchange', onResize)
     }
   }, [])
-  const [mobileNavTab, setMobileNavTab] = useState<'chats' | 'status' | 'calls' | 'communities' | 'channels' | 'ai'>('chats')
+  // Main-section navigation state, shared by the mobile bottom bar and
+  // the desktop rail (Phase 9.2). ChatPage is the single source of truth.
+  const [navTab, setNavTab] = useState<NavTab>('chats')
   // Sidebar list scope: chats vs groups (PE-1D — previously hard-coded).
   const [sidebarTab, setSidebarTab] = useState<'chats' | 'groups'>('chats')
   // First-run onboarding (PE-1C): shown once for accounts with no chats yet.
@@ -209,6 +211,7 @@ export default function ChatPage() {
 
   // ─── Conversation selection ───
   const handleSelect = async (id: number) => {
+    closeAllPanels()
     setCurrent(id)
     fetchMessages(id)
     setShowGroupInfo(false)
@@ -220,7 +223,7 @@ export default function ChatPage() {
     setSelectedIds(new Set())
     setShowMessageSearch(false)
     setMobileView('chat')
-    setMobileNavTab('chats')
+    setNavTab('chats')
     // Pins/polls/events arrive with the chat's single extras fetch in
     // ChatView — no serial round trip here to gate the open on.
   }
@@ -461,7 +464,7 @@ export default function ChatPage() {
       return
     }
     setMobileView('chat')
-    setMobileNavTab('chats')
+    setNavTab('chats')
   }
 
   // ─── Message search ───
@@ -503,10 +506,10 @@ export default function ChatPage() {
   }
 
   // ─── Nav panel tab change ───
-  const handleNavTabChange = (tab: typeof mobileNavTab) => {
+  const handleNavTabChange = (tab: NavTab) => {
     // One panel at a time: tabs always replace, never stack overlays.
     closeAllPanels()
-    setMobileNavTab(tab)
+    setNavTab(tab)
     if (tab === 'chats') {
       setMobileView('list')
       setShowStatus(false)
@@ -536,7 +539,7 @@ export default function ChatPage() {
     setShowAgentPanel(false)
     setShowLeaderboard(false)
     setShowTheme(false)
-    setMobileNavTab('chats')
+    setNavTab('chats')
   }
 
   // ─── Top-most overlay dismissal (PE-2J) ───
@@ -602,7 +605,11 @@ export default function ChatPage() {
   const isDesktop = winWidth >= 1024
   const showChatView = isDesktop || mobileView === 'chat'
   const showSidebar = isDesktop || mobileView === 'list'
-  const mobileNavActive = showChannels
+  const anyPanelOpen = showProfile || showGroupInfo || showSettings || showNotifications ||
+    showSaved || showReminders || showHighlights || showContacts || showCalls || showStatus ||
+    showCommunities || showChannels || showPolls || showPinned || showEvents || showSchedule ||
+    showInsights || showAgentPanel || showLeaderboard || showTheme
+  const navActive = showChannels
     ? 'channels'
     : showCommunities
       ? 'communities'
@@ -614,7 +621,7 @@ export default function ChatPage() {
               showReminders || showHighlights || showContacts || showPolls || showPinned ||
               showEvents || showSchedule || showInsights || showAgentPanel || showLeaderboard || showTheme
             ? null
-            : mobileNavTab
+            : navTab
 
   return (
     <ChatLayout>
@@ -626,7 +633,17 @@ export default function ChatPage() {
       </div>
       {/* Bootstrap row shell: single col-12 child on mobile (unchanged look),
           side-by-side columns on desktop (fixes stacked-half-height bug). */}
-      <div className="flex-1 min-h-0 overflow-hidden row g-0" style={{ position: 'relative', zIndex: 1 }}>
+      <div className={`chat-shell flex-1 min-h-0 overflow-hidden row g-0 ${anyPanelOpen ? 'has-open-panel' : ''}`} style={{ position: 'relative', zIndex: 1 }}>
+        {/* Desktop main navigation rail (>= 1024px). Below that the mobile
+            bottom bar renders instead — never both. */}
+        {isDesktop && (
+          <DesktopNav
+            active={navActive}
+            onTabChange={handleNavTabChange}
+            unreadCounts={{ chats: totalUnread }}
+          />
+        )}
+
         {/* Sidebar - conversation list */}
         {showSidebar && (
           <ChatSidebar
@@ -644,7 +661,6 @@ export default function ChatPage() {
             onHighlights={() => { closeAllPanels(); setShowHighlights(true) }}
             onSettings={() => { closeAllPanels(); setShowSettings(true) }}
             onSearch={() => setShowSearch(true)}
-            onCallBack={startDirectCall}
           />
         )}
 
@@ -780,10 +796,11 @@ export default function ChatPage() {
           onCallBack={startDirectCall}
         />
 
-        {/* Bottom navigation - hidden when viewing a chat on mobile */}
-        {(!currentConversationId || mobileView === 'list' || isDesktop) && (
+        {/* Bottom navigation (mobile/tablet only) - hidden when viewing a
+            chat on mobile. Desktop uses the rail above instead. */}
+        {!isDesktop && (!currentConversationId || mobileView === 'list') && (
           <MobileNav
-            active={mobileNavActive}
+            active={navActive}
             onTabChange={handleNavTabChange}
             unreadCounts={{ chats: totalUnread }}
           />
@@ -824,6 +841,7 @@ export default function ChatPage() {
           onSettings={() => { closeAllPanels(); setShowSettings(true) }}
           onSaved={() => { closeAllPanels(); setShowSaved(true) }}
           onCalls={() => { closeAllPanels(); setShowCalls(true) }}
+          onOpenNav={handleNavTabChange}
           onNotifications={() => { closeAllPanels(); setShowNotifications(true) }}
           onToggleTheme={() => settings.update({ theme: settings.theme === 'dark' ? 'light' : 'dark' })}
           onLogout={() => { logout(); nav('/login') }}

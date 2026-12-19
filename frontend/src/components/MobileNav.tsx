@@ -1,31 +1,44 @@
 import { MessageSquare, Radio, Phone, Network, Megaphone, Sparkles } from 'lucide-react'
 
-type NavTab = 'chats' | 'status' | 'calls' | 'communities' | 'channels' | 'ai'
+export type NavTab = 'chats' | 'status' | 'calls' | 'communities' | 'channels' | 'ai'
 
-export function MobileNav({ active, onTabChange, unreadCounts }: {
+type NavProps = {
   active: NavTab | null
   onTabChange: (tab: NavTab) => void
   unreadCounts?: Record<string, number>
-}) {
-  const tabs: { id: NavTab; icon: typeof MessageSquare; label: string; badge?: number }[] = [
-    { id: 'chats', icon: MessageSquare, label: 'Chats', badge: unreadCounts?.chats },
-    { id: 'status', icon: Radio, label: 'Status', badge: unreadCounts?.status },
-    { id: 'calls', icon: Phone, label: 'Calls', badge: unreadCounts?.calls },
-    { id: 'communities', icon: Network, label: 'Communities' },
-    { id: 'channels', icon: Megaphone, label: 'Channels' },
-    { id: 'ai', icon: Sparkles, label: 'AI' }
-  ]
+}
 
+// One source of truth for the main sections: the mobile bottom bar and the
+// desktop rail render the same items, order, labels and badges. ChatPage
+// mounts exactly one of them (desktop >= 1024px, bottom bar below that), so
+// no breakpoint ever exposes two main navigations.
+export const NAV_TABS: { id: NavTab; icon: typeof MessageSquare; label: string }[] = [
+  { id: 'chats', icon: MessageSquare, label: 'Chats' },
+  { id: 'status', icon: Radio, label: 'Status' },
+  { id: 'calls', icon: Phone, label: 'Calls' },
+  { id: 'communities', icon: Network, label: 'Communities' },
+  { id: 'channels', icon: Megaphone, label: 'Channels' },
+  { id: 'ai', icon: Sparkles, label: 'AI' },
+]
+
+function badgeFor(tab: NavTab, unreadCounts?: Record<string, number>) {
+  const badge = unreadCounts?.[tab]
+  return badge && badge > 0 ? badge : null
+}
+
+export function MobileNav({ active, onTabChange, unreadCounts }: NavProps) {
   return (
     <nav className="bottom-nav" aria-label="Main navigation">
       <div className="flex items-stretch" style={{ height: 'var(--bottom-nav-height)' }}>
-        {tabs.map(tab => {
+        {NAV_TABS.map(tab => {
           const Icon = tab.icon
           const isActive = active === tab.id
-          const badge = tab.badge && tab.badge > 0 ? tab.badge : null
+          const badge = badgeFor(tab.id, unreadCounts)
           return (
             <button
               key={tab.id}
+              type="button"
+              data-nav-tab={tab.id}
               onClick={() => onTabChange(tab.id)}
               className={`bottom-nav-item ${isActive ? 'active' : ''}`}
               aria-label={badge ? `${tab.label}, ${badge} unread` : tab.label}
@@ -33,10 +46,48 @@ export function MobileNav({ active, onTabChange, unreadCounts }: {
             >
               {isActive && <div className="bottom-nav-active-wash" aria-hidden="true" />}
               {isActive && <div className="bottom-nav-active-bar" aria-hidden="true" />}
-              <Icon className="bottom-nav-icon" />
+              <Icon className="bottom-nav-icon" aria-hidden="true" />
               <span>{tab.label}</span>
               {badge && (
                 <span className="bottom-nav-badge" aria-hidden="true">
+                  {badge > 99 ? '99+' : badge}
+                </span>
+              )}
+            </button>
+          )
+        })}
+      </div>
+    </nav>
+  )
+}
+
+// Desktop equivalent of the bottom bar (Phase 9.2): a slim labelled rail.
+// Labels are always visible (never tooltip-only); the title is a bonus.
+// Rendered only at >= 1024px by ChatPage, with CSS as a second guard.
+export function DesktopNav({ active, onTabChange, unreadCounts }: NavProps) {
+  return (
+    <nav className="desktop-nav" aria-label="Main navigation">
+      <div className="desktop-nav-brand" aria-hidden="true">K</div>
+      <div className="desktop-nav-list">
+        {NAV_TABS.map(tab => {
+          const Icon = tab.icon
+          const isActive = active === tab.id
+          const badge = badgeFor(tab.id, unreadCounts)
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              data-nav-tab={tab.id}
+              onClick={() => onTabChange(tab.id)}
+              className={`desktop-nav-item ${isActive ? 'active' : ''}`}
+              title={tab.label}
+              aria-label={badge ? `${tab.label}, ${badge} unread` : tab.label}
+              aria-current={isActive ? 'page' : undefined}
+            >
+              <Icon className="desktop-nav-icon" aria-hidden="true" />
+              <span className="desktop-nav-label">{tab.label}</span>
+              {badge && (
+                <span className="desktop-nav-badge" aria-hidden="true">
                   {badge > 99 ? '99+' : badge}
                 </span>
               )}

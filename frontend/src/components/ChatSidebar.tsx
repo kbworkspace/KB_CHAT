@@ -3,13 +3,9 @@ import { useAuthStore } from '../store/auth'
 import { useChatStore } from '../store/chat'
 import { ConversationList } from './ConversationList'
 import { UserSearch } from './UserSearch'
-import { StatusPanel } from './StatusPanel'
 import { ContactsPanel } from './ContactsPanel'
 import { SavedMessagesPanel } from './SavedMessagesPanel'
-import { CallsPanel } from './CallsPanel'
 import { BroadcastPanel } from './BroadcastPanel'
-import { CommunitiesPanel } from './CommunitiesPanel'
-import { ChannelsPanel } from './ChannelsPanel'
 import { MemoriesPanel } from './MemoriesPanel'
 import { CatchUpPanel } from './CatchUpPanel'
 import { PredictionsPanel } from './PredictionsPanel'
@@ -34,7 +30,6 @@ export function ChatSidebar({
   onHighlights,
   onSettings,
   onSearch,
-  onCallBack,
 }: {
   onSelect: (id: number) => void
   onStatusViewer: (statuses: any[], idx: number) => void
@@ -50,7 +45,6 @@ export function ChatSidebar({
   onHighlights?: () => void
   onSettings?: () => void
   onSearch?: () => void
-  onCallBack?: (target: any) => void
 }) {
   const { user } = useAuthStore()
   // Selective subscriptions (see ChatView): whole-store subs re-render on
@@ -67,10 +61,7 @@ export function ChatSidebar({
   const [showUserSearch, setShowUserSearch] = useState(false)
   const [showContacts, setShowContacts] = useState(false)
   const [showSaved, setShowSaved] = useState(false)
-  const [showCalls, setShowCalls] = useState(false)
   const [showBroadcasts, setShowBroadcasts] = useState(false)
-  const [showCommunities, setShowCommunities] = useState(false)
-  const [showChannels, setShowChannels] = useState(false)
   const [showMemories, setShowMemories] = useState(false)
   const [showCatchUp, setShowCatchUp] = useState(false)
   const [showPredictions, setShowPredictions] = useState(false)
@@ -119,7 +110,6 @@ export function ChatSidebar({
     onSelect(id)
     setShowContacts(false)
     setShowSaved(false)
-    setShowCalls(false)
     setShowUserSearch(false)
     onMobileViewChange('chat')
   }
@@ -277,7 +267,7 @@ export function ChatSidebar({
           messages, chats) is an icon beside it on desktop — not a second
           full-width pseudo-input stacked below. Mobile already has the
           global-search icon in the header above. */}
-      {!showContacts && !showSaved && !showCalls && !showBroadcasts && !showCommunities && !showChannels && (
+      {!showContacts && !showSaved && !showBroadcasts && (
         <div className="flex items-center">
           <div className="search-bar flex-1 min-w-0" style={{ background: 'rgba(20,20,42,0.6)', border: '1px solid rgba(255,255,255,0.06)', backdropFilter: 'blur(12px)', boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.02)' }}>
             <Search className="w-4 h-4 text-tertiary shrink-0" />
@@ -303,7 +293,7 @@ export function ChatSidebar({
       )}
 
       {/* Chats / Groups scope (PE-1D) */}
-      {!showContacts && !showSaved && !showCalls && !showBroadcasts && !showCommunities && !showChannels && (
+      {!showContacts && !showSaved && !showBroadcasts && (
         <div className="flex gap-1.5 px-3 pt-1" role="tablist" aria-label="Conversation scope">
           {(['chats', 'groups'] as const).map((t) => {
             const count = t === 'groups'
@@ -332,18 +322,8 @@ export function ChatSidebar({
           <ContactsPanel onClose={() => setShowContacts(false)} onChat={handleStartChat} onShare={(u: any) => setShareContact(u)} onSelectConversation={(cid: number) => { setCurrent(cid); fetchMessages(cid); setShowContacts(false); onMobileViewChange('chat') }} />
         ) : showSaved ? (
           <SavedMessagesPanel onClose={() => setShowSaved(false)} onJump={(cid: number) => { setCurrent(cid); fetchMessages(cid); setShowSaved(false); onMobileViewChange('chat') }} />
-        ) : showCalls ? (
-          <CallsPanel onClose={() => setShowCalls(false)} onCallBack={onCallBack} />
         ) : showBroadcasts ? (
           <BroadcastPanel onClose={() => setShowBroadcasts(false)} onOpenChat={(cid: number) => { setCurrent(cid); fetchMessages(cid); setShowBroadcasts(false); onMobileViewChange('chat') }} />
-        ) : showCommunities ? (
-          <CommunitiesPanel
-            onClose={() => setShowCommunities(false)}
-            conversations={conversations}
-            onOpenChat={(cid: number) => { setCurrent(cid); fetchMessages(cid); setShowCommunities(false); onMobileViewChange('chat') }}
-          />
-        ) : showChannels ? (
-          <ChannelsPanel onClose={() => setShowChannels(false)} />
         ) : showMemories ? (
           <MemoriesPanel onClose={() => setShowMemories(false)} onJump={(cid: number, mid: number) => { useChatStore.getState().jumpToMessageId(cid, mid); setShowMemories(false); onMobileViewChange('chat') }} />
         ) : showCatchUp ? (
