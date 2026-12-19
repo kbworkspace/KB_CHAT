@@ -5,6 +5,7 @@ import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { useAuthStore } from '../store/auth'
 import { isNativeApp } from '../services/api'
+import { BrandLogo } from '../components/BrandLogo'
 
 gsap.registerPlugin(ScrollTrigger)
 
@@ -199,7 +200,7 @@ export default function LandingPage() {
         <nav aria-label="Primary" className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-2.5 min-w-0">
             <Link to="/" className="flex items-center gap-2.5 rounded-lg" aria-label="Kryzen home">
-              <img src="/krizen-logo.png" alt="" className="w-9 h-9 rounded-xl object-cover ring-1 ring-white/25 bg-black" />
+              <BrandLogo size={36} />
               <span className="font-bold text-lg tracking-tight lp-brand">Kryzen</span>
             </Link>
             <span className="hidden sm:inline text-xs px-2 py-1 rounded-full bg-primary/10 text-primary font-medium">V1.2.3</span>

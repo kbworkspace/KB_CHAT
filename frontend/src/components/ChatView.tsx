@@ -1391,17 +1391,17 @@ export function ChatView({
           </p>
         )}
         {!!(currentConv as any)?.is_group && (currentConv as any)?.pet && (
-          <div role="group" className="mood-status-row px-3 py-1.5 flex flex-nowrap items-center justify-start sm:justify-center gap-1.5 text-xs text-muted-foreground shrink-0 relative z-0 max-w-full overflow-x-auto no-scrollbar bg-[var(--bg-primary)] border-t border-white/[0.04]" aria-label="Group pet, mood and weather">
-            <span className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 px-2.5 py-1 rounded-full bg-muted" title={`${(currentConv as any).pet.name} · ${(currentConv as any).pet.stage}`}>
+          <div role="group" tabIndex={0} data-testid="mood-status-row" className="mood-status-row px-3 py-1.5 flex flex-nowrap items-center justify-start sm:justify-center gap-1.5 text-xs text-muted-foreground shrink-0 relative z-0 max-w-full overflow-x-auto bg-[var(--bg-primary)] border-t border-white/[0.04]" aria-label="Group pet, mood and weather. Scroll horizontally if needed.">
+            <span className="mood-status-pill inline-flex shrink-0 whitespace-nowrap items-center gap-1 px-2.5 py-1 rounded-full bg-muted" title={`${(currentConv as any).pet.name} · ${(currentConv as any).pet.stage}`}>
               <span aria-hidden="true" className="shrink-0">{(currentConv as any).pet.emoji}</span>
               <span className="font-semibold text-foreground truncate max-w-[110px]">{(currentConv as any).pet.name}</span>
               <span className="opacity-70 shrink-0">· {(currentConv as any).pet.stage}</span>
             </span>
-            <span className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 px-2.5 py-1 rounded-full bg-muted" title={petMoodNow.label}>
+            <span className="mood-status-pill inline-flex shrink-0 whitespace-nowrap items-center gap-1 px-2.5 py-1 rounded-full bg-muted" title={petMoodNow.label}>
               <span aria-hidden="true" className="shrink-0">{petMoodNow.emoji}</span>
               <span className="truncate">{petMoodNow.label}</span>
             </span>
-            <span className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 px-2.5 py-1 rounded-full bg-muted" title={weather.label}>
+            <span className="mood-status-pill inline-flex shrink-0 whitespace-nowrap items-center gap-1 px-2.5 py-1 rounded-full bg-muted" title={weather.label}>
               <span aria-hidden="true" className="shrink-0">{weather.emoji}</span>
               <span className="truncate">{weather.label}</span>
             </span>

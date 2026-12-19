@@ -131,6 +131,31 @@ describe('MessageComposer mobile more-actions sheet', () => {
     expect(sheet!.className).toContain('right-2')
   })
 
+
+  it('Escape closes only the more-actions sheet, returns focus to ＋, and does not reach the shell', () => {
+    const shellEscape = vi.fn()
+    window.addEventListener('keydown', shellEscape)
+    try {
+      renderComposer()
+      const more = host.querySelector<HTMLButtonElement>('button[aria-label="More actions"]')!
+      click(more)
+      expect(host.querySelector('[data-testid="more-actions-sheet"]')).not.toBeNull()
+      act(() => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+      })
+      expect(host.querySelector('[data-testid="more-actions-sheet"]')).toBeNull()
+      expect(shellEscape).not.toHaveBeenCalled()
+      expect(document.activeElement).toBe(more)
+      // Second Escape with nothing open in the composer reaches the shell.
+      act(() => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+      })
+      expect(shellEscape).toHaveBeenCalledTimes(1)
+    } finally {
+      window.removeEventListener('keydown', shellEscape)
+    }
+  })
+
   it('dismisses on outside tap', () => {
     renderComposer()
     click(host.querySelector('button[aria-label="More actions"]'))

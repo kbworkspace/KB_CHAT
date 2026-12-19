@@ -182,6 +182,48 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
   const composerRef = useRef<HTMLTextAreaElement>(null)
   const feedRef = useRef<HTMLDivElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  // Trending row: genuine horizontal scrolling for touch, mouse-drag and
+  // keyboard. Mouse drag used to select card text instead of scrolling.
+  const cardRowRef = useRef<HTMLDivElement>(null)
+  const cardDrag = useRef<{ x: number; left: number; moved: boolean } | null>(null)
+  const suppressCardClick = useRef(false)
+  const onCardRowPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return
+    const row = cardRowRef.current
+    if (!row) return
+    cardDrag.current = { x: e.clientX, left: row.scrollLeft, moved: false }
+  }
+  const onCardRowPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = cardDrag.current
+    const row = cardRowRef.current
+    if (!drag || !row) return
+    const dx = e.clientX - drag.x
+    if (!drag.moved && Math.abs(dx) > 6) {
+      drag.moved = true
+      row.setPointerCapture?.(e.pointerId)
+    }
+    if (drag.moved) row.scrollLeft = drag.left - dx
+  }
+  const endCardDrag = () => {
+    if (cardDrag.current?.moved) suppressCardClick.current = true
+    cardDrag.current = null
+  }
+  const onCardRowClickCapture = (e: React.MouseEvent) => {
+    if (suppressCardClick.current) {
+      suppressCardClick.current = false
+      e.preventDefault()
+      e.stopPropagation()
+    }
+  }
+  const onCardRowKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const row = cardRowRef.current
+    if (!row) return
+    const step = Math.max(180, Math.round(row.clientWidth * 0.72))
+    if (e.key === 'ArrowRight') { e.preventDefault(); row.scrollBy({ left: step, behavior: 'smooth' }) }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); row.scrollBy({ left: -step, behavior: 'smooth' }) }
+    else if (e.key === 'Home') { e.preventDefault(); row.scrollTo({ left: 0, behavior: 'smooth' }) }
+    else if (e.key === 'End') { e.preventDefault(); row.scrollTo({ left: row.scrollWidth, behavior: 'smooth' }) }
+  }
 
   const fieldStyle = {
     background: 'rgba(20,20,42,0.9)',
@@ -1737,7 +1779,20 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                     View all <span>→</span>
                   </button>
                 </div>
-                <div className="channel-card-row flex gap-3 overflow-x-auto px-3 min-[380px]:px-4 pt-1 pb-3 snap-x no-scrollbar">
+                <div
+                  ref={cardRowRef}
+                  role="region"
+                  aria-label="Trending channels, scroll horizontally for more"
+                  tabIndex={0}
+                  data-testid="channel-card-row"
+                  onPointerDown={onCardRowPointerDown}
+                  onPointerMove={onCardRowPointerMove}
+                  onPointerUp={endCardDrag}
+                  onPointerCancel={endCardDrag}
+                  onClickCapture={onCardRowClickCapture}
+                  onKeyDown={onCardRowKeyDown}
+                  className="channel-card-row flex gap-3 overflow-x-auto px-3 min-[380px]:px-4 pt-1 pb-3"
+                >
                   {[...featured, ...trendingRows.slice(0, 2)].filter((c: any) => matchesCat(c, activeCat)).map((c: any, idx: number) => {
                     const isFeatured = idx < featured.length
                     const cIcon = channelIcon(c)
@@ -1793,13 +1848,13 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                             {c.name}
                           </button>
                           <p className="channel-meta text-[13px] truncate">{(c.description || '').split('\n')[0] || 'Build. Share. Grow.'}</p>
-                          <div className="flex items-center gap-2.5 mt-2 text-xs font-bold text-white">
+                          <div className="channel-meta-grid mt-2 text-xs font-bold text-white">
                             <span className="flex items-center gap-0.5 whitespace-nowrap"><Users className="channel-meta-icon w-3.5 h-3.5 shrink-0" /> {compact(c.follower_count ?? 0)}</span>
                             <span className="flex items-center gap-0.5 whitespace-nowrap"><MessageSquare className="channel-meta-icon w-3.5 h-3.5 shrink-0" /> {c.post_count ?? 0}</span>
                             <span className="flex items-center gap-0.5 whitespace-nowrap"><Calendar className="channel-meta-icon w-3.5 h-3.5 shrink-0" /> {created}</span>
-                          </div>
-                          <div className="channel-meta flex items-center gap-2.5 mt-0.5 text-xs">
-                            <span>Followers</span><span>Posts</span><span>Created</span>
+                            <span className="channel-meta font-normal">Followers</span>
+                            <span className="channel-meta font-normal">Posts</span>
+                            <span className="channel-meta font-normal">Created</span>
                           </div>
                           {!c.is_owner && !c.followed ? (
                             <button onClick={(e) => { e.stopPropagation(); follow(c.id, true) }} className="channel-follow-btn w-full min-h-[44px] mt-2.5 py-2 rounded-full text-[13px] font-bold flex items-center justify-center gap-2 transition-all active:scale-[0.98]">

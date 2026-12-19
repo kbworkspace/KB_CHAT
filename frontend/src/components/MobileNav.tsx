@@ -30,11 +30,10 @@ export function MobileNav({ active, onTabChange, unreadCounts }: {
               className={`bottom-nav-item ${isActive ? 'active' : ''}`}
               aria-label={badge ? `${tab.label}, ${badge} unread` : tab.label}
               aria-current={isActive ? 'page' : undefined}
-              style={isActive ? { color: 'var(--accent-primary)' } : undefined}
             >
-              {isActive && <div style={{ position: 'absolute', inset: 0, background: 'rgba(var(--accent-rgb), 0.08)', borderRadius: 0 }} />}
-              {isActive && <div style={{ position: 'absolute', top: -1, left: '50%', transform: 'translateX(-50%)', width: 32, height: 3, borderRadius: '0 0 4px 4px', background: 'linear-gradient(180deg, var(--accent-primary), var(--accent-secondary))', boxShadow: '0 2px 12px var(--accent-glow), 0 0 24px var(--accent-subtle)' }} />}
-              <Icon className="bottom-nav-icon" style={isActive ? { transform: 'scale(1.15) translateY(-1px)', filter: 'drop-shadow(0 2px 8px var(--accent-glow))' } : undefined} />
+              {isActive && <div className="bottom-nav-active-wash" aria-hidden="true" />}
+              {isActive && <div className="bottom-nav-active-bar" aria-hidden="true" />}
+              <Icon className="bottom-nav-icon" />
               <span>{tab.label}</span>
               {badge && (
                 <span className="bottom-nav-badge" aria-hidden="true">

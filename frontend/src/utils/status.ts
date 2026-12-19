@@ -1,0 +1,194 @@
+/**
+ * Phase 7 — Status design/UX helpers (pure, testable).
+ *
+ * The backend contract is unchanged: feed returns flat per-status rows in
+ * `recent` (unseen) and `viewed`, newest first; `background` is an opaque
+ * string stored on the row. Everything here is presentation logic only.
+ */
+
+export interface StatusLike {
+  id: number
+  user_id?: number
+  display_name?: string | null
+  username?: string | null
+  avatar_url?: string | null
+  content?: string | null
+  caption?: string | null
+  media_url?: string | null
+  media_type?: string | null
+  background?: string | null
+  privacy?: string | null
+  created_at?: string | null
+  expires_at?: string | null
+  viewed?: boolean
+  is_own?: boolean
+  view_count?: number
+  viewers?: any[] | null
+}
+
+export interface StatusGroup {
+  userId: number
+  displayName: string
+  avatarUrl: string | null
+  statuses: StatusLike[]
+  /** Oldest-first list the viewer should play through. */
+  playable: StatusLike[]
+  latestAt: string | null
+  unseenCount: number
+}
+
+/**
+ * Group flat feed rows by person. A person with any unseen status belongs
+ * in "New" even if some of their older updates were already viewed — the
+ * old UI split one person across Recent and Viewed, which read as two
+ * different people. Groups keep newest-activity-first order.
+ */
+export function groupStatuses(recent: StatusLike[], viewed: StatusLike[]): {
+  fresh: StatusGroup[]
+  seen: StatusGroup[]
+} {
+  const byUser = new Map<number, StatusGroup>()
+  const add = (s: StatusLike, unseen: boolean) => {
+    const uid = s.user_id ?? -s.id
+    let g = byUser.get(uid)
+    if (!g) {
+      g = {
+        userId: uid,
+        displayName: s.display_name || s.username || 'Someone',
+        avatarUrl: s.avatar_url || null,
+        statuses: [],
+        playable: [],
+        latestAt: s.created_at || null,
+        unseenCount: 0,
+      }
+      byUser.set(uid, g)
+    }
+    g.statuses.push(s)
+    if (unseen) g.unseenCount += 1
+    if (!g.avatarUrl && s.avatar_url) g.avatarUrl = s.avatar_url
+    if (s.created_at && (!g.latestAt || s.created_at > g.latestAt)) g.latestAt = s.created_at
+  }
+  ;(recent || []).forEach((s) => add(s, true))
+  ;(viewed || []).forEach((s) => add(s, false))
+
+  const groups = [...byUser.values()]
+  for (const g of groups) {
+    // Feed rows arrive newest-first; playback should run oldest → newest.
+    g.statuses.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))
+    g.playable = [...g.statuses].reverse()
+  }
+  groups.sort((a, b) => String(b.latestAt || '').localeCompare(String(a.latestAt || '')))
+  return {
+    fresh: groups.filter((g) => g.unseenCount > 0),
+    seen: groups.filter((g) => g.unseenCount === 0),
+  }
+}
+
+/** Index the viewer should open at: first unseen update, else the first. */
+export function firstUnseenIndex(group: StatusGroup): number {
+  const i = group.playable.findIndex((s) => !s.viewed)
+  return i >= 0 ? i : 0
+}
+
+/* ── Text-status backgrounds ─────────────────────────────────────────────
+ * Calm, named, original Kryzen colours. The stored value is the class
+ * name (same opaque-string contract as before); legacy saturated
+ * Tailwind gradient classes map onto the nearest calm colour so old
+ * statuses stop shouting too. */
+export interface StatusBackground {
+  id: string
+  label: string
+  className: string
+}
+
+export const STATUS_BACKGROUNDS: StatusBackground[] = [
+  { id: 'midnight', label: 'Midnight', className: 'status-bg-midnight' },
+  { id: 'violet', label: 'Violet dusk', className: 'status-bg-violet' },
+  { id: 'forest', label: 'Forest', className: 'status-bg-forest' },
+  { id: 'ember', label: 'Ember', className: 'status-bg-ember' },
+  { id: 'ocean', label: 'Deep ocean', className: 'status-bg-ocean' },
+  { id: 'plum', label: 'Plum', className: 'status-bg-plum' },
+  { id: 'slate', label: 'Slate', className: 'status-bg-slate' },
+  { id: 'sand', label: 'Warm sand', className: 'status-bg-sand' },
+]
+
+const LEGACY_BACKGROUNDS: Record<string, string> = {
+  'bg-gradient-to-br from-violet-600 to-indigo-600': 'status-bg-violet',
+  'bg-gradient-to-br from-emerald-500 to-teal-600': 'status-bg-forest',
+  'bg-gradient-to-br from-rose-500 to-orange-500': 'status-bg-ember',
+  'bg-gradient-to-br from-blue-600 to-cyan-500': 'status-bg-ocean',
+  'bg-slate-900': 'status-bg-slate',
+}
+
+export function resolveStatusBackground(background?: string | null): string {
+  if (!background) return 'status-bg-midnight'
+  if (STATUS_BACKGROUNDS.some((b) => b.className === background)) return background
+  return LEGACY_BACKGROUNDS[background] || 'status-bg-midnight'
+}
+
+/** Readable text size for a text status: short thoughts stay large. */
+export function statusTextClass(content?: string | null): string {
+  const len = (content || '').trim().length
+  if (len <= 40) return 'status-text-xl'
+  if (len <= 90) return 'status-text-lg'
+  if (len <= 150) return 'status-text-md'
+  return 'status-text-sm'
+}
+
+/* ── Labels ────────────────────────────────────────────────────────────── */
+
+export function privacyLabel(privacy?: string | null, selectedCount?: number): string {
+  if (privacy === 'nobody') return 'Only you'
+  if (privacy === 'selected') {
+    return selectedCount && selectedCount > 0
+      ? `${selectedCount} selected ${selectedCount === 1 ? 'person' : 'people'}`
+      : 'Selected people'
+  }
+  return 'My contacts'
+}
+
+/** "2h left" / "45m left" / "Expiring soon" from expires_at (24h life). */
+export function timeLeftLabel(expiresAt?: string | null, now = Date.now()): string {
+  if (!expiresAt) return ''
+  const ms = new Date(expiresAt).getTime() - now
+  if (!Number.isFinite(ms)) return ''
+  if (ms <= 0) return 'Expired'
+  const mins = Math.round(ms / 60000)
+  if (mins < 60) return mins <= 1 ? 'Expiring soon' : `${mins}m left`
+  const hours = Math.floor(mins / 60)
+  const rem = mins % 60
+  return rem > 0 && hours < 6 ? `${hours}h ${rem}m left` : `${hours}h left`
+}
+
+/** Compact relative time: "now", "12m", "3h", "Yesterday", "12 Dec". */
+export function statusTimeLabel(iso?: string | null, now = Date.now()): string {
+  if (!iso) return ''
+  const t = new Date(iso).getTime()
+  if (!Number.isFinite(t)) return ''
+  const mins = Math.max(0, Math.floor((now - t) / 60000))
+  if (mins < 1) return 'Just now'
+  if (mins < 60) return `${mins}m ago`
+  const hours = Math.floor(mins / 60)
+  if (hours < 24) return `${hours}h ago`
+  const d = new Date(t)
+  const yesterday = new Date(now - 86400000)
+  if (d.toDateString() === yesterday.toDateString()) return 'Yesterday'
+  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+}
+
+export function statusTitle(s: StatusLike): string {
+  const text = (s.caption || s.content || '').trim()
+  if (text) return text
+  if (s.media_type === 'image') return 'Photo'
+  if (s.media_type === 'video') return 'Video'
+  if (s.media_type === 'audio') return 'Voice note'
+  return 'Status'
+}
+
+export const STATUS_REACTIONS = [
+  { emoji: '❤️', label: 'Love' },
+  { emoji: '😂', label: 'Laugh' },
+  { emoji: '😮', label: 'Wow' },
+  { emoji: '👏', label: 'Applause' },
+  { emoji: '🔥', label: 'Fire' },
+] as const

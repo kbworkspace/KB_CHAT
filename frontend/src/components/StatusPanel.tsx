@@ -1,278 +1,620 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { statusApi, extendedApi } from '../services/api'
 import { formatTime } from '../utils/format'
-import { X, Plus, Eye, Trash2, Image as ImageIcon, Video, Type, Send, Music } from 'lucide-react'
+import {
+  groupStatuses, firstUnseenIndex, STATUS_BACKGROUNDS, resolveStatusBackground,
+  statusTextClass, privacyLabel, timeLeftLabel, statusTimeLabel, statusTitle,
+  type StatusGroup, type StatusLike,
+} from '../utils/status'
+import {
+  X, Plus, Eye, Trash2, Image as ImageIcon, Video, Type, Send, Mic,
+  Users, UserCheck, Lock, ChevronDown, RefreshCw, CircleDashed, Check, Search,
+} from 'lucide-react'
 import { VoiceRecorder } from './VoiceRecorder'
 import { useAuthStore } from '../store/auth'
+import { useToastStore } from '../store/toast'
 
-export function StatusPanel({ onClose, onViewer }: { onClose:()=>void, onViewer:(statuses:any[], idx:number)=>void }) {
-  const [feed, setFeed]=useState<{my_status:any[], recent:any[], viewed:any[]}>({my_status:[], recent:[], viewed:[]})
-  const [loading, setLoading]=useState(true)
-  const [loadError, setLoadError]=useState(false)
-  const [showComposer, setShowComposer]=useState(false)
-  const [expandedViews, setExpandedViews]=useState<number|null>(null)
+/**
+ * Phase 7 — Status home redesign.
+ * One clear hierarchy: your status first, then new updates grouped by
+ * person (segmented ring = how many updates, accent = unseen), then
+ * viewed. Composer is a calm sheet with named backgrounds, media preview,
+ * and audience choices explained in plain words. Backend contract and
+ * privacy behaviour are unchanged.
+ */
+
+function SegmentedRing({ total, unseen, size = 56, children }: {
+  total: number; unseen: number; size?: number; children: React.ReactNode
+}) {
+  const stroke = 2.5
+  const r = (size - stroke) / 2
+  const c = 2 * Math.PI * r
+  const segments = Math.max(1, Math.min(total, 12))
+  const gap = segments > 1 ? 3 : 0
+  const segLen = c / segments - gap
+  return (
+    <span className="status-ring" style={{ width: size, height: size }} aria-hidden="true">
+      <svg width={size} height={size} className="status-ring-svg">
+        {Array.from({ length: segments }).map((_, i) => (
+          <circle
+            key={i}
+            cx={size / 2} cy={size / 2} r={r}
+            fill="none"
+            strokeWidth={stroke}
+            strokeLinecap="round"
+            strokeDasharray={`${Math.max(segLen, 2)} ${c - Math.max(segLen, 2)}`}
+            strokeDashoffset={-i * (c / segments)}
+            className={i < unseen ? 'status-ring-seg status-ring-seg-new' : 'status-ring-seg status-ring-seg-seen'}
+          />
+        ))}
+      </svg>
+      <span className="status-ring-inner">{children}</span>
+    </span>
+  )
+}
+
+function Avatar({ url, name, size = 44 }: { url?: string | null; name?: string | null; size?: number }) {
+  const initial = (name || '?').trim().charAt(0).toUpperCase() || '?'
+  return (
+    <span className="status-avatar" style={{ width: size, height: size }} aria-hidden="true">
+      {url ? <img src={url} alt="" loading="lazy" /> : <span>{initial}</span>}
+    </span>
+  )
+}
+
+export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onViewer: (statuses: any[], idx: number) => void }) {
+  const [feed, setFeed] = useState<{ my_status: any[]; recent: any[]; viewed: any[] }>({ my_status: [], recent: [], viewed: [] })
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
+  const [showComposer, setShowComposer] = useState(false)
+  const [expandedViews, setExpandedViews] = useState<number | null>(null)
+  const [deletingId, setDeletingId] = useState<number | null>(null)
   // Own statuses with full viewer lists (/my includes viewers with names).
-  const [myFull, setMyFull]=useState<any[]>([])
+  const [myFull, setMyFull] = useState<any[]>([])
   const { user } = useAuthStore()
+  const toast = useToastStore((s) => s.push)
 
-  const load=async ()=>{
+  const load = async () => {
     setLoading(true); setLoadError(false)
     try {
-      const r=await statusApi.feed()
+      const r = await statusApi.feed()
       if (r.success) setFeed(r.data); else setLoadError(true)
     } catch { setLoadError(true) } finally { setLoading(false) }
     try {
-      const m=await statusApi.my()
+      const m = await statusApi.my()
       if (m.success) setMyFull(m.data || [])
-    } catch {}
+    } catch { /* feed copy still shows */ }
   }
-  const myList = myFull.length > 0 || !loading ? myFull : feed.my_status
-  useEffect(()=>{ load() }, [])
+  const myList: StatusLike[] = myFull.length > 0 || !loading ? myFull : feed.my_status
+  useEffect(() => { load() }, [])
 
-  const handleDelete=async (id:number)=>{
-    if (!confirm('Delete status?')) return
-    try { await statusApi.del(id); load() } catch { setLoadError(true) }
+  const { fresh, seen } = useMemo(() => groupStatuses(feed.recent, feed.viewed), [feed.recent, feed.viewed])
+  const myPlayable = useMemo(
+    () => [...myList].sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || ''))),
+    [myList],
+  )
+  const soonestExpiry = myList
+    .map((s) => s.expires_at)
+    .filter(Boolean)
+    .sort()[0] as string | undefined
+
+  const handleDelete = async (id: number) => {
+    if (!confirm('Delete this status? People will no longer be able to see it.')) return
+    setDeletingId(id)
+    try {
+      await statusApi.del(id)
+      toast('Status deleted', 'success')
+      load()
+    } catch {
+      toast('Could not delete it. Try again.', 'error')
+    } finally { setDeletingId(null) }
   }
+
+  const openGroup = (g: StatusGroup) => onViewer(g.playable, firstUnseenIndex(g))
+
+  const renderGroup = (g: StatusGroup, isFresh: boolean) => (
+    <li key={g.userId}>
+      <button
+        onClick={() => openGroup(g)}
+        className="status-person"
+        aria-label={`${g.displayName}, ${g.statuses.length} ${g.statuses.length === 1 ? 'update' : 'updates'}${isFresh ? `, ${g.unseenCount} new` : ', viewed'}, ${statusTimeLabel(g.latestAt)}`}
+      >
+        <SegmentedRing total={g.statuses.length} unseen={g.unseenCount}>
+          <Avatar url={g.avatarUrl} name={g.displayName} size={44} />
+        </SegmentedRing>
+        <span className="status-person-text">
+          <span className="status-person-name">
+            {g.displayName}
+            {isFresh && <span className="status-new-pill">New</span>}
+          </span>
+          <span className="status-person-meta">
+            {g.statuses.length} {g.statuses.length === 1 ? 'update' : 'updates'} · {statusTimeLabel(g.latestAt)}
+          </span>
+        </span>
+        <span className="status-person-preview" aria-hidden="true">
+          {g.statuses[0]?.media_url && g.statuses[0]?.media_type !== 'audio'
+            ? <img src={g.statuses[0].media_url} alt="" loading="lazy" />
+            : <span className={resolveStatusBackground(g.statuses[0]?.background)}>{statusTitle(g.statuses[0] || {} as StatusLike).slice(0, 1)}</span>}
+        </span>
+      </button>
+    </li>
+  )
 
   return (
-    <div className="h-full flex flex-col bg-card">
-      <div className="panel-head flex items-center justify-between p-4">
-        <h2 className="panel-title">Status</h2>
-        <button aria-label="Close status" title="Close" onClick={onClose} className="w-11 h-11 flex items-center justify-center hover:bg-muted rounded-full"><X className="w-4 h-4"/></button>
+    <div className="status-panel">
+      <div className="status-head">
+        <div className="min-w-0">
+          <h2 className="status-title">Status</h2>
+          <p className="status-subtitle">Moments from your contacts · gone after 24 hours</p>
+        </div>
+        <button aria-label="Close status" title="Close" onClick={onClose} className="status-icon-btn">
+          <X className="w-5 h-5" aria-hidden="true" />
+        </button>
       </div>
+
       {loadError && (
-        <div role="alert" className="mx-4 mt-3 flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm">
-          <span>Status could not be loaded.</span>
-          <button onClick={load} className="min-h-[40px] px-3 rounded-lg bg-muted font-medium shrink-0">Retry</button>
+        <div role="alert" className="status-error">
+          <span>{typeof navigator !== 'undefined' && !navigator.onLine
+            ? 'You appear to be offline. Status will load when you reconnect.'
+            : 'Status could not be loaded.'}</span>
+          <button onClick={load} className="status-error-retry">
+            <RefreshCw className="w-4 h-4" aria-hidden="true" /> Retry
+          </button>
         </div>
       )}
-      <div className="flex-1 overflow-y-auto p-4 space-y-6">
-        {/* My Status */}
-        <div>
-          <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">My Status</h3>
-          <button onClick={()=> setShowComposer(!showComposer)} className="panel-row w-full flex items-center gap-3 p-3 rounded-2xl bg-muted hover:bg-accent border border-dashed">
-            <div className="w-12 h-12 rounded-full kryzen-accent-gradient flex items-center justify-center text-white"><Plus className="w-6 h-6"/></div>
-            <div className="text-left">
-              <p className="text-sm font-medium">Add Status</p>
-              <p className="text-xs text-muted-foreground">Tap to share</p>
-            </div>
-          </button>
-          {showComposer && <StatusComposer onCreated={()=>{ setShowComposer(false); load() }} onClose={()=> setShowComposer(false)} />}
-          {myList.length>0 && (
-            <div className="mt-3 space-y-2">
-              {myList.map((s:any)=> (
-                <div key={s.id} className="p-2 rounded-xl bg-card border hover:bg-muted">
-                  <div className="flex items-center gap-3 group">
-                    <button onClick={()=> onViewer(myList, myList.findIndex((x:any)=> x.id===s.id))} className="flex items-center gap-3 flex-1 min-w-0 min-h-[44px] text-left">
-                      <div className="w-10 h-10 rounded-full overflow-hidden bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white text-sm">
-                        {s.media_url ? <img src={s.media_url} alt="" className="w-full h-full object-cover"/> : <span>{(s.content||'?')[0]}</span>}
-                      </div>
-                      <div>
-                        <p className="text-sm font-medium truncate">{s.caption || s.content?.slice(0,20) || 'Status'}</p>
-                        <p className="text-xs text-muted-foreground">{formatTime(s.created_at)} • {s.view_count ?? (s.viewers?.length || 0)} views</p>
-                      </div>
-                    </button>
-                    <button aria-label="Delete this status" title="Delete status" onClick={()=> handleDelete(s.id)} className="w-11 h-11 shrink-0 flex items-center justify-center opacity-70 active:opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100 hover:bg-background rounded-full"><Trash2 className="w-4 h-4 text-destructive"/></button>
-                    <button aria-label="Who viewed this status" aria-expanded={expandedViews===s.id} onClick={()=> setExpandedViews(v=> v===s.id ? null : s.id)} className="w-11 h-11 shrink-0 flex items-center justify-center hover:bg-background rounded-full" title="Who viewed">
-                      <Eye className="w-4 h-4 text-muted-foreground"/>
-                    </button>
-                  </div>
-                  {expandedViews===s.id && (
-                    <div className="mt-2 ml-1 pl-3 border-l space-y-1.5">
-                      {(!s.viewers || s.viewers.length===0) ? (
-                        <p className="text-xs text-muted-foreground py-1">No views yet</p>
-                      ) : s.viewers.map((v:any)=> (
-                        <div key={v.viewer_id} className="flex items-center gap-2 text-xs">
-                          <div className="w-6 h-6 rounded-full overflow-hidden bg-muted flex items-center justify-center font-medium">
-                            {v.avatar_url ? <img src={v.avatar_url} alt="" className="w-full h-full object-cover"/> : <span>{(v.display_name || v.username || '?')[0]}</span>}
-                          </div>
-                          <span className="font-medium">{v.display_name || v.username || 'Someone'}</span>
-                          {v.viewed_at && <span className="text-muted-foreground">{formatTime(v.viewed_at)}</span>}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
 
-        {/* Recent */}
-        <div>
-          <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">Recent Updates</h3>
-          {loading ? <p className="text-xs text-muted-foreground">Loading...</p> : feed.recent.length===0 ? <div className="empty-art"><p className="text-2xl mb-1">📸</p><p className="text-sm text-muted-foreground">No recent updates</p></div> : (
-            <div className="space-y-2">
-              {feed.recent.map((s:any, i:number)=> (
-                <button key={s.id} onClick={()=> onViewer(feed.recent, i)} className="panel-row w-full flex items-center gap-3 p-2 rounded-xl hover:bg-muted text-left">
-                  <div className="avatar-ring w-10 h-10">
-                    <div className="w-full h-full rounded-full bg-card p-0.5">
-                      <div className="w-full h-full rounded-full overflow-hidden bg-muted flex items-center justify-center">
-                        {s.avatar_url ? <img src={s.avatar_url} alt="" className="w-full h-full object-cover"/> : s.media_url ? <img src={s.media_url} alt="" className="w-full h-full object-cover"/> : <span className="text-xs">{(s.display_name || '?')[0]}</span>}
-                      </div>
-                    </div>
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium">{s.display_name}</p>
-                    <p className="text-xs text-muted-foreground">{formatTime(s.created_at)}</p>
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Viewed */}
-        {feed.viewed.length>0 && (
-          <div>
-            <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">Viewed</h3>
-            <div className="space-y-2 opacity-60">
-              {feed.viewed.map((s:any, i:number)=> (
-                <button key={s.id} onClick={()=> onViewer(feed.viewed, i)} className="w-full flex items-center gap-3 p-2 rounded-xl hover:bg-muted text-left">
-                  <div className="w-10 h-10 rounded-full overflow-hidden bg-muted flex items-center justify-center">
-                      {s.media_url ? <img src={s.media_url} alt="" className="w-full h-full object-cover"/> : <span>{(s.display_name || '?')[0]}</span>}
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium">{s.display_name}</p>
-                    <p className="text-xs text-muted-foreground">{formatTime(s.created_at)}</p>
-                  </div>
-                </button>
-              ))}
-            </div>
+      <div className="status-scroll">
+        {/* ── My status ─────────────────────────────────────────── */}
+        <section aria-labelledby="status-mine-heading">
+          <h3 id="status-mine-heading" className="status-section-label">My status</h3>
+          <div className="status-mine-card">
+            <button
+              onClick={() => (myList.length > 0 ? onViewer(myPlayable, 0) : setShowComposer(true))}
+              className="status-mine-main"
+              aria-label={myList.length > 0
+                ? `View my status, ${myList.length} active`
+                : 'Add a status'}
+            >
+              <SegmentedRing total={Math.max(myList.length, 1)} unseen={myList.length}>
+                <Avatar url={user?.avatar_url} name={user?.display_name || user?.username || 'You'} size={44} />
+              </SegmentedRing>
+              <span className="status-person-text">
+                <span className="status-person-name">{user?.display_name || user?.username || 'You'}</span>
+                <span className="status-person-meta">
+                  {myList.length > 0
+                    ? `${myList.length} active${soonestExpiry ? ` · ${timeLeftLabel(soonestExpiry)}` : ''}`
+                    : 'Share a moment with your contacts'}
+                </span>
+              </span>
+            </button>
+            <button
+              onClick={() => setShowComposer((v) => !v)}
+              aria-expanded={showComposer}
+              className="status-add-btn"
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" /> Add
+            </button>
           </div>
+
+          {showComposer && (
+            <StatusComposer
+              onCreated={() => { setShowComposer(false); load() }}
+              onClose={() => setShowComposer(false)}
+            />
+          )}
+
+          {myList.length > 0 && (
+            <ul className="status-mine-list">
+              {myList.map((s) => {
+                const views = s.view_count ?? (s.viewers?.length || 0)
+                const expanded = expandedViews === s.id
+                return (
+                  <li key={s.id} className="status-mine-item">
+                    <div className="status-mine-row">
+                      <button
+                        onClick={() => onViewer(myPlayable, myPlayable.findIndex((x) => x.id === s.id))}
+                        className="status-mine-open"
+                        aria-label={`View status: ${statusTitle(s)}`}
+                      >
+                        <span className="status-thumb" aria-hidden="true">
+                          {s.media_url && s.media_type !== 'audio'
+                            ? <img src={s.media_url} alt="" loading="lazy" />
+                            : <span className={resolveStatusBackground(s.background)}>{statusTitle(s).slice(0, 1)}</span>}
+                        </span>
+                        <span className="status-person-text">
+                          <span className="status-mine-name">{statusTitle(s)}</span>
+                          <span className="status-person-meta">
+                            {statusTimeLabel(s.created_at)}
+                            {s.expires_at ? ` · ${timeLeftLabel(s.expires_at)}` : ''}
+                            {' · '}{privacyLabel(s.privacy, s.viewers ? undefined : undefined)}
+                          </span>
+                        </span>
+                      </button>
+                      <button
+                        aria-label={`Who viewed this status, ${views} ${views === 1 ? 'view' : 'views'}`}
+                        aria-expanded={expanded}
+                        onClick={() => setExpandedViews((v) => (v === s.id ? null : s.id))}
+                        className="status-views-btn"
+                        title="Who viewed"
+                      >
+                        <Eye className="w-4 h-4" aria-hidden="true" />
+                        <span>{views}</span>
+                        <ChevronDown className={`w-3.5 h-3.5 status-chevron${expanded ? ' status-chevron-open' : ''}`} aria-hidden="true" />
+                      </button>
+                      <button
+                        aria-label="Delete this status"
+                        title="Delete status"
+                        disabled={deletingId === s.id}
+                        onClick={() => handleDelete(s.id)}
+                        className="status-icon-btn status-icon-btn-danger"
+                      >
+                        <Trash2 className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                    {expanded && (
+                      <div className="status-viewers">
+                        {(!s.viewers || s.viewers.length === 0) ? (
+                          <p className="status-viewers-empty">No views yet. Views appear here as contacts watch.</p>
+                        ) : (
+                          <ul>
+                            {s.viewers.map((v: any) => (
+                              <li key={v.viewer_id} className="status-viewer-row">
+                                <Avatar url={v.avatar_url} name={v.display_name || v.username} size={32} />
+                                <span className="status-viewer-name">{v.display_name || v.username || 'Someone'}</span>
+                                {v.viewed_at && <span className="status-viewer-time">{formatTime(v.viewed_at)}</span>}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </section>
+
+        {/* ── New updates ───────────────────────────────────────── */}
+        <section aria-labelledby="status-new-heading">
+          <h3 id="status-new-heading" className="status-section-label">
+            New updates{fresh.length > 0 ? ` · ${fresh.length}` : ''}
+          </h3>
+          {loading ? (
+            <div className="status-skeleton" aria-busy="true" aria-label="Loading status updates">
+              {[0, 1, 2].map((i) => <div key={i} className="status-skeleton-row" />)}
+            </div>
+          ) : fresh.length === 0 && seen.length === 0 ? (
+            <div className="status-empty">
+              <CircleDashed className="w-9 h-9" aria-hidden="true" />
+              <p className="status-empty-title">Nothing new yet</p>
+              <p className="status-empty-text">
+                When your contacts share a status, it will appear here for 24 hours.
+              </p>
+              <button onClick={() => setShowComposer(true)} className="status-empty-cta">
+                <Plus className="w-4 h-4" aria-hidden="true" /> Add your status
+              </button>
+            </div>
+          ) : fresh.length === 0 ? (
+            <p className="status-quiet">You are all caught up.</p>
+          ) : (
+            <ul className="status-people">{fresh.map((g) => renderGroup(g, true))}</ul>
+          )}
+        </section>
+
+        {/* ── Viewed ────────────────────────────────────────────── */}
+        {!loading && seen.length > 0 && (
+          <section aria-labelledby="status-viewed-heading">
+            <h3 id="status-viewed-heading" className="status-section-label">Viewed</h3>
+            <ul className="status-people">{seen.map((g) => renderGroup(g, false))}</ul>
+          </section>
         )}
       </div>
     </div>
   )
 }
 
-function StatusComposer({ onCreated, onClose }: { onCreated:()=>void, onClose:()=>void }) {
-  const [tab, setTab]=useState<'text'|'image'|'video'|'audio'>('text')
-  const [content, setContent]=useState('')
-  const [caption, setCaption]=useState('')
-  const [bg, setBg]=useState('bg-gradient-to-br from-violet-600 to-indigo-600')
-  const [file, setFile]=useState<File|null>(null)
-  const [privacy, setPrivacy]=useState('contacts')
-  const [saving, setSaving]=useState(false)
-  // "Selected" audience picker (lazy-loaded contacts).
-  const [contacts, setContacts]=useState<any[]>([])
-  const [selectedIds, setSelectedIds]=useState<number[]>([])
-  const [contactsLoading, setContactsLoading]=useState(false)
-  useEffect(()=>{
+/* ════════════════════════ Composer ════════════════════════ */
+
+type ComposerTab = 'text' | 'image' | 'video' | 'audio'
+
+const TABS: { id: ComposerTab; label: string; icon: typeof Type }[] = [
+  { id: 'text', label: 'Text', icon: Type },
+  { id: 'image', label: 'Photo', icon: ImageIcon },
+  { id: 'video', label: 'Video', icon: Video },
+  { id: 'audio', label: 'Voice', icon: Mic },
+]
+
+const AUDIENCES = [
+  { id: 'contacts', label: 'My contacts', hint: 'People you chat with can see it', icon: Users },
+  { id: 'selected', label: 'Selected people', hint: 'Only the people you pick', icon: UserCheck },
+  { id: 'nobody', label: 'Only me', hint: 'Nobody else can see it', icon: Lock },
+] as const
+
+function StatusComposer({ onCreated, onClose }: { onCreated: () => void; onClose: () => void }) {
+  const [tab, setTab] = useState<ComposerTab>('text')
+  const [content, setContent] = useState('')
+  const [caption, setCaption] = useState('')
+  const [bg, setBg] = useState(STATUS_BACKGROUNDS[1].className)
+  const [file, setFile] = useState<File | null>(null)
+  const [privacy, setPrivacy] = useState<string>('contacts')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [contacts, setContacts] = useState<any[]>([])
+  const [selectedIds, setSelectedIds] = useState<number[]>([])
+  const [contactsLoading, setContactsLoading] = useState(false)
+  const [contactQuery, setContactQuery] = useState('')
+  const fileRef = useRef<HTMLInputElement>(null)
+  const toast = useToastStore((s) => s.push)
+
+  const previewUrl = useMemo(() => (file ? URL.createObjectURL(file) : null), [file])
+  useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl) }, [previewUrl])
+
+  useEffect(() => {
     if (privacy !== 'selected' || contacts.length > 0 || contactsLoading) return
     setContactsLoading(true)
     extendedApi.contacts()
-      .then((r:any)=> { if (r?.success) setContacts(r.data || []) })
-      .catch(()=>{})
-      .finally(()=> setContactsLoading(false))
-  }, [privacy])
-  const toggleSelected = (id:number)=> setSelectedIds(s=> s.includes(id) ? s.filter(x=> x!==id) : [...s, id])
+      .then((r: any) => { if (r?.success) setContacts(r.data || []) })
+      .catch(() => setError('Contacts could not be loaded. Check your connection and try again.'))
+      .finally(() => setContactsLoading(false))
+  }, [privacy, contacts.length, contactsLoading])
 
-  const bgs=[
-    'bg-gradient-to-br from-violet-600 to-indigo-600',
-    'bg-gradient-to-br from-emerald-500 to-teal-600',
-    'bg-gradient-to-br from-rose-500 to-orange-500',
-    'bg-gradient-to-br from-blue-600 to-cyan-500',
-    'bg-slate-900',
-  ]
+  const toggleSelected = (id: number) =>
+    setSelectedIds((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
 
-  const handleCreate=async ()=>{
-    if (privacy==='selected' && selectedIds.length===0) { alert('Pick at least one person who can see this status'); return }
-    setSaving(true)
+  const visibleContacts = contacts.filter((c) => {
+    const q = contactQuery.trim().toLowerCase()
+    if (!q) return true
+    return `${c.display_name || ''} ${c.username || ''}`.toLowerCase().includes(q)
+  })
+
+  const canPublish =
+    !saving &&
+    (tab === 'text' ? content.trim().length > 0 : !!file) &&
+    (privacy !== 'selected' || selectedIds.length > 0)
+
+  const publishHint = saving
+    ? 'Publishing…'
+    : tab === 'text' && !content.trim()
+      ? 'Write something first'
+      : tab !== 'text' && !file
+        ? tab === 'audio' ? 'Record a voice note first' : `Choose a ${tab === 'image' ? 'photo' : 'video'} first`
+        : privacy === 'selected' && selectedIds.length === 0
+          ? 'Pick at least one person'
+          : `Visible to ${privacyLabel(privacy, selectedIds.length).toLowerCase()} · 24 hours`
+
+  const handleCreate = async () => {
+    if (!canPublish) return
+    setSaving(true); setError(null)
     try {
-      const allowed = privacy==='selected' ? JSON.stringify(selectedIds) : ''
-      if (tab==='text') {
-        const fd=new FormData()
-        fd.append('content', content)
-        fd.append('media_type','text')
+      const allowed = privacy === 'selected' ? JSON.stringify(selectedIds) : ''
+      let r: any
+      if (tab === 'text') {
+        const fd = new FormData()
+        fd.append('content', content.trim())
+        fd.append('media_type', 'text')
         fd.append('background', bg)
         fd.append('privacy', privacy)
         if (allowed) fd.append('allowed_ids', allowed)
-        const r=await statusApi.create(fd)
-        if (r.success) onCreated()
+        r = await statusApi.create(fd)
       } else {
-        if (!file) return alert('Select file')
-        const fd=new FormData()
-        fd.append('file', file)
+        const fd = new FormData()
+        fd.append('file', file as File)
         fd.append('media_type', tab)
-        fd.append('caption', caption)
+        fd.append('caption', caption.trim())
         fd.append('privacy', privacy)
         if (allowed) fd.append('allowed_ids', allowed)
-        const r=await statusApi.createMedia(fd)
-        if (r.success) onCreated()
+        r = await statusApi.createMedia(fd)
       }
-    } catch (e:any) { alert(e.response?.data?.detail || 'Failed') }
-    finally { setSaving(false) }
+      if (r?.success) {
+        toast('Status published', 'success')
+        onCreated()
+      } else {
+        setError('Your status could not be published. Try again.')
+      }
+    } catch (e: any) {
+      setError(e?.response?.data?.detail || 'Your status could not be published. Check your connection and try again.')
+    } finally { setSaving(false) }
   }
 
   return (
-    <div className="mt-3 p-3 rounded-2xl bg-card border space-y-3">
-      <div className="flex gap-2">
-        {(['text','image','video','audio'] as const).map(t=> (
-          <button key={t} onClick={()=> setTab(t)} aria-pressed={tab===t} className={`flex-1 min-h-[40px] py-1.5 rounded-full text-xs font-medium flex items-center justify-center gap-1 ${tab===t?'bg-primary text-primary-foreground':'bg-muted'}`}>
-            {t==='text' ? <Type className="w-3 h-3"/> : t==='image' ? <ImageIcon className="w-3 h-3"/> : t==='video' ? <Video className="w-3 h-3"/> : <Music className="w-3 h-3"/>}{t}
+    <div className="status-composer" role="group" aria-label="Create a status">
+      <div className="status-tabs" role="tablist" aria-label="Status type">
+        {TABS.map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => { setTab(id); setError(null) }}
+            className={`status-tab${tab === id ? ' status-tab-active' : ''}`}
+          >
+            <Icon className="w-4 h-4" aria-hidden="true" /> {label}
           </button>
         ))}
       </div>
 
-      {tab==='text' && (
+      {tab === 'text' && (
         <>
-          <div className="flex gap-1.5">
-            {bgs.map(b=> <button key={b} onClick={()=> setBg(b)} aria-label={`Status background ${b.replace('bg-','').replace(/-/g,' ')}`} aria-pressed={bg===b} title="Status background" className={`w-10 h-10 rounded-full ${b} ${bg===b?'ring-2 ring-offset-2 ring-primary':''}`}/>)}
+          <div className={`status-text-preview ${bg}`}>
+            <textarea
+              aria-label="Status text"
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              placeholder="Share a thought…"
+              className={`status-text-input ${statusTextClass(content)}`}
+              maxLength={200}
+              rows={4}
+            />
+            <span className="status-char-count" aria-hidden="true">{content.length}/200</span>
           </div>
-          <div className={`h-32 rounded-xl flex items-center justify-center p-4 ${bg}`}>
-            <textarea aria-label="Status text" value={content} onChange={e=> setContent(e.target.value)} placeholder="What's on your mind?" className="w-full h-full bg-transparent text-white placeholder:text-white/70 text-center text-lg outline-none resize-none" maxLength={200} />
+          <div className="status-bg-row" role="group" aria-label="Background colour">
+            {STATUS_BACKGROUNDS.map((b) => (
+              <button
+                key={b.id}
+                onClick={() => setBg(b.className)}
+                aria-label={`Background: ${b.label}`}
+                aria-pressed={bg === b.className}
+                title={b.label}
+                className={`status-bg-swatch ${b.className}${bg === b.className ? ' status-bg-selected' : ''}`}
+              >
+                {bg === b.className && <Check className="w-4 h-4" aria-hidden="true" />}
+              </button>
+            ))}
+            <span className="status-bg-name">
+              {STATUS_BACKGROUNDS.find((b) => b.className === bg)?.label}
+            </span>
           </div>
         </>
       )}
 
-      {tab!=='text' && tab!=='audio' && (
+      {(tab === 'image' || tab === 'video') && (
         <>
-          <input aria-label={tab==='image' ? 'Status image' : 'Status video'} type="file" accept={tab==='image' ? 'image/*' : 'video/*'} onChange={e=> setFile(e.target.files?.[0]||null)} className="w-full text-sm" />
-          <input aria-label="Status caption" value={caption} onChange={e=> setCaption(e.target.value)} placeholder="Caption..." className="w-full px-3 py-2 rounded-xl bg-muted border outline-none text-sm" />
-          {file && <p className="text-xs text-muted-foreground">{file.name} • {(file.size/1024).toFixed(1)}KB</p>}
+          <input
+            ref={fileRef}
+            type="file"
+            accept={tab === 'image' ? 'image/*' : 'video/*'}
+            className="sr-only"
+            aria-label={tab === 'image' ? 'Choose a photo for your status' : 'Choose a video for your status'}
+            onChange={(e) => { setFile(e.target.files?.[0] || null); setError(null) }}
+          />
+          {file && previewUrl ? (
+            <div className="status-media-preview">
+              {tab === 'image'
+                ? <img src={previewUrl} alt="Your status photo preview" />
+                : <video src={previewUrl} controls playsInline aria-label="Your status video preview" />}
+              <div className="status-media-actions">
+                <span className="status-media-name">{file.name}</span>
+                <button onClick={() => fileRef.current?.click()} className="status-media-btn">Replace</button>
+                <button onClick={() => setFile(null)} className="status-media-btn" aria-label="Remove selected file">
+                  <Trash2 className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button onClick={() => fileRef.current?.click()} className="status-dropzone">
+              {tab === 'image'
+                ? <ImageIcon className="w-8 h-8" aria-hidden="true" />
+                : <Video className="w-8 h-8" aria-hidden="true" />}
+              <span className="status-dropzone-title">Choose a {tab === 'image' ? 'photo' : 'video'}</span>
+              <span className="status-dropzone-hint">From your device · up to 10 MB</span>
+            </button>
+          )}
         </>
       )}
 
-      {tab==='audio' && (
+      {tab === 'audio' && (
         <>
           <VoiceRecorder onSend={(blob) => {
             const ext = (blob.type || '').includes('mp4') ? 'm4a' : 'webm'
             setFile(new File([blob], `voice-note.${ext}`, { type: blob.type || 'audio/webm' }))
+            setError(null)
           }} />
-          <input aria-label="Status caption" value={caption} onChange={e=> setCaption(e.target.value)} placeholder="Caption..." className="w-full px-3 py-2 rounded-xl bg-muted border outline-none text-sm" />
-          {file && <p className="text-xs text-muted-foreground">{file.name} • {(file.size/1024).toFixed(1)}KB</p>}
+          {file && previewUrl && (
+            <div className="status-audio-preview">
+              <audio src={previewUrl} controls aria-label="Your voice status preview" />
+              <button onClick={() => setFile(null)} className="status-media-btn" aria-label="Discard voice note">
+                <Trash2 className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+          )}
         </>
       )}
 
-      <div>
-        <label htmlFor="status-privacy" className="text-xs">Privacy</label>
-        <select id="status-privacy" value={privacy} onChange={e=> setPrivacy(e.target.value)} className="w-full mt-1 px-2 min-h-[40px] rounded-lg bg-muted border text-sm">
-          <option value="contacts">My contacts</option>
-          <option value="selected">Selected</option>
-          <option value="nobody">Nobody</option>
-        </select>
-        {privacy==='selected' && (
-          <div className="mt-2 max-h-36 overflow-y-auto rounded-lg border bg-muted/50 p-1.5 space-y-0.5">
-            {contactsLoading && <p className="text-xs text-muted-foreground p-2">Loading contacts...</p>}
-            {!contactsLoading && contacts.length===0 && <p className="text-xs text-muted-foreground p-2">No contacts yet — chat with someone first.</p>}
-            {contacts.map((c:any)=> (
-              <label key={c.id} className="flex items-center gap-2 px-2 min-h-[40px] rounded-md hover:bg-muted cursor-pointer text-sm">
-                <input type="checkbox" checked={selectedIds.includes(c.id)} onChange={()=> toggleSelected(c.id)} className="rounded" />
-                <span className="font-medium truncate">{c.display_name || c.username}</span>
-                <span className="text-muted-foreground truncate">@{c.username}</span>
-              </label>
-            ))}
+      {tab !== 'text' && (
+        <input
+          aria-label="Status caption (optional)"
+          value={caption}
+          onChange={(e) => setCaption(e.target.value)}
+          placeholder="Add a caption (optional)"
+          maxLength={200}
+          className="status-caption-input"
+        />
+      )}
+
+      <fieldset className="status-audience">
+        <legend className="status-audience-legend">Who can see this?</legend>
+        {AUDIENCES.map(({ id, label, hint, icon: Icon }) => (
+          <label key={id} className={`status-audience-option${privacy === id ? ' status-audience-selected' : ''}`}>
+            <input
+              type="radio"
+              name="status-privacy"
+              value={id}
+              checked={privacy === id}
+              onChange={() => setPrivacy(id)}
+              className="sr-only"
+            />
+            <Icon className="w-5 h-5" aria-hidden="true" />
+            <span className="status-audience-text">
+              <span className="status-audience-label">{label}</span>
+              <span className="status-audience-hint">{hint}</span>
+            </span>
+            {privacy === id && <Check className="w-5 h-5 status-audience-check" aria-hidden="true" />}
+          </label>
+        ))}
+        {privacy === 'selected' && (
+          <div className="status-contacts">
+            <label className="status-contact-search">
+              <Search className="w-4 h-4" aria-hidden="true" />
+              <input
+                value={contactQuery}
+                onChange={(e) => setContactQuery(e.target.value)}
+                placeholder="Search people"
+                aria-label="Search people who can see this status"
+              />
+            </label>
+            {contactsLoading ? (
+              <p className="status-contacts-note" aria-busy="true">Loading people…</p>
+            ) : contacts.length === 0 ? (
+              <p className="status-contacts-note">No contacts yet — chat with someone first.</p>
+            ) : visibleContacts.length === 0 ? (
+              <p className="status-contacts-note">Nobody matches “{contactQuery}”.</p>
+            ) : (
+              <ul className="status-contact-list">
+                {visibleContacts.map((c: any) => {
+                  const picked = selectedIds.includes(c.id)
+                  return (
+                    <li key={c.id}>
+                      <label className={`status-contact${picked ? ' status-contact-picked' : ''}`}>
+                        <input
+                          type="checkbox"
+                          checked={picked}
+                          onChange={() => toggleSelected(c.id)}
+                          className="sr-only"
+                        />
+                        <Avatar url={c.avatar_url} name={c.display_name || c.username} size={36} />
+                        <span className="status-contact-text">
+                          <span className="status-contact-name">{c.display_name || c.username}</span>
+                          <span className="status-contact-handle">@{c.username}</span>
+                        </span>
+                        <span className="status-contact-check" aria-hidden="true">
+                          {picked && <Check className="w-4 h-4" />}
+                        </span>
+                      </label>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+            <p className="status-contacts-note" role="status">
+              {selectedIds.length === 0
+                ? 'Pick at least one person.'
+                : `${selectedIds.length} ${selectedIds.length === 1 ? 'person' : 'people'} selected.`}
+            </p>
           </div>
         )}
-        {privacy==='selected' && selectedIds.length>0 && (
-          <p className="text-[11px] text-muted-foreground mt-1">{selectedIds.length} selected</p>
-        )}
-      </div>
+      </fieldset>
 
-      <div className="flex gap-2">
-        <button onClick={handleCreate} disabled={saving} className="flex-1 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-medium disabled:opacity-50 flex items-center justify-center gap-1"><Send className="w-3 h-3"/>{saving?'Publishing...':'Publish'}</button>
-        <button onClick={onClose} className="px-4 py-2 rounded-xl bg-muted text-sm">Cancel</button>
+      {error && <p role="alert" className="status-composer-error">{error}</p>}
+
+      <div className="status-composer-foot">
+        <p className="status-publish-hint" role="status">{publishHint}</p>
+        <div className="status-composer-actions">
+          <button onClick={onClose} disabled={saving} className="status-cancel-btn">Cancel</button>
+          <button onClick={handleCreate} disabled={!canPublish} className="status-publish-btn">
+            <Send className="w-4 h-4" aria-hidden="true" />
+            {saving ? 'Publishing…' : 'Publish'}
+          </button>
+        </div>
       </div>
     </div>
   )

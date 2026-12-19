@@ -150,16 +150,16 @@ export function HighlightsPanel({ onClose, onViewer }: {
     }))
 
   return (
-    <div className="h-full flex flex-col bg-card" role="dialog" aria-label="Highlights">
-      <div className="flex items-center justify-between p-4 border-b border-border shrink-0">
-        <h2 className="font-semibold flex items-center gap-2">
-          <Star className="w-4 h-4" aria-hidden="true" />
-          Highlights
-        </h2>
+    <div className="status-panel" role="dialog" aria-label="Highlights">
+      <div className="status-head">
+        <div className="min-w-0">
+          <h2 className="status-title">Highlights</h2>
+          <p className="status-subtitle">Statuses you keep beyond 24 hours</p>
+        </div>
         <button
           onClick={onClose}
           aria-label="Close highlights"
-          className="w-11 h-11 rounded-full flex items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground shrink-0"
+          className="status-icon-btn"
         >
           <X className="w-4 h-4" />
         </button>
@@ -219,7 +219,7 @@ export function HighlightsPanel({ onClose, onViewer }: {
             const isOpen = expanded === h.id
             const inIds = new Set((h.statuses || []).map((s: any) => s.id))
             return (
-              <div key={h.id} className="rounded-xl bg-muted border border-border overflow-hidden">
+              <div key={h.id} className="status-mine-item" style={{ padding: 0, overflow: "hidden" }}>
                 <div className="flex items-center gap-2.5 p-3">
                   <button
                     onClick={() => setExpanded(isOpen ? null : h.id)}

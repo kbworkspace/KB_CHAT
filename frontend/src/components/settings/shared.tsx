@@ -103,12 +103,12 @@ export const ACCENTS = [
   { id: 'blue', label: 'Blue', color: 'bg-blue-600' },
   { id: 'emerald', label: 'Emerald', color: 'bg-emerald-600' },
   { id: 'rose', label: 'Rose', color: 'bg-rose-600' },
-  { id: 'amber', label: 'Amber', color: 'bg-amber-500' },
+  { id: 'amber', label: 'Amber', color: 'bg-amber-600' },
   { id: 'indigo', label: 'Indigo', color: 'bg-indigo-600' },
   { id: 'crimson', label: 'Crimson', color: 'bg-red-700' },
-  { id: 'cyan', label: 'Cyan', color: 'bg-cyan-400' },
-  { id: 'fuchsia', label: 'Fuchsia', color: 'bg-fuchsia-500' },
-  { id: 'gold', label: 'Gold', color: 'bg-yellow-400' },
+  { id: 'cyan', label: 'Cyan', color: 'bg-cyan-600' },
+  { id: 'fuchsia', label: 'Fuchsia', color: 'bg-fuchsia-700' },
+  { id: 'gold', label: 'Gold', color: 'bg-yellow-600' },
 ] as const
 
 const VISIBILITY_OPTS = [
@@ -126,9 +126,9 @@ export function ThemePicker() {
         <button
           key={opt.id}
           onClick={() => update({ theme: opt.id as any })} aria-pressed={theme === opt.id}
-          className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all ${
+          className={`settings-theme-btn p-3 min-h-[44px] rounded-xl border flex flex-col items-center gap-1.5 transition-all ${
             theme === opt.id
-              ? 'bg-primary text-primary-foreground border-primary shadow-lg shadow-primary/20'
+              ? 'settings-theme-btn-active'
               : 'bg-muted hover:bg-accent border-transparent hover:border-[var(--k-border)]'
           }`}
         >

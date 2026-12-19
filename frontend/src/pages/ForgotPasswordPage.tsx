@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { authApi } from '../services/api'
 import { MessageCircle, ArrowLeft, Mail, CheckCircle } from 'lucide-react'
+import { BrandLogo } from '../components/BrandLogo'
 
 export default function ForgotPasswordPage() {
   const [searchParams] = useSearchParams()
@@ -107,7 +108,7 @@ export default function ForgotPasswordPage() {
         </Link>
 
         <Link to="/" className="flex items-center gap-2 mb-8">
-          <img src="/krizen-logo.png" alt="" className="w-8 h-8 rounded-xl object-cover ring-1 ring-white/25 bg-black" />
+          <BrandLogo size={32} />
           <span className="font-bold landing-hero-title">Kryzen</span>
         </Link>
 

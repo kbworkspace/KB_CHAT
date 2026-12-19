@@ -48,6 +48,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
   const [rewriteBusy, setRewriteBusy] = useState(false)
   const [canUndoRewrite, setCanUndoRewrite] = useState(false)
   const lastOrigRef = useRef<string | null>(null)
+  const moreButtonRef = useRef<HTMLButtonElement>(null)
 
   const REWRITE_MODES = [
     { id: 'polite', label: 'Make polite', emoji: '🙏', prompt: 'Rewrite the following message to sound polite and friendly' },
@@ -111,6 +112,35 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
     closeSubPopups()
     setShowMore(false)
   }
+
+  // Escape ownership (Phase 6.2): the composer sheet/popups are local
+  // state the ChatPage shell cannot see, so a bubble-phase Escape used to
+  // close the sheet AND exit the conversation. Capture on window, close
+  // only the topmost composer layer, stop the event reaching the shell,
+  // and return focus to ＋. A second Escape (nothing open here) falls
+  // through to the shell as before.
+  const composerLayerOpen = showMore || showMedia || showEffects || showGames || showLive || showRewrite
+  useEffect(() => {
+    if (!composerLayerOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      e.stopImmediatePropagation()
+      if (showEffects || showGames || showLive || showRewrite) {
+        closeSubPopups()
+        moreButtonRef.current?.focus({ preventScroll: true })
+      } else if (showMore) {
+        closeMore()
+        moreButtonRef.current?.focus({ preventScroll: true })
+      } else if (showMedia) {
+        setShowMedia(false)
+      }
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [composerLayerOpen, showMore, showMedia, showEffects, showGames, showLive, showRewrite])
 
   const sendChallenge = (kind: 'ttt' | 'rps' | 'c4' | 'emoji' | 'chess' | 'tod' | 'wc' | 'mys') => {
     const name = user?.display_name || user?.username || 'Someone'
@@ -727,7 +757,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
     } else {
       if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); handleSend() }
     }
-    if (e.key === 'Escape') { onCancelReply(); setShowMedia(false); closeSubPopups(); setShowMore(false); setShowCamera(false); setShowVideoNote(false); setShowDoodle(false); setShowHunt(false) }
+    if (e.key === 'Escape') { e.stopPropagation(); onCancelReply(); setShowMedia(false); closeSubPopups(); setShowMore(false); setShowCamera(false); setShowVideoNote(false); setShowDoodle(false); setShowHunt(false) }
   }
 
   return (
@@ -830,6 +860,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
             inside this tiny button box — anchoring left/right insets here
             collapses it into a thin vertical strip over the messages. */}
         <button
+          ref={moreButtonRef}
           onClick={() => { setShowMore(v => !v); setShowMedia(false); closeSubPopups() }}
           className="composer-action-btn"
           aria-label="More actions"
