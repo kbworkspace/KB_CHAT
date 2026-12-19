@@ -5350,6 +5350,7 @@ button:disabled, input:disabled, select:disabled, textarea:disabled,
 .communities-readonly, .communities-callout { min-height: 48px; display: flex; align-items: center; gap: 9px; margin-top: 10px; padding: 10px 13px; border-radius: 16px; font-size: 13.5px; line-height: 1.45; color: var(--text-secondary, #b8b8c7); background: var(--material-control, rgba(255,255,255,.07)); border: 1px solid var(--hairline, rgba(255,255,255,.09)); }
 .communities-callout { justify-content: space-between; }
 .communities-callout button { min-height: 44px; flex: 0 0 auto; padding: 0 13px; border-radius: 9999px; font-weight: 700; background: var(--material-control-hover, rgba(255,255,255,.11)); }
+.communities-form-hint { margin-top: 10px; padding-left: 4px; font-size: 13px; line-height: 1.45; color: var(--text-secondary, #b8b8c7); }
 .communities-inline-error { margin-top: 10px; padding: 10px 12px; border-radius: 14px; font-size: 13.5px; line-height: 1.45; color: #fecaca; background: rgba(248,113,113,.1); border: 1px solid rgba(248,113,113,.32); }
 .communities-list-card { gap: 0; overflow: hidden; border-radius: 18px; background: var(--material-card, rgba(29,29,38,.88)); border: 1px solid var(--hairline, rgba(255,255,255,.09)); }
 .communities-list-card > li + li { border-top: 1px solid var(--hairline, rgba(255,255,255,.09)); }
@@ -5424,7 +5425,7 @@ button:disabled, input:disabled, select:disabled, textarea:disabled,
   .communities-scrim { background: rgba(0,0,0,.82); }
 }
 @media (prefers-contrast: more) {
-  .communities-head p, .communities-card-desc, .communities-card-meta, .communities-quiet, .communities-row-preview, .communities-row-meta, .communities-composer-hint { color: #e8e8f2; }
+  .communities-head p, .communities-card-desc, .communities-card-meta, .communities-quiet, .communities-row-preview, .communities-row-meta, .communities-composer-hint, .communities-form-hint { color: #e8e8f2; }
   .communities-card, .communities-hero, .communities-thread, .communities-list-card, .communities-group-main, .communities-about-card, .communities-search, .communities-segmented, .communities-tabs { border-color: rgba(255,255,255,.34); }
 }
 @media (forced-colors: active) {

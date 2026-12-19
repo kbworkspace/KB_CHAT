@@ -53,6 +53,11 @@ function render() {
   })
 }
 async function settle() { await act(async () => {}); await act(async () => {}) }
+async function nextFrame() { await act(async () => { await new Promise((r) => requestAnimationFrame(r)) }) }
+async function openAlpha() {
+  render(); await settle()
+  click(host.querySelector('[aria-label="Open Alpha"]')!); await settle()
+}
 function click(el: Element) {
   act(() => { el.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
 }
@@ -124,8 +129,9 @@ describe('Phase 9 Communities', () => {
     click(buttonWith('Edit community'))
     const name = host.querySelector('input[placeholder^="Community name"]') as HTMLInputElement
     setValue(name, '   ')
-    click(buttonWith('Save changes'))
-    expect(host.textContent).toContain('Give your community a name.')
+    expect(host.textContent).toContain('Add a name to save your changes.')
+    expect((buttonWith('Save changes') as HTMLButtonElement).disabled).toBe(true)
+    expect(name.getAttribute('aria-describedby')).toBe('community-form-hint')
     expect(api.update).not.toHaveBeenCalled()
     setValue(name, 'Alpha Prime')
     api.update.mockResolvedValue({ success: true, data: { ...owned, name: 'Alpha Prime' } })
@@ -172,6 +178,104 @@ describe('Phase 9 Communities', () => {
     expect(host.textContent).toContain('Add a group first')
     click(buttonWith('Add a group'))
     expect(host.textContent).toContain('No groups linked yet')
+  })
+
+
+  it('Create dialog: empty name is disabled with a hint, Escape/Cancel return focus to Create', async () => {
+    render(); await settle()
+    const create = host.querySelector('.communities-create-btn') as HTMLElement
+    create.focus(); click(create)
+    const submit = buttonWith('Create community') as HTMLButtonElement
+    expect(submit.disabled).toBe(true)
+    expect(host.textContent).toContain('Add a name to create your community.')
+    const name = host.querySelector('input[placeholder^="Community name"]') as HTMLInputElement
+    expect(name.getAttribute('aria-describedby')).toBe('community-form-hint')
+    setValue(name, 'Gamma')
+    expect(submit.disabled).toBe(false)
+    expect(host.textContent).not.toContain('Add a name to create your community.')
+    escape(); await nextFrame()
+    expect(host.querySelector('[role="dialog"]')).toBeNull()
+    expect(document.activeElement).toBe(create)
+    click(create)
+    click(buttonWith('Cancel')); await nextFrame()
+    expect(document.activeElement).toBe(create)
+  })
+
+  it('Create from empty and no-match states returns focus to that exact button', async () => {
+    api.list.mockResolvedValue({ success: true, data: [] })
+    render(); await settle()
+    const emptyCreate = buttonWith('Create a community')
+    emptyCreate.focus(); click(emptyCreate)
+    escape(); await nextFrame()
+    expect(document.activeElement).toBe(emptyCreate)
+  })
+
+  it('Create from search no-match returns focus to that exact button', async () => {
+    render(); await settle()
+    setValue(host.querySelector('input[aria-label="Search communities and groups"]') as HTMLInputElement, 'Zeta')
+    const create = buttonWith('Create “Zeta”')
+    create.focus(); click(create)
+    expect((buttonWith('Create community') as HTMLButtonElement).disabled).toBe(false)
+    escape(); await nextFrame()
+    expect(document.activeElement).toBe(create)
+  })
+
+  it('Edit from options menu returns focus to Community options after Escape and Cancel', async () => {
+    await openAlpha()
+    const options = host.querySelector('button[aria-label="Community options"]') as HTMLElement
+    options.focus(); click(options)
+    click(buttonWith('Edit community'))
+    expect(host.querySelector('[role="menu"]')).toBeNull()
+    escape(); await nextFrame()
+    expect(host.textContent).toContain('Announcements')
+    expect(document.activeElement).toBe(options)
+    click(options); click(buttonWith('Edit community'))
+    click(buttonWith('Cancel')); await nextFrame()
+    expect(document.activeElement).toBe(options)
+  })
+
+  it('Edit and Delete from About return focus to their exact buttons', async () => {
+    await openAlpha()
+    click(buttonWith('About'))
+    const edit = buttonWith('Edit community')
+    edit.focus(); click(edit)
+    escape(); await nextFrame()
+    expect(document.activeElement).toBe(edit)
+    const del = buttonWith('Delete community')
+    del.focus(); click(del)
+    expect(host.querySelector('[role="alertdialog"]')).not.toBeNull()
+    click(buttonWith('Cancel')); await nextFrame()
+    expect(document.activeElement).toBe(del)
+  })
+
+  it('Delete from options menu returns focus to Community options', async () => {
+    await openAlpha()
+    const options = host.querySelector('button[aria-label="Community options"]') as HTMLElement
+    options.focus(); click(options)
+    click(buttonWith('Delete community'))
+    escape(); await nextFrame()
+    expect(host.querySelector('[role="alertdialog"]')).toBeNull()
+    expect(document.activeElement).toBe(options)
+  })
+
+  it('Add-group picker and unlink confirmation return focus to their openers', async () => {
+    await openAlpha()
+    click(buttonWith('Groups'))
+    const add = buttonWith('Add one of your groups')
+    add.focus(); click(add)
+    expect(host.textContent).toContain('Add a group')
+    escape(); await nextFrame()
+    expect(document.activeElement).toBe(add)
+    click(add)
+    click(host.querySelector('button[aria-label="Close group picker"]')!); await nextFrame()
+    expect(document.activeElement).toBe(add)
+    const unlink = host.querySelector('button[aria-label="Unlink Physics"]') as HTMLElement
+    unlink.focus(); click(unlink)
+    escape(); await nextFrame()
+    expect(document.activeElement).toBe(unlink)
+    click(unlink)
+    click(buttonWith('Cancel')); await nextFrame()
+    expect(document.activeElement).toBe(unlink)
   })
 
   it('CSS is scoped and covers accessibility preferences', () => {

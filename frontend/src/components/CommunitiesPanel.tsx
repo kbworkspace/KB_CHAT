@@ -110,11 +110,50 @@ export function CommunitiesPanel({
   const formRef = useRef<HTMLDivElement | null>(null)
   const confirmRef = useRef<HTMLDivElement | null>(null)
   const pickerRef = useRef<HTMLDivElement | null>(null)
+  /* Exact layer openers. The shared focus trap cannot infer these reliably:
+     autofocus inside a dialog runs before its effect records activeElement,
+     and menu items unmount when they open Edit/Delete. Capture the trigger
+     (or the persistent Community options button for menu actions) instead. */
+  const formOpenerRef = useRef<HTMLElement | null>(null)
+  const confirmOpenerRef = useRef<HTMLElement | null>(null)
+  const pickerOpenerRef = useRef<HTMLElement | null>(null)
   const announceRefs = useRef<Record<number, HTMLTextAreaElement | null>>({})
 
   useFocusTrap(formRef, !!form)
   useFocusTrap(confirmRef, !!confirmState)
   useFocusTrap(pickerRef, pickerOpen)
+
+  const restoreFocus = (opener: HTMLElement | null) => {
+    requestAnimationFrame(() => {
+      if (opener?.isConnected) opener.focus({ preventScroll: true })
+    })
+  }
+  const openForm = (next: FormState, opener: HTMLElement | null) => {
+    formOpenerRef.current = opener
+    setForm(next)
+  }
+  const closeForm = () => {
+    setForm(null)
+    restoreFocus(formOpenerRef.current)
+  }
+  const openConfirm = (next: ConfirmState, opener: HTMLElement | null) => {
+    confirmOpenerRef.current = opener
+    setConfirmState(next)
+  }
+  const closeConfirm = () => {
+    setConfirmState(null)
+    restoreFocus(confirmOpenerRef.current)
+  }
+  const openPicker = (opener: HTMLElement | null) => {
+    pickerOpenerRef.current = opener
+    setPickerQuery('')
+    setPickerError(null)
+    setPickerOpen(true)
+  }
+  const closePicker = () => {
+    setPickerOpen(false)
+    restoreFocus(pickerOpenerRef.current)
+  }
 
   const load = () => {
     const seq = ++loadSeq.current
@@ -177,13 +216,13 @@ export function CommunitiesPanel({
       if (e.key !== 'Escape') return
       if (confirmState) {
         if (confirmState.busy) return
-        e.preventDefault(); e.stopPropagation(); setConfirmState(null)
+        e.preventDefault(); e.stopPropagation(); closeConfirm()
       } else if (form) {
         if (form.busy) return
-        e.preventDefault(); e.stopPropagation(); setForm(null)
+        e.preventDefault(); e.stopPropagation(); closeForm()
       } else if (pickerOpen) {
         if (pickerBusyId != null) return
-        e.preventDefault(); e.stopPropagation(); setPickerOpen(false)
+        e.preventDefault(); e.stopPropagation(); closePicker()
       } else if (menuOpen) {
         e.preventDefault(); e.stopPropagation(); setMenuOpen(false)
         menuBtnRef.current?.focus({ preventScroll: true })
@@ -252,8 +291,12 @@ export function CommunitiesPanel({
         setOpenId(saved.id)
         setDetailTab('groups')
         loadThread(saved.id)
+        requestAnimationFrame(() => {
+          document.querySelector<HTMLElement>('[aria-label="Back to communities"]')?.focus({ preventScroll: true })
+        })
       } else {
         setNotice({ kind: 'status', text: 'Community updated.' })
+        restoreFocus(formOpenerRef.current)
       }
     } catch (e: any) {
       setForm({ ...form, busy: false, error: errorText(e, 'Could not save this community.') })
@@ -271,6 +314,9 @@ export function CommunitiesPanel({
         setConfirmState(null)
         setNotice({ kind: 'status', text: `Deleted “${openData.name}”. Its groups were not changed.` })
         closeDetail()
+        requestAnimationFrame(() => {
+          document.querySelector<HTMLElement>('.communities-create-btn')?.focus({ preventScroll: true })
+        })
       } else {
         const r = await communityApi.removeGroup(openData.id, confirmState.groupId!)
         const saved = normalizeCommunity(r?.data)
@@ -278,6 +324,7 @@ export function CommunitiesPanel({
         setLists((l) => l.map((x) => (x.id === saved.id ? saved : x)))
         setConfirmState(null)
         setNotice({ kind: 'status', text: `Unlinked “${confirmState.groupTitle || 'Group'}”. The group itself was not changed.` })
+        restoreFocus(confirmOpenerRef.current)
       }
     } catch (e: any) {
       setConfirmState({
@@ -299,6 +346,7 @@ export function CommunitiesPanel({
       setLists((l) => l.map((x) => (x.id === saved.id ? saved : x)))
       setPickerOpen(false)
       setNotice({ kind: 'status', text: 'Group linked to this community.' })
+      restoreFocus(pickerOpenerRef.current)
     } catch (e: any) {
       setPickerError(errorText(e, 'Could not link this group.'))
     } finally {
@@ -371,15 +419,29 @@ export function CommunitiesPanel({
     </p>
   )
 
+  const formInvalid = form ? validateCommunityForm(form.name, form.desc) : null
+  const formHint = !form || !formInvalid
+    ? null
+    : !form.name.trim()
+      ? form.mode === 'create'
+        ? 'Add a name to create your community.'
+        : 'Add a name to save your changes.'
+      : formInvalid
+  const formDescribedBy = form?.error
+    ? 'community-form-error'
+    : formHint
+      ? 'community-form-hint'
+      : undefined
+
   const formDialog = form && (
-    <div className="communities-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget && !form.busy) setForm(null) }}>
+    <div className="communities-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget && !form.busy) closeForm() }}>
       <div ref={formRef} className="communities-dialog" role="dialog" aria-modal="true" aria-labelledby="community-form-title" tabIndex={-1}>
         <div className="communities-dialog-head">
           <div>
             <h2 id="community-form-title">{form.mode === 'create' ? 'New community' : 'Edit community'}</h2>
             <p>An umbrella over your groups, with announcements to all of them.</p>
           </div>
-          <button type="button" className="communities-icon-btn" onClick={() => !form.busy && setForm(null)} aria-label="Close community form">
+          <button type="button" className="communities-icon-btn" onClick={() => !form.busy && closeForm()} aria-label="Close community form">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -392,7 +454,8 @@ export function CommunitiesPanel({
             onChange={(e) => setForm({ ...form, name: e.target.value, error: null })}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submitForm() } }}
             placeholder="Community name (e.g. Apartment Block)"
-            aria-invalid={!!form.error && !form.name.trim()}
+            aria-invalid={!form.name.trim() || form.name.trim().length > 100}
+            aria-describedby={formDescribedBy}
           />
           <small>{form.name.trim().length}/100</small>
         </label>
@@ -404,13 +467,19 @@ export function CommunitiesPanel({
             rows={4}
             onChange={(e) => setForm({ ...form, desc: e.target.value, error: null })}
             placeholder="What is this community about?"
+            aria-invalid={form.desc.trim().length > 500}
+            aria-describedby={formDescribedBy}
           />
           <small>{form.desc.trim().length}/500</small>
         </label>
-        {form.error && <p className="communities-inline-error" role="alert">{form.error}</p>}
+        {form.error ? (
+          <p id="community-form-error" className="communities-inline-error" role="alert">{form.error}</p>
+        ) : formHint ? (
+          <p id="community-form-hint" className="communities-form-hint" aria-live="polite">{formHint}</p>
+        ) : null}
         <div className="communities-dialog-actions">
-          <button type="button" className="communities-secondary-btn" disabled={form.busy} onClick={() => setForm(null)}>Cancel</button>
-          <button type="button" className="communities-primary-btn" disabled={form.busy} onClick={submitForm}>
+          <button type="button" className="communities-secondary-btn" disabled={form.busy} onClick={closeForm}>Cancel</button>
+          <button type="button" className="communities-primary-btn" disabled={form.busy || !!formInvalid} aria-describedby={formDescribedBy} onClick={submitForm}>
             {form.busy ? 'Saving…' : form.mode === 'create' ? 'Create community' : 'Save changes'}
           </button>
         </div>
@@ -419,7 +488,7 @@ export function CommunitiesPanel({
   )
 
   const confirmDialog = confirmState && openData && (
-    <div className="communities-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget && !confirmState.busy) setConfirmState(null) }}>
+    <div className="communities-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget && !confirmState.busy) closeConfirm() }}>
       <div ref={confirmRef} className="communities-dialog communities-dialog-small" role="alertdialog" aria-modal="true" aria-labelledby="community-confirm-title" aria-describedby="community-confirm-desc" tabIndex={-1}>
         <h2 id="community-confirm-title">
           {confirmState.kind === 'delete' ? `Delete “${openData.name}”?` : `Unlink “${confirmState.groupTitle || 'Group'}”?`}
@@ -431,7 +500,7 @@ export function CommunitiesPanel({
         </p>
         {confirmState.error && <p className="communities-inline-error" role="alert">{confirmState.error}</p>}
         <div className="communities-dialog-actions">
-          <button type="button" className="communities-secondary-btn" disabled={confirmState.busy} onClick={() => setConfirmState(null)}>Cancel</button>
+          <button type="button" className="communities-secondary-btn" disabled={confirmState.busy} onClick={closeConfirm}>Cancel</button>
           <button type="button" className="communities-danger-btn" disabled={confirmState.busy} onClick={runConfirm}>
             {confirmState.busy ? 'Working…' : confirmState.kind === 'delete' ? 'Delete community' : 'Unlink group'}
           </button>
@@ -492,7 +561,7 @@ export function CommunitiesPanel({
               type="button"
               className="communities-icon-btn communities-unlink-btn"
               aria-label={`Unlink ${g.title}`}
-              onClick={() => setConfirmState({ kind: 'unlink', groupId: g.id, groupTitle: g.title, error: null, busy: false })}
+              onClick={(e) => openConfirm({ kind: 'unlink', groupId: g.id, groupTitle: g.title, error: null, busy: false }, e.currentTarget)}
             >
               <Unlink className="w-4 h-4" />
             </button>
@@ -539,12 +608,12 @@ export function CommunitiesPanel({
               </button>
               {menuOpen && (
                 <>
-                  <div className="communities-menu-scrim" onClick={() => setMenuOpen(false)} />
+                  <div className="communities-menu-scrim" onClick={() => { setMenuOpen(false); menuBtnRef.current?.focus({ preventScroll: true }) }} />
                   <div className="communities-menu" role="menu" aria-label="Community options">
-                    <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setForm({ mode: 'edit', id: c.id, name: c.name, desc: c.description || '', error: null, busy: false }) }}>
+                    <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); openForm({ mode: 'edit', id: c.id, name: c.name, desc: c.description || '', error: null, busy: false }, menuBtnRef.current) }}>
                       <Pencil className="w-4 h-4" /> Edit community
                     </button>
-                    <button type="button" role="menuitem" className="communities-menu-danger" onClick={() => { setMenuOpen(false); setConfirmState({ kind: 'delete', error: null, busy: false }) }}>
+                    <button type="button" role="menuitem" className="communities-menu-danger" onClick={() => { setMenuOpen(false); openConfirm({ kind: 'delete', error: null, busy: false }, menuBtnRef.current) }}>
                       <Trash2 className="w-4 h-4" /> Delete community
                     </button>
                   </div>
@@ -748,7 +817,7 @@ export function CommunitiesPanel({
                 <button
                   type="button"
                   className="communities-add-group-btn"
-                  onClick={() => { setPickerQuery(''); setPickerError(null); setPickerOpen(true) }}
+                  onClick={(e) => openPicker(e.currentTarget)}
                 >
                   <UserPlus className="w-5 h-5" /> Add one of your groups
                 </button>
@@ -818,10 +887,10 @@ export function CommunitiesPanel({
                 </p>
                 {isOwner && (
                   <div className="communities-about-actions">
-                    <button type="button" className="communities-secondary-btn" onClick={() => setForm({ mode: 'edit', id: c.id, name: c.name, desc: c.description || '', error: null, busy: false })}>
+                    <button type="button" className="communities-secondary-btn" onClick={(e) => openForm({ mode: 'edit', id: c.id, name: c.name, desc: c.description || '', error: null, busy: false }, e.currentTarget)}>
                       <Pencil className="w-4 h-4" /> Edit community
                     </button>
-                    <button type="button" className="communities-danger-outline-btn" onClick={() => setConfirmState({ kind: 'delete', error: null, busy: false })}>
+                    <button type="button" className="communities-danger-outline-btn" onClick={(e) => openConfirm({ kind: 'delete', error: null, busy: false }, e.currentTarget)}>
                       <Trash2 className="w-4 h-4" /> Delete community
                     </button>
                   </div>
@@ -832,14 +901,14 @@ export function CommunitiesPanel({
         </div>
 
         {pickerOpen && (
-          <div className="communities-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget && pickerBusyId == null) setPickerOpen(false) }}>
+          <div className="communities-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget && pickerBusyId == null) closePicker() }}>
             <div ref={pickerRef} className="communities-dialog" role="dialog" aria-modal="true" aria-labelledby="community-picker-title" tabIndex={-1}>
               <div className="communities-dialog-head">
                 <div>
                   <h2 id="community-picker-title">Add a group</h2>
                   <p>Only groups you belong to can be linked.</p>
                 </div>
-                <button type="button" className="communities-icon-btn" disabled={pickerBusyId != null} onClick={() => setPickerOpen(false)} aria-label="Close group picker">
+                <button type="button" className="communities-icon-btn" disabled={pickerBusyId != null} onClick={closePicker} aria-label="Close group picker">
                   <X className="w-5 h-5" />
                 </button>
               </div>
@@ -948,7 +1017,7 @@ export function CommunitiesPanel({
         <button
           type="button"
           className="communities-create-btn"
-          onClick={() => setForm({ mode: 'create', name: '', desc: '', error: null, busy: false })}
+          onClick={(e) => openForm({ mode: 'create', name: '', desc: '', error: null, busy: false }, e.currentTarget)}
         >
           <Plus className="w-5 h-5" /> Create
         </button>
@@ -1021,7 +1090,7 @@ export function CommunitiesPanel({
             <button
               type="button"
               className="communities-primary-btn"
-              onClick={() => setForm({ mode: 'create', name: '', desc: '', error: null, busy: false })}
+              onClick={(e) => openForm({ mode: 'create', name: '', desc: '', error: null, busy: false }, e.currentTarget)}
             >
               Create a community
             </button>
@@ -1046,7 +1115,7 @@ export function CommunitiesPanel({
             <button
               type="button"
               className="communities-primary-btn"
-              onClick={() => setForm({ mode: 'create', name: query.trim().slice(0, 100), desc: '', error: null, busy: false })}
+              onClick={(e) => openForm({ mode: 'create', name: query.trim().slice(0, 100), desc: '', error: null, busy: false }, e.currentTarget)}
             >
               {query.trim() ? `Create “${query.trim().slice(0, 24)}”` : 'Create a community'}
             </button>
