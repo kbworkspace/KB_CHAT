@@ -65,7 +65,7 @@ export function ContactsPanel({ onClose, onChat, onSelectConversation, onShare }
     <div className="h-full flex flex-col bg-card">
       <div className="panel-head flex items-center justify-between p-4">
         <h2 className="panel-title"><Contact className="w-4 h-4"/> Contacts</h2>
-        <button aria-label="Close contacts" title="Close" onClick={onClose} className="w-11 h-11 flex items-center justify-center hover:bg-muted rounded-full"><X className="w-4 h-4"/></button>
+        <button aria-label="Close contacts" title="Close" onClick={onClose} className="panel-nav-btn"><X className="panel-nav-icon" aria-hidden="true"/></button>
       </div>
       <div className="p-3 border-b">
         <div className="relative">

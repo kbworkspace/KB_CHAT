@@ -9,6 +9,7 @@ import {
   groupCallsByDay, normalizeCalls, recentCallPeople,
   type CallHistoryItem, type CallType, type NormalizedCall,
 } from '../utils/calls'
+import { PanelHeader, CloseButton } from './PanelHeader'
 
 export type CallBackTarget = {
   peerId: number
@@ -195,14 +196,17 @@ export function CallsPanel({ onClose, onCallBack }: {
 
   return (
     <section className="calls-panel" aria-labelledby="calls-title" aria-busy={initialLoading}>
-      <header className="calls-head">
-        <div className="calls-head-text">
-          <h2 id="calls-title" className="calls-title">Calls</h2>
-          <p className="calls-subtitle">
-            {missedCount > 0 ? `${missedCount} missed ${missedCount === 1 ? 'call' : 'calls'} · ` : ''}
-            Voice and video, in one place
-          </p>
-        </div>
+      <PanelHeader
+        heading="h2"
+        titleId="calls-title"
+        title="Calls"
+        description="Voice and video calls"
+        meta={missedCount > 0 ? (
+          <span className="panel-header-pill" role="status">
+            {missedCount} missed
+          </span>
+        ) : undefined}
+        actions={<>
         {onCallBack && (
           <button
             ref={newCallButtonRef}
@@ -214,10 +218,9 @@ export function CallsPanel({ onClose, onCallBack }: {
             <Phone className="w-4 h-4" aria-hidden="true" /> New call
           </button>
         )}
-        <button type="button" aria-label="Close calls" title="Close" onClick={onClose} className="calls-close-btn">
-          <X className="w-5 h-5" aria-hidden="true" />
-        </button>
-      </header>
+        <CloseButton label="Close calls" onClick={onClose} />
+        </>}
+      />
 
       <div className="calls-toolbar">
         <label className="calls-search">

@@ -54,8 +54,8 @@ export function MemoriesPanel({ onClose, onJump }: { onClose: () => void; onJump
         <h2 className="font-semibold flex items-center gap-2">
           <History className="w-4 h-4" /> On this day
         </h2>
-        <button onClick={onClose} className="p-2 rounded-full hover:bg-muted" aria-label="Close memories">
-          <X className="w-4 h-4" />
+        <button onClick={onClose} className="panel-nav-btn" aria-label="Close memories">
+          <X className="panel-nav-icon" aria-hidden="true" />
         </button>
       </div>
       <div className="flex-1 overflow-y-auto p-4 space-y-3">

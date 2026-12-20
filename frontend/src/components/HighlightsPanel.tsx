@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Star, Trash2, X, Plus, Image as ImageIcon } from 'lucide-react'
+import { PanelHeader, CloseButton } from './PanelHeader'
 import { statusApi } from '../services/api'
 import { useAuthStore } from '../store/auth'
 import { useToastStore } from '../store/toast'
@@ -151,19 +152,12 @@ export function HighlightsPanel({ onClose, onViewer }: {
 
   return (
     <div className="status-panel" role="dialog" aria-label="Highlights">
-      <div className="status-head">
-        <div className="min-w-0">
-          <h2 className="status-title">Highlights</h2>
-          <p className="status-subtitle">Statuses you keep beyond 24 hours</p>
-        </div>
-        <button
-          onClick={onClose}
-          aria-label="Close highlights"
-          className="status-icon-btn"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
+      <PanelHeader
+        heading="h2"
+        title="Highlights"
+        description="Statuses you keep beyond 24 hours"
+        actions={<CloseButton label="Close highlights" onClick={onClose} />}
+      />
       <div className="flex-1 overflow-y-auto p-3 space-y-2 min-h-0">
         <div className="flex gap-2">
           <input

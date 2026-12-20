@@ -70,9 +70,9 @@ export function SavedMessagesPanel({ onClose, onJump, onUnsave, conversations }:
         <button
           onClick={onClose}
           aria-label="Close saved messages"
-          className="w-11 h-11 rounded-full flex items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground shrink-0"
+          className="panel-nav-btn"
         >
-          <X className="w-4 h-4" />
+          <X className="panel-nav-icon" aria-hidden="true" />
         </button>
       </div>
       <div className="flex-1 overflow-y-auto p-3 space-y-2 min-h-0">

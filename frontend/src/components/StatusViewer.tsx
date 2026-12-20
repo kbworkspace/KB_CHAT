@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { X, Eye, Send, ChevronLeft, ChevronRight, Pause, Play, Mic } from 'lucide-react'
+import { Eye, Send, ChevronLeft, ChevronRight, Pause, Play, Mic } from 'lucide-react'
+import { CloseButton } from './PanelHeader'
 import { statusApi, convApi, msgApi } from '../services/api'
 import { useFocusTrap } from '../hooks/useDismiss'
 import {
@@ -170,13 +171,11 @@ export function StatusViewer({ statuses, startIndex, onClose }: {
             title={paused ? 'Play' : 'Pause'}
             aria-pressed={paused}
             onClick={() => setPaused((p) => !p)}
-            className="status-viewer-btn"
+            className="panel-nav-btn panel-nav-btn-overlay"
           >
-            {paused ? <Play className="w-5 h-5" aria-hidden="true" /> : <Pause className="w-5 h-5" aria-hidden="true" />}
+            {paused ? <Play className="panel-nav-icon" aria-hidden="true" /> : <Pause className="panel-nav-icon" aria-hidden="true" />}
           </button>
-          <button aria-label="Close status" title="Close" onClick={onClose} className="status-viewer-btn">
-            <X className="w-5 h-5" aria-hidden="true" />
-          </button>
+          <CloseButton label="Close status" variant="overlay" onClick={onClose} />
         </div>
       </div>
 

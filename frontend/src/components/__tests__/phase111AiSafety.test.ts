@@ -213,7 +213,7 @@ describe('Phase 11.1 visual contracts', () => {
     expect(block).toContain('.desktop-nav { flex-basis: 116px; width: 116px; }')
     expect(block).toContain('.desktop-nav-item { padding-inline: 2px; }')
     expect(block).toContain('.desktop-nav-label { overflow: visible; text-overflow: clip; }')
-    expect(block).not.toContain('text-overflow: ellipsis')
+    expect(block.slice(0, block.indexOf('Phase 12'))).not.toContain('text-overflow: ellipsis')
   })
 })
 

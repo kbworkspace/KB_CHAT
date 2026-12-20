@@ -7,10 +7,11 @@ import {
   type StatusGroup, type StatusLike,
 } from '../utils/status'
 import {
-  X, Plus, Eye, Trash2, Image as ImageIcon, Video, Type, Send, Mic,
+  Plus, Eye, Trash2, Image as ImageIcon, Video, Type, Send, Mic,
   Users, UserCheck, Lock, ChevronDown, RefreshCw, CircleDashed, Check, Search,
 } from 'lucide-react'
 import { VoiceRecorder } from './VoiceRecorder'
+import { PanelHeader, CloseButton } from './PanelHeader'
 import { useAuthStore } from '../store/auth'
 import { useToastStore } from '../store/toast'
 
@@ -165,15 +166,12 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
 
   return (
     <div className="status-panel">
-      <div className="status-head">
-        <div className="min-w-0">
-          <h2 className="status-title">Status</h2>
-          <p className="status-subtitle">Moments from contacts · gone after 24 hours</p>
-        </div>
-        <button aria-label="Close status" title="Close" onClick={onClose} className="status-icon-btn">
-          <X className="w-5 h-5" aria-hidden="true" />
-        </button>
-      </div>
+      <PanelHeader
+        heading="h2"
+        title="Status"
+        description="Moments from contacts, gone after 24 hours"
+        actions={<CloseButton label="Close status" onClick={onClose} />}
+      />
 
       {loadError && (
         <div role="alert" className="status-error">

@@ -6511,3 +6511,84 @@ button.channels-card-main:hover { background: var(--material-control-hover, rgba
 @media (forced-colors: active) {
   .ai-header .ai-status-pill::before { background: CanvasText; }
 }
+
+/* Phase 12 — unified compact headers + back/close symbols.
+   Krishna: headers outside Chat/AI reduced/improved; every multiple
+   exit/back symbol transformed into one system. Approved Chat home
+   and compact AI header are untouched (no .chat-*/.ai-* selectors).
+   Back (arrow) = previous screen/list. Close (X) = panel/dialog/
+   sheet/viewer. Detail views show Back only, never Back + Close. */
+.panel-header {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 6px;
+  min-height: 54px;
+  padding: max(5px, env(safe-area-inset-top, 0px)) 10px 5px 12px;
+  border-bottom: 1px solid var(--hairline, rgba(255,255,255,.09));
+  background: var(--material-bar, rgba(11,11,16,.82));
+  backdrop-filter: blur(16px) saturate(1.2);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+}
+.panel-header-text { flex: 1 1 auto; min-width: 0; }
+.panel-header-title {
+  font-size: 17px; font-weight: 700; letter-spacing: -.01em; line-height: 1.2;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.panel-header-pill {
+  flex: 0 0 auto; font-size: 11.5px; font-weight: 700; line-height: 1;
+  padding: 5px 9px; border-radius: 9999px; white-space: nowrap;
+  color: #fca5a5; background: rgba(248,113,113,.13);
+  box-shadow: inset 0 0 0 1px rgba(248,113,113,.32);
+}
+.panel-nav-btn {
+  width: 44px; height: 44px; flex: 0 0 auto;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 9999px; color: var(--text-secondary, #b8b8c7);
+  background: var(--material-control, rgba(255,255,255,.07));
+  transition: background .15s ease, color .15s ease;
+}
+.panel-nav-btn:hover { background: var(--material-control-hover, rgba(255,255,255,.11)); color: var(--text-primary, #f5f5f7); }
+.panel-nav-btn:active { transform: scale(.96); }
+.panel-nav-btn:disabled { opacity: .45; }
+.panel-nav-icon { width: 20px; height: 20px; stroke-width: 2; flex: 0 0 auto; }
+.panel-nav-btn-overlay { background: rgba(255,255,255,.12); color: #fff; }
+.panel-nav-btn-overlay:hover { background: rgba(255,255,255,.2); color: #fff; }
+.panel-dialog-head {
+  display: flex; align-items: center; gap: 8px; min-height: 44px; margin-bottom: 12px;
+}
+.panel-dialog-title {
+  flex: 1; min-width: 0; font-size: 17px; font-weight: 700; line-height: 1.25;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* Primary header actions stay compact beside title + Close at 320px. */
+.panel-header .calls-new-btn,
+.panel-header .communities-create-btn,
+.panel-header .channels-create-btn { min-height: 44px; padding: 0 14px; font-size: 13.5px; }
+/* Detail heroes: identity strip, not a second tall header. */
+.communities-hero-compact { padding: 12px 14px; border-radius: 18px; }
+.channels-hero-compact .channels-cover { height: 72px; }
+.channels-hero-compact .channels-hero-main { padding: 12px 14px 0; align-items: center; }
+.channels-hero-compact .channels-hero-desc { padding: 8px 14px 0; }
+.channels-hero-compact .channels-hero-actions { padding: 10px 14px 12px; }
+.settings-profile-hero { background-image: none !important; }
+@media (max-width: 430px) {
+  .panel-header { padding-inline: 8px; gap: 4px; }
+  .panel-header-title { font-size: 16px; }
+  .panel-header .calls-new-btn,
+  .panel-header .communities-create-btn,
+  .panel-header .channels-create-btn { padding: 0 11px; }
+}
+@media (max-width: 359px) {
+  .panel-header-title { font-size: 15px; }
+  .panel-header-pill { padding: 5px 7px; font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .panel-nav-btn { transition: none; }
+  .panel-nav-btn:active { transform: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .panel-header { background: var(--bg-secondary, #0b0b10); backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
+@media (forced-colors: active) {
+  .panel-header { background: Canvas; color: CanvasText; border-bottom: 1px solid CanvasText; }
+  .panel-nav-btn { background: ButtonFace; color: ButtonText; border: 1px solid ButtonText; }
+  .panel-header-pill { background: Canvas; color: CanvasText; box-shadow: inset 0 0 0 1px CanvasText; }
+}

@@ -241,9 +241,9 @@ export function BroadcastPanel({ onClose, onOpenChat }: {
           <button
             onClick={onClose}
             aria-label="Close broadcast lists"
-            className="w-11 h-11 rounded-full hover:bg-muted transition-colors flex items-center justify-center text-muted-foreground hover:text-foreground shrink-0"
+            className="panel-nav-btn"
           >
-            <X className="w-4 h-4" />
+            <X className="panel-nav-icon" aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -437,7 +437,7 @@ export function BroadcastPanel({ onClose, onOpenChat }: {
                                 aria-label={`Remove @${u.username} from ${l.name}`}
                                 className="w-11 h-11 rounded-full flex items-center justify-center text-muted-foreground hover:bg-background hover:text-destructive shrink-0"
                               >
-                                <X className="w-4 h-4" />
+                                <X className="panel-nav-icon" aria-hidden="true" />
                               </button>
                             </div>
                           ))

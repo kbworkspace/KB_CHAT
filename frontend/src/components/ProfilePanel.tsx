@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAuthStore } from '../store/auth'
 import { uploadApi, usersApi } from '../services/api'
-import { X, Camera, QrCode, Trash2, Eye, BadgeCheck, LogOut, AtSign } from 'lucide-react'
+import { Camera, QrCode, Trash2, Eye, BadgeCheck, LogOut } from 'lucide-react'
+import { PanelHeader, CloseButton, DialogHeader } from './PanelHeader'
 import { initials } from '../utils/format'
 import { displayAbout } from '../utils/aboutText'
 import { totalXp, sentCount, levelFor } from '../utils/levels'
@@ -112,17 +113,12 @@ export function ProfilePanel({ onClose }: { onClose:()=>void }) {
   const verified = (user as any).email_verified
   return (
     <div className="h-full flex flex-col bg-card">
-      {/* Cover header */}
-      <div className="profile-cover relative z-10 shrink-0 h-20 kryzen-accent-cover overflow-hidden border-b border-subtle">
-        <div className="absolute -top-10 -right-8 w-36 h-36 rounded-full bg-white/[0.06] blur-2xl" />
-        <div className="absolute -bottom-12 -left-6 w-32 h-32 rounded-full bg-black/25 blur-2xl" />
-        <span className="absolute bottom-2 left-5 flex items-center gap-1 rounded-full bg-black/35 px-2 py-0.5 text-white text-xs font-semibold tracking-wide" aria-hidden="true">
-          <AtSign className="w-3 h-3"/> {user.username}
-        </span>
-        <button onClick={onClose} className="absolute top-3 right-3 w-11 h-11 flex items-center justify-center rounded-full bg-black/30 text-white hover:bg-black/50 transition active:scale-95" aria-label="Close profile">
-          <X className="w-4 h-4"/>
-        </button>
-      </div>
+      <PanelHeader
+        heading="h2"
+        title="Profile"
+        description={`@${user.username}`}
+        actions={<CloseButton label="Close profile" onClick={onClose} />}
+      />
 
       <div className="profile-scroll flex-1 overflow-y-auto overscroll-contain">
         {/* Identity block below the cover */}
@@ -246,16 +242,14 @@ export function ProfilePanel({ onClose }: { onClose:()=>void }) {
       {showPreview && avatarSrc && (
         <div className="fixed inset-0 z-[90] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={()=> setShowPreview(false)}>
           <div ref={previewRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="photo-preview-title" className="relative bg-card rounded-2xl overflow-hidden shadow-2xl max-w-sm w-full max-h-[90vh] overflow-y-auto" onClick={e=> e.stopPropagation()}>
-            <div className="p-3 border-b flex items-center justify-between">
-              <h2 id="photo-preview-title" className="text-base font-semibold">Photo preview</h2>
-              <button aria-label="Close photo preview" onClick={()=> setShowPreview(false)} className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-muted"><X className="w-4 h-4"/></button>
+            <div className="p-3 border-b">
+              <DialogHeader titleId="photo-preview-title" title="Photo preview" closeLabel="Close photo preview" onClose={() => setShowPreview(false)} />
             </div>
             <div className="p-4 flex items-center justify-center bg-muted/30">
               <img src={avatarSrc} alt="Your profile photo" className={`max-h-[360px] w-auto rounded-xl shadow ${fit==='cover'?'object-cover':'object-contain'}`} />
             </div>
             <div className="p-3 flex gap-2 border-t bg-card">
               <button onClick={()=> setFit(f=> f==='cover'?'contain':'cover')} className="flex-1 min-h-[44px] rounded-xl bg-muted text-sm">Toggle fit ({fit})</button>
-              <button onClick={()=> setShowPreview(false)} className="flex-1 min-h-[44px] rounded-xl bg-primary text-primary-foreground text-sm font-medium">Close</button>
             </div>
           </div>
         </div>

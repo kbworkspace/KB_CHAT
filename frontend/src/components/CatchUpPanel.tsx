@@ -97,8 +97,8 @@ export function CatchUpPanel({ onClose, onMobileChat }: { onClose: () => void; o
         <h2 className="font-semibold flex items-center gap-2">
           <Sunrise className="w-4 h-4" /> Catch up
         </h2>
-        <button onClick={onClose} className="p-2 rounded-full hover:bg-muted" aria-label="Close catch up">
-          <X className="w-4 h-4" />
+        <button onClick={onClose} className="panel-nav-btn" aria-label="Close catch up">
+          <X className="panel-nav-icon" aria-hidden="true" />
         </button>
       </div>
       <div className="flex-1 overflow-y-auto p-4 space-y-3">

@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import {
-  ArrowLeft,
   BarChart3,
   Bell,
   BellOff,
@@ -22,6 +21,7 @@ import {
   X,
 } from 'lucide-react'
 import { PollCard } from './PollPanel'
+import { PanelHeader, BackButton, CloseButton, DialogHeader } from './PanelHeader'
 import { channelApi, uploadApi } from '../services/api'
 import { useAuthStore } from '../store/auth'
 import { useFocusTrap } from '../hooks/useDismiss'
@@ -721,14 +721,13 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
             tabIndex={-1}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="channels-dialog-head">
-              <h2 id={form.mode === 'edit' ? 'edit-channel-title' : 'new-channel-title'}>
-                {form.mode === 'edit' ? 'Edit channel' : 'Create channel'}
-              </h2>
-              <button type="button" className="channels-icon-btn" aria-label={form.mode === 'edit' ? 'Cancel editing' : 'Close new channel'} disabled={form.busy} onClick={() => { setForm(null); restoreFocus(formOpenerRef.current) }}>
-                <X aria-hidden="true" />
-              </button>
-            </div>
+            <DialogHeader
+              titleId={form.mode === 'edit' ? 'edit-channel-title' : 'new-channel-title'}
+              title={form.mode === 'edit' ? 'Edit channel' : 'Create channel'}
+              closeLabel={form.mode === 'edit' ? 'Cancel editing' : 'Close new channel'}
+              closeDisabled={form.busy}
+              onClose={() => { setForm(null); restoreFocus(formOpenerRef.current) }}
+            />
             <div className="channels-form-preview">
               <span className="channels-avatar channels-avatar-lg" style={{ background: swatchColor(form.avatar_theme || null, form.id ?? 0) }} aria-hidden="true">
                 {form.avatar_url ? <img src={form.avatar_url} alt="" /> : (form.icon || (form.name.trim()[0] || '?'))}
@@ -824,10 +823,13 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
       {pollForm && (
         <div className="channels-dialog-scrim" onClick={() => !pollForm.busy && (setPollForm(null), restoreFocus(pollOpenerRef.current))}>
           <div ref={pollRef} className="channels-dialog channels-dialog-small" role="dialog" aria-modal="true" aria-labelledby="create-poll-title" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
-            <div className="channels-dialog-head">
-              <h2 id="create-poll-title">Create poll</h2>
-              <button type="button" className="channels-icon-btn" aria-label="Cancel poll" disabled={pollForm.busy} onClick={() => { setPollForm(null); restoreFocus(pollOpenerRef.current) }}><X aria-hidden="true" /></button>
-            </div>
+            <DialogHeader
+              titleId="create-poll-title"
+              title="Create poll"
+              closeLabel="Cancel poll"
+              closeDisabled={pollForm.busy}
+              onClose={() => { setPollForm(null); restoreFocus(pollOpenerRef.current) }}
+            />
             <label className="channels-field">
               <span>Question</span>
               <input value={pollForm.question} maxLength={500} autoFocus aria-label="Poll question" onChange={(e) => setPollForm({ ...pollForm, question: e.target.value, error: null })} />
@@ -981,16 +983,16 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
 
     return (
       <section className="channels-panel" aria-label={`Channel ${c.name}`}>
-        <header className="channels-detail-head">
-          <button type="button" className="channels-icon-btn" aria-label="Back to channels" onClick={backToList}>
-            <ArrowLeft aria-hidden="true" />
-          </button>
-          <span className="channels-detail-head-title">{c.name}</span>
+        <PanelHeader
+          title={c.name}
+          description="Channel"
+          leading={<BackButton label="Back to channels" onClick={backToList} />}
+          actions={
           <div className="channels-menu-wrap">
             <button
               ref={menuBtnRef}
               type="button"
-              className="channels-icon-btn"
+              className="panel-nav-btn"
               aria-label="Channel menu"
               aria-haspopup="menu"
               aria-expanded={menuOpen}
@@ -1032,19 +1034,17 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
               </>
             )}
           </div>
-          <button type="button" className="channels-icon-btn" aria-label="Close channels" onClick={onClose}>
-            <X aria-hidden="true" />
-          </button>
-        </header>
+          }
+        />
 
         {noticeBar}
         <div className="channels-scroll">
-          <div className="channels-hero">
+          <div className="channels-hero channels-hero-compact">
             {c.cover_url && <img className="channels-cover" src={c.cover_url} alt="" />}
             <div className="channels-hero-main">
               {avatar(c, 'lg')}
               <div className="channels-hero-text">
-                <h1>{c.name}</h1>
+                <h1 className="sr-only">{c.name}</h1>
                 <p>{metaLine(c)}{c.created_at ? ` · Created ${fmtDate(c.created_at)}` : ''}</p>
               </div>
               {rolePill(c)}
@@ -1289,11 +1289,10 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
 
   return (
     <section className="channels-panel" aria-label="Channels">
-      <header className="channels-head">
-        <div className="channels-head-text">
-          <h1>Channels</h1>
-          <p>One-way updates from channels you follow.</p>
-        </div>
+      <PanelHeader
+        title="Channels"
+        description="One-way updates from channels you follow"
+        actions={<>
         <button
           type="button"
           className="channels-create-btn"
@@ -1301,10 +1300,9 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
         >
           <Plus aria-hidden="true" /> Create
         </button>
-        <button type="button" className="channels-icon-btn" aria-label="Close channels" onClick={onClose}>
-          <X aria-hidden="true" />
-        </button>
-      </header>
+        <CloseButton label="Close channels" onClick={onClose} />
+        </>}
+      />
 
       <div className="channels-controls">
         <div className="channels-search">

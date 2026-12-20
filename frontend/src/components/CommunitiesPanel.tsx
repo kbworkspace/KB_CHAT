@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ArrowLeft,
   ChevronRight,
   Megaphone,
   MoreVertical,
@@ -15,6 +14,7 @@ import {
   X,
 } from 'lucide-react'
 import { communityApi } from '../services/api'
+import { PanelHeader, BackButton, CloseButton, DialogHeader } from './PanelHeader'
 import { useAuthStore } from '../store/auth'
 import { useFocusTrap } from '../hooks/useDismiss'
 import { formatTime, plural } from '../utils/format'
@@ -436,15 +436,14 @@ export function CommunitiesPanel({
   const formDialog = form && (
     <div className="communities-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget && !form.busy) closeForm() }}>
       <div ref={formRef} className="communities-dialog" role="dialog" aria-modal="true" aria-labelledby="community-form-title" tabIndex={-1}>
-        <div className="communities-dialog-head">
-          <div>
-            <h2 id="community-form-title">{form.mode === 'create' ? 'New community' : 'Edit community'}</h2>
-            <p>An umbrella over your groups, with announcements to all of them.</p>
-          </div>
-          <button type="button" className="communities-icon-btn" onClick={() => !form.busy && closeForm()} aria-label="Close community form">
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+        <DialogHeader
+          titleId="community-form-title"
+          title={form.mode === 'create' ? 'New community' : 'Edit community'}
+          closeLabel="Close community form"
+          closeDisabled={form.busy}
+          onClose={closeForm}
+        />
+        <p className="sr-only">An umbrella over your groups, with announcements to all of them.</p>
         <label className="communities-field">
           <span>Name</span>
           <input
@@ -588,17 +587,17 @@ export function CommunitiesPanel({
 
     return (
       <section className="communities-panel" aria-label={`Community ${c.name}`}>
-        <header className="communities-detail-head">
-          <button type="button" className="communities-icon-btn" onClick={closeDetail} aria-label="Back to communities">
-            <ArrowLeft className="w-5 h-5" />
-          </button>
-          <p className="communities-detail-head-title">Community</p>
+        <PanelHeader
+          title={c.name}
+          description="Community"
+          leading={<BackButton label="Back to communities" onClick={closeDetail} />}
+          actions={<>
           {isOwner && (
             <div className="communities-menu-wrap">
               <button
                 ref={menuBtnRef}
                 type="button"
-                className="communities-icon-btn"
+                className="panel-nav-btn"
                 aria-haspopup="menu"
                 aria-expanded={menuOpen}
                 aria-label="Community options"
@@ -621,16 +620,14 @@ export function CommunitiesPanel({
               )}
             </div>
           )}
-          <button type="button" className="communities-icon-btn" onClick={onClose} aria-label="Close communities">
-            <X className="w-5 h-5" />
-          </button>
-        </header>
+          </>}
+        />
 
         <div className="communities-scroll">
-          <div className="communities-hero">
-            {avatar(c.name, null, 'lg')}
+          <div className="communities-hero communities-hero-compact">
+            {avatar(c.name, null, 'md')}
             <div className="communities-hero-text">
-              <h1>{c.name}</h1>
+              <h1 className="sr-only">{c.name}</h1>
               <p>{c.description || 'No description yet.'}</p>
               <div className="communities-hero-meta">
                 <span className="communities-pill">{isOwner ? 'Owner' : 'Member'}</span>
@@ -903,15 +900,14 @@ export function CommunitiesPanel({
         {pickerOpen && (
           <div className="communities-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget && pickerBusyId == null) closePicker() }}>
             <div ref={pickerRef} className="communities-dialog" role="dialog" aria-modal="true" aria-labelledby="community-picker-title" tabIndex={-1}>
-              <div className="communities-dialog-head">
-                <div>
-                  <h2 id="community-picker-title">Add a group</h2>
-                  <p>Only groups you belong to can be linked.</p>
-                </div>
-                <button type="button" className="communities-icon-btn" disabled={pickerBusyId != null} onClick={closePicker} aria-label="Close group picker">
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
+              <DialogHeader
+                titleId="community-picker-title"
+                title="Add a group"
+                closeLabel="Close group picker"
+                closeDisabled={pickerBusyId != null}
+                onClose={closePicker}
+              />
+              <p className="sr-only">Only groups you belong to can be linked.</p>
               <div className="communities-search">
                 <Search className="w-5 h-5" aria-hidden="true" />
                 <input
@@ -1009,11 +1005,10 @@ export function CommunitiesPanel({
 
   return (
     <section className="communities-panel" aria-label="Communities">
-      <header className="communities-head">
-        <div className="communities-head-text">
-          <h1>Communities</h1>
-          <p>Groups you own or belong to, with announcements in one place.</p>
-        </div>
+      <PanelHeader
+        title="Communities"
+        description="Groups you own or belong to, with announcements in one place"
+        actions={<>
         <button
           type="button"
           className="communities-create-btn"
@@ -1021,10 +1016,9 @@ export function CommunitiesPanel({
         >
           <Plus className="w-5 h-5" /> Create
         </button>
-        <button type="button" className="communities-icon-btn" onClick={onClose} aria-label="Close communities">
-          <X className="w-5 h-5" />
-        </button>
-      </header>
+        <CloseButton label="Close communities" onClick={onClose} />
+        </>}
+      />
 
       <div className="communities-controls">
         <div className="communities-search">

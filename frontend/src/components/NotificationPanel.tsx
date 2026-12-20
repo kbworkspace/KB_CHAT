@@ -24,7 +24,7 @@ export function NotificationPanel({ onClose, onSelect }: { onClose:()=>void, onS
     <div className="h-full flex flex-col bg-card">
       <div className="flex items-center justify-between p-4 border-b">
         <h2 className="font-semibold flex items-center gap-2"><Bell className="w-4 h-4"/> Notifications {total>0 && <span className="px-2 py-0.5 rounded-full bg-primary text-primary-foreground text-xs">{total}</span>}</h2>
-        <button aria-label="Close notifications" title="Close" onClick={onClose} className="w-11 h-11 flex items-center justify-center hover:bg-muted rounded-full"><X className="w-4 h-4"/></button>
+        <button aria-label="Close notifications" title="Close" onClick={onClose} className="panel-nav-btn"><X className="panel-nav-icon" aria-hidden="true"/></button>
       </div>
       <div className="flex-1 overflow-y-auto p-3 space-y-2">
         {unread.length===0 ? (

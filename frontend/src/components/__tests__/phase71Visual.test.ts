@@ -32,7 +32,8 @@ describe('Phase 7.1 Status visual fixes', () => {
   })
 
   it('subtitles are short/wrapping and primary materials are calmer', () => {
-    expect(status).toContain('Moments from contacts · gone after 24 hours')
+    // Phase 12: subtitle moved to screen-reader description in slim header.
+    expect(status).toContain('description="Moments from contacts, gone after 24 hours"')
     expect(status).toContain("'Share a moment'")
     expect(status).not.toContain('Share a moment with your contacts')
     expect(phase71).toContain('.status-add-btn, .status-publish-btn, .status-empty-cta')

@@ -19,7 +19,6 @@ import { displayAbout } from '../../utils/aboutText'
 import { useEscapeKey, useFocusTrap } from '../../hooks/useDismiss'
 import { useSettingsStore } from '../../store/settings'
 import {
-  ArrowLeft,
   Search,
   QrCode,
   Pencil,
@@ -52,6 +51,7 @@ import {
   Download,
 } from 'lucide-react'
 import PrivacyCenter from '../PrivacyCenter'
+import { PanelHeader, BackButton } from '../PanelHeader'
 import { PwaInstallSection } from '../PwaInstallSection'
 import { SecurityAlerts } from './SecurityAlerts'
 import { FeedbackForm } from './FeedbackForm'
@@ -1238,21 +1238,22 @@ export function WhatsAppSettings({
     <div className={scrollClass}>
       <div className={layout === 'page' ? contentClass : 'flex flex-col h-full min-h-0'}>
         {/* Top bar */}
-        <div className="settings-topbar flex items-center gap-1 px-2 py-2 border-b border-[var(--k-border)] sticky top-0 z-20 shrink-0">
-          <button onClick={onBack} className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-muted transition-colors shrink-0" aria-label="Back">
-            <ArrowLeft className="w-5 h-5" />
-          </button>
-          <h1 className="flex-1 font-bold text-[17px] truncate tracking-tight px-1">Settings</h1>
-          <button onClick={() => { setSearching((v) => !v); setQuery('') }} aria-expanded={searching} className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-muted transition-colors shrink-0" aria-label="Search settings">
-            <Search className="w-5 h-5" />
-          </button>
-          <button onClick={() => setShowQr(true)} className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-muted transition-colors shrink-0" aria-label="My code">
-            <QrCode className="w-5 h-5" />
-          </button>
-          <button onClick={startEdit} className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-muted transition-colors shrink-0" aria-label="Edit profile">
-            <Pencil className="w-5 h-5" />
-          </button>
-        </div>
+        <PanelHeader
+          className="settings-topbar sticky top-0 z-20 shrink-0"
+          title="Settings"
+          leading={<BackButton label="Back to chats" onClick={onBack} />}
+          actions={<>
+            <button onClick={() => { setSearching((v) => !v); setQuery('') }} aria-expanded={searching} className="panel-nav-btn" aria-label="Search settings" title="Search settings">
+              <Search className="panel-nav-icon" aria-hidden="true" />
+            </button>
+            <button onClick={() => setShowQr(true)} className="panel-nav-btn" aria-label="My code" title="My code">
+              <QrCode className="panel-nav-icon" aria-hidden="true" />
+            </button>
+            <button onClick={startEdit} className="panel-nav-btn" aria-label="Edit profile" title="Edit profile">
+              <Pencil className="panel-nav-icon" aria-hidden="true" />
+            </button>
+          </>}
+        />
 
         <div className={layout === 'page' ? undefined : 'settings-scroll flex-1 overflow-y-auto min-h-0'}>
           {searching && (
@@ -1272,7 +1273,7 @@ export function WhatsAppSettings({
 
           {/* Profile header */}
           <div
-            className="px-4 pt-4 pb-6 text-center"
+            className="settings-profile-hero px-4 pt-3 pb-4 text-center"
             style={{
               backgroundImage: 'radial-gradient(rgba(255,255,255,0.055) 1.2px, transparent 1.2px)',
               backgroundSize: '20px 20px',
@@ -1292,10 +1293,10 @@ export function WhatsAppSettings({
                   <img
                     src={user.avatar_url}
                     alt=""
-                    className="w-36 h-36 rounded-full object-cover ring-2 ring-black/40"
+                    className="w-24 h-24 rounded-full object-cover ring-2 ring-black/40"
                   />
                 ) : (
-                  <div className="w-36 h-36 rounded-full bg-card flex items-center justify-center text-white text-5xl font-extrabold ring-2 ring-black/40">
+                  <div className="w-24 h-24 rounded-full bg-card flex items-center justify-center text-white text-4xl font-extrabold ring-2 ring-black/40">
                     {(user?.display_name || user?.username || '?')[0].toUpperCase()}
                   </div>
                 )}
@@ -1303,7 +1304,7 @@ export function WhatsAppSettings({
             </div>
             {!editing ? (
               <>
-                <p className="mt-4 text-[22px] font-bold tracking-tight flex items-center justify-center gap-1">
+                <p className="mt-3 text-[20px] font-bold tracking-tight flex items-center justify-center gap-1">
                   <span>{user?.display_name || 'Your name'}</span>
                   <button onClick={startEdit} className="p-1 rounded-full text-muted-foreground hover:text-secondary" aria-label="Edit profile">
                     <ChevronDown className="w-5 h-5" />
