@@ -2,15 +2,15 @@ import { useState, useRef, useEffect, lazy, Suspense } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   ArrowLeft, Send, Trash2, Copy, Check, Square, Image as ImageIcon,
-  Download, Paperclip, X, Search, MessageCircle, History, Plus, RotateCcw,
+  Download, Paperclip, X, Search, MessageCircle, History, Plus, RotateCcw, ChevronDown,
 } from 'lucide-react'
 import { aiApi, agentApi } from '../services/api'
 import { IMAGE_MODELS, type ImageModelId } from '../components/AiArtDialog'
 import { useAuthStore } from '../store/auth'
 import { useFocusTrap } from '../hooks/useDismiss'
 import {
-  AI_LIMITS, AI_SUGGESTED_PROMPTS, agentConvKey, readAgentConvId,
-  normalizeAiMessages, normalizeAiConversations, groupAiConversations,
+  AI_LIMITS, agentConvKey, readAgentConvId,
+  normalizeAiMessages, normalizeAiConversations, groupAiConversations, filterAiConversations,
   validateAiAttachment, isAudioFile, aiStatusLabel, aiErrorMessage,
   type AiMode, type AiConversationSummary,
 } from '../utils/ai'
@@ -18,6 +18,7 @@ import {
 // Split the markdown renderer out of the route chunk; plain text shows first.
 const AiMarkdown = lazy(() => import('../components/AiMarkdown'))
 import { AiFace } from '../components/AiFace'
+import { AiSuggestions } from '../components/AiSuggestions'
 
 interface SmartHit { id: number; content: string; sender: string; conversation: string; conversation_id: number; created_at: string | null }
 interface Message { role: 'user' | 'assistant'; content: string; timestamp: Date; imageUrl?: string; fileName?: string; note?: string; hits?: SmartHit[] }
@@ -107,6 +108,8 @@ export default function KBAIPage() {
   const [conversations, setConversations] = useState<AiConversationSummary[]>([])
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyError, setHistoryError] = useState<string | null>(null)
+  const [historyQuery, setHistoryQuery] = useState('')
+  const [showScrollBottom, setShowScrollBottom] = useState(false)
   const [confirmClear, setConfirmClear] = useState(false)
   const [clearing, setClearing] = useState(false)
   // Phase 11.1: history trash never deletes directly. Backend delete is
@@ -132,6 +135,7 @@ export default function KBAIPage() {
     readAgentConvId(localStorage, user?.id),
   )
   const scrollRef = useRef<HTMLDivElement>(null)
+  const nearBottomRef = useRef(true)
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
   const busy = loading || imgLoading || anaLoading || searchLoading
@@ -143,7 +147,29 @@ export default function KBAIPage() {
   useFocusTrap(clearDialogRef, confirmClear, clearCancelRef)
   useFocusTrap(deleteDialogRef, !!pendingDelete, deleteCancelRef)
 
-  useEffect(() => { scrollRef.current?.scrollTo(0, scrollRef.current.scrollHeight) }, [messages, loading])
+  // Follow new messages only while the reader is already near the
+  // bottom; never yank them away from earlier replies mid-stream.
+  useEffect(() => {
+    const el = scrollRef.current
+    if (el && nearBottomRef.current) el.scrollTo(0, el.scrollHeight)
+  }, [messages, loading])
+
+  const onScrollMessages = () => {
+    const el = scrollRef.current
+    if (!el) return
+    const near = el.scrollHeight - el.scrollTop - el.clientHeight < 120
+    nearBottomRef.current = near
+    setShowScrollBottom(!near && messages.length > 0)
+  }
+
+  const scrollToBottom = () => {
+    const el = scrollRef.current
+    if (!el) return
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    el.scrollTo({ top: el.scrollHeight, behavior: reduce ? 'auto' : 'smooth' })
+    nearBottomRef.current = true
+    setShowScrollBottom(false)
+  }
   useEffect(() => () => {
     abortRef.current?.abort()
     searchAbortRef.current?.abort()
@@ -243,6 +269,7 @@ export default function KBAIPage() {
   }
 
   const openHistory = async () => {
+    setHistoryQuery('')
     setShowHistory(true)
     setHistoryLoading(true)
     setHistoryError(null)
@@ -534,6 +561,7 @@ export default function KBAIPage() {
     || messages.find(m => m.role === 'user')?.content.trim().slice(0, 80)
     || 'this AI chat'
   const currentMessageCount = currentConversation?.messageCount ?? messages.length
+  const visibleConversations = filterAiConversations(conversations, historyQuery)
 
   return (
     <div className="ai-page">
@@ -547,7 +575,7 @@ export default function KBAIPage() {
           >
             <ArrowLeft className="w-5 h-5" aria-hidden="true" />
           </button>
-          <span className="ai-header-face"><AiFace size={40} state={busy ? 'thinking' : 'idle'} label="Kryzen AI" /></span>
+          <span className="ai-header-face"><AiFace size={36} state={busy ? 'thinking' : 'idle'} label="Kryzen AI" /></span>
           <div className="ai-header-text">
             <h1 className="ai-title">Kryzen AI</h1>
             <p className="ai-subtitle" aria-live="polite">
@@ -588,29 +616,21 @@ export default function KBAIPage() {
         </div>
       </header>
 
-      <div ref={scrollRef} className="ai-scroll">
+      <div className="ai-scroll-wrap">
+      <div ref={scrollRef} className="ai-scroll" onScroll={onScrollMessages}>
         <div className="ai-column ai-messages" role="log" aria-label="Kryzen AI conversation">
           {messages.length === 0 && (
             <div className="ai-empty">
-              <AiFace size={64} state="idle" />
-              <h2 className="ai-empty-title">Hi {user?.display_name || 'there'} — how can I help?</h2>
+              <AiFace size={48} state="idle" />
+              <p className="ai-empty-greeting">Hi {user?.display_name || 'there'}</p>
+              <h2 className="ai-empty-title">How can I help?</h2>
               <p className="ai-empty-note">
-                Ask about Kryzen, search your own chats, analyze a file, or create an image.
+                Ask about Kryzen, search your chats, analyze a file, or create an image.
+              </p>
+              <AiSuggestions disabled={busy} onSelect={q => { setMode('chat'); void send(q) }} />
+              <p className="ai-empty-privacy">
                 AI can make mistakes — check important answers. Don&apos;t share passwords or secret keys.
               </p>
-              <div className="ai-suggestions">
-                {AI_SUGGESTED_PROMPTS.map(q => (
-                  <button
-                    key={q}
-                    type="button"
-                    disabled={busy}
-                    onClick={() => { setMode('chat'); void send(q) }}
-                    className="ai-suggestion"
-                  >
-                    {q}
-                  </button>
-                ))}
-              </div>
             </div>
           )}
 
@@ -621,7 +641,7 @@ export default function KBAIPage() {
                 {m.imageUrl ? (
                   m.imageUrl === 'pending' ? (
                     <div className="ai-image-pending" role="status" aria-label="Creating image">
-                      <AiFace size={40} state="working" />
+                      <AiFace size={32} state="working" />
                       <span>Creating image…</span>
                     </div>
                   ) : (
@@ -699,7 +719,7 @@ export default function KBAIPage() {
 
           {loading && (
             <div className="ai-thinking" role="status" aria-label="Kryzen AI is thinking">
-              <AiFace size={28} state="thinking" />
+              <AiFace size={24} state="thinking" />
               <span>Thinking…</span>
             </div>
           )}
@@ -717,6 +737,17 @@ export default function KBAIPage() {
           )}
         </div>
       </div>
+      {showScrollBottom && (
+        <button
+          type="button"
+          onClick={scrollToBottom}
+          aria-label="Scroll to latest message"
+          className="ai-scroll-bottom"
+        >
+          <ChevronDown className="w-5 h-5" aria-hidden />
+        </button>
+      )}
+      </div>
 
       <div className="ai-composer-wrap">
         <div className="ai-column">
@@ -728,7 +759,8 @@ export default function KBAIPage() {
               onClick={() => setMode('chat')}
               className={`ai-mode-button ${mode === 'chat' ? 'is-active' : ''}`}
             >
-              Chat
+              <MessageCircle className="w-4 h-4" aria-hidden /> Chat
+              <Check className="ai-mode-check w-3.5 h-3.5" aria-hidden />
             </button>
             <button
               type="button"
@@ -739,6 +771,7 @@ export default function KBAIPage() {
               className={`ai-mode-button ${mode === 'image' ? 'is-active' : ''}`}
             >
               <ImageIcon className="w-4 h-4" aria-hidden /> Image
+              <Check className="ai-mode-check w-3.5 h-3.5" aria-hidden />
             </button>
             <button
               type="button"
@@ -748,7 +781,8 @@ export default function KBAIPage() {
               onClick={() => { setMode(mode === 'search' ? 'chat' : 'search'); setAttachFile(null) }}
               className={`ai-mode-button ${mode === 'search' ? 'is-active' : ''}`}
             >
-              <Search className="w-4 h-4" aria-hidden /> Search chats
+              <Search className="w-4 h-4" aria-hidden /> Search
+              <Check className="ai-mode-check w-3.5 h-3.5" aria-hidden />
             </button>
           </div>
 
@@ -859,7 +893,7 @@ export default function KBAIPage() {
                   ? 'Image prompts are sent to the image service.'
                   : 'Enter to send · Shift+Enter for a new line'}
             </span>
-            <span aria-live="polite">{input.length}/{limit}</span>
+            <span aria-live="polite" className={`ai-composer-count ${input.length >= limit * 0.9 ? 'is-near-limit' : ''}`}>{input.length}/{limit}</span>
           </p>
         </div>
       </div>
@@ -897,6 +931,35 @@ export default function KBAIPage() {
             <button type="button" onClick={newChat} disabled={busy} className="ai-new-chat-button">
               <Plus className="w-4 h-4" aria-hidden /> New chat
             </button>
+            {!historyLoading && !historyError && conversations.length > 0 && (
+              <div className="ai-history-search">
+                <Search className="w-4 h-4" aria-hidden />
+                <label htmlFor="kbai-history-search" className="sr-only">Search saved AI chats</label>
+                <input
+                  id="kbai-history-search"
+                  type="search"
+                  value={historyQuery}
+                  onChange={e => setHistoryQuery(e.target.value)}
+                  placeholder="Search saved chats"
+                  className="ai-history-search-input"
+                />
+                {historyQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setHistoryQuery('')}
+                    aria-label="Clear history search"
+                    className="ai-chip-remove"
+                  >
+                    <X className="w-4 h-4" aria-hidden />
+                  </button>
+                )}
+              </div>
+            )}
+            {!historyLoading && !historyError && historyQuery.trim() && (
+              <p className="ai-note" role="status">
+                {visibleConversations.length} matching chat{visibleConversations.length === 1 ? '' : 's'}
+              </p>
+            )}
             {historyLoading ? (
               <p className="ai-note" role="status">Loading your AI chats…</p>
             ) : historyError ? (
@@ -906,8 +969,10 @@ export default function KBAIPage() {
               </div>
             ) : conversations.length === 0 ? (
               <p className="ai-note">No saved AI chats yet. Your chats with Kryzen AI will appear here.</p>
+            ) : visibleConversations.length === 0 ? (
+              <p className="ai-note">No saved chats match “{historyQuery.trim()}”. Try a different search.</p>
             ) : (
-              groupAiConversations(conversations).map(group => (
+              groupAiConversations(visibleConversations).map(group => (
                 <section key={group.label} aria-label={`${group.label} AI chats`}>
                   <h3 className="ai-history-group">{group.label} · {group.items.length}</h3>
                   <ul className="ai-history-list">

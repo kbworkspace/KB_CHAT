@@ -139,6 +139,20 @@ export function groupAiConversations(
     .filter((g) => g.items.length > 0)
 }
 
+/**
+ * Client-side history search over already-loaded conversations only.
+ * Matches titles case-insensitively; an empty query returns everything.
+ * No extra request is made and no server search is implied.
+ */
+export function filterAiConversations(
+  list: AiConversationSummary[],
+  query: string,
+): AiConversationSummary[] {
+  const q = query.trim().toLowerCase()
+  if (!q) return list
+  return list.filter((c) => c.title.toLowerCase().includes(q))
+}
+
 const SECRET_FILE_RE =
   /(^|[._-])(env|secret|secrets|credential|credentials|password|passwd|token|apikey|api-key|private[-_]?key)([._-]|$)/i
 const SECRET_EXT_RE = /\.(pem|key|p12|pfx|keystore|jks)$/i

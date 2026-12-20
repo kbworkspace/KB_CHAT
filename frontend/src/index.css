@@ -6016,3 +6016,160 @@ button.channels-card-main:hover { background: var(--material-control-hover, rgba
   .ai-header .ai-title { font-size: 15px; }
   .ai-header .ai-status-pill { padding-inline: 7px; font-size: 10px; }
 }
+
+/* Phase 11.2 — Kryzen AI premium polish (Krishna: header done, still
+   wants improvement). Calmer mark, card-grid suggestions, true
+   segmented modes, quieter conversation. Phase 11/11.1 safety and
+   mobile-header layout preserved; overrides only. */
+/* Calm AI mark: desaturated solid, no loud gradient/glow/orbit shine. */
+.ai-page .ai-face, .agent-panel .ai-face {
+  background: color-mix(in srgb, var(--accent-primary, #7c5cfc) 68%, #23232e);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+.ai-page .ai-face .ai-orbit i, .agent-panel .ai-face .ai-orbit i { box-shadow: none; opacity: 0.7; }
+.ai-page .ai-face .ai-scan, .agent-panel .ai-face .ai-scan { opacity: 0; }
+.ai-page .ai-face-working .ai-scan, .agent-panel .ai-face-working .ai-scan { opacity: 0.35; }
+/* Header hierarchy/material (mobile grid from 11.1 untouched). */
+.ai-header { backdrop-filter: blur(20px) saturate(1.25); -webkit-backdrop-filter: blur(20px) saturate(1.25); }
+.ai-header-inner { gap: 6px; padding-top: 8px; padding-bottom: 8px; }
+.ai-title { font-size: 16.5px; font-weight: 650; }
+.ai-subtitle { font-size: 11.5px; color: var(--text-tertiary); }
+.ai-status-pill { display: inline-flex; align-items: center; gap: 6px; font-weight: 550; }
+.ai-status-pill.is-live::before {
+  content: ""; width: 6px; height: 6px; border-radius: 999px;
+  background: #4cc38a; flex-shrink: 0;
+}
+/* Empty state: smaller mark, clear greeting hierarchy, short copy. */
+.ai-empty { gap: 8px; padding: clamp(28px, 7vh, 56px) 4px 20px; }
+.ai-empty-greeting {
+  margin-top: 6px; font-size: 13px; font-weight: 600;
+  letter-spacing: 0.02em; color: var(--text-tertiary); overflow-wrap: anywhere;
+}
+.ai-empty-title { font-size: clamp(23px, 5vw, 28px); font-weight: 700; line-height: 1.2; }
+.ai-empty-note { max-width: 440px; font-size: 14px; line-height: 1.55; }
+.ai-empty-privacy {
+  max-width: 460px; margin-top: 14px; font-size: 11.5px; line-height: 1.55;
+  color: var(--text-tertiary); text-align: center;
+}
+/* Suggested prompts: elegant card grid, 2 columns where they fit,
+   1 column when narrow; long text wraps inside its card. */
+.ai-suggestions {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(158px, 1fr));
+  gap: 8px; width: 100%; max-width: 620px; margin-top: 14px;
+}
+.ai-suggestion {
+  display: flex; align-items: center; gap: 10px; min-height: 56px;
+  padding: 10px 12px; border-radius: 16px; font-size: 13.5px; line-height: 1.4;
+}
+.ai-suggestion-icon {
+  flex-shrink: 0; width: 32px; height: 32px; display: inline-flex;
+  align-items: center; justify-content: center; border-radius: 10px;
+  background: var(--material-control); color: var(--text-secondary);
+}
+.ai-suggestion-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ai-suggestion-arrow { flex-shrink: 0; color: var(--text-tertiary); }
+.ai-panel-empty {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  min-height: 100%; text-align: center; gap: 12px; padding: 16px 4px;
+}
+.ai-panel-empty .ai-suggestions { margin-top: 2px; }
+/* Modes: true segmented control; selected is raised + bordered +
+   checked, never colour alone. */
+.ai-mode-row {
+  display: flex; flex-wrap: nowrap; gap: 2px; margin-bottom: 10px; padding: 4px;
+  border-radius: 999px; border: 1px solid var(--material-control);
+  background: var(--material-control);
+}
+.ai-mode-button {
+  flex: 1; justify-content: center; white-space: nowrap; min-height: 44px;
+  padding: 8px 10px; border-radius: 999px; border: 1px solid transparent;
+  font-weight: 550;
+}
+.ai-mode-button .ai-mode-check { visibility: hidden; flex-shrink: 0; }
+.ai-mode-button.is-active {
+  background: var(--material-card); color: var(--text-primary);
+  border-color: var(--material-control); font-weight: 650;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+}
+.ai-mode-button.is-active .ai-mode-check { visibility: visible; }
+/* Composer dock: restrained material, circular send, quiet counter. */
+.ai-composer-wrap { backdrop-filter: blur(20px) saturate(1.25); -webkit-backdrop-filter: blur(20px) saturate(1.25); }
+.ai-composer {
+  border-radius: 24px; padding: 5px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
+}
+.ai-send-button { border-radius: 999px; }
+.ai-composer-count { font-variant-numeric: tabular-nums; flex-shrink: 0; }
+.ai-composer-count.is-near-limit { color: var(--text-primary); font-weight: 650; }
+/* Conversation: assistant reads as plain text, user keeps a bubble. */
+.ai-messages { gap: 26px; padding-top: 24px; padding-bottom: 28px; }
+.ai-message { gap: 6px; }
+.ai-message.is-assistant .ai-message-body {
+  background: transparent; border: none; padding: 0 2px; border-radius: 0;
+  width: min(100%, 680px); max-width: min(100%, 680px);
+}
+.ai-message.is-user .ai-message-body { border-radius: 18px; border-bottom-right-radius: 6px; padding: 10px 14px; }
+.ai-message-actions { margin-left: -10px; }
+.ai-page .ai-markdown { font-size: 15px; line-height: 1.65; }
+.agent-panel .ai-markdown { font-size: 14px; line-height: 1.6; }
+.ai-thinking {
+  align-self: flex-start; padding: 8px 12px 8px 8px; border-radius: 999px;
+  border: 1px solid var(--material-control); background: var(--material-card);
+}
+.ai-error { border-radius: 16px; }
+/* Scroll-to-latest: appears only when reading earlier replies. */
+.ai-scroll-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ai-scroll-bottom {
+  position: absolute; right: 16px; bottom: 16px; z-index: 5;
+  width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 999px; border: 1px solid var(--material-control);
+  background: var(--material-sheet); color: var(--text-primary);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+}
+.ai-scroll-bottom:hover { background: var(--material-control-hover); }
+/* History search over loaded chats only. */
+.ai-history-search {
+  display: flex; align-items: center; gap: 8px; margin-bottom: 6px; padding-left: 12px;
+  border-radius: 14px; border: 1px solid var(--material-control);
+  background: var(--material-card); color: var(--text-tertiary);
+}
+.ai-history-search-input {
+  flex: 1; min-width: 0; min-height: 44px; background: transparent; border: none; outline: none;
+  color: var(--text-primary); font-size: 16px;
+}
+.ai-history-search-input::placeholder { color: var(--text-tertiary); }
+.ai-history-search:focus-within { outline: 2px solid var(--focus-ring, #d8ccff); outline-offset: 2px; }
+.ai-history-main { border-radius: 16px; }
+.ai-history-main.is-active { box-shadow: inset 0 0 0 1px var(--material-control); }
+@media (max-width: 430px) {
+  .ai-empty { padding-top: 28px; }
+  .ai-suggestions { grid-template-columns: repeat(auto-fit, minmax(148px, 1fr)); }
+  .ai-suggestion { min-height: 52px; padding: 9px 10px; font-size: 13px; }
+  .ai-mode-button { padding-inline: 6px; font-size: 12.5px; gap: 4px; }
+  .ai-messages { gap: 22px; }
+}
+@media (max-width: 380px) {
+  /* Keep the selected check (non-colour cue); drop mode icons instead. */
+  .ai-mode-button svg:not(.ai-mode-check) { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-scroll-bottom, .ai-suggestion, .ai-mode-button { transition: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .ai-header, .ai-composer-wrap { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .ai-composer, .ai-scroll-bottom, .ai-mode-button.is-active { box-shadow: none; }
+}
+@media (prefers-contrast: more) {
+  .ai-subtitle, .ai-empty-privacy, .ai-empty-greeting { color: var(--text-primary); }
+  .ai-suggestion, .ai-mode-row, .ai-history-search, .ai-thinking { border-color: var(--text-tertiary); }
+  .ai-history-search:focus-within { outline-width: 3px; outline-offset: 3px; }
+}
+@media (forced-colors: active) {
+  .ai-page .ai-face, .agent-panel .ai-face { background: ButtonFace; box-shadow: none; border: 1px solid ButtonText; }
+  .ai-suggestion, .ai-mode-row, .ai-history-search, .ai-thinking, .ai-scroll-bottom {
+    border: 1px solid CanvasText; background: Canvas; color: CanvasText; box-shadow: none;
+  }
+  .ai-mode-button.is-active { background: Highlight; color: HighlightText; box-shadow: none; }
+  .ai-status-pill.is-live::before { background: Highlight; }
+  .ai-history-search:focus-within { outline: 3px solid Highlight; outline-offset: 2px; }
+}

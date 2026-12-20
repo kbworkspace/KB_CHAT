@@ -1,10 +1,11 @@
 import { useState, useRef, useEffect, lazy, Suspense } from 'react'
 import { Send, Plus, FileSearch, Database, X, Square, Copy, Check, RotateCcw } from 'lucide-react'
 import { AiFace } from './AiFace'
+import { AiSuggestions } from './AiSuggestions'
 import { agentApi } from '../services/api'
 import { useAuthStore } from '../store/auth'
 import {
-  AI_LIMITS, AI_SUGGESTED_PROMPTS, agentConvKey, readAgentConvId,
+  AI_LIMITS, agentConvKey, readAgentConvId,
   normalizeAiMessages, aiErrorMessage,
 } from '../utils/ai'
 
@@ -278,26 +279,14 @@ export function AgentPanel({
       {/* Messages */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto p-3 space-y-3 min-h-0">
         {messages.length === 0 && (
-          <div className="flex flex-col items-center justify-center h-full text-center space-y-3">
-            <AiFace size={48} state="idle" />
+          <div className="ai-panel-empty">
+            <AiFace size={40} state="idle" />
             <div>
-              <p className="text-sm font-medium">Hi! How can I help you with Kryzen?</p>
-              <p className="text-xs text-muted-foreground mt-1">Ask me about features, settings, or troubleshooting</p>
+              <p className="text-sm font-semibold">How can I help with Kryzen?</p>
+              <p className="text-xs text-muted-foreground mt-1">Features, settings, or troubleshooting.</p>
             </div>
-            <div className="flex flex-wrap gap-1.5 justify-center max-w-xs">
-              {AI_SUGGESTED_PROMPTS.map(q => (
-                <button
-                  key={q}
-                  type="button"
-                  disabled={loading}
-                  onClick={() => void send(q)}
-                  className="ai-suggestion"
-                >
-                  {q}
-                </button>
-              ))}
-            </div>
-            <p className="ai-note">AI can make mistakes — check important answers. Don&apos;t share passwords or secret keys.</p>
+            <AiSuggestions disabled={loading} onSelect={q => void send(q)} />
+            <p className="ai-empty-privacy">AI can make mistakes — check important answers. Don&apos;t share passwords or secret keys.</p>
           </div>
         )}
         {messages.map((m, i) => (
