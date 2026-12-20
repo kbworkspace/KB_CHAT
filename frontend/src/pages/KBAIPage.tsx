@@ -1,9 +1,19 @@
 import { useState, useRef, useEffect, lazy, Suspense } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, Send, Sparkles, Trash2, Copy, Check, Square, Image as ImageIcon, Download, Paperclip, X, Search, MessageCircle } from 'lucide-react'
+import {
+  ArrowLeft, Send, Trash2, Copy, Check, Square, Image as ImageIcon,
+  Download, Paperclip, X, Search, MessageCircle, History, Plus, RotateCcw,
+} from 'lucide-react'
 import { aiApi, agentApi } from '../services/api'
 import { IMAGE_MODELS, type ImageModelId } from '../components/AiArtDialog'
 import { useAuthStore } from '../store/auth'
+import { useFocusTrap } from '../hooks/useDismiss'
+import {
+  AI_LIMITS, AI_SUGGESTED_PROMPTS, agentConvKey, readAgentConvId,
+  normalizeAiMessages, normalizeAiConversations, groupAiConversations,
+  validateAiAttachment, isAudioFile, aiStatusLabel, aiErrorMessage,
+  type AiMode, type AiConversationSummary,
+} from '../utils/ai'
 
 // Split the markdown renderer out of the route chunk; plain text shows first.
 const AiMarkdown = lazy(() => import('../components/AiMarkdown'))
@@ -43,87 +53,85 @@ function GeneratedImage({ url, prompt }: { url: string; prompt: string }) {
   const [retry, setRetry] = useState(0)
   if (failed) {
     return (
-      <div className="space-y-2 min-w-52">
-        <p className="text-xs text-muted-foreground">The image didn&apos;t load — the image service may be busy.</p>
-        <div className="flex gap-3">
-          <button
-            onClick={() => { setFailed(false); setRetry((r) => r + 1) }}
-            className="text-xs font-medium text-primary hover:underline"
-          >
+      <div className="ai-generated-image">
+        <p className="ai-note">The image didn&apos;t load — the image service may be busy.</p>
+        <div className="ai-inline-actions">
+          <button type="button" onClick={() => { setFailed(false); setRetry((r) => r + 1) }} className="ai-text-button">
             Retry
           </button>
-          <a href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline">
-            <Download className="w-3.5 h-3.5" /> Open full size
+          <a href={url} target="_blank" rel="noreferrer" className="ai-text-button">
+            <Download className="w-4 h-4" aria-hidden /> Open full size
           </a>
         </div>
-        <p className="text-xs text-muted-foreground line-clamp-2">{prompt}</p>
+        <p className="ai-note ai-clamp-2">{prompt}</p>
       </div>
     )
   }
   return (
-    <div className="space-y-2">
-      <a href={url} target="_blank" rel="noreferrer">
+    <div className="ai-generated-image">
+      <a href={url} target="_blank" rel="noreferrer" aria-label={`Open generated image full size: ${prompt}`}>
         <img
           key={retry}
-          src={retry ? `${url}&retry=${retry}` : url}
+          src={retry ? `${url}${url.includes('?') ? '&' : '?'}retry=${retry}` : url}
           alt={prompt}
           loading="lazy"
           onError={() => setFailed(true)}
-          className="rounded-xl max-w-full max-h-80 object-cover"
+          className="ai-generated-img"
         />
       </a>
-      <p className="text-xs text-muted-foreground line-clamp-2">{prompt}</p>
-      <a href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline">
-        <Download className="w-3.5 h-3.5" /> Open full size
+      <p className="ai-note ai-clamp-2">{prompt}</p>
+      <a href={url} target="_blank" rel="noreferrer" className="ai-text-button">
+        <Download className="w-4 h-4" aria-hidden /> Open full size
       </a>
     </div>
   )
 }
-
-const quickQuestions = [
-  'How do I create a group?',
-  'How do video calls work?',
-  'How do I mute notifications?',
-  'How do I change my profile?',
-  'How do polls work?',
-  'Tips and tricks',
-  'Troubleshoot issues',
-  'Keyboard shortcuts',
-]
 
 export default function KBAIPage() {
   const user = useAuthStore(s => s.user)
   const nav = useNavigate()
   const [messages, setMessages] = useState<Message[]>(() => loadHistory(user?.id))
   const [input, setInput] = useState('')
+  const [mode, setMode] = useState<AiMode>('chat')
   const [loading, setLoading] = useState(false)
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null)
   const [aiStatus, setAiStatus] = useState<{ live: boolean; provider?: string; model?: string } | null>(null)
-  const [imageMode, setImageMode] = useState(false)
   const [imageModel, setImageModel] = useState<ImageModelId>('flux')
-  const [searchMode, setSearchMode] = useState(false)
   const [imgLoading, setImgLoading] = useState(false)
   const [anaLoading, setAnaLoading] = useState(false)
   const [searchLoading, setSearchLoading] = useState(false)
   const [attachFile, setAttachFile] = useState<File | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [lastPrompt, setLastPrompt] = useState<string | null>(null)
+  const [showHistory, setShowHistory] = useState(false)
+  const [conversations, setConversations] = useState<AiConversationSummary[]>([])
+  const [historyLoading, setHistoryLoading] = useState(false)
+  const [historyError, setHistoryError] = useState<string | null>(null)
+  const [confirmClear, setConfirmClear] = useState(false)
+  const [clearing, setClearing] = useState(false)
   const attachRef = useRef<HTMLInputElement | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const searchAbortRef = useRef<AbortController | null>(null)
-  // Shared assistant thread (PE-2K unification): the same server-side agent
-  // conversation the in-chat Agent panel uses, keyed by one localStorage id.
-  const [agentConvId, setAgentConvId] = useState<number | null>(() => {
-    try {
-      const raw = localStorage.getItem('kb_agent_conv_id')
-      const n = raw ? parseInt(raw, 10) : NaN
-      return Number.isFinite(n) ? n : null
-    } catch {
-      return null
-    }
-  })
+  const historyButtonRef = useRef<HTMLButtonElement | null>(null)
+  const clearButtonRef = useRef<HTMLButtonElement | null>(null)
+  const historyDialogRef = useRef<HTMLDivElement | null>(null)
+  const clearDialogRef = useRef<HTMLDivElement | null>(null)
+  // Shared assistant thread: the same server-side agent conversation the
+  // in-chat assistant panel uses, stored per user (Phase 11).
+  const [agentConvId, setAgentConvId] = useState<number | null>(() =>
+    readAgentConvId(localStorage, user?.id),
+  )
   const scrollRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
-  useEffect(() => { scrollRef.current?.scrollTo(0, scrollRef.current.scrollHeight) }, [messages])
+  const busy = loading || imgLoading || anaLoading || searchLoading
+  const limit = AI_LIMITS[mode]
+  const status = aiStatusLabel(aiStatus)
+
+  useFocusTrap(historyDialogRef, showHistory)
+  useFocusTrap(clearDialogRef, confirmClear)
+
+  useEffect(() => { scrollRef.current?.scrollTo(0, scrollRef.current.scrollHeight) }, [messages, loading])
   useEffect(() => () => {
     abortRef.current?.abort()
     searchAbortRef.current?.abort()
@@ -137,11 +145,29 @@ export default function KBAIPage() {
     } catch {}
   }, [messages, user?.id])
 
+  // Auto-grow the composer up to a cap.
+  useEffect(() => {
+    const el = inputRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`
+  }, [input])
+
   const persistAgentConv = (id: number | null | undefined) => {
     if (id == null) return
     setAgentConvId(id)
+    const key = agentConvKey(user?.id)
+    if (key) {
+      try { localStorage.setItem(key, String(id)) } catch {}
+    }
+  }
+
+  const forgetAgentConv = () => {
+    setAgentConvId(null)
+    const key = agentConvKey(user?.id)
     try {
-      localStorage.setItem('kb_agent_conv_id', String(id))
+      if (key) localStorage.removeItem(key)
+      localStorage.removeItem('kb_agent_conv_id')
     } catch {}
   }
 
@@ -152,21 +178,12 @@ export default function KBAIPage() {
     let cancelled = false
     agentApi.history(agentConvId).then((res: any) => {
       if (cancelled || !res?.success) return
-      const rows = res.data?.messages || []
+      const rows = normalizeAiMessages(res.data?.messages)
       if (rows.length === 0) return
-      setMessages(rows
-        .filter((r: any) => r && (r.role === 'user' || r.role === 'assistant') && typeof r.content === 'string')
-        .map((r: any) => ({
-          role: r.role as 'user' | 'assistant',
-          content: r.content,
-          timestamp: r.created_at ? new Date(r.created_at) : new Date(),
-        })))
+      setMessages(rows)
     }).catch(() => {
       // Conversation was deleted elsewhere — drop the stale key.
-      if (!cancelled) {
-        try { localStorage.removeItem('kb_agent_conv_id') } catch {}
-        setAgentConvId(null)
-      }
+      if (!cancelled) forgetAgentConv()
     })
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -180,11 +197,107 @@ export default function KBAIPage() {
       .catch(() => {})
   }, [])
 
-  const stop = () => abortRef.current?.abort()
+  // Escape closes only the topmost layer and returns focus to its opener.
+  useEffect(() => {
+    if (!showHistory && !confirmClear) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      e.stopImmediatePropagation()
+      if (confirmClear) {
+        setConfirmClear(false)
+        clearButtonRef.current?.focus({ preventScroll: true })
+      } else {
+        setShowHistory(false)
+        historyButtonRef.current?.focus({ preventScroll: true })
+      }
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [showHistory, confirmClear])
 
-  const sendImage = async () => {
-    if (!input.trim() || imgLoading || loading) return
-    const prompt = input.trim()
+  const stop = () => {
+    abortRef.current?.abort()
+    searchAbortRef.current?.abort()
+  }
+
+  const openHistory = async () => {
+    setShowHistory(true)
+    setHistoryLoading(true)
+    setHistoryError(null)
+    try {
+      const res: any = await agentApi.conversations()
+      setConversations(normalizeAiConversations(res?.data ?? res))
+    } catch (e: any) {
+      setHistoryError(aiErrorMessage(e, 'Could not load your AI chats.'))
+    }
+    setHistoryLoading(false)
+  }
+
+  const openConversation = async (id: number) => {
+    setShowHistory(false)
+    historyButtonRef.current?.focus({ preventScroll: true })
+    try {
+      const res: any = await agentApi.history(id)
+      const rows = normalizeAiMessages(res?.data?.messages)
+      setMessages(rows)
+      persistAgentConv(id)
+      setError(null)
+    } catch (e: any) {
+      setError(aiErrorMessage(e, 'Could not open that chat.'))
+    }
+  }
+
+  const deleteConversation = async (id: number) => {
+    try {
+      await agentApi.removeConversation(id)
+      setConversations(prev => prev.filter(c => c.id !== id))
+      if (id === agentConvId) {
+        forgetAgentConv()
+        setMessages([])
+      }
+    } catch (e: any) {
+      setHistoryError(aiErrorMessage(e, 'Could not delete that chat.'))
+    }
+  }
+
+  const newChat = () => {
+    if (busy) return
+    forgetAgentConv()
+    setMessages([])
+    setError(null)
+    setLastPrompt(null)
+    setShowHistory(false)
+    inputRef.current?.focus()
+  }
+
+  const clearChat = async () => {
+    setClearing(true)
+    try {
+      // Real delete: the server thread is removed, not just forgotten.
+      if (agentConvId != null) await agentApi.removeConversation(agentConvId)
+    } catch {
+      // Still clear locally; the thread may already be gone server-side.
+    }
+    setMessages([])
+    setAttachFile(null)
+    setError(null)
+    setLastPrompt(null)
+    forgetAgentConv()
+    if (user?.id != null) {
+      try { localStorage.removeItem(`kb_ai_history_${user.id}`) } catch {}
+    }
+    setClearing(false)
+    setConfirmClear(false)
+    inputRef.current?.focus()
+  }
+
+  const sendImage = async (promptText?: string) => {
+    const prompt = (promptText ?? input).trim()
+    if (!prompt || imgLoading || loading) return
+    setError(null)
+    setLastPrompt(prompt)
     setMessages(prev => [...prev, { role: 'user', content: prompt, timestamp: new Date() }])
     setInput('')
     setImgLoading(true)
@@ -199,7 +312,7 @@ export default function KBAIPage() {
       const url = r?.data?.image_url ?? r?.image_url
       if (!url) throw new Error('no image url')
       const note = r?.data?.fallback
-        ? (r?.data?.error ? `Flux fallback — ${r.data.error}` : 'Flux fallback — keyed model unavailable.')
+        ? (r?.data?.error ? `Fallback model used — ${r.data.error}` : 'Fallback model used — the selected model was unavailable.')
         : undefined
       setMessages(prev => {
         const next = [...prev]
@@ -208,33 +321,31 @@ export default function KBAIPage() {
         }
         return next
       })
-    } catch {
-      setMessages(prev => {
-        const next = [...prev]
-        if (next[slot.i] && next[slot.i].role === 'assistant') {
-          const { imageUrl: _drop, ...rest } = next[slot.i]
-          next[slot.i] = { ...rest, content: 'Could not generate that image — the image service may be busy. Try again in a moment.' }
-        }
-        return next
-      })
+    } catch (e: any) {
+      setMessages(prev => prev.filter((_, i) => i !== slot.i))
+      setError(aiErrorMessage(e, 'Could not generate that image — the image service may be busy. Try again in a moment.'))
     }
     setImgLoading(false)
     inputRef.current?.focus()
   }
 
-  const send = async () => {
-    if (!input.trim() || loading) return
-    const msg: Message = { role: 'user', content: input.trim(), timestamp: new Date() }
-    setMessages(prev => [...prev, msg])
+  const send = async (promptText?: string, opts?: { appendUser?: boolean }) => {
+    const text = (promptText ?? input).trim()
+    if (!text || loading) return
+    setError(null)
+    setLastPrompt(text)
+    if (opts?.appendUser !== false) {
+      setMessages(prev => [...prev, { role: 'user', content: text, timestamp: new Date() }])
+    }
     setInput('')
     abortRef.current = new AbortController()
     const signal = abortRef.current.signal
     setLoading(true)
-    const pushReply = (text: string) => {
-      setMessages(prev => [...prev, { role: 'assistant' as const, content: text, timestamp: new Date() }])
+    const pushReply = (reply: string) => {
+      setMessages(prev => [...prev, { role: 'assistant' as const, content: reply, timestamp: new Date() }])
     }
     try {
-      const full = await agentApi.chatStream(msg.content, agentConvId, {
+      const full = await agentApi.chatStream(text, agentConvId, {
         onConversation: (id, provider) => {
           persistAgentConv(id)
           if (provider) {
@@ -244,20 +355,24 @@ export default function KBAIPage() {
         onFinal: pushReply,
       }, signal)
       if (!full.trim()) {
-        pushReply('Sorry, something went wrong. Please try again.')
+        setError('Kryzen AI returned an empty reply. Please try again.')
       }
-    } catch {
+    } catch (streamError: any) {
       if (!signal.aborted) {
         // Stream failed: fall back to the non-streaming turn.
         try {
-          const res: any = await agentApi.chat(msg.content, agentConvId)
+          const res: any = await agentApi.chat(text, agentConvId)
           persistAgentConv(res.data?.conversation_id)
           if (res.data?.provider) {
             setAiStatus(s => ({ live: String(res.data.provider).toLowerCase() !== 'mock', provider: res.data.provider, model: s?.model }))
           }
-          pushReply(res.data.response)
-        } catch {
-          pushReply('Sorry, something went wrong. Please try again.')
+          if (typeof res.data?.response === 'string' && res.data.response.trim()) {
+            pushReply(res.data.response)
+          } else {
+            setError('Kryzen AI returned an empty reply. Please try again.')
+          }
+        } catch (e: any) {
+          setError(aiErrorMessage(e ?? streamError))
         }
       }
     }
@@ -266,9 +381,11 @@ export default function KBAIPage() {
     inputRef.current?.focus()
   }
 
-  const sendSearch = async () => {
-    const query = input.trim()
+  const sendSearch = async (queryText?: string) => {
+    const query = (queryText ?? input).trim()
     if (!query || searchLoading || loading) return
+    setError(null)
+    setLastPrompt(query)
     searchAbortRef.current?.abort()
     const ctrl = new AbortController()
     searchAbortRef.current = ctrl
@@ -291,40 +408,47 @@ export default function KBAIPage() {
       }])
     } catch (e: any) {
       if (ctrl.signal.aborted || e?.code === 'ERR_CANCELED' || e?.name === 'CanceledError') return
-      setMessages(prev => [...prev, { role: 'assistant', content: 'Search failed — try again in a moment.', timestamp: new Date() }])
+      setError(`Search failed — ${aiErrorMessage(e, 'try again in a moment.')}`)
     }
     if (searchAbortRef.current === ctrl) searchAbortRef.current = null
     setSearchLoading(false)
     inputRef.current?.focus()
   }
 
-  const copyMessage = (content: string, idx: number) => {
-    navigator.clipboard.writeText(content)
-    setCopiedIdx(idx)
-    setTimeout(() => setCopiedIdx(null), 2000)
+  const submit = () => {
+    if (attachFile) void sendFile()
+    else if (mode === 'search') void sendSearch()
+    else if (mode === 'image') void sendImage()
+    else void send()
   }
 
-  const clearChat = () => {
-    setMessages([])
-    setAttachFile(null)
-    // One shared thread: clearing here resets it everywhere.
-    setAgentConvId(null)
-    if (user?.id != null) {
-      try {
-        localStorage.removeItem(`kb_ai_history_${user.id}`)
-        localStorage.removeItem('kb_agent_conv_id')
-      } catch {}
+  const retryLast = () => {
+    if (!lastPrompt || busy) return
+    setError(null)
+    if (mode === 'search') void sendSearch(lastPrompt)
+    else if (mode === 'image') void sendImage(lastPrompt)
+    else void send(lastPrompt, { appendUser: false })
+  }
+
+  const copyMessage = async (content: string, idx: number) => {
+    try {
+      await navigator.clipboard.writeText(content)
+      setCopiedIdx(idx)
+      setTimeout(() => setCopiedIdx(null), 2000)
+    } catch {
+      setError('Copy is not available in this browser.')
     }
   }
 
   const sendFile = async () => {
     const file = attachFile
     if (!file || anaLoading || loading) return
-    const isAudio = file.type.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|webm|opus)$/i.test(file.name)
+    const audio = isAudioFile(file)
     const question = input.trim()
+    setError(null)
     setMessages(prev => [...prev, {
       role: 'user',
-      content: question || (isAudio ? `Transcribe ${file.name}` : `Analyze ${file.name}`),
+      content: question || (audio ? `Transcribe ${file.name}` : `Analyze ${file.name}`),
       timestamp: new Date(),
       fileName: file.name,
     }])
@@ -339,11 +463,11 @@ export default function KBAIPage() {
     })
     try {
       // Audio files go to the transcription endpoint, everything else to analysis.
-      const r: any = isAudio
+      const r: any = audio
         ? await aiApi.transcribe(file)
         : await aiApi.analyzeFile(file, question || undefined)
       const analysis = String(r?.data?.transcription ?? r?.transcription ?? r?.data?.analysis ?? r?.analysis ?? '').trim()
-      if (!analysis) throw new Error(isAudio ? 'empty transcription' : 'empty analysis')
+      if (!analysis) throw new Error(audio ? 'empty transcription' : 'empty analysis')
       setMessages(prev => {
         const next = [...prev]
         if (next[slot.i] && next[slot.i].role === 'assistant') {
@@ -351,304 +475,454 @@ export default function KBAIPage() {
         }
         return next
       })
-    } catch {
-      setMessages(prev => {
-        const next = [...prev]
-        if (next[slot.i] && next[slot.i].role === 'assistant') {
-          next[slot.i] = { ...next[slot.i], content: isAudio ? 'Could not transcribe that audio — try again in a moment.' : 'Could not analyze that file — try again in a moment.' }
-        }
-        return next
-      })
+    } catch (e: any) {
+      setMessages(prev => prev.filter((_, i) => i !== slot.i))
+      setError(aiErrorMessage(e, audio ? 'Could not transcribe that audio — try again in a moment.' : 'Could not analyze that file — try again in a moment.'))
     }
     setAnaLoading(false)
     inputRef.current?.focus()
   }
 
+  const lastAssistantIdx = messages.map((m, i) => (m.role === 'assistant' ? i : -1)).filter(i => i >= 0).pop() ?? -1
+  const canSubmit = !busy && (!!attachFile || !!input.trim())
+
   return (
-    <div className="flex flex-col h-full relative overflow-hidden" style={{ background: 'linear-gradient(180deg, #0a0a1a 0%, var(--bg-primary) 40%)' }}>
-      {/* Ambient 3D orbs */}
-      <div className="absolute inset-0 pointer-events-none" aria-hidden>
-        <div className="absolute w-72 h-72 rounded-full" style={{ background: 'radial-gradient(circle, rgba(var(--accent-rgb), 0.22), transparent 70%)', top: '-90px', right: '-70px', filter: 'blur(50px)', animation: 'ambientDrift 14s ease-in-out infinite' }} />
-        <div className="absolute w-60 h-60 rounded-full" style={{ background: 'radial-gradient(circle, rgba(var(--cyan-rgb), 0.14), transparent 70%)', top: '32%', left: '-90px', filter: 'blur(50px)', animation: 'ambientDrift 18s ease-in-out infinite reverse' }} />
-        <div className="absolute w-52 h-52 rounded-full" style={{ background: 'radial-gradient(circle, rgba(var(--pink-rgb), 0.12), transparent 70%)', bottom: '8%', right: '12%', filter: 'blur(50px)', animation: 'ambientDrift 12s ease-in-out infinite' }} />
-      </div>
-      {/* Header */}
-      <div className="shrink-0 relative p-4 border-b border-white/10 flex items-center justify-between" style={{ background: 'rgba(10,10,26,0.72)', backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)' }}>
-        <div className="flex items-center gap-3 min-w-0">
+    <div className="ai-page">
+      <header className="ai-header">
+        <div className="ai-column ai-header-inner">
           <button
             type="button"
             onClick={() => nav('/chat')}
             aria-label="Back to chats"
-            title="Back to chats"
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors shrink-0"
+            className="ai-icon-button"
           >
             <ArrowLeft className="w-5 h-5" aria-hidden="true" />
           </button>
-          <div className="relative shrink-0">
-            <div className="absolute -inset-1.5 rounded-2xl kryzen-accent-gradient opacity-60 blur-md" aria-hidden />
-            <AiFace size={42} state={loading || imgLoading || anaLoading || searchLoading ? 'thinking' : 'idle'} label="Kryzen AI" />
-          </div>
-          <div>
-            <h1 className="text-base font-extrabold tracking-tight gradient-text">Kryzen AI</h1>
-            <p className="text-xs text-muted-foreground flex items-center gap-1.5">
-              {loading ? 'Thinking…' : imgLoading ? 'Dreaming up your image…' : anaLoading ? 'Reading your file…' : searchLoading ? 'Searching your chats…' : 'Your personal assistant'}
-              {aiStatus && !loading && (
-                <span
-                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[11px] font-semibold ${
-                    aiStatus.live ? 'bg-green-500/15 text-green-500' : 'bg-amber-500/15 text-amber-500'
-                  }`}
-                  title={aiStatus.live ? `Live model: ${aiStatus.model || aiStatus.provider}` : 'Answering from the built-in help guide — no cloud model configured'}
-                >
-                  <span className={`w-1.5 h-1.5 rounded-full ${aiStatus.live ? 'bg-green-500' : 'bg-amber-500'}`} />
-                  {aiStatus.live ? 'Live AI' : 'Help-guide mode'}
-                </span>
-              )}
+          <AiFace size={40} state={busy ? 'thinking' : 'idle'} label="Kryzen AI" />
+          <div className="ai-header-text">
+            <h1 className="ai-title">Kryzen AI</h1>
+            <p className="ai-subtitle" aria-live="polite">
+              {loading ? 'Thinking…' : imgLoading ? 'Creating your image…' : anaLoading ? 'Reading your file…' : searchLoading ? 'Searching your chats…' : status.detail}
             </p>
           </div>
-        </div>
-        {messages.length > 0 && (
-          <button onClick={clearChat} aria-label="Clear chat" className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors shrink-0" title="Clear chat">
-            <Trash2 className="w-4 h-4" />
+          <span className={`ai-status-pill ${aiStatus?.live ? 'is-live' : ''}`}>{status.pill}</span>
+          <button
+            ref={historyButtonRef}
+            type="button"
+            onClick={() => void openHistory()}
+            aria-label="AI chat history"
+            className="ai-icon-button"
+          >
+            <History className="w-5 h-5" aria-hidden />
           </button>
-        )}
-      </div>
-
-      {/* Messages */}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-4 relative">
-        {messages.length === 0 && (
-          <div className="flex flex-col items-center justify-center h-full text-center space-y-4">
-            <div className="relative flex items-center justify-center">
-              <div className="absolute w-28 h-28 rounded-full border border-white/10" aria-hidden />
-              <div className="absolute w-36 h-36 rounded-full border border-white/5" aria-hidden />
-              <div className="absolute w-24 h-24 rounded-full kryzen-accent-gradient opacity-30 blur-xl" aria-hidden />
-              <AiFace size={72} state="idle" />
-            </div>
-            <div>
-              <p className="text-lg font-extrabold tracking-tight">Hi <span className="gradient-text">{user?.display_name || 'there'}</span>! 👋</p>
-              <p className="text-xs text-muted-foreground mt-1">How can I help you today?</p>
-            </div>
-            <div className="flex flex-wrap gap-2 justify-center max-w-md">
-              {quickQuestions.map(q => (
-                <button key={q} onClick={() => { setInput(q); inputRef.current?.focus() }}
-                  className="gradient-border px-3.5 py-1.5 rounded-full bg-white/[0.05] backdrop-blur text-xs font-medium hover:bg-white/[0.1] hover:-translate-y-0.5 transition-all">
-                  {q}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-        {messages.map((m, i) => {
-          return (
-          <div key={i} className={`ai-msg-in flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-            <div
-              className={`max-w-[80%] min-w-0 group relative px-4 py-3 rounded-2xl text-sm ${
-                m.role === 'user'
-                  ? 'text-white rounded-br-md whitespace-pre-wrap kryzen-accent-gradient-3'
-                  : 'rounded-bl-md border border-white/10'
-              }`}
-              style={m.role === 'user'
-                ? { boxShadow: '0 6px 24px rgba(var(--accent-rgb), 0.35), inset 0 1px 0 rgba(255,255,255,0.25)' }
-                : { background: 'rgba(255,255,255,0.05)', backdropFilter: 'blur(12px)', boxShadow: '0 4px 20px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.06)' }
-              }
+          <button
+            type="button"
+            onClick={newChat}
+            disabled={busy || messages.length === 0}
+            aria-label="New AI chat"
+            className="ai-icon-button"
+          >
+            <Plus className="w-5 h-5" aria-hidden />
+          </button>
+          {messages.length > 0 && (
+            <button
+              ref={clearButtonRef}
+              type="button"
+              onClick={() => setConfirmClear(true)}
+              disabled={busy}
+              aria-label="Clear chat"
+              className="ai-icon-button"
             >
-              {m.imageUrl ? (
-                m.imageUrl === 'pending' ? (
-                  <div className="ai-shimmer w-60 h-60 rounded-xl flex flex-col items-center justify-center gap-2 border border-white/10">
-                    <AiFace size={44} state="working" />
-                    <span className="text-xs text-muted-foreground">Dreaming…</span>
-                  </div>
-                ) : (
-                  <>
-                    <GeneratedImage url={m.imageUrl} prompt={m.content} />
-                    {m.note && (
-                      <p className="text-[11px] text-amber-500/90 mt-1.5 break-words">{m.note}</p>
-                    )}
-                  </>
-                )
-              ) : m.role === 'user' ? (
-                <>
-                  {m.fileName && (
-                    <span className="mb-1.5 flex items-center gap-1.5 text-xs opacity-90">
-                      <Paperclip className="w-3 h-3" />
-                      <span className="truncate max-w-52">{m.fileName}</span>
-                    </span>
-                  )}
-                  <span>{m.content}</span>
-                </>
-              ) : (
-                <Suspense fallback={<span className="whitespace-pre-wrap break-words">{m.content}</span>}>
-                  <AiMarkdown text={m.content} />
-                </Suspense>
-              )}
-              {m.role === 'assistant' && m.hits && m.hits.length > 0 && (
-                <div className="mt-2 space-y-1.5">
-                  {m.hits.map(h => (
-                    <button
-                      key={h.id}
-                      onClick={() => nav(`/chat?conv=${h.conversation_id}`)}
-                      aria-label={`Open chat ${h.conversation} with message from ${h.sender}`}
-                      className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl bg-white/[0.04] border border-white/10 hover:bg-white/[0.09] transition-colors text-left min-h-[44px]"
-                    >
-                      <MessageCircle className="w-3.5 h-3.5 text-primary shrink-0" aria-hidden />
-                      <span className="flex-1 min-w-0">
-                        <span className="block text-xs font-semibold truncate">{h.sender} <span className="font-normal text-muted-foreground">in {h.conversation}</span></span>
-                        <span className="block text-xs text-muted-foreground truncate">{h.content}</span>
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-              {m.role === 'assistant' && (
-                <button onClick={() => copyMessage(m.content, i)}
-                  className="absolute -right-8 top-1 p-1 rounded opacity-0 group-hover:opacity-100 hover:bg-secondary text-muted-foreground transition-opacity">
-                  {copiedIdx === i ? <Check className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3" />}
-                </button>
-              )}
-            </div>
-          </div>
-          )
-        })}
-        {loading && (
-          <div className="ai-msg-in flex justify-start">
-            <div className="px-3 py-2 rounded-2xl rounded-bl-md text-sm flex items-center gap-2.5 border border-white/10" style={{ background: 'rgba(255,255,255,0.05)', backdropFilter: 'blur(12px)' }}>
-              <AiFace size={28} state="thinking" />
-              <span className="gradient-text font-semibold">Thinking…</span>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Input */}
-      <div className="shrink-0 relative p-4 pb-[max(16px,env(safe-area-inset-bottom))]">
-        {imageMode && (
-          <div className="mb-2 flex items-center gap-2">
-            <label htmlFor="kbai-image-model" className="text-[11px] text-muted-foreground shrink-0">
-              Model
-            </label>
-            <select
-              id="kbai-image-model"
-              value={imageModel}
-              onChange={(e) => setImageModel(e.target.value as ImageModelId)}
-              className="image-model-select flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border border-white/10 bg-white/[0.04] text-xs outline-none"
-              aria-label="Image model"
-            >
-              {(['Keyless', 'Cloudflare'] as const).map((g) => (
-                <optgroup key={g} label={g}>
-                  {IMAGE_MODELS.filter((m) => m.group === g).map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.label}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-          </div>
-        )}
-        {attachFile && (
-          <div className="ai-msg-in mb-2 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/[0.06] border border-white/10 text-xs">
-            <Paperclip className="w-3.5 h-3.5 text-primary" />
-            <span className="truncate max-w-48">{attachFile.name}</span>
-            <span className="text-muted-foreground">· {(attachFile.size / 1024).toFixed(0)} KB</span>
-            <button onClick={() => setAttachFile(null)} className="p-0.5 rounded-full hover:bg-white/10" aria-label="Remove attachment">
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
-        <div
-          className="flex gap-2 items-end rounded-2xl border border-white/10 px-2 py-2 transition-shadow focus-within:border-primary/50"
-          style={{ background: 'rgba(12,12,28,0.78)', backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)', boxShadow: '0 8px 32px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.06)' }}
-        >
-          <input
-            ref={attachRef}
-            type="file"
-            className="hidden"
-            onChange={e => {
-              const f = e.target.files?.[0]
-              if (f) {
-                if (f.size > 5 * 1024 * 1024) {
-                  setMessages(prev => [...prev, { role: 'assistant', content: 'That file is over 5 MB — attach something smaller.', timestamp: new Date() }])
-                } else {
-                  setAttachFile(f)
-                  setImageMode(false)
-                  setSearchMode(false)
-                }
-              }
-              e.target.value = ''
-            }}
-          />
-          <button
-            onClick={() => attachRef.current?.click()}
-            className={`shrink-0 w-10 h-10 rounded-xl flex items-center justify-center transition-all ${
-              attachFile ? 'kryzen-accent-gradient-3 text-white shadow-lg' : 'text-muted-foreground hover:text-foreground hover:bg-white/5'
-            }`}
-            aria-label="Attach a file for analysis"
-            title="Attach a text file, code, or PDF for AI analysis"
-          >
-            <Paperclip className="w-4 h-4" />
-          </button>
-          <button
-            onClick={() => { setImageMode(v => !v); setSearchMode(false) }}
-            className={`shrink-0 w-10 h-10 rounded-xl flex items-center justify-center transition-all ${
-              imageMode ? 'kryzen-accent-gradient-3 text-white shadow-lg' : 'text-muted-foreground hover:text-foreground hover:bg-white/5'
-            }`}
-            style={imageMode ? { boxShadow: '0 4px 16px rgba(var(--accent-rgb), 0.5)' } : undefined}
-            aria-label="Toggle image generation"
-            title={imageMode ? 'Image mode on — describe a picture' : 'Generate an image instead of chatting'}
-          >
-            <ImageIcon className="w-4 h-4" />
-          </button>
-          <button
-            onClick={() => { setSearchMode(v => !v); setImageMode(false); setAttachFile(null) }}
-            className={`shrink-0 w-10 h-10 rounded-xl flex items-center justify-center transition-all ${
-              searchMode ? 'kryzen-accent-gradient-3 text-white shadow-lg' : 'text-muted-foreground hover:text-foreground hover:bg-white/5'
-            }`}
-            style={searchMode ? { boxShadow: '0 4px 16px rgba(var(--accent-rgb), 0.5)' } : undefined}
-            aria-label="Toggle chat search"
-            title={searchMode ? 'Search mode on — find messages in your chats' : 'Search your chats instead of chatting'}
-          >
-            <Search className="w-4 h-4" />
-          </button>
-          <textarea ref={inputRef} value={input} onChange={e => setInput(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); searchMode ? sendSearch() : imageMode ? sendImage() : attachFile ? sendFile() : send() } }}
-            placeholder={searchMode ? 'Search your chats…' : imageMode ? 'Describe the image…' : 'Ask Kryzen AI anything...'} rows={1}
-            className="flex-1 resize-none px-2 py-2.5 bg-transparent text-sm outline-none max-h-32 placeholder:text-muted-foreground/60" />
-          {attachFile ? (
-            <button onClick={sendFile} disabled={anaLoading || loading}
-              className="shrink-0 w-10 h-10 rounded-xl kryzen-accent-gradient-3 text-white flex items-center justify-center hover:opacity-90 disabled:opacity-40 transition-all"
-              style={{ boxShadow: '0 4px 16px rgba(var(--accent-rgb), 0.5)' }}
-              aria-label="Analyze file">
-              <Send className="w-4 h-4" />
-            </button>
-          ) : imageMode ? (
-            <button onClick={sendImage} disabled={!input.trim() || imgLoading}
-              className="shrink-0 w-10 h-10 rounded-xl kryzen-accent-gradient-3 text-white flex items-center justify-center hover:opacity-90 disabled:opacity-40 transition-all"
-              style={{ boxShadow: '0 4px 16px rgba(var(--accent-rgb), 0.5)' }}
-              aria-label="Generate image">
-              <ImageIcon className="w-4 h-4" />
-            </button>
-          ) : loading ? (
-            <button onClick={stop}
-              className="shrink-0 w-10 h-10 rounded-xl bg-destructive text-destructive-foreground flex items-center justify-center hover:bg-destructive/90 transition-opacity"
-              aria-label="Stop generating">
-              <Square className="w-4 h-4" />
-            </button>
-          ) : searchMode ? (
-            <button onClick={sendSearch} disabled={!input.trim() || searchLoading}
-              className="shrink-0 w-10 h-10 rounded-xl kryzen-accent-gradient-3 text-white flex items-center justify-center hover:opacity-90 disabled:opacity-40 transition-all"
-              style={{ boxShadow: '0 4px 16px rgba(var(--accent-rgb), 0.5)' }}
-              aria-label="Search chats">
-              <Search className="w-4 h-4" />
-            </button>
-          ) : (
-            <button onClick={send} disabled={!input.trim()}
-              className="shrink-0 w-10 h-10 rounded-xl kryzen-accent-gradient-3 text-white flex items-center justify-center hover:opacity-90 disabled:opacity-40 transition-all"
-              style={{ boxShadow: '0 4px 16px rgba(var(--accent-rgb), 0.5)' }}
-              aria-label="Send">
-              <Send className="w-4 h-4" />
+              <Trash2 className="w-5 h-5" aria-hidden />
             </button>
           )}
         </div>
+      </header>
+
+      <div ref={scrollRef} className="ai-scroll">
+        <div className="ai-column ai-messages" role="log" aria-label="Kryzen AI conversation">
+          {messages.length === 0 && (
+            <div className="ai-empty">
+              <AiFace size={64} state="idle" />
+              <h2 className="ai-empty-title">Hi {user?.display_name || 'there'} — how can I help?</h2>
+              <p className="ai-empty-note">
+                Ask about Kryzen, search your own chats, analyze a file, or create an image.
+                AI can make mistakes — check important answers. Don&apos;t share passwords or secret keys.
+              </p>
+              <div className="ai-suggestions">
+                {AI_SUGGESTED_PROMPTS.map(q => (
+                  <button
+                    key={q}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => { setMode('chat'); void send(q) }}
+                    className="ai-suggestion"
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {messages.map((m, i) => (
+            <article key={i} className={`ai-message is-${m.role}`}>
+              <p className="ai-message-role">{m.role === 'user' ? 'You' : 'Kryzen AI'}</p>
+              <div className="ai-message-body">
+                {m.imageUrl ? (
+                  m.imageUrl === 'pending' ? (
+                    <div className="ai-image-pending" role="status" aria-label="Creating image">
+                      <AiFace size={40} state="working" />
+                      <span>Creating image…</span>
+                    </div>
+                  ) : (
+                    <>
+                      <GeneratedImage url={m.imageUrl} prompt={m.content} />
+                      {m.note && <p className="ai-note ai-note-warn">{m.note}</p>}
+                    </>
+                  )
+                ) : m.role === 'user' ? (
+                  <>
+                    {m.fileName && (
+                      <span className="ai-file-chip">
+                        <Paperclip className="w-4 h-4" aria-hidden />
+                        <span className="ai-file-name">{m.fileName}</span>
+                      </span>
+                    )}
+                    <span className="ai-user-text">{m.content}</span>
+                  </>
+                ) : m.content ? (
+                  <Suspense fallback={<span className="ai-user-text">{m.content}</span>}>
+                    <AiMarkdown text={m.content} />
+                  </Suspense>
+                ) : (
+                  <span className="ai-note" role="status">Working…</span>
+                )}
+
+                {m.role === 'assistant' && m.hits && m.hits.length > 0 && (
+                  <div className="ai-hits">
+                    {m.hits.map(h => (
+                      <button
+                        key={h.id}
+                        type="button"
+                        onClick={() => nav(`/chat?conv=${h.conversation_id}`)}
+                        aria-label={`Open chat ${h.conversation} with message from ${h.sender}`}
+                        className="ai-hit"
+                      >
+                        <MessageCircle className="w-4 h-4" aria-hidden />
+                        <span className="ai-hit-text">
+                          <span className="ai-hit-title">{h.sender} <span className="ai-hit-in">in {h.conversation}</span></span>
+                          <span className="ai-hit-body">{h.content}</span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {m.role === 'assistant' && m.content && !m.imageUrl && (
+                <div className="ai-message-actions">
+                  <button
+                    type="button"
+                    onClick={() => void copyMessage(m.content, i)}
+                    aria-label={copiedIdx === i ? 'Copied' : 'Copy reply'}
+                    className="ai-action-button"
+                  >
+                    {copiedIdx === i ? <Check className="w-4 h-4" aria-hidden /> : <Copy className="w-4 h-4" aria-hidden />}
+                    {copiedIdx === i ? 'Copied' : 'Copy'}
+                  </button>
+                  {i === lastAssistantIdx && lastPrompt && mode === 'chat' && (
+                    <button
+                      type="button"
+                      onClick={retryLast}
+                      disabled={busy}
+                      aria-label="Ask again"
+                      className="ai-action-button"
+                    >
+                      <RotateCcw className="w-4 h-4" aria-hidden />
+                      Ask again
+                    </button>
+                  )}
+                </div>
+              )}
+            </article>
+          ))}
+
+          {loading && (
+            <div className="ai-thinking" role="status" aria-label="Kryzen AI is thinking">
+              <AiFace size={28} state="thinking" />
+              <span>Thinking…</span>
+            </div>
+          )}
+
+          {error && (
+            <div className="ai-error" role="alert">
+              <p>{error}</p>
+              {lastPrompt && (
+                <button type="button" onClick={retryLast} disabled={busy} className="ai-action-button">
+                  <RotateCcw className="w-4 h-4" aria-hidden />
+                  Try again
+                </button>
+              )}
+            </div>
+          )}
+        </div>
       </div>
+
+      <div className="ai-composer-wrap">
+        <div className="ai-column">
+          <div className="ai-mode-row" role="group" aria-label="AI mode">
+            <button
+              type="button"
+              aria-pressed={mode === 'chat'}
+              disabled={busy}
+              onClick={() => setMode('chat')}
+              className={`ai-mode-button ${mode === 'chat' ? 'is-active' : ''}`}
+            >
+              Chat
+            </button>
+            <button
+              type="button"
+              aria-pressed={mode === 'image'}
+              aria-label="Toggle image generation"
+              disabled={busy}
+              onClick={() => setMode(mode === 'image' ? 'chat' : 'image')}
+              className={`ai-mode-button ${mode === 'image' ? 'is-active' : ''}`}
+            >
+              <ImageIcon className="w-4 h-4" aria-hidden /> Image
+            </button>
+            <button
+              type="button"
+              aria-pressed={mode === 'search'}
+              aria-label="Toggle chat search"
+              disabled={busy}
+              onClick={() => { setMode(mode === 'search' ? 'chat' : 'search'); setAttachFile(null) }}
+              className={`ai-mode-button ${mode === 'search' ? 'is-active' : ''}`}
+            >
+              <Search className="w-4 h-4" aria-hidden /> Search chats
+            </button>
+          </div>
+
+          {mode === 'image' && (
+            <div className="ai-model-row">
+              <label htmlFor="kbai-image-model" className="ai-model-label">Image model</label>
+              <select
+                id="kbai-image-model"
+                value={imageModel}
+                onChange={(e) => setImageModel(e.target.value as ImageModelId)}
+                className="ai-model-select"
+                aria-label="Image model"
+              >
+                {(['Keyless', 'Cloudflare'] as const).map((g) => (
+                  <optgroup key={g} label={g}>
+                    {IMAGE_MODELS.filter((m) => m.group === g).map((m) => (
+                      <option key={m.id} value={m.id}>{m.label}</option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {attachFile && (
+            <div className="ai-attach-chip">
+              <Paperclip className="w-4 h-4" aria-hidden />
+              <span className="ai-file-name">{attachFile.name}</span>
+              <span className="ai-note">· {(attachFile.size / 1024).toFixed(0)} KB · contents are sent for analysis</span>
+              <button type="button" onClick={() => setAttachFile(null)} className="ai-chip-remove" aria-label="Remove attachment">
+                <X className="w-4 h-4" aria-hidden />
+              </button>
+            </div>
+          )}
+
+          <div className="ai-composer">
+            <input
+              ref={attachRef}
+              type="file"
+              className="hidden"
+              aria-label="Attach a file for analysis"
+              onChange={e => {
+                const f = e.target.files?.[0]
+                if (f) {
+                  const check = validateAiAttachment(f)
+                  if (!check.ok) {
+                    setError(check.reason)
+                  } else {
+                    setError(null)
+                    setAttachFile(f)
+                    setMode('chat')
+                  }
+                }
+                e.target.value = ''
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => attachRef.current?.click()}
+              disabled={busy}
+              className={`ai-icon-button ${attachFile ? 'is-active' : ''}`}
+              aria-label="Attach a file for analysis"
+              title="Attach a text file, code, PDF, or audio (max 5 MB)"
+            >
+              <Paperclip className="w-5 h-5" aria-hidden />
+            </button>
+            <label htmlFor="kbai-input" className="sr-only">
+              {mode === 'search' ? 'Search your chats' : mode === 'image' ? 'Describe the image' : 'Ask Kryzen AI'}
+            </label>
+            <textarea
+              id="kbai-input"
+              ref={inputRef}
+              value={input}
+              maxLength={limit}
+              onChange={e => setInput(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault()
+                  submit()
+                }
+              }}
+              placeholder={mode === 'search' ? 'Search your chats…' : mode === 'image' ? 'Describe the image…' : attachFile ? 'Ask about this file (optional)…' : 'Ask Kryzen AI anything…'}
+              rows={1}
+              aria-describedby="kbai-composer-hint"
+              className="ai-textarea"
+            />
+            {loading || searchLoading ? (
+              <button type="button" onClick={stop} className="ai-send-button is-stop" aria-label="Stop generating">
+                <Square className="w-4 h-4" aria-hidden />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={submit}
+                disabled={!canSubmit}
+                className="ai-send-button"
+                aria-label={attachFile ? 'Analyze file' : mode === 'image' ? 'Generate image' : mode === 'search' ? 'Search chats' : 'Send'}
+              >
+                {mode === 'search' && !attachFile ? <Search className="w-4 h-4" aria-hidden /> : mode === 'image' && !attachFile ? <ImageIcon className="w-4 h-4" aria-hidden /> : <Send className="w-4 h-4" aria-hidden />}
+              </button>
+            )}
+          </div>
+          <p id="kbai-composer-hint" className="ai-composer-hint">
+            <span>
+              {mode === 'search'
+                ? 'Searches only chats you belong to.'
+                : mode === 'image'
+                  ? 'Image prompts are sent to the image service.'
+                  : 'Enter to send · Shift+Enter for a new line'}
+            </span>
+            <span aria-live="polite">{input.length}/{limit}</span>
+          </p>
+        </div>
+      </div>
+
+      {showHistory && (
+        <div className="ai-dialog-scrim" onClick={() => { setShowHistory(false); historyButtonRef.current?.focus({ preventScroll: true }) }}>
+          <div
+            ref={historyDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="AI chat history"
+            tabIndex={-1}
+            className="ai-dialog"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="ai-dialog-header">
+              <h2 className="ai-dialog-title">AI chats</h2>
+              <button
+                type="button"
+                onClick={() => { setShowHistory(false); historyButtonRef.current?.focus({ preventScroll: true }) }}
+                aria-label="Close AI chat history"
+                className="ai-icon-button"
+              >
+                <X className="w-5 h-5" aria-hidden />
+              </button>
+            </div>
+            <button type="button" onClick={newChat} disabled={busy} className="ai-new-chat-button">
+              <Plus className="w-4 h-4" aria-hidden /> New chat
+            </button>
+            {historyLoading ? (
+              <p className="ai-note" role="status">Loading your AI chats…</p>
+            ) : historyError ? (
+              <div className="ai-error" role="alert">
+                <p>{historyError}</p>
+                <button type="button" onClick={() => void openHistory()} className="ai-action-button">Try again</button>
+              </div>
+            ) : conversations.length === 0 ? (
+              <p className="ai-note">No saved AI chats yet. Your chats with Kryzen AI will appear here.</p>
+            ) : (
+              groupAiConversations(conversations).map(group => (
+                <section key={group.label} aria-label={`${group.label} AI chats`}>
+                  <h3 className="ai-history-group">{group.label}</h3>
+                  <ul className="ai-history-list">
+                    {group.items.map(c => (
+                      <li key={c.id} className="ai-history-row">
+                        <button
+                          type="button"
+                          onClick={() => void openConversation(c.id)}
+                          aria-current={c.id === agentConvId ? 'true' : undefined}
+                          className={`ai-history-main ${c.id === agentConvId ? 'is-active' : ''}`}
+                        >
+                          <span className="ai-history-title">{c.title}</span>
+                          <span className="ai-note">
+                            {c.messageCount} message{c.messageCount === 1 ? '' : 's'}
+                            {c.updatedAt ? ` · ${c.updatedAt.toLocaleDateString()}` : ''}
+                            {c.id === agentConvId ? ' · Current' : ''}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void deleteConversation(c.id)}
+                          aria-label={`Delete AI chat ${c.title}`}
+                          className="ai-icon-button"
+                        >
+                          <Trash2 className="w-4 h-4" aria-hidden />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {confirmClear && (
+        <div className="ai-dialog-scrim" onClick={() => { setConfirmClear(false); clearButtonRef.current?.focus({ preventScroll: true }) }}>
+          <div
+            ref={clearDialogRef}
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="kbai-clear-title"
+            aria-describedby="kbai-clear-desc"
+            tabIndex={-1}
+            className="ai-dialog ai-dialog-small"
+            onClick={e => e.stopPropagation()}
+          >
+            <h2 id="kbai-clear-title" className="ai-dialog-title">Delete this AI chat?</h2>
+            <p id="kbai-clear-desc" className="ai-note">
+              This deletes the saved conversation from your account. It cannot be undone.
+            </p>
+            <div className="ai-dialog-actions">
+              <button
+                type="button"
+                onClick={() => { setConfirmClear(false); clearButtonRef.current?.focus({ preventScroll: true }) }}
+                className="ai-secondary-button"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void clearChat()}
+                disabled={clearing}
+                className="ai-danger-button"
+              >
+                {clearing ? 'Deleting…' : 'Delete chat'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

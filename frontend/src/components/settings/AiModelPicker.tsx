@@ -55,7 +55,8 @@ export function AiModelPicker() {
             save({})
             setCustom(false)
           }}
-          className={`px-3 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 justify-center ${
+          aria-pressed={!sel.provider}
+          className={`px-3 py-2 min-h-[44px] rounded-xl border text-xs font-semibold flex items-center gap-1.5 justify-center ${
             !sel.provider ? 'bg-primary text-primary-foreground border-transparent' : 'bg-background border-[var(--k-border)]'
           }`}
         >
@@ -68,7 +69,8 @@ export function AiModelPicker() {
               save({ provider: p.name, model: p.default_model })
               setCustom(false)
             }}
-            className={`px-3 py-2 rounded-xl border text-xs font-semibold ${
+            aria-pressed={sel.provider === p.name}
+            className={`px-3 py-2 min-h-[44px] rounded-xl border text-xs font-semibold break-words ${
               sel.provider === p.name
                 ? 'bg-primary text-primary-foreground border-transparent'
                 : 'bg-background border-[var(--k-border)]'
@@ -90,7 +92,8 @@ export function AiModelPicker() {
               <button
                 key={m}
                 onClick={() => save({ provider: sel.provider, model: m })}
-                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium border ${
+                aria-pressed={sel.model === m && !custom}
+                className={`px-2.5 py-1.5 min-h-[44px] rounded-lg text-[11px] font-medium border break-all text-left ${
                   sel.model === m && !custom
                     ? 'bg-primary/15 text-primary border-primary/30'
                     : 'bg-background border-[var(--k-border)] text-muted-foreground'
@@ -101,13 +104,17 @@ export function AiModelPicker() {
             ))}
             <button
               onClick={() => setCustom((v) => !v)}
-              className="px-2.5 py-1.5 rounded-lg text-[11px] font-medium border bg-background border-[var(--k-border)] text-muted-foreground"
+              aria-expanded={custom}
+              className="px-2.5 py-1.5 min-h-[44px] rounded-lg text-[11px] font-medium border bg-background border-[var(--k-border)] text-muted-foreground"
             >
               Custom…
             </button>
           </div>
           {custom && (
+            <>
+            <label htmlFor="ai-custom-model" className="sr-only">Custom model id</label>
             <input
+              id="ai-custom-model"
               defaultValue={models.includes(sel.model || '') ? '' : sel.model}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && sel.provider) {
@@ -116,14 +123,16 @@ export function AiModelPicker() {
                 }
               }}
               placeholder="Type exact model id + Enter"
-              className="w-full px-3 py-2 rounded-xl bg-background border border-[var(--k-border)] outline-none text-xs"
+              className="w-full px-3 py-2 min-h-[44px] rounded-xl bg-background border border-[var(--k-border)] outline-none text-base"
             />
+            </>
           )}
           {sel.model && (
             <p className="text-[11px] text-muted-foreground">
               Using <span className="font-semibold text-foreground">{sel.model}</span> via{' '}
               {providers.find((p) => p.name === sel.provider)?.label || sel.provider} for
-              chat, summaries and translations.
+              in-chat AI actions, summaries and translations. The Kryzen AI
+              assistant uses the server default.
             </p>
           )}
         </div>

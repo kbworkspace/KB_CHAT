@@ -86,3 +86,15 @@ describe('Phase 10.1 honest mute wording', () => {
     expect(channels).toContain("bits.push('Muted on this device')")
   })
 })
+
+describe('Phase 10.2 single search focus ring', () => {
+  it('wrapper draws the ring; inner search inputs draw no second outline', () => {
+    expect(css).toContain('.channels-search:focus-within { outline: 2px solid')
+    expect(css).toContain('.communities-search:focus-within { outline: 2px solid')
+    expect(css).toContain('.calls-search:focus-within { outline: 2px solid')
+    const phase102 = css.slice(css.indexOf('Phase 10.2'))
+    expect(phase102).toContain('.channels-search input:focus-visible,')
+    expect(phase102).toContain('.communities-search input:focus-visible,')
+    expect(phase102).toContain('.calls-search input:focus-visible { outline: none !important; }')
+  })
+})

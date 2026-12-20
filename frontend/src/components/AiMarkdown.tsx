@@ -29,7 +29,7 @@ function CodeBlock({ code, lang }: { code: string; lang: string }) {
         <button
           type="button"
           onClick={copy}
-          className="flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground transition-colors"
+          className="flex items-center gap-1 min-h-[44px] px-2 text-[11px] text-muted-foreground hover:text-foreground transition-colors"
           aria-label="Copy code"
         >
           {copied ? <Check className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3" />}
@@ -123,7 +123,7 @@ function MarkdownImage({ src, alt, title }: any) {
       <button
         type="button"
         onClick={() => setShow(true)}
-        className="font-medium text-primary hover:underline"
+        className="font-medium text-primary hover:underline min-h-[44px] px-2"
       >
         Load image
       </button>

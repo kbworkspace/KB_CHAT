@@ -22,6 +22,8 @@ vi.mock('../../services/api', () => ({
     chat: vi.fn(),
     chatStream: vi.fn(),
     history: vi.fn(),
+    conversations: vi.fn(),
+    removeConversation: vi.fn(),
   },
 }))
 
@@ -82,6 +84,8 @@ beforeEach(() => {
     (window.HTMLElement.prototype as any).scrollTo = vi.fn()
   }
   ;(agentApi.history as any).mockResolvedValue({ success: false })
+  ;(agentApi.conversations as any).mockResolvedValue({ success: true, data: [] })
+  ;(agentApi.removeConversation as any).mockResolvedValue({ success: true, data: {} })
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
@@ -209,7 +213,8 @@ describe('KBAI shared assistant thread', () => {
     )
     expect(aiApi.chatStream).not.toHaveBeenCalled()
     expect(host.textContent).toContain('shared reply')
-    expect(localStorage.getItem('kb_agent_conv_id')).toBe('11')
+    expect(localStorage.getItem('kb_agent_conv_id_42')).toBe('11')
+    expect(localStorage.getItem('kb_agent_conv_id')).toBeNull()
   })
 
   it('restores server history for the shared thread on mount', async () => {
@@ -239,6 +244,6 @@ describe('KBAI shared assistant thread', () => {
     })
     expect(agentApi.chat).toHaveBeenCalledWith('fallback me', null)
     expect(host.textContent).toContain('fallback reply')
-    expect(localStorage.getItem('kb_agent_conv_id')).toBe('12')
+    expect(localStorage.getItem('kb_agent_conv_id_42')).toBe('12')
   })
 })

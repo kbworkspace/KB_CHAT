@@ -91,7 +91,7 @@ describe('AgentPanel code search', () => {
     expect(agentApi.retrieve).toHaveBeenCalledWith('send message', 5, expect.any(AbortSignal))
     expect(host.textContent).toContain('src/chat.ts')
     expect(host.textContent).toContain('0.91')
-    expect(host.textContent).toContain('120 vectors indexed')
+    expect(host.textContent).toContain('120 code sections indexed')
   })
 
   it('shows empty state and survives failure', async () => {
@@ -127,7 +127,7 @@ describe('AgentPanel code search', () => {
     })
     expect(agentApi.index).toHaveBeenCalledWith(true)
     expect(host.textContent).toContain('Incremental update complete.')
-    expect(host.textContent).toContain('9 vectors indexed')
+    expect(host.textContent).toContain('9 code sections indexed')
     ;(agentApi.index as any).mockRejectedValueOnce({ response: { status: 403 } })
     await act(async () => {
       host.querySelector('button[aria-label="Refresh code index"]')!
@@ -160,10 +160,13 @@ describe('AgentPanel shared thread', () => {
         .dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
     expect(agentApi.chatStream).toHaveBeenCalledWith(
-      'hello agent', null, expect.objectContaining({}),
+      'hello agent', null, expect.objectContaining({}), expect.any(AbortSignal),
     )
+    // Phase 11: the user's own message is visible immediately.
+    expect(host.textContent).toContain('hello agent')
     expect(host.textContent).toContain('agent says hi')
-    expect(localStorage.getItem('kb_agent_conv_id')).toBe('21')
+    expect(localStorage.getItem('kb_agent_conv_id_7')).toBe('21')
+    expect(localStorage.getItem('kb_agent_conv_id')).toBeNull()
   })
 
   it('falls back to non-streaming chat when the stream fails', async () => {
@@ -186,6 +189,6 @@ describe('AgentPanel shared thread', () => {
     })
     expect(agentApi.chat).toHaveBeenCalledWith('retry me', null)
     expect(host.textContent).toContain('fallback says hi')
-    expect(localStorage.getItem('kb_agent_conv_id')).toBe('22')
+    expect(localStorage.getItem('kb_agent_conv_id_7')).toBe('22')
   })
 })

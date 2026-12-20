@@ -1,12 +1,14 @@
 import { useState, useRef, useEffect, lazy, Suspense } from 'react'
-import { Send, Sparkles, Plus, FileSearch, Database, X } from 'lucide-react'
+import { Send, Plus, FileSearch, Database, X, Square, Copy, Check, RotateCcw } from 'lucide-react'
 import { AiFace } from './AiFace'
 import { agentApi } from '../services/api'
 import { useAuthStore } from '../store/auth'
+import {
+  AI_LIMITS, AI_SUGGESTED_PROMPTS, agentConvKey, readAgentConvId,
+  normalizeAiMessages, aiErrorMessage,
+} from '../utils/ai'
 
 const AiMarkdown = lazy(() => import('./AiMarkdown'))
-
-const AGENT_CONV_KEY = 'kb_agent_conv_id'
 
 interface AgentMessage {
   role: 'user' | 'assistant' | 'system'
@@ -27,11 +29,13 @@ export function AgentPanel({
   // Which brain answered last: a real model ('live') or built-in tips ('mock').
   const [provider, setProvider] = useState<string | null>(null)
   const live = !!provider && provider.toLowerCase() !== 'mock'
-  const [conversationId, setConversationId] = useState<number | null>(() => {
-    const raw = localStorage.getItem(AGENT_CONV_KEY)
-    const n = raw ? parseInt(raw, 10) : NaN
-    return Number.isFinite(n) ? n : null
-  })
+  const [error, setError] = useState<string | null>(null)
+  const [lastPrompt, setLastPrompt] = useState<string | null>(null)
+  const [copiedIdx, setCopiedIdx] = useState<number | null>(null)
+  const abortRef = useRef<AbortController | null>(null)
+  const [conversationId, setConversationId] = useState<number | null>(() =>
+    readAgentConvId(localStorage, useAuthStore.getState().user?.id),
+  )
   const scrollRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const user = useAuthStore(s => s.user)
@@ -57,16 +61,13 @@ export function AgentPanel({
     let cancelled = false
     agentApi.history(conversationId).then((res: any) => {
       if (cancelled || !res?.success) return
-      const rows = res.data?.messages || []
-      setMessages(rows.map((r: any) => ({
-        role: r.role === 'user' ? 'user' : 'assistant',
-        content: r.content,
-        timestamp: r.created_at ? new Date(r.created_at) : new Date(),
-      })))
+      setMessages(normalizeAiMessages(res.data?.messages))
     }).catch(() => {
       // Conversation was deleted elsewhere — start fresh.
       if (!cancelled) {
-        localStorage.removeItem(AGENT_CONV_KEY)
+        const key = agentConvKey(user?.id)
+        if (key) localStorage.removeItem(key)
+        localStorage.removeItem('kb_agent_conv_id')
         setConversationId(null)
       }
     })
@@ -77,36 +78,44 @@ export function AgentPanel({
   const persistConversation = (id: number | null | undefined) => {
     if (id == null) return
     setConversationId(id)
-    localStorage.setItem(AGENT_CONV_KEY, String(id))
+    const key = agentConvKey(user?.id)
+    if (key) localStorage.setItem(key, String(id))
   }
 
   const newChat = async () => {
     if (loading) return
     setMessages([])
+    setError(null)
+    setLastPrompt(null)
     setConversationId(null)
-    localStorage.removeItem(AGENT_CONV_KEY)
+    const key = agentConvKey(user?.id)
+    if (key) localStorage.removeItem(key)
+    localStorage.removeItem('kb_agent_conv_id')
     inputRef.current?.focus()
   }
 
-  const send = async () => {
-    if (!input.trim() || loading) return
-
-    const userMsg: AgentMessage = {
-      role: 'user',
-      content: input.trim(),
-      timestamp: new Date()
-    }
-    const currentInput = input.trim()
+  const send = async (promptText?: string, opts?: { appendUser?: boolean }) => {
+    const currentInput = (promptText ?? input).trim()
+    if (!currentInput || loading) return
+    setError(null)
+    setLastPrompt(currentInput)
     setInput('')
     setLoading(true)
+    abortRef.current = new AbortController()
+    const signal = abortRef.current.signal
 
-    const assistantMsg: AgentMessage = {
-      role: 'assistant',
-      content: '',
-      timestamp: new Date(),
-    }
-    // No concurrent sends while loading, so the placeholder slot is stable.
-    const slotIdx = messages.length + 1
+    // Append the user's message and an assistant placeholder immediately
+    // (Phase 11 fix: previously neither was added, so the user's own
+    // message only appeared after a reload).
+    const base = messages.length
+    const slotIdx = base + (opts?.appendUser === false ? 0 : 1)
+    setMessages(prev => [
+      ...prev,
+      ...(opts?.appendUser === false
+        ? []
+        : [{ role: 'user' as const, content: currentInput, timestamp: new Date() }]),
+      { role: 'assistant' as const, content: '', timestamp: new Date() },
+    ])
     const fillSlot = (text: string) => {
       setMessages(prev => {
         const next = [...prev]
@@ -117,6 +126,7 @@ export function AgentPanel({
         return [...prev, { role: 'assistant', content: text, timestamp: new Date() } as AgentMessage]
       })
     }
+    const dropSlot = () => setMessages(prev => prev.filter((_, i) => i !== slotIdx))
 
     try {
       // Shared-brain streaming chat (same helper KBAI uses).
@@ -126,33 +136,48 @@ export function AgentPanel({
           if (provider) setProvider(provider)
         },
         onFinal: fillSlot,
-      })
-      if (!full.trim()) fillSlot('Sorry, something went wrong. Please try again.')
-    } catch (error) {
-      console.error('Stream error:', error)
-      // Fallback to non-streaming (fills the placeholder, never duplicates)
-      try {
-        const res = await agentApi.chat(currentInput, conversationId)
-        persistConversation(res.data?.conversation_id)
-        if (res.data?.provider) setProvider(res.data.provider)
-        fillSlot(res.data.response)
-      } catch {
-        fillSlot('Sorry, something went wrong. Please try again.')
+      }, signal)
+      if (!full.trim() && !signal.aborted) {
+        dropSlot()
+        setError('Kryzen AI returned an empty reply. Please try again.')
+      }
+    } catch (streamError: any) {
+      if (!signal.aborted) {
+        // Fallback to non-streaming (fills the placeholder, never duplicates)
+        try {
+          const res = await agentApi.chat(currentInput, conversationId)
+          persistConversation(res.data?.conversation_id)
+          if (res.data?.provider) setProvider(res.data.provider)
+          if (typeof res.data?.response === 'string' && res.data.response.trim()) {
+            fillSlot(res.data.response)
+          } else {
+            dropSlot()
+            setError('Kryzen AI returned an empty reply. Please try again.')
+          }
+        } catch (e: any) {
+          dropSlot()
+          setError(aiErrorMessage(e ?? streamError))
+        }
+      } else {
+        dropSlot()
       }
     } finally {
+      abortRef.current = null
       setLoading(false)
       inputRef.current?.focus()
     }
   }
 
-  const quickQuestions = [
-    'How do I create a group chat?',
-    'How do video calls work?',
-    'How do I mute notifications?',
-    'How do polls work?',
-    'How do I schedule a message?',
-    'My messages aren\'t sending — help!',
-  ]
+  const copyMessage = async (content: string, idx: number) => {
+    try {
+      await navigator.clipboard.writeText(content)
+      setCopiedIdx(idx)
+      setTimeout(() => setCopiedIdx(null), 2000)
+    } catch {
+      setError('Copy is not available in this browser.')
+    }
+  }
+
 
   const searchCode = async () => {
     const q = codeQuery.trim()
@@ -223,28 +248,28 @@ export function AgentPanel({
             <h2 className="text-sm font-semibold">Kryzen Assistant</h2>
             <p className="text-[11px] text-muted-foreground flex items-center gap-1">
               <span
-                title={live ? 'Connected to a live AI model' : 'Answering from built-in tips (set AI_PROVIDER + key on the server for live AI)'}
+                title={live ? 'Connected to a live AI model' : 'Answering from the built-in Kryzen help guide'}
                 className={`inline-block w-1.5 h-1.5 rounded-full ${live ? 'bg-emerald-400' : 'bg-amber-400'}`}
               />
-              {loading ? 'Working…' : live ? 'Live AI' : 'Offline tips'}
+              {loading ? 'Working…' : provider ? (live ? 'Live AI' : 'Help-guide mode') : 'Ask about Kryzen'}
             </p>
           </div>
         </div>
         <div className="flex items-center gap-1">
-          <button onClick={() => setShowCode(v => !v)} className={`icon-btn w-10 h-10 ${showCode ? 'text-primary' : ''}`} title="Code search" aria-label="Toggle code search" aria-expanded={showCode}>
+          <button onClick={() => setShowCode(v => !v)} className={`icon-btn ai-panel-icon-button ${showCode ? 'text-primary' : ''}`} title="Code search" aria-label="Toggle code search" aria-expanded={showCode}>
             <FileSearch className="w-4 h-4" />
           </button>
-          <button onClick={newChat} className="icon-btn w-10 h-10" title="New chat" aria-label="New chat">
+          <button onClick={newChat} className="icon-btn ai-panel-icon-button" title="New chat" aria-label="New chat">
             <Plus className="w-4 h-4" />
           </button>
           {onMinimize && (
-            <button onClick={onMinimize} className="icon-btn w-10 h-10" title="Minimize" aria-label="Minimize assistant">
+            <button onClick={onMinimize} className="icon-btn ai-panel-icon-button" title="Minimize" aria-label="Minimize assistant">
               <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <line x1="5" y1="12" x2="19" y2="12" />
               </svg>
             </button>
           )}
-          <button onClick={onClose} className="icon-btn w-10 h-10" title="Close" aria-label="Close assistant">
+          <button onClick={onClose} className="icon-btn ai-panel-icon-button" title="Close" aria-label="Close assistant">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -260,41 +285,76 @@ export function AgentPanel({
               <p className="text-xs text-muted-foreground mt-1">Ask me about features, settings, or troubleshooting</p>
             </div>
             <div className="flex flex-wrap gap-1.5 justify-center max-w-xs">
-              {quickQuestions.map(q => (
+              {AI_SUGGESTED_PROMPTS.map(q => (
                 <button
                   key={q}
-                  onClick={() => { setInput(q); inputRef.current?.focus() }}
-                  className="px-3 min-h-[36px] rounded-full bg-secondary text-xs hover:bg-secondary/80 transition-colors text-left"
+                  type="button"
+                  disabled={loading}
+                  onClick={() => void send(q)}
+                  className="ai-suggestion"
                 >
                   {q}
                 </button>
               ))}
             </div>
+            <p className="ai-note">AI can make mistakes — check important answers. Don&apos;t share passwords or secret keys.</p>
           </div>
         )}
         {messages.map((m, i) => (
-          <div key={i} className={`ai-msg-in flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-            <div className={`max-w-[85%] min-w-0 px-3 py-2 rounded-xl text-sm ${
-              m.role === 'user'
-                ? 'bg-primary text-primary-foreground rounded-br-md whitespace-pre-wrap'
-                : 'bg-secondary rounded-bl-md'
-            }`}>
+          <article key={i} className={`ai-message is-${m.role === 'user' ? 'user' : 'assistant'}`}>
+            <p className="ai-message-role">{m.role === 'user' ? 'You' : 'Kryzen AI'}</p>
+            <div className="ai-message-body">
               {m.role === 'user' ? (
-                m.content
-              ) : (
-                <Suspense fallback={<span className="whitespace-pre-wrap break-words">{m.content}</span>}>
+                <span className="ai-user-text">{m.content}</span>
+              ) : m.content ? (
+                <Suspense fallback={<span className="ai-user-text">{m.content}</span>}>
                   <AiMarkdown text={m.content} />
                 </Suspense>
+              ) : (
+                <span className="ai-note" role="status">Working…</span>
               )}
             </div>
-          </div>
+            {m.role === 'assistant' && m.content && (
+              <div className="ai-message-actions">
+                <button
+                  type="button"
+                  onClick={() => void copyMessage(m.content, i)}
+                  aria-label={copiedIdx === i ? 'Copied' : 'Copy reply'}
+                  className="ai-action-button"
+                >
+                  {copiedIdx === i ? <Check className="w-4 h-4" aria-hidden /> : <Copy className="w-4 h-4" aria-hidden />}
+                  {copiedIdx === i ? 'Copied' : 'Copy'}
+                </button>
+                {i === messages.length - 1 && lastPrompt && (
+                  <button
+                    type="button"
+                    onClick={() => void send(lastPrompt, { appendUser: false })}
+                    disabled={loading}
+                    aria-label="Ask again"
+                    className="ai-action-button"
+                  >
+                    <RotateCcw className="w-4 h-4" aria-hidden />
+                    Ask again
+                  </button>
+                )}
+              </div>
+            )}
+          </article>
         ))}
-        {loading && (
-          <div className="ai-msg-in flex justify-start">
-            <div className="bg-secondary px-3 py-2 rounded-xl rounded-bl-md text-sm flex items-center gap-2">
-              <AiFace size={26} state="thinking" />
-              <span className="text-muted-foreground">Working…</span>
-            </div>
+        {error && (
+          <div className="ai-error" role="alert">
+            <p>{error}</p>
+            {lastPrompt && (
+              <button
+                type="button"
+                onClick={() => void send(lastPrompt, { appendUser: false })}
+                disabled={loading}
+                className="ai-action-button"
+              >
+                <RotateCcw className="w-4 h-4" aria-hidden />
+                Try again
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -309,7 +369,7 @@ export function AgentPanel({
               value={codeQuery}
               onChange={e => setCodeQuery(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter') void searchCode() }}
-              placeholder="Search codebase…"
+              placeholder="Search Kryzen code…"
               className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-secondary text-sm outline-none focus:ring-2 focus:ring-ring min-h-[44px]"
             />
             <button
@@ -341,7 +401,7 @@ export function AgentPanel({
           <div className="flex items-center gap-2 pt-1">
             <Database className="w-3.5 h-3.5 text-muted-foreground shrink-0" aria-hidden />
             <p className="flex-1 text-[11px] text-muted-foreground min-w-0 truncate">
-              {indexInfo ? `${indexInfo.total_vectors} vectors indexed` : 'Code index status unknown'}
+              {indexInfo ? `${indexInfo.total_vectors} code sections indexed` : 'Code index status unknown'}
             </p>
             <button
               onClick={() => void refreshIndex()}
@@ -366,24 +426,41 @@ export function AgentPanel({
             onKeyDown={e => {
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault()
-                send()
+                void send()
               }
             }}
             aria-label="Ask Kryzen assistant"
+            aria-describedby="agent-composer-hint"
             placeholder="Ask me anything about Kryzen..."
             rows={1}
+            maxLength={AI_LIMITS.chat}
             className="flex-1 min-w-0 resize-none px-3 py-2.5 rounded-xl bg-secondary text-base outline-none focus:ring-2 focus:ring-ring max-h-24"
-            disabled={loading}
           />
-          <button
-            onClick={send}
-            disabled={loading || !input.trim()}
-            aria-label="Send message"
-            className="shrink-0 w-11 h-11 rounded-xl bg-primary text-primary-foreground flex items-center justify-center hover:bg-primary/90 disabled:opacity-40 transition-opacity"
-          >
-            <Send className="w-4 h-4" />
-          </button>
+          {loading ? (
+            <button
+              type="button"
+              onClick={() => abortRef.current?.abort()}
+              aria-label="Stop generating"
+              className="ai-send-button is-stop"
+            >
+              <Square className="w-4 h-4" aria-hidden />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void send()}
+              disabled={!input.trim()}
+              aria-label="Send message"
+              className="ai-send-button"
+            >
+              <Send className="w-4 h-4" aria-hidden />
+            </button>
+          )}
         </div>
+        <p id="agent-composer-hint" className="ai-composer-hint">
+          <span>Enter to send · Shift+Enter for a new line · chats are saved to your account</span>
+          <span aria-live="polite">{input.length}/{AI_LIMITS.chat}</span>
+        </p>
       </div>
     </div>
   )

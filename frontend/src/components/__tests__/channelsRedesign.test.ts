@@ -211,7 +211,7 @@ describe('Channels layers', () => {
 describe('Phase 10 contracts', () => {
   const panel = readFileSync('src/components/ChannelsPanel.tsx', 'utf8')
   const css = readFileSync('src/index.css', 'utf8')
-  const phase10 = css.slice(css.indexOf('Phase 10 — Channels'))
+  const phase10 = css.slice(css.indexOf('Phase 10 — Channels'), css.indexOf('Phase 10.1'))
 
   it('no fake stats, verified badges, stock hero, or confirm()', () => {
     expect(panel).not.toContain('BadgeCheck')

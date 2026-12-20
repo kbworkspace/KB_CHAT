@@ -86,7 +86,7 @@ describe('Phase 9.2 desktop navigation rail', () => {
     // CSS guards agree with the JS breakpoint (isDesktop = width >= 1024).
     expect(chatPage).toContain('const isDesktop = winWidth >= 1024')
     expect(css).toContain('@media (max-width: 1023.5px) {\n  .desktop-nav { display: none !important; }')
-    const desktopBlock = css.slice(css.indexOf('Phase 9.2'))
+    const desktopBlock = css.slice(css.indexOf('Phase 9.2'), css.indexOf('Phase 10 — Channels'))
     expect(desktopBlock).toContain('@media (min-width: 1024px)')
     expect(desktopBlock).toContain('.bottom-nav { display: none !important; }')
     expect(desktopBlock).toContain('.desktop-nav {')
@@ -94,7 +94,7 @@ describe('Phase 9.2 desktop navigation rail', () => {
   })
 
   it('rail targets are 44px+ and panels become a capped third column on desktop', () => {
-    const block = css.slice(css.indexOf('Phase 9.2'))
+    const block = css.slice(css.indexOf('Phase 9.2'), css.indexOf('Phase 10 — Channels'))
     expect(block).toContain('flex: 0 0 108px; width: 108px;')
     // Phase 10.1: full rail labels fit — no ellipsis truncation.
     expect(block).toContain('.desktop-nav-label { max-width: 100%; white-space: nowrap; }')

@@ -1,0 +1,204 @@
+/**
+ * Phase 11 — Kryzen AI shared helpers.
+ *
+ * Pure, testable logic for the /ai page and the in-chat assistant panel:
+ * per-user conversation storage, history normalization/grouping, composer
+ * limits, attachment safety, and honest status/error wording. Backend
+ * truth: the agent chat is persisted server-side per user
+ * (GET/DELETE /api/ai/agent/conversations), image prompts cap at 2000
+ * chars server-side, and there is no rate-limit or regenerate endpoint.
+ */
+
+export type AiMode = 'chat' | 'image' | 'search'
+
+/** Composer caps. Image matches the backend 2000-char prompt limit. */
+export const AI_LIMITS: Record<AiMode, number> = {
+  chat: 4000,
+  image: 2000,
+  search: 4000,
+}
+
+export const AI_ATTACH_MAX_BYTES = 5 * 1024 * 1024
+
+/** Suggested prompts that the help-guide / live model can actually answer. */
+export const AI_SUGGESTED_PROMPTS = [
+  'How do I create a group?',
+  'How do video calls work?',
+  'How do I mute notifications?',
+  'How do polls work?',
+  'How do I change my profile?',
+  'Keyboard shortcuts',
+] as const
+
+/**
+ * Conversation id storage is per user. The legacy global key could point
+ * one account at another account's thread id on a shared device (the
+ * server still scopes by owner, but the client must not carry it over).
+ */
+export function agentConvKey(userId: string | number | null | undefined): string | null {
+  if (userId == null || userId === '') return null
+  return `kb_agent_conv_id_${userId}`
+}
+
+export const LEGACY_AGENT_CONV_KEY = 'kb_agent_conv_id'
+
+export function readAgentConvId(
+  storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>,
+  userId: string | number | null | undefined,
+): number | null {
+  const key = agentConvKey(userId)
+  if (!key) return null
+  try {
+    const raw = storage.getItem(key)
+    const n = raw ? parseInt(raw, 10) : NaN
+    if (Number.isFinite(n)) return n
+    // One-time migration of the legacy global key into this user's slot,
+    // then remove the global copy so it cannot leak to the next account.
+    const legacy = storage.getItem(LEGACY_AGENT_CONV_KEY)
+    const ln = legacy ? parseInt(legacy, 10) : NaN
+    if (Number.isFinite(ln)) {
+      storage.setItem(key, String(ln))
+      storage.removeItem(LEGACY_AGENT_CONV_KEY)
+      return ln
+    }
+  } catch {
+    /* storage unavailable */
+  }
+  return null
+}
+
+export interface AiHistoryMessage {
+  role: 'user' | 'assistant'
+  content: string
+  timestamp: Date
+}
+
+/** Normalize server/local history rows; drop anything malformed. */
+export function normalizeAiMessages(rows: unknown): AiHistoryMessage[] {
+  if (!Array.isArray(rows)) return []
+  const out: AiHistoryMessage[] = []
+  for (const r of rows as any[]) {
+    if (!r || (r.role !== 'user' && r.role !== 'assistant')) continue
+    if (typeof r.content !== 'string') continue
+    const rawDate = r.created_at ?? r.timestamp
+    const d = rawDate ? new Date(rawDate) : new Date()
+    out.push({
+      role: r.role,
+      content: r.content,
+      timestamp: Number.isNaN(d.getTime()) ? new Date() : d,
+    })
+  }
+  return out
+}
+
+export interface AiConversationSummary {
+  id: number
+  title: string
+  messageCount: number
+  updatedAt: Date | null
+}
+
+export function normalizeAiConversations(rows: unknown): AiConversationSummary[] {
+  if (!Array.isArray(rows)) return []
+  const seen = new Set<number>()
+  const out: AiConversationSummary[] = []
+  for (const r of rows as any[]) {
+    const id = typeof r?.id === 'number' ? r.id : Number(r?.id)
+    if (!Number.isFinite(id) || seen.has(id)) continue
+    seen.add(id)
+    const rawDate = r.updated_at ?? r.created_at
+    const d = rawDate ? new Date(rawDate) : null
+    out.push({
+      id,
+      title: typeof r.title === 'string' && r.title.trim() ? r.title.trim() : 'Untitled chat',
+      messageCount: typeof r.message_count === 'number' ? r.message_count : 0,
+      updatedAt: d && !Number.isNaN(d.getTime()) ? d : null,
+    })
+  }
+  return out.sort((a, b) => (b.updatedAt?.getTime() ?? 0) - (a.updatedAt?.getTime() ?? 0))
+}
+
+export type AiDayGroup = 'Today' | 'Yesterday' | 'Earlier'
+
+export function aiDayGroup(date: Date | null, now = new Date()): AiDayGroup {
+  if (!date) return 'Earlier'
+  const startOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  const diffDays = Math.round((startOf(now) - startOf(date)) / 86_400_000)
+  if (diffDays <= 0) return 'Today'
+  if (diffDays === 1) return 'Yesterday'
+  return 'Earlier'
+}
+
+export function groupAiConversations(
+  list: AiConversationSummary[],
+  now = new Date(),
+): { label: AiDayGroup; items: AiConversationSummary[] }[] {
+  const order: AiDayGroup[] = ['Today', 'Yesterday', 'Earlier']
+  return order
+    .map((label) => ({ label, items: list.filter((c) => aiDayGroup(c.updatedAt, now) === label) }))
+    .filter((g) => g.items.length > 0)
+}
+
+const SECRET_FILE_RE =
+  /(^|[._-])(env|secret|secrets|credential|credentials|password|passwd|token|apikey|api-key|private[-_]?key)([._-]|$)/i
+const SECRET_EXT_RE = /\.(pem|key|p12|pfx|keystore|jks)$/i
+
+/**
+ * Attachment guard: size cap plus a hard stop on secret-looking files.
+ * File contents are sent to the configured AI provider for analysis, so
+ * .env / key / credential files must never be attachable.
+ */
+export function validateAiAttachment(
+  file: { name: string; size: number },
+): { ok: true } | { ok: false; reason: string } {
+  if (file.size > AI_ATTACH_MAX_BYTES) {
+    return { ok: false, reason: 'That file is over 5 MB — attach something smaller.' }
+  }
+  const base = file.name.split(/[\\/]/).pop() || file.name
+  if (base.startsWith('.env') || SECRET_FILE_RE.test(base) || SECRET_EXT_RE.test(base)) {
+    return {
+      ok: false,
+      reason: 'That looks like a secret or credential file. File contents are sent for AI analysis, so it cannot be attached.',
+    }
+  }
+  return { ok: true }
+}
+
+export function isAudioFile(file: { name: string; type?: string }): boolean {
+  return (
+    (file.type || '').startsWith('audio/') ||
+    /\.(mp3|wav|ogg|m4a|webm|opus)$/i.test(file.name)
+  )
+}
+
+/** Honest status wording from GET /api/ai/status (never invent a model). */
+export function aiStatusLabel(
+  status: { live: boolean; provider?: string; model?: string } | null,
+): { pill: string; detail: string } {
+  if (!status) return { pill: 'Checking…', detail: 'Checking what answers AI questions right now.' }
+  if (status.live) {
+    return {
+      pill: 'Live AI',
+      detail: status.model
+        ? `Answered by ${status.model}. Chats are saved to your account.`
+        : 'Answered by the configured AI model. Chats are saved to your account.',
+    }
+  }
+  return {
+    pill: 'Help-guide mode',
+    detail: 'No cloud model is configured, so answers come from the built-in Kryzen help guide. Chats are saved to your account.',
+  }
+}
+
+/** Plain-word error mapping; the backend has no AI rate-limit response. */
+export function aiErrorMessage(error: any, fallback = 'Something went wrong. Please try again.'): string {
+  const status = error?.response?.status
+  if (status === 429) return 'Too many requests right now — wait a moment and try again.'
+  if (status === 401 || status === 403) return 'Your session may have expired. Sign in again, then retry.'
+  if (error?.code === 'ERR_NETWORK' || error?.message === 'Network Error') {
+    return 'You appear to be offline. Check your connection and try again.'
+  }
+  const detail = error?.response?.data?.detail
+  if (typeof detail === 'string' && detail.trim() && detail.length <= 160) return detail.trim()
+  return fallback
+}
