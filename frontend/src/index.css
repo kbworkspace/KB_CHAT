@@ -6515,11 +6515,17 @@ button.channels-card-main:hover { background: var(--material-control-hover, rgba
 /* Phase 12 — unified compact headers + back/close symbols.
    Krishna: headers outside Chat/AI reduced/improved; every multiple
    exit/back symbol transformed into one system. Approved Chat home
-   and compact AI header are untouched (no .chat-*/.ai-* selectors).
+   and compact AI header are untouched by these selectors.
    Back (arrow) = previous screen/list. Close (X) = panel/dialog/
-   sheet/viewer. Detail views show Back only, never Back + Close. */
+   sheet/viewer. Detail views show Back only, never Back + Close.
+   Phase 12.1: the old comment contained a star-slash sequence that
+   closed it early; the leaked text invalidated the whole
+   .panel-header rule, so headers rendered as block and stacked
+   vertically live. Never put a star immediately before a slash
+   inside a CSS comment. */
 .panel-header {
-  flex: 0 0 auto; display: flex; align-items: center; gap: 6px;
+  flex: 0 0 auto; display: flex; flex-direction: row; flex-wrap: nowrap;
+  align-items: center; gap: 6px; width: 100%; box-sizing: border-box;
   min-height: 54px;
   padding: max(5px, env(safe-area-inset-top, 0px)) 10px 5px 12px;
   border-bottom: 1px solid var(--hairline, rgba(255,255,255,.09));
@@ -6528,6 +6534,11 @@ button.channels-card-main:hover { background: var(--material-control-hover, rgba
   -webkit-backdrop-filter: blur(16px) saturate(1.2);
 }
 .panel-header-text { flex: 1 1 auto; min-width: 0; }
+.panel-header-actions {
+  display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center;
+  gap: 6px; flex: 0 0 auto; margin-left: auto; min-width: 0;
+}
+.panel-header-actions > * { flex: 0 0 auto; }
 .panel-header-title {
   font-size: 17px; font-weight: 700; letter-spacing: -.01em; line-height: 1.2;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -6548,7 +6559,7 @@ button.channels-card-main:hover { background: var(--material-control-hover, rgba
 .panel-nav-btn:hover { background: var(--material-control-hover, rgba(255,255,255,.11)); color: var(--text-primary, #f5f5f7); }
 .panel-nav-btn:active { transform: scale(.96); }
 .panel-nav-btn:disabled { opacity: .45; }
-.panel-nav-icon { width: 20px; height: 20px; stroke-width: 2; flex: 0 0 auto; }
+.panel-nav-icon { width: 20px; height: 20px; stroke-width: 2.25; flex: 0 0 auto; display: block; overflow: visible; }
 .panel-nav-btn-overlay { background: rgba(255,255,255,.12); color: #fff; }
 .panel-nav-btn-overlay:hover { background: rgba(255,255,255,.2); color: #fff; }
 .panel-dialog-head {
@@ -6568,6 +6579,13 @@ button.channels-card-main:hover { background: var(--material-control-hover, rgba
 .channels-hero-compact .channels-hero-main { padding: 12px 14px 0; align-items: center; }
 .channels-hero-compact .channels-hero-desc { padding: 8px 14px 0; }
 .channels-hero-compact .channels-hero-actions { padding: 10px 14px 12px; }
+/* Hero identity: visible compact name (header already names the
+   detail, so this stays one modest line, not a second tall title). */
+.channels-hero-compact .channels-hero-text h1,
+.communities-hero-compact .communities-hero-text h1 {
+  font-size: 16.5px; font-weight: 700; letter-spacing: -.01em; line-height: 1.25;
+  overflow-wrap: break-word;
+}
 .settings-profile-hero { background-image: none !important; }
 @media (max-width: 430px) {
   .panel-header { padding-inline: 8px; gap: 4px; }

@@ -35,9 +35,9 @@ describe('Phase 12 shared header system', () => {
   it('one symbol language: Back arrow vs Close X, same 44px/20px', () => {
     expect(header).toContain("import { ArrowLeft, X } from 'lucide-react'")
     expect(header).toContain('<ArrowLeft className="panel-nav-icon"')
-    expect(header).toContain('<X className="panel-nav-icon"')
+    expect(header).toContain('<X className="panel-nav-icon" strokeWidth={2.25}')
     expect(block).toContain('width: 44px; height: 44px;')
-    expect(block).toContain('.panel-nav-icon { width: 20px; height: 20px; stroke-width: 2;')
+    expect(block).toContain('.panel-nav-icon { width: 20px; height: 20px; stroke-width: 2.25;')
     expect(header).toContain('title={title ?? label}')
   })
 
@@ -78,11 +78,11 @@ describe('Phase 12 section headers', () => {
     expect(channels.match(/CloseButton label="Close channels"/g)).toHaveLength(1)
     expect(communities).not.toContain('communities-detail-head')
     expect(channels).not.toContain('channels-detail-head')
-    // Duplicate hero titles removed visually; heroes compact.
+    // Heroes compact with a visible modest name (Phase 12.1).
     expect(communities).toContain('communities-hero-compact')
     expect(channels).toContain('channels-hero-compact')
-    expect(communities).toContain('<h1 className="sr-only">{c.name}</h1>')
-    expect(channels).toContain('<h1 className="sr-only">{c.name}</h1>')
+    expect(communities).toContain('<h1>{c.name}</h1>')
+    expect(channels).toContain('<h1>{c.name}</h1>')
   })
 
   it('Settings Back only + compact profile hero; Profile cover removed', () => {

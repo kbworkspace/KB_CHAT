@@ -627,7 +627,7 @@ export function CommunitiesPanel({
           <div className="communities-hero communities-hero-compact">
             {avatar(c.name, null, 'md')}
             <div className="communities-hero-text">
-              <h1 className="sr-only">{c.name}</h1>
+              <h1>{c.name}</h1>
               <p>{c.description || 'No description yet.'}</p>
               <div className="communities-hero-meta">
                 <span className="communities-pill">{isOwner ? 'Owner' : 'Member'}</span>

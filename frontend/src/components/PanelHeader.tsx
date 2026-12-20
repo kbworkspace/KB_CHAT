@@ -45,7 +45,7 @@ export const CloseButton = forwardRef<HTMLButtonElement, NavButtonProps>(
         title={title ?? label}
         className={`panel-nav-btn${variant === 'overlay' ? ' panel-nav-btn-overlay' : ''} ${className}`.trim()}
       >
-        <X className="panel-nav-icon" aria-hidden="true" />
+        <X className="panel-nav-icon" strokeWidth={2.25} aria-hidden="true" />
       </button>
     )
   },
@@ -79,8 +79,12 @@ export function PanelHeader({
         <Heading id={titleId} className="panel-header-title">{title}</Heading>
         {description && <p className="sr-only">{description}</p>}
       </div>
-      {meta}
-      {actions}
+      {(meta || actions) && (
+        <div className="panel-header-actions">
+          {meta}
+          {actions}
+        </div>
+      )}
     </header>
   )
 }

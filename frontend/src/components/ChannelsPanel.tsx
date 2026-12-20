@@ -1044,7 +1044,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
             <div className="channels-hero-main">
               {avatar(c, 'lg')}
               <div className="channels-hero-text">
-                <h1 className="sr-only">{c.name}</h1>
+                <h1>{c.name}</h1>
                 <p>{metaLine(c)}{c.created_at ? ` · Created ${fmtDate(c.created_at)}` : ''}</p>
               </div>
               {rolePill(c)}
