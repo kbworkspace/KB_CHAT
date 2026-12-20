@@ -12,6 +12,10 @@ const CURATED_MODELS: Record<string, string[]> = {
 
 const KEY = 'kb_ai_model'
 
+// Model ids that existed in saved selections but no longer resolve
+// server-side; healing swaps them to the provider's current default.
+const REMOVED_MODELS = ['gemma4:31b-cloud', 'liquid/lfm-2.5-2.6b:free']
+
 function readSel(): { provider?: string; model?: string } {
   try {
     const raw = localStorage.getItem(KEY)
@@ -32,7 +36,30 @@ export function AiModelPicker() {
     aiApi
       .providers()
       .then((r: any) => {
-        if (r?.success) setProviders(r.data || [])
+        if (!r?.success) return
+        const list: ProviderInfo[] = r.data || []
+        setProviders(list)
+        // Heal a stale saved selection: provider removed server-side, or
+        // a model id that no longer exists — reset instead of sending a
+        // selection every AI action will fail on.
+        const saved = readSel()
+        let healed = saved
+        if (saved.provider && !list.some((p) => p.name === saved.provider)) {
+          healed = {}
+        } else if (
+          saved.provider &&
+          saved.model &&
+          REMOVED_MODELS.includes(saved.model)
+        ) {
+          const def = list.find((p) => p.name === saved.provider)?.default_model
+          if (def) healed = { provider: saved.provider, model: def }
+        }
+        if (healed !== saved) {
+          setSel(healed)
+          try {
+            localStorage.setItem(KEY, JSON.stringify(healed))
+          } catch {}
+        }
       })
       .catch(() => {})
   }, [])

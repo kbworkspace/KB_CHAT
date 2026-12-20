@@ -946,16 +946,17 @@ def resolve_provider(
     name: Optional[str] = None, model: Optional[str] = None
 ) -> AIProvider:
     """Provider for a picker selection. Unknown/empty name = server default.
-    Raises ValueError when the named backend has no key configured."""
+    A stale selection (provider removed server-side, or its key dropped)
+    also heals to the server default instead of failing the action."""
     if not name:
         return get_ai_provider()
     low = name.strip().lower()
     preset = PROVIDER_PRESETS.get(low)
     if not preset:
-        raise ValueError(f"Unknown provider: {name}")
+        return get_ai_provider()
     key = preset["key"]()
     if not key:
-        raise ValueError(f"Provider '{name}' is not configured on this server")
+        return get_ai_provider()
     base = preset["base_url"]
     base = base() if callable(base) else base
     extra = (

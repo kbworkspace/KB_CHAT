@@ -162,7 +162,7 @@ def _history_messages(history) -> List[dict]:
 
 def _resolve_provider(body) -> tuple:
     """Picker override (name from GET /ai/providers) or server default."""
-    from app.ai.provider import resolve_provider
+    from app.ai.provider import PROVIDER_PRESETS, resolve_provider
 
     try:
         provider = resolve_provider(
@@ -170,9 +170,12 @@ def _resolve_provider(body) -> tuple:
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    name = (
-        getattr(body, "provider", None) or settings.AI_PROVIDER or "mock"
-    ).strip().lower() or "mock"
+    requested = (getattr(body, "provider", None) or "").strip().lower()
+    if requested in PROVIDER_PRESETS:
+        name = requested
+    else:
+        # Stale/removed picker selection healed to the server default.
+        name = (settings.AI_PROVIDER or "mock").strip().lower() or "mock"
     return provider, name, getattr(provider, "model", None)
 
 
