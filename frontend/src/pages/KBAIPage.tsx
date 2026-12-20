@@ -109,6 +109,11 @@ export default function KBAIPage() {
   const [historyError, setHistoryError] = useState<string | null>(null)
   const [confirmClear, setConfirmClear] = useState(false)
   const [clearing, setClearing] = useState(false)
+  // Phase 11.1: history trash never deletes directly. Backend delete is
+  // a hard cascade with no restore, so confirmation comes first.
+  const [pendingDelete, setPendingDelete] = useState<AiConversationSummary | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   const attachRef = useRef<HTMLInputElement | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const searchAbortRef = useRef<AbortController | null>(null)
@@ -116,6 +121,11 @@ export default function KBAIPage() {
   const clearButtonRef = useRef<HTMLButtonElement | null>(null)
   const historyDialogRef = useRef<HTMLDivElement | null>(null)
   const clearDialogRef = useRef<HTMLDivElement | null>(null)
+  const deleteDialogRef = useRef<HTMLDivElement | null>(null)
+  const deleteCancelRef = useRef<HTMLButtonElement | null>(null)
+  const clearCancelRef = useRef<HTMLButtonElement | null>(null)
+  const deleteOpenerRef = useRef<HTMLButtonElement | null>(null)
+  const historyCloseRef = useRef<HTMLButtonElement | null>(null)
   // Shared assistant thread: the same server-side agent conversation the
   // in-chat assistant panel uses, stored per user (Phase 11).
   const [agentConvId, setAgentConvId] = useState<number | null>(() =>
@@ -129,7 +139,9 @@ export default function KBAIPage() {
   const status = aiStatusLabel(aiStatus)
 
   useFocusTrap(historyDialogRef, showHistory)
-  useFocusTrap(clearDialogRef, confirmClear)
+  // Destructive confirmations start on Cancel, never on Delete.
+  useFocusTrap(clearDialogRef, confirmClear, clearCancelRef)
+  useFocusTrap(deleteDialogRef, !!pendingDelete, deleteCancelRef)
 
   useEffect(() => { scrollRef.current?.scrollTo(0, scrollRef.current.scrollHeight) }, [messages, loading])
   useEffect(() => () => {
@@ -199,13 +211,21 @@ export default function KBAIPage() {
 
   // Escape closes only the topmost layer and returns focus to its opener.
   useEffect(() => {
-    if (!showHistory && !confirmClear) return
+    if (!showHistory && !confirmClear && !pendingDelete) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       e.preventDefault()
       e.stopPropagation()
       e.stopImmediatePropagation()
-      if (confirmClear) {
+      if (pendingDelete) {
+        // Escape closes only the confirmation; history stays open and
+        // focus returns to the exact trash button that opened it.
+        if (!deleting) {
+          setPendingDelete(null)
+          setDeleteError(null)
+          deleteOpenerRef.current?.focus({ preventScroll: true })
+        }
+      } else if (confirmClear) {
         setConfirmClear(false)
         clearButtonRef.current?.focus({ preventScroll: true })
       } else {
@@ -215,7 +235,7 @@ export default function KBAIPage() {
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [showHistory, confirmClear])
+  }, [showHistory, confirmClear, pendingDelete, deleting])
 
   const stop = () => {
     abortRef.current?.abort()
@@ -249,7 +269,27 @@ export default function KBAIPage() {
     }
   }
 
-  const deleteConversation = async (id: number) => {
+  const requestDeleteConversation = (
+    conversation: AiConversationSummary,
+    opener: HTMLButtonElement,
+  ) => {
+    deleteOpenerRef.current = opener
+    setDeleteError(null)
+    setPendingDelete(conversation)
+  }
+
+  const cancelDeleteConversation = () => {
+    if (deleting) return
+    setPendingDelete(null)
+    setDeleteError(null)
+    deleteOpenerRef.current?.focus({ preventScroll: true })
+  }
+
+  const confirmDeleteConversation = async () => {
+    if (!pendingDelete || deleting) return
+    const { id } = pendingDelete
+    setDeleting(true)
+    setDeleteError(null)
     try {
       await agentApi.removeConversation(id)
       setConversations(prev => prev.filter(c => c.id !== id))
@@ -257,9 +297,13 @@ export default function KBAIPage() {
         forgetAgentConv()
         setMessages([])
       }
+      setPendingDelete(null)
+      // The trash row is gone; land on the history close button.
+      historyCloseRef.current?.focus({ preventScroll: true })
     } catch (e: any) {
-      setHistoryError(aiErrorMessage(e, 'Could not delete that chat.'))
+      setDeleteError(aiErrorMessage(e, 'Could not delete that chat.'))
     }
+    setDeleting(false)
   }
 
   const newChat = () => {
@@ -485,6 +529,11 @@ export default function KBAIPage() {
 
   const lastAssistantIdx = messages.map((m, i) => (m.role === 'assistant' ? i : -1)).filter(i => i >= 0).pop() ?? -1
   const canSubmit = !busy && (!!attachFile || !!input.trim())
+  const currentConversation = conversations.find(c => c.id === agentConvId)
+  const currentChatTitle = currentConversation?.title
+    || messages.find(m => m.role === 'user')?.content.trim().slice(0, 80)
+    || 'this AI chat'
+  const currentMessageCount = currentConversation?.messageCount ?? messages.length
 
   return (
     <div className="ai-page">
@@ -494,11 +543,11 @@ export default function KBAIPage() {
             type="button"
             onClick={() => nav('/chat')}
             aria-label="Back to chats"
-            className="ai-icon-button"
+            className="ai-icon-button ai-header-back"
           >
             <ArrowLeft className="w-5 h-5" aria-hidden="true" />
           </button>
-          <AiFace size={40} state={busy ? 'thinking' : 'idle'} label="Kryzen AI" />
+          <span className="ai-header-face"><AiFace size={40} state={busy ? 'thinking' : 'idle'} label="Kryzen AI" /></span>
           <div className="ai-header-text">
             <h1 className="ai-title">Kryzen AI</h1>
             <p className="ai-subtitle" aria-live="polite">
@@ -511,7 +560,7 @@ export default function KBAIPage() {
             type="button"
             onClick={() => void openHistory()}
             aria-label="AI chat history"
-            className="ai-icon-button"
+            className="ai-icon-button ai-header-history"
           >
             <History className="w-5 h-5" aria-hidden />
           </button>
@@ -520,7 +569,7 @@ export default function KBAIPage() {
             onClick={newChat}
             disabled={busy || messages.length === 0}
             aria-label="New AI chat"
-            className="ai-icon-button"
+            className="ai-icon-button ai-header-new"
           >
             <Plus className="w-5 h-5" aria-hidden />
           </button>
@@ -531,7 +580,7 @@ export default function KBAIPage() {
               onClick={() => setConfirmClear(true)}
               disabled={busy}
               aria-label="Clear chat"
-              className="ai-icon-button"
+              className="ai-icon-button ai-header-clear"
             >
               <Trash2 className="w-5 h-5" aria-hidden />
             </button>
@@ -827,8 +876,16 @@ export default function KBAIPage() {
             onClick={e => e.stopPropagation()}
           >
             <div className="ai-dialog-header">
-              <h2 className="ai-dialog-title">AI chats</h2>
+              <div>
+                <h2 className="ai-dialog-title">AI chats</h2>
+                {!historyLoading && !historyError && (
+                  <p className="ai-note">
+                    {conversations.length} saved chat{conversations.length === 1 ? '' : 's'} total
+                  </p>
+                )}
+              </div>
               <button
+                ref={historyCloseRef}
                 type="button"
                 onClick={() => { setShowHistory(false); historyButtonRef.current?.focus({ preventScroll: true }) }}
                 aria-label="Close AI chat history"
@@ -852,7 +909,7 @@ export default function KBAIPage() {
             ) : (
               groupAiConversations(conversations).map(group => (
                 <section key={group.label} aria-label={`${group.label} AI chats`}>
-                  <h3 className="ai-history-group">{group.label}</h3>
+                  <h3 className="ai-history-group">{group.label} · {group.items.length}</h3>
                   <ul className="ai-history-list">
                     {group.items.map(c => (
                       <li key={c.id} className="ai-history-row">
@@ -871,7 +928,7 @@ export default function KBAIPage() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => void deleteConversation(c.id)}
+                          onClick={e => requestDeleteConversation(c, e.currentTarget)}
                           aria-label={`Delete AI chat ${c.title}`}
                           className="ai-icon-button"
                         >
@@ -899,12 +956,15 @@ export default function KBAIPage() {
             className="ai-dialog ai-dialog-small"
             onClick={e => e.stopPropagation()}
           >
-            <h2 id="kbai-clear-title" className="ai-dialog-title">Delete this AI chat?</h2>
+            <h2 id="kbai-clear-title" className="ai-dialog-title">Delete “{currentChatTitle}”?</h2>
             <p id="kbai-clear-desc" className="ai-note">
-              This deletes the saved conversation from your account. It cannot be undone.
+              {agentConvId != null
+                ? `This permanently deletes ${currentMessageCount} message${currentMessageCount === 1 ? '' : 's'} from your account. It cannot be undone and there is no restore.`
+                : `This clears ${currentMessageCount} message${currentMessageCount === 1 ? '' : 's'} from this device. It cannot be undone.`}
             </p>
             <div className="ai-dialog-actions">
               <button
+                ref={clearCancelRef}
                 type="button"
                 onClick={() => { setConfirmClear(false); clearButtonRef.current?.focus({ preventScroll: true }) }}
                 className="ai-secondary-button"
@@ -923,6 +983,50 @@ export default function KBAIPage() {
           </div>
         </div>
       )}
+      {pendingDelete && (
+        <div className="ai-dialog-scrim ai-dialog-scrim-top" onClick={cancelDeleteConversation}>
+          <div
+            ref={deleteDialogRef}
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="kbai-delete-title"
+            aria-describedby="kbai-delete-desc"
+            tabIndex={-1}
+            className="ai-dialog ai-dialog-small"
+            onClick={e => e.stopPropagation()}
+          >
+            <h2 id="kbai-delete-title" className="ai-dialog-title">Delete “{pendingDelete.title}”?</h2>
+            <p id="kbai-delete-desc" className="ai-note">
+              This permanently deletes {pendingDelete.messageCount} message{pendingDelete.messageCount === 1 ? '' : 's'} from your account. It cannot be undone and there is no restore.
+            </p>
+            {deleteError && (
+              <div className="ai-error" role="alert">
+                <p>{deleteError}</p>
+              </div>
+            )}
+            <div className="ai-dialog-actions">
+              <button
+                ref={deleteCancelRef}
+                type="button"
+                onClick={cancelDeleteConversation}
+                disabled={deleting}
+                className="ai-secondary-button"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void confirmDeleteConversation()}
+                disabled={deleting}
+                className="ai-danger-button"
+              >
+                {deleting ? 'Deleting…' : 'Delete chat permanently'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
   )
 }

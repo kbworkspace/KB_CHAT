@@ -370,7 +370,7 @@ export function AgentPanel({
               onChange={e => setCodeQuery(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter') void searchCode() }}
               placeholder="Search Kryzen code…"
-              className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-secondary text-sm outline-none focus:ring-2 focus:ring-ring min-h-[44px]"
+              className="ai-panel-input flex-1 min-w-0 px-3 py-2 rounded-xl bg-secondary text-sm min-h-[44px]"
             />
             <button
               onClick={() => void searchCode()}
@@ -434,7 +434,7 @@ export function AgentPanel({
             placeholder="Ask me anything about Kryzen..."
             rows={1}
             maxLength={AI_LIMITS.chat}
-            className="flex-1 min-w-0 resize-none px-3 py-2.5 rounded-xl bg-secondary text-base outline-none focus:ring-2 focus:ring-ring max-h-24"
+            className="ai-panel-textarea flex-1 min-w-0 resize-none px-3 py-2.5 rounded-xl bg-secondary text-base max-h-24"
           />
           {loading ? (
             <button
