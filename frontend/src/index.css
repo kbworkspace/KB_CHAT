@@ -6405,3 +6405,56 @@ button.channels-card-main:hover { background: var(--material-control-hover, rgba
   .ai-empty { padding-top: 10px; }
   .ai-suggestion { min-height: 48px; }
 }
+
+/* Phase 11.4 — Kryzen AI suggestion wrapping + dock breathing room.
+   Live 1295×809 passed the Phase 11.3 shell, but suggestion text
+   broke mid-word ("notificati ons") because overflow-wrap:anywhere
+   met narrow auto-fit cards, and the hint/counter sat tight to the
+   bottom edge. Cards now get real width, text wraps at word
+   boundaries only, and the dock/scroll region gain clearance. */
+.ai-suggestions {
+  /* 680px desktop measure -> 2 roomy columns; a ~340px AgentPanel or
+     phone -> 1 full-width column. Never three squeezed columns. */
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+}
+.ai-suggestion { min-width: 0; }
+.ai-suggestion-icon,
+.ai-suggestion-arrow { flex: 0 0 auto; }
+.ai-suggestion-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: none;
+}
+/* Dock: hint/counter clear of the bottom edge, safe-area respected. */
+.ai-composer-wrap {
+  padding-bottom: max(18px, env(safe-area-inset-bottom));
+}
+.ai-composer-hint { margin-top: 8px; }
+/* Scroll region: last cards/disclaimer/messages clear the dock when
+   scrolled to the end. */
+.ai-scroll { scroll-padding-bottom: 48px; }
+.ai-empty { padding-bottom: 40px; }
+.ai-messages { padding-bottom: 40px; }
+.ai-panel-scroll { scroll-padding-bottom: 32px; }
+@media (max-height: 860px) {
+  /* 1295×809: compact enough to fit more of the empty state on
+     arrival, while keeping dock breathing room. */
+  .ai-empty { padding: clamp(10px, 2.5dvh, 20px) 0 36px; }
+  .ai-suggestions { gap: 8px; margin-top: 8px; }
+  .ai-suggestion { min-height: 52px; padding-block: 10px; }
+  .ai-empty-privacy { margin-top: 8px; }
+  .ai-composer-wrap {
+    padding-top: 8px;
+    padding-bottom: max(14px, env(safe-area-inset-bottom));
+  }
+  .ai-composer-hint { margin-top: 6px; }
+}
+@media (max-height: 620px) {
+  .ai-empty { padding-top: 8px; padding-bottom: 32px; }
+  .ai-suggestion { min-height: 48px; }
+  .ai-composer-wrap {
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+}
