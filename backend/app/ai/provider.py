@@ -989,12 +989,10 @@ def get_ai_provider() -> AIProvider:
         extra = (
             {"HTTP-Referer": settings.FRONTEND_URL} if name == "openrouter" else None
         )
-        model = (
-            settings.AI_MODEL
-            if "AI_MODEL" in settings.model_fields_set
-            and settings.AI_MODEL != "gpt-4o-mini"
-            else preset["default_model"]
-        )
+        # Preset model always: AI_MODEL may hold another backend's model id
+        # (e.g. Ollama's "gpt-oss:120b" breaks Groq) when AI_PROVIDER is
+        # switched via env. Per-request picker models still override.
+        model = preset["default_model"]
         return OpenAICompatibleProvider(
             base_url=base,
             api_key=preset["key"](),
