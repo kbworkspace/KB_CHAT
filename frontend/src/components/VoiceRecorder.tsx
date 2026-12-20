@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Mic, Square, Trash2 } from 'lucide-react'
 import { mediaPermissionError, requestMediaStream, stopMediaStream } from '../utils/permissions'
+import { hapticTick, voiceHoldDecision } from '../utils/motion'
 
 const MAX_VOICE_SECONDS = 300 // matches backend voice_duration cap
 
@@ -22,6 +23,11 @@ export function VoiceRecorder({ onSend, variant = 'composer' }: { onSend: (blob:
   const streamRef=useRef<MediaStream|null>(null)
   const durationRef=useRef(0)
   const [level, setLevel]=useState(0)
+  // Phase 15 hold-to-record (composer): press and hold, slide left to
+  // arm cancel, slide up to lock hands-free, release to send. Keyboard
+  // Enter/Space and the visible stop/cancel buttons remain alternatives.
+  const [holdState, setHoldState] = useState<'idle' | 'hold' | 'cancel-armed' | 'locked'>('idle')
+  const holdRef = useRef<{ x: number; y: number; active: boolean; locked: boolean; cancelArmed: boolean } | null>(null)
   const audioCtxRef=useRef<AudioContext|null>(null)
   const rafRef=useRef<number>(0)
 
@@ -78,6 +84,12 @@ export function VoiceRecorder({ onSend, variant = 'composer' }: { onSend: (blob:
       }
       mr.start()
       setRecording(true)
+      if (variant === 'composer' && holdRef.current && !holdRef.current.active && !holdRef.current.locked) {
+        // Released while the mic prompt was open: discard, never send.
+        holdRef.current = null
+        cancel()
+        return
+      }
       setPermissionError(null)
       timerRef.current = setInterval(()=> {
         durationRef.current += 1
@@ -105,6 +117,42 @@ export function VoiceRecorder({ onSend, variant = 'composer' }: { onSend: (blob:
     clearInterval(timerRef.current)
     stopMeter()
     stopMediaStream(streamRef.current)
+  }
+
+  const holdStart = (e: React.PointerEvent) => {
+    if (variant !== 'composer' || recording) return
+    holdRef.current = { x: e.clientX, y: e.clientY, active: true, locked: false, cancelArmed: false }
+    setHoldState('hold')
+    hapticTick(10)
+    void start()
+  }
+  const holdMove = (e: React.PointerEvent) => {
+    const h = holdRef.current
+    if (!h?.active || h.locked) return
+    const decision = voiceHoldDecision(e.clientX - h.x, e.clientY - h.y)
+    if (decision === 'lock') {
+      h.locked = true
+      setHoldState('locked')
+      hapticTick(14)
+    } else {
+      h.cancelArmed = decision === 'cancel-armed'
+      setHoldState(h.cancelArmed ? 'cancel-armed' : 'hold')
+    }
+  }
+  const holdEnd = () => {
+    const h = holdRef.current
+    if (!h?.active) return
+    h.active = false
+    if (!recording && !h.locked) {
+      // Mic prompt still open; start() discards on completion.
+      setHoldState('idle')
+      return
+    }
+    holdRef.current = null
+    if (h.locked) return // hands-free: visible stop/cancel buttons finish
+    setHoldState('idle')
+    if (h.cancelArmed || durationRef.current < 1) cancel()
+    else stop()
   }
 
   const fmt=(s:number)=> `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`
@@ -151,13 +199,34 @@ export function VoiceRecorder({ onSend, variant = 'composer' }: { onSend: (blob:
   return (
     <div className="flex items-center gap-2">
       {!recording ? (
-        <button onClick={start} className="composer-action-btn" title="Record voice message (microphone only)" aria-label="Record voice message">
+        <button
+          onPointerDown={holdStart}
+          onPointerMove={holdMove}
+          onPointerUp={holdEnd}
+          onPointerCancel={holdEnd}
+          onClick={(e) => { if (e.detail === 0) void start() }}
+          className="composer-action-btn"
+          title="Hold to record voice message (microphone only). Slide left to cancel, up to lock."
+          aria-label="Record voice message. Hold to record, slide left to cancel, slide up to lock."
+          style={{ touchAction: 'none' }}
+        >
           <Mic className="w-5 h-5" />
         </button>
       ) : (
-        <div className="flex items-center gap-2 px-3 py-2 rounded-full" style={{ background: 'rgba(239, 68, 68, 0.12)', border: '1px solid rgba(239, 68, 68, 0.2)' }}>
+        <div
+          className="flex items-center gap-2 px-3 py-2 rounded-full"
+          style={{ background: holdState === 'cancel-armed' ? 'rgba(239,68,68,0.28)' : 'rgba(239, 68, 68, 0.12)', border: '1px solid rgba(239, 68, 68, 0.2)', touchAction: 'none' }}
+          onPointerMove={holdMove}
+          onPointerUp={holdEnd}
+          onPointerCancel={holdEnd}
+          role="status"
+          aria-label={holdState === 'cancel-armed' ? 'Release to cancel recording' : holdState === 'locked' ? 'Recording locked hands-free' : 'Recording. Slide left to cancel, up to lock, release to send.'}
+        >
           <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse"/>
           <span className="text-xs font-mono" style={{ color: 'var(--error)' }}>{fmt(duration)}</span>
+          <span className="text-[11px] hidden min-[420px]:inline" style={{ color: 'var(--error)' }}>
+            {holdState === 'cancel-armed' ? 'Release to cancel' : holdState === 'locked' ? 'Locked' : '‹ cancel · lock ↑'}
+          </span>
           <button onClick={cancel} className="w-8 h-8 flex items-center justify-center rounded-full active:bg-white/10" aria-label="Cancel recording">
             <Trash2 className="w-4 h-4 text-red-500"/>
           </button>

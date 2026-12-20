@@ -73,6 +73,8 @@ export interface UserSettings {
   reduce_motion: boolean
   reduce_transparency: boolean
   larger_text: boolean
+  // Phase 15 motion intensity (device-only): calm / standard / expressive
+  motion_intensity: 'calm' | 'standard' | 'expressive'
 }
 
 const defaults: UserSettings = {
@@ -103,6 +105,7 @@ const defaults: UserSettings = {
   reduce_motion: false,
   reduce_transparency: false,
   larger_text: false,
+  motion_intensity: 'standard',
 }
 
 /** Keys with a backend column (sent to PATCH /api/settings). */
@@ -250,11 +253,14 @@ export function applyAccessibilityPrefs(prefs: {
   reduce_motion: boolean
   reduce_transparency: boolean
   larger_text: boolean
+  // Phase 15 motion intensity (device-only): calm / standard / expressive
+  motion_intensity: 'calm' | 'standard' | 'expressive'
 }) {
   const root = document.documentElement
   root.dataset.reduceMotion = String(!!prefs.reduce_motion)
   root.dataset.reduceTransparency = String(!!prefs.reduce_transparency)
   root.dataset.largerText = String(!!prefs.larger_text)
+  root.dataset.motionIntensity = prefs.motion_intensity || 'standard'
 }
 
 /** Per-conversation accent overrides: { [convId]: accentId }. Absent =
@@ -360,7 +366,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     }
     if (patch.theme) applyTheme(patch.theme)
     if (patch.accent_color) applyAccent(patch.accent_color)
-    if ('reduce_motion' in patch || 'reduce_transparency' in patch || 'larger_text' in patch) applyAccessibilityPrefs(get())
+    if ('reduce_motion' in patch || 'reduce_transparency' in patch || 'larger_text' in patch || 'motion_intensity' in patch) applyAccessibilityPrefs(get())
     if (patch.desktop_notifications !== undefined) {
       applyDesktopPref(patch.desktop_notifications)
     }

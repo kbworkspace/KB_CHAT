@@ -3,9 +3,8 @@ import { formatLastSeen, initials } from '../utils/format'
 import { Users, ArrowLeft, Phone, Video, Search, Sparkles, MoreVertical, Bot, Palette, Settings, BarChart3, CalendarDays, Pin, Clock3, Lightbulb, Info, Image, Lock, Unlock, Dices, Languages } from 'lucide-react'
 import { useLockStore } from '../store/lock'
 import { useDisplayTitle } from '../utils/nicknames'
-import { useState } from 'react'
-import { useEscapeKey } from '../hooks/useDismiss'
-import { handleMenuKeyDown } from '../utils/menuKeyboard'
+import { useRef, useState } from 'react'
+import { AnchoredMenu } from './AnchoredMenu'
 
 export type ExtrasKey = 'polls' | 'events' | 'pinned' | 'schedule' | 'insights' | 'export' | 'wallpaper' | 'lock' | 'timer' | 'archive' | 'draw' | 'autoreply' | 'autotranslate'
 
@@ -43,8 +42,9 @@ export function ChatHeader({
   autoTranslateOn?: boolean
 }) {
   const [showMenu, setShowMenu] = useState(false)
+  const [menuFromKeyboard, setMenuFromKeyboard] = useState(false)
+  const menuBtnRef = useRef<HTMLButtonElement | null>(null)
   const close = () => setShowMenu(false)
-  useEscapeKey(close, showMenu)
   const fire = (fn?: () => void) => () => { close(); fn?.() }
 
   const menuItems: { label: string; icon: any; run?: () => void; danger?: boolean }[] = [
@@ -129,14 +129,27 @@ export function ChatHeader({
           </button>
         )}
         <div className="relative">
-          <button onClick={() => setShowMenu(v => !v)} className="btn-icon" aria-label="More options" title="More options" aria-haspopup="menu" aria-expanded={showMenu}>
+          <button
+            ref={menuBtnRef}
+            onClick={(e) => { setMenuFromKeyboard(e.detail === 0); setShowMenu(v => !v) }}
+            className="btn-icon"
+            aria-label="More options"
+            title="More options"
+            aria-haspopup="menu"
+            aria-expanded={showMenu}
+          >
             <MoreVertical className="w-[18px] h-[18px]" />
           </button>
-          {showMenu && (
-            <>
-              <div className="fixed inset-0 z-10" onClick={close} />
-              <div className="absolute right-0 top-full mt-2 w-52 rounded-xl kryzen-dropdown-glass kryzen-menu-popover py-1 z-20 text-sm overflow-y-auto" role="menu" onKeyDown={handleMenuKeyDown}>
-                {menuItems.map(({ label, icon: Icon, run }) => (
+          <AnchoredMenu
+            open={showMenu}
+            anchorRef={menuBtnRef}
+            onClose={close}
+            ariaLabel="Conversation options"
+            menuWidth={208}
+            preferredHeight={640}
+            autoFocusFirst={menuFromKeyboard}
+          >
+            {menuItems.map(({ label, icon: Icon, run }) => (
                   <button key={label} role="menuitem" onClick={fire(run)} className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2.5 min-h-[44px]">
                     <Icon className="w-4 h-4 text-primary" />
                     {label}
@@ -158,9 +171,7 @@ export function ChatHeader({
                     </button>
                   </>
                 )}
-              </div>
-            </>
-          )}
+          </AnchoredMenu>
         </div>
       </div>
     </header>

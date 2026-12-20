@@ -181,7 +181,7 @@ describe('ChatPage dismissal order', () => {
     renderPage()
     await act(async () => {})
     click(host.querySelector('button[aria-label="More options"]')!)
-    const item = Array.from(host.querySelectorAll('button')).find(
+    const item = Array.from(document.querySelectorAll('button')).find(
       (b) => b.getAttribute('role') === 'menuitem' && (b.textContent || '').includes('Saved messages'),
     )!
     expect(item).not.toBeUndefined()

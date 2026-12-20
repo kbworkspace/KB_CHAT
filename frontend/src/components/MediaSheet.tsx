@@ -3,6 +3,7 @@ import { Smile, Sticker, Palette, X } from 'lucide-react'
 import type { EmojiClickData, Theme as EmojiTheme } from 'emoji-picker-react'
 import StickerPicker from './StickerPicker'
 import { GifPicker } from './GifPicker'
+import { swipeTabHandlers } from '../utils/motion'
 
 export type MediaTab = 'emoji' | 'gif' | 'sticker' | 'meme'
 
@@ -55,7 +56,7 @@ export function MediaSheet({
     <div className="composer-picker" data-testid="media-sheet">
       <div className="rounded-2xl border bg-card shadow-xl overflow-hidden">
         {/* Tab bar */}
-        <div className="flex items-center gap-1 px-2 pt-2" role="tablist" aria-label="Media options">
+        <div className="flex items-center gap-1 px-2 pt-2" role="tablist" aria-label="Media options" {...swipeTabHandlers(tabs.findIndex((t) => t.id === tab), tabs.length, (i) => onTab(tabs[i].id))}>
           {tabs.map(t => (
             <button
               key={t.id}

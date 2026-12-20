@@ -1,4 +1,5 @@
-import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { forwardRef, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { edgeSwipeBackDecision, hapticTick } from '../utils/motion'
 import { ArrowLeft, X } from 'lucide-react'
 
 /**
@@ -72,8 +73,28 @@ export function PanelHeader({
   className?: string
 }) {
   const Heading = heading
+  const edgeStart = useRef<{ x: number; y: number; t: number } | null>(null)
   return (
-    <header className={`panel-header ${className}`.trim()}>
+    <header
+      className={`panel-header ${className}`.trim()}
+      onPointerDown={(e) => {
+        const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
+        edgeStart.current = { x: e.clientX - rect.left, y: e.clientY, t: performance.now() }
+      }}
+      onPointerUp={(e) => {
+        const start = edgeStart.current
+        edgeStart.current = null
+        if (!start) return
+        const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
+        const dx = e.clientX - rect.left - start.x
+        if (edgeSwipeBackDecision(start.x, dx, e.clientY - start.y, performance.now() - start.t)) {
+          hapticTick(8)
+          // Same action as the visible Back/Close button.
+          ;(e.currentTarget as HTMLElement).querySelector<HTMLButtonElement>('.panel-nav-btn')?.click()
+        }
+      }}
+      onPointerCancel={() => { edgeStart.current = null }}
+    >
       {leading}
       <div className="panel-header-text">
         <Heading id={titleId} className="panel-header-title">{title}</Heading>

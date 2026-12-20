@@ -870,7 +870,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
           <button
             onClick={handleSend}
             disabled={uploading || sending}
-            className="composer-send-btn"
+            className="composer-send-btn send-morph"
 
             aria-label="Send message"
             title="Send message"

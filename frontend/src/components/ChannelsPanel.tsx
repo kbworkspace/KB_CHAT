@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { handleMenuKeyDown } from '../utils/menuKeyboard'
+import { swipeTabHandlers } from '../utils/motion'
+import { LongPressable } from './LongPressable'
 import type { CSSProperties } from 'react'
 import {
   BarChart3,
@@ -200,7 +202,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
 
   const restoreFocus = (opener: HTMLElement | null) => {
     requestAnimationFrame(() => {
-      if (opener?.isConnected) opener.focus({ preventScroll: true })
+      if (opener?.isConnected) opener.focus({ preventScroll: true, focusVisible: true } as FocusOptions)
     })
   }
 
@@ -597,7 +599,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
   const avatar = (c: Channel, size: 'sm' | 'md' | 'lg') => (
     <span
       className={`channels-avatar channels-avatar-${size}`}
-      style={{ background: swatchColor(c.avatar_theme, c.id) } as CSSProperties}
+      style={{ background: swatchColor(c.avatar_theme, c.id), ...(size !== 'sm' ? { viewTransitionName: `channel-avatar-${c.id}` } : {}) } as CSSProperties}
       aria-hidden="true"
     >
       {c.avatar_url ? <img src={c.avatar_url} alt="" /> : (c.icon || c.name[0] || '?')}
@@ -626,6 +628,11 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
     const canOpen = c.is_owner || c.followed
     return (
       <li key={c.id}>
+        <LongPressable
+          onLongPress={() => { if (canOpen) { open(c); requestAnimationFrame(() => setMenuOpen(true)) } }}
+          onSwipeRight={() => { if (!canOpen) void follow(c); else open(c) }}
+          onSwipeLeft={() => { if (c.followed && !c.is_owner) toggleMute(c.id) }}
+        >
         <article className="channels-card">
           {canOpen ? (
             <button
@@ -665,6 +672,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
             </>
           )}
         </article>
+        </LongPressable>
       </li>
     )
   }
@@ -1084,6 +1092,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
             className="channels-segmented channels-detail-tabs"
             role="tablist"
             aria-label="Channel sections"
+            {...swipeTabHandlers(DETAIL_TABS.findIndex((t) => t.id === detailTab), DETAIL_TABS.length, (i) => setDetailTab(DETAIL_TABS[i].id))}
             onKeyDown={(e) => {
               const i = DETAIL_TABS.findIndex((t) => t.id === detailTab)
               let next: number | null = null
@@ -1327,7 +1336,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
             <SlidersHorizontal aria-hidden="true" />
           </button>
         </div>
-        <div className="channels-segmented" role="group" aria-label="Channel views">
+        <div className="channels-segmented" role="group" aria-label="Channel views" {...swipeTabHandlers(TABS.findIndex((t) => t.id === tab), TABS.length, (i) => setTab(TABS[i].id))}>
           {TABS.map((t) => (
             <button
               key={t.id}

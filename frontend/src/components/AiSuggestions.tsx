@@ -25,7 +25,8 @@ export function AiSuggestions({
             type="button"
             disabled={disabled}
             onClick={() => onSelect(q)}
-            className="ai-suggestion"
+            className="ai-suggestion phase15-row-enter"
+            style={{ animationDelay: `${Math.min(i, 7) * 24}ms` }}
           >
             <span className="ai-suggestion-icon" aria-hidden>
               <Icon className="w-4 h-4" />

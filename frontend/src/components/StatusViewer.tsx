@@ -35,6 +35,11 @@ export function StatusViewer({ statuses, startIndex, onClose }: {
   const dialogRef = useRef<HTMLDivElement>(null)
   const swipeRef = useRef<{ x: number; y: number; t: number } | null>(null)
   const swipeConsumed = useRef(false)
+  // Phase 15 hold-to-pause: press and hold pauses while held, release
+  // resumes (tap still toggles, Pause button/Space remain alternatives).
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const holding = useRef(false)
+  const wasPaused = useRef(false)
   const cur = statuses[idx]
   useFocusTrap(dialogRef, !!cur, 'container')
 
@@ -43,6 +48,26 @@ export function StatusViewer({ statuses, startIndex, onClose }: {
     else onClose()
   }, [idx, statuses.length, onClose])
   const goPrev = useCallback(() => setIdx((i) => Math.max(0, i - 1)), [])
+  // Phase 15 person swipe: jump to the next/previous person's first
+  // status when the queue spans people; otherwise step one status.
+  const goNextPerson = useCallback(() => {
+    const curUser = statuses[idx]?.user_id
+    const next = statuses.findIndex((st, i) => i > idx && st.user_id !== curUser)
+    if (next >= 0) setIdx(next)
+    else goNext()
+  }, [idx, statuses, goNext])
+  const goPrevPerson = useCallback(() => {
+    const curUser = statuses[idx]?.user_id
+    let prev = -1
+    for (let i = idx - 1; i >= 0; i--) {
+      if (statuses[i].user_id !== curUser) { prev = i; break }
+    }
+    if (prev < 0) { goPrev(); return }
+    const prevUser = statuses[prev].user_id
+    let first = prev
+    while (first > 0 && statuses[first - 1].user_id === prevUser) first--
+    setIdx(first)
+  }, [idx, statuses, goPrev])
 
   // Reset per-status state when moving.
   useEffect(() => {
@@ -194,21 +219,37 @@ export function StatusViewer({ statuses, startIndex, onClose }: {
 
         <div
           className={`status-stage ${isText ? resolveStatusBackground(cur.background) : ''}`}
-          onPointerDown={(e) => { swipeRef.current = { x: e.clientX, y: e.clientY, t: performance.now() }; swipeConsumed.current = false }}
+          onPointerDown={(e) => {
+            swipeRef.current = { x: e.clientX, y: e.clientY, t: performance.now() }
+            swipeConsumed.current = false
+            wasPaused.current = paused
+            if (holdTimer.current) clearTimeout(holdTimer.current)
+            holdTimer.current = setTimeout(() => { holding.current = true; setPaused(true) }, 220)
+          }}
           onPointerUp={(e) => {
+            if (holdTimer.current) { clearTimeout(holdTimer.current); holdTimer.current = null }
+            if (holding.current) {
+              holding.current = false
+              swipeConsumed.current = true
+              setPaused(wasPaused.current)
+            }
             const start = swipeRef.current
             swipeRef.current = null
             if (!start) return
             const dx = e.clientX - start.x
             const dy = e.clientY - start.y
             const page = pageSwipeDecision(dx, dy, performance.now() - start.t)
-            if (page === 'next') { swipeConsumed.current = true; goNext() }
-            else if (page === 'prev') { swipeConsumed.current = true; goPrev() }
+            if (page === 'next') { swipeConsumed.current = true; goNextPerson() }
+            else if (page === 'prev') { swipeConsumed.current = true; goPrevPerson() }
             else if (dy > 90 && Math.abs(dy) > Math.abs(dx) * 1.4) { swipeConsumed.current = true; onClose() }
           }}
-          onPointerCancel={() => { swipeRef.current = null }}
+          onPointerCancel={() => {
+            if (holdTimer.current) { clearTimeout(holdTimer.current); holdTimer.current = null }
+            if (holding.current) { holding.current = false; setPaused(wasPaused.current) }
+            swipeRef.current = null
+          }}
           onClick={() => { if (!swipeConsumed.current) setPaused((p) => !p); swipeConsumed.current = false }}
-          title={paused ? 'Tap to play, swipe for next or previous, swipe down to close' : 'Tap to pause, swipe for next or previous, swipe down to close'}
+          title={paused ? 'Tap to play, hold to pause, swipe for next or previous person, swipe down to close' : 'Tap to pause, hold to pause, swipe for next or previous person, swipe down to close'}
         >
           {isText ? (
             <p className={`status-stage-text ${statusTextClass(cur.content)}`}>{cur.content}</p>

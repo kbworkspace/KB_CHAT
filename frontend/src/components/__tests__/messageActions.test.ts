@@ -286,7 +286,7 @@ describe('MessageBubble action scoping', () => {
     expect(host.querySelector('button[aria-label="React to message"]')).not.toBeNull()
   })
 
-  it('double-tap opens reactions instead of the sheet', () => {
+  it('double-tap hearts instead of opening the sheet (Phase 15)', () => {
     vi.useFakeTimers()
     try {
       const onMobileMore = vi.fn()
@@ -301,8 +301,7 @@ describe('MessageBubble action scoping', () => {
         vi.advanceTimersByTime(500)
       })
       expect(onMobileMore).not.toHaveBeenCalled()
-      // Picker floats in a body portal (escapes bubble clipping).
-      expect(document.querySelector('[aria-label="Choose a reaction"]')).not.toBeNull()
+      expect(onReact).toHaveBeenCalledWith(1, '❤️')
     } finally {
       vi.useRealTimers()
     }

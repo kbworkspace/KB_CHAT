@@ -6,6 +6,7 @@ import { useSettingsStore, getAccentVars, getConvAccent, setConvAccent } from '.
 import { useLockStore } from '../store/lock'
 import { ACCENTS } from './settings/shared'
 import { useToastStore } from '../store/toast'
+import { hapticTick, pinchFontStep } from '../utils/motion'
 import { MessageBubble } from './MessageBubble'
 import { MessageComposer } from './MessageComposer'
 import { ChatHeader } from './ChatHeader'
@@ -324,8 +325,12 @@ export function ChatView({
     setShowNewIndicator(false); setIsAtBottom(true)
   }
 
+  const [scrollProgress, setScrollProgress] = useState(0)
+  const pinchRef = useRef<{ dist: number; done: boolean } | null>(null)
   const handleMessageScroll = () => {
     const el = listRef.current; if (!el) return
+    const max = el.scrollHeight - el.clientHeight
+    setScrollProgress(max > 0 ? Math.min(1, el.scrollTop / max) : 1)
     const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 100
     setIsAtBottom(atBottom)
     if (atBottom) setShowNewIndicator(false)
@@ -1040,7 +1045,33 @@ export function ChatView({
           </div>
         )}
 
-        <div className={`message-list flex-1 overflow-y-auto relative min-h-0 isolate z-0 ${convWallpaperView(currentConversationId, (settings as any)?.chat_wallpaper).className}`} ref={listRef} onScroll={handleMessageScroll} style={Object.assign({}, convWallpaperView(currentConversationId, (settings as any)?.chat_wallpaper).style, convAccent ? getAccentVars(convAccent) : null)} data-fontsize={settings.chat_font_size} data-density={settings.message_density} data-bubble={settings.bubble_style}>
+        <div className="phase15-scroll-progress" aria-hidden="true"><span style={{ transform: `scaleX(${scrollProgress})` }} /></div>
+        <div className={`message-list flex-1 overflow-y-auto relative min-h-0 isolate z-0 ${convWallpaperView(currentConversationId, (settings as any)?.chat_wallpaper).className}`} ref={listRef} onScroll={handleMessageScroll} style={Object.assign({}, convWallpaperView(currentConversationId, (settings as any)?.chat_wallpaper).style, convAccent ? getAccentVars(convAccent) : null)} data-fontsize={settings.chat_font_size} data-density={settings.message_density} data-bubble={settings.bubble_style}
+          onTouchStart={(e) => {
+            if (e.touches.length === 2) {
+              const [a, b] = [e.touches[0], e.touches[1]]
+              pinchRef.current = { dist: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), done: false }
+            }
+          }}
+          onTouchMove={(e) => {
+            const pinch = pinchRef.current
+            if (!pinch || pinch.done || e.touches.length !== 2) return
+            const [a, b] = [e.touches[0], e.touches[1]]
+            const dist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
+            const step = pinchFontStep(dist / Math.max(1, pinch.dist))
+            if (step !== 0) {
+              pinch.done = true
+              const sizes = ['small', 'medium', 'large'] as const
+              const next = sizes[Math.min(2, Math.max(0, sizes.indexOf(settings.chat_font_size) + step))]
+              if (next !== settings.chat_font_size) {
+                void settings.update({ chat_font_size: next })
+                hapticTick(10)
+                useToastStore.getState().push(`Message text: ${next}`, 'success')
+              }
+            }
+          }}
+          onTouchEnd={() => { pinchRef.current = null }}
+        >
           {isCurrentLoading && (
             <div className="sticky top-0 z-10 flex justify-center py-2">
               <span className="text-xs px-3 py-1 rounded-full glass animate-pulse">Loading older...</span>

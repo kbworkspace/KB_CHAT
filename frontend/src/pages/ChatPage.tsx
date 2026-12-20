@@ -859,7 +859,7 @@ export default function ChatPage() {
         <GroupCallModal />
 
         {/* Mobile action sheet (own game cards: Delete only; media slim; text full) */}
-        <BottomSheet open={mobileActionSheet.open} onClose={() => setMobileActionSheet({ open: false })} title="Message Actions">
+        <BottomSheet open={mobileActionSheet.open} onClose={() => setMobileActionSheet({ open: false })} title="Message Actions" snapPoints>
           {mobileActionSheet.msg && (
             <>
               {isGameCardMsg(mobileActionSheet.msg) ? (

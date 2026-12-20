@@ -754,7 +754,7 @@ export function WhatsAppSettings({
     notifications: 'alerts sound tone vibration desktop previews do not disturb permission',
     storage: 'data network download upload quality clear local cache size delete erase wipe',
     parental: 'family safety children app lock',
-    accessibility: 'contrast text size spacing animation large reduce motion transparency gestures haptics vibration',
+    accessibility: 'contrast text size spacing animation large reduce motion transparency gestures haptics vibration motion intensity calm expressive shortcuts keyboard tutorial guide pinch swipe',
     language: 'language english hindi tamil',
     help: 'feedback support contact terms policy version debug',
     invite: 'invite friend share link contacts',
@@ -1166,9 +1166,41 @@ export function WhatsAppSettings({
             ]}
           />
           <ToggleRow k="reduce_motion" label="Reduce motion" desc="Calmer animation on this device. Your system setting is always respected too." />
+          <SelectRow
+            k="motion_intensity"
+            label="Motion intensity"
+            desc="Calm is subtle, Expressive adds stagger, pops and parallax on this device"
+            options={[
+              { id: 'calm', label: 'Calm' },
+              { id: 'standard', label: 'Standard' },
+              { id: 'expressive', label: 'Expressive' },
+            ]}
+          />
+          <ToggleRow k="vibrate_enabled" label="Haptics" desc="Short buzz when a gesture completes (mobile)" />
           <ToggleRow k="reduce_transparency" label="Reduce transparency" desc="Solid panels instead of blurred glass on this device" />
           <ToggleRow k="larger_text" label="Larger text" desc="Bigger interface text on this device" />
-          <p className="text-xs text-muted-foreground">Gestures always have a button alternative: swipe a message to reply or use its actions menu; long-press opens the same menu as the visible button; drag a sheet down or tap Close. A dedicated high-contrast mode isn&apos;t here yet — system contrast and forced-colours settings are respected.</p>
+          <div className="text-xs text-muted-foreground space-y-1.5">
+            <p className="font-semibold text-foreground">Gesture guide</p>
+            <p>Gestures always have a button alternative with the same action:</p>
+            <ul className="list-disc pl-4 space-y-1">
+              <li>Swipe a chat right for Pin/Mute, left for Archive — or use its ⋯ menu. Undo appears after each action.</li>
+              <li>Pull the chat list down to refresh — or Sidebar ⋮ → Refresh chats.</li>
+              <li>Swipe a message right to reply, left for reactions; double-tap hearts it.</li>
+              <li>Long-press chats, messages, channels, communities, calls and status for quick actions.</li>
+              <li>Hold the mic to record: slide left to cancel, slide up to lock hands-free.</li>
+              <li>Hold a status to pause; swipe for the next person. Pinch photos to zoom, drag to pan.</li>
+              <li>Swipe the bottom bar or any tab strip to switch sections; swipe a panel header right to go back.</li>
+              <li>Pinch in a chat to change message text size. Swipe a notification away to dismiss it.</li>
+            </ul>
+            <p className="font-semibold text-foreground pt-1">Keyboard shortcuts</p>
+            <ul className="list-disc pl-4 space-y-1">
+              <li>Ctrl/⌘ K — command palette (jump to any section or action)</li>
+              <li>Esc — close the topmost menu, sheet or panel</li>
+              <li>Arrow keys / Home / End — move inside menus and tabs</li>
+              <li>Enter — send (Shift+Enter for a new line)</li>
+            </ul>
+            <p>A dedicated high-contrast mode isn&apos;t here yet — system contrast and forced-colours settings are respected.</p>
+          </div>
         </div>
       ),
     },

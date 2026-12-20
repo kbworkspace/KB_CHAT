@@ -1,15 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { useEscapeKey, useFocusTrap } from '../hooks/useDismiss'
-import { hapticTick, sheetDragDecision } from '../utils/motion'
+import { hapticTick, sheetDragDecision, sheetSnapDecision } from '../utils/motion'
 
 interface BottomSheetProps {
   open: boolean
   onClose: ()=>void
   title?: string
+  /** Phase 15 snap points: drag up expands to full, drag down collapses
+   *  to half, long/flick drag down from half dismisses. */
+  snapPoints?: boolean
   children: React.ReactNode
 }
 
-export function BottomSheet({ open, onClose, title, children }: BottomSheetProps) {
+export function BottomSheet({ open, onClose, title, snapPoints, children }: BottomSheetProps) {
+  const [snap, setSnap] = useState<'half' | 'full'>('half')
   const sheetRef = useRef<HTMLDivElement>(null)
   const gesture = useRef<{ y: number; t: number; id: number } | null>(null)
   const [dragY, setDragY] = useState(0)
@@ -23,6 +27,7 @@ export function BottomSheet({ open, onClose, title, children }: BottomSheetProps
       document.body.classList.add('modal-open')
     } else {
       document.body.classList.remove('modal-open')
+      setSnap('half')
       setDragY(0)
       setDragging(false)
       gesture.current = null
@@ -54,9 +59,17 @@ export function BottomSheet({ open, onClose, title, children }: BottomSheetProps
     gesture.current = null
     setDragging(false)
     if (!g || e.pointerId !== g.id) { setDragY(0); return }
-    const decision = sheetDragDecision(e.clientY - g.y, performance.now() - g.t)
+    const dy = e.clientY - g.y
+    const dt = performance.now() - g.t
     setDragY(0)
-    if (!cancelled && decision.commit) {
+    if (cancelled) return
+    if (snapPoints) {
+      const next = sheetSnapDecision(dy, dt, snap)
+      if (next === 'close') { hapticTick(); onClose() }
+      else if (next !== snap) { hapticTick(8); setSnap(next) }
+      return
+    }
+    if (sheetDragDecision(dy, dt).commit) {
       hapticTick()
       onClose()
     }
@@ -91,7 +104,7 @@ export function BottomSheet({ open, onClose, title, children }: BottomSheetProps
         ref={sheetRef}
         tabIndex={-1}
         aria-hidden={!open}
-        className={`bottom-sheet ${open ? 'open' : ''} ${dragging ? 'dragging' : ''}`}
+        className={`bottom-sheet ${open ? 'open' : ''} ${dragging ? 'dragging' : ''} ${snapPoints ? `snap-${snap}` : ''}`}
         style={open && dragY !== 0 ? { transform: `translateY(${dragY}px)` } : undefined}
         role="dialog"
         aria-modal="true"

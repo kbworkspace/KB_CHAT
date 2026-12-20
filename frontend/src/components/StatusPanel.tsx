@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { VoiceRecorder } from './VoiceRecorder'
 import { PanelHeader, CloseButton } from './PanelHeader'
+import { LongPressable } from './LongPressable'
 import { useAuthStore } from '../store/auth'
 import { useToastStore } from '../store/toast'
 
@@ -138,6 +139,7 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
 
   const renderGroup = (g: StatusGroup, isFresh: boolean) => (
     <li key={g.userId}>
+      <LongPressable onLongPress={() => openGroup(g)} onSwipeRight={() => openGroup(g)}>
       <button
         onClick={() => openGroup(g)}
         className="status-person"
@@ -161,6 +163,7 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
             : <span className={resolveStatusBackground(g.statuses[0]?.background)}>{statusTitle(g.statuses[0] || {} as StatusLike).slice(0, 1)}</span>}
         </span>
       </button>
+      </LongPressable>
     </li>
   )
 

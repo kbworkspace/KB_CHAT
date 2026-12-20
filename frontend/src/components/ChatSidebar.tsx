@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { handleMenuKeyDown } from '../utils/menuKeyboard'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { AnchoredMenu } from './AnchoredMenu'
 import { useAuthStore } from '../store/auth'
 import { useChatStore } from '../store/chat'
 import { ConversationList } from './ConversationList'
@@ -11,7 +11,7 @@ import { MemoriesPanel } from './MemoriesPanel'
 import { CatchUpPanel } from './CatchUpPanel'
 import { PredictionsPanel } from './PredictionsPanel'
 import { convApi } from '../services/api'
-import { Plus, Search, Settings, UserPlus, Users, Trophy, MoreVertical, Bell, Bookmark, Star, Lock, Megaphone } from 'lucide-react'
+import { Plus, Search, Settings, UserPlus, Users, Trophy, MoreVertical, Bell, Bookmark, Star, Lock, Megaphone, RotateCw } from 'lucide-react'
 import { useLockStore } from '../store/lock'
 
 type SidebarTab = 'chats' | 'groups' | 'calls' | 'contacts' | 'saved'
@@ -71,6 +71,8 @@ export function ChatSidebar({
   const [groupTitle, setGroupTitle] = useState('')
   const [groupMembers, setGroupMembers] = useState<any[]>([])
   const [showMenu, setShowMenu] = useState(false)
+  const [menuFromKeyboard, setMenuFromKeyboard] = useState(false)
+  const menuBtnRef = useRef<HTMLButtonElement | null>(null)
   const lockEnabled = useLockStore((s) => s.enabled)
   const lockNow = useLockStore((s) => s.lock)
   const closeMenu = () => setShowMenu(false)
@@ -191,7 +193,8 @@ export function ChatSidebar({
         )}
         <div className="relative">
           <button
-            onClick={() => setShowMenu(v => !v)}
+            ref={menuBtnRef}
+            onClick={(e) => { setMenuFromKeyboard(e.detail === 0); setShowMenu(v => !v) }}
             className="btn-icon"
             aria-label="More options"
             aria-haspopup="menu"
@@ -199,11 +202,16 @@ export function ChatSidebar({
           >
             <MoreVertical className="w-5 h-5" />
           </button>
-          {showMenu && (
-            <>
-              <div className="fixed inset-0 z-10" onClick={closeMenu} />
-              <div className="absolute right-0 top-full mt-2 w-52 rounded-xl kryzen-dropdown-glass kryzen-menu-popover py-1 z-20 text-sm overflow-y-auto" role="menu" onKeyDown={handleMenuKeyDown}>
-                <button role="menuitem" onClick={menuFire(() => setShowNewGroup(true))} className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2.5 min-h-[44px]">
+          <AnchoredMenu
+            open={showMenu}
+            anchorRef={menuBtnRef}
+            onClose={closeMenu}
+            ariaLabel="Sidebar options"
+            menuWidth={208}
+            preferredHeight={420}
+            autoFocusFirst={menuFromKeyboard}
+          >
+            <button role="menuitem" onClick={menuFire(() => setShowNewGroup(true))} className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2.5 min-h-[44px]">
                   <Users className="w-4 h-4 text-primary" />
                   New group
                 </button>
@@ -235,15 +243,17 @@ export function ChatSidebar({
                   <Megaphone className="w-4 h-4 text-primary" />
                   Broadcast lists
                 </button>
+                <button role="menuitem" onClick={menuFire(() => fetchConversations())} className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2.5 min-h-[44px]">
+                  <RotateCw className="w-4 h-4 text-primary" />
+                  Refresh chats
+                </button>
                 {lockEnabled && (
                   <button role="menuitem" onClick={menuFire(lockNow)} className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2.5 min-h-[44px]">
                     <Lock className="w-4 h-4 text-primary" />
                     Lock now
                   </button>
                 )}
-              </div>
-            </>
-          )}
+          </AnchoredMenu>
         </div>
         <button
           onClick={onProfile}
@@ -379,6 +389,7 @@ export function ChatSidebar({
                 conversations={filteredByTab}
                 activeId={currentConversationId}
                 onChanged={() => fetchConversations()}
+                onRefresh={() => fetchConversations()}
                 onSelect={(id: number) => handleSelect(id)}
                 search={search}
                 onSearch={setSearch}

@@ -1,4 +1,5 @@
 import { MessageSquare, Radio, Phone, Network, Megaphone, Sparkles } from 'lucide-react'
+import { swipeTabHandlers } from '../utils/motion'
 
 export type NavTab = 'chats' | 'status' | 'calls' | 'communities' | 'channels' | 'ai'
 
@@ -27,8 +28,12 @@ function badgeFor(tab: NavTab, unreadCounts?: Record<string, number>) {
 }
 
 export function MobileNav({ active, onTabChange, unreadCounts }: NavProps) {
+  const activeIndex = Math.max(0, NAV_TABS.findIndex((t) => t.id === active))
+  // Phase 15: swipe the bar left/right to move between sections.
+  // Tapping a tab remains the primary control; swipe never wraps.
+  const swipe = swipeTabHandlers(activeIndex, NAV_TABS.length, (i) => onTabChange(NAV_TABS[i].id))
   return (
-    <nav className="bottom-nav" aria-label="Main navigation">
+    <nav className="bottom-nav" aria-label="Main navigation" {...swipe}>
       <div className="flex items-stretch" style={{ height: 'var(--bottom-nav-height)' }}>
         {NAV_TABS.map(tab => {
           const Icon = tab.icon
@@ -49,7 +54,7 @@ export function MobileNav({ active, onTabChange, unreadCounts }: NavProps) {
               <Icon className="bottom-nav-icon" aria-hidden="true" />
               <span>{tab.label}</span>
               {badge && (
-                <span className="bottom-nav-badge" aria-hidden="true">
+                <span key={badge} className="bottom-nav-badge phase15-badge-pop" aria-hidden="true">
                   {badge > 99 ? '99+' : badge}
                 </span>
               )}
@@ -87,7 +92,7 @@ export function DesktopNav({ active, onTabChange, unreadCounts }: NavProps) {
               <Icon className="desktop-nav-icon" aria-hidden="true" />
               <span className="desktop-nav-label">{tab.label}</span>
               {badge && (
-                <span className="desktop-nav-badge" aria-hidden="true">
+                <span key={badge} className="desktop-nav-badge phase15-badge-pop" aria-hidden="true">
                   {badge > 99 ? '99+' : badge}
                 </span>
               )}

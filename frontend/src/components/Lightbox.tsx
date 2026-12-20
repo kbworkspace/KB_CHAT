@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { X, ZoomIn, ZoomOut, Download, ChevronLeft, ChevronRight, Play, Pause, Volume2, Maximize } from 'lucide-react'
-import { pageSwipeDecision } from '../utils/motion'
+import { clampPan, pageSwipeDecision } from '../utils/motion'
 
 export function Lightbox({ images, startIndex, onClose }: {
   images: { url:string, name:string, type?:string }[],
@@ -9,12 +9,17 @@ export function Lightbox({ images, startIndex, onClose }: {
 }) {
   const [idx, setIdx] = useState(startIndex)
   const [zoom, setZoom] = useState(1)
+  // Phase 15 pan + focal zoom: drag pans while zoomed, double-tap zooms
+  // toward the tapped point, pinch zooms around the midpoint.
+  const [pan, setPan] = useState({ x: 0, y: 0 })
+  const [origin, setOrigin] = useState('50% 50%')
+  const panStartRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null)
   const cur = images[idx]
   const isVideo = cur ? /\.(mp4|webm|mov|avi|mkv)$/i.test(cur.name) || cur.type?.startsWith('video') : false
   const isPdf = cur ? !isVideo && (/\.pdf$/i.test(cur.name) || (cur.type || '').includes('pdf')) : false
 
   // Reset zoom when navigating; lock body scroll while the viewer is open.
-  useEffect(() => { setZoom(1) }, [idx])
+  useEffect(() => { setZoom(1); setPan({ x: 0, y: 0 }); setOrigin('50% 50%') }, [idx])
   useEffect(() => {
     const prev = document.body.style.overflow
     document.body.style.overflow = 'hidden'
@@ -57,46 +62,73 @@ export function Lightbox({ images, startIndex, onClose }: {
   const handleTouchStart = (e: React.TouchEvent) => {
     if (e.touches.length === 1) {
       swipeStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: performance.now() }
+      if (zoom > 1) panStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, panX: pan.x, panY: pan.y }
     } else {
       swipeStartRef.current = null
+      panStartRef.current = null
     }
   }
   const handleTouchMove = (e:React.TouchEvent)=>{
     if (e.touches.length===2 && !isVideo) {
       const dist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY)
+      // Focal point: pinch midpoint as transform origin.
+      const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2
+      const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2
+      setOrigin(`${(midX / window.innerWidth) * 100}% ${(midY / window.innerHeight) * 100}%`)
       if (lastDistRef.current !== null) {
         const delta = dist - lastDistRef.current
-        if (Math.abs(delta) > 10) {
-          setZoom(z=> Math.min(3, Math.max(0.5, z + delta*0.01)))
+        if (Math.abs(delta) > 4) {
+          setZoom(z=> {
+            const next = Math.min(3, Math.max(0.5, z + delta*0.01))
+            if (next <= 1) setPan({ x: 0, y: 0 })
+            return next
+          })
           lastDistRef.current = dist
         }
       } else {
         lastDistRef.current = dist
       }
+      return
+    }
+    // One-finger drag pans while zoomed (swipe navigation only at zoom 1).
+    if (e.touches.length === 1 && zoom > 1 && panStartRef.current) {
+      const p = panStartRef.current
+      setPan(clampPan(
+        { x: p.panX + (e.touches[0].clientX - p.x), y: p.panY + (e.touches[0].clientY - p.y) },
+        zoom,
+        { width: window.innerWidth, height: window.innerHeight },
+      ))
     }
   }
   const handleTouchEnd = (e: React.TouchEvent)=>{
     lastDistRef.current = null
-    // Single-finger horizontal swipe navigates between media. Vertical
-    // swipes and multi-touch (pinch) never navigate; threshold avoids
-    // accidental page turns from taps/scroll jitter.
+    panStartRef.current = null
     const s = swipeStartRef.current
     swipeStartRef.current = null
-    if (!s || e.changedTouches.length === 0 || !multi) return
+    if (!s || e.changedTouches.length === 0) return
     const dx = e.changedTouches[0].clientX - s.x
     const dy = e.changedTouches[0].clientY - s.y
-    const page = multi ? pageSwipeDecision(dx, dy, performance.now() - s.t) : null
+    // While zoomed, drags pan — they never navigate or close.
+    if (zoom > 1 && Math.hypot(dx, dy) >= 12) return
+    const page = multi && zoom <= 1 ? pageSwipeDecision(dx, dy, performance.now() - s.t) : null
     if (page) {
       setIdx(i => (i + (page === 'next' ? 1 : -1) + images.length) % images.length)
       return
     }
-    if (dy > 100 && Math.abs(dy) > Math.abs(dx) * 1.4) { handleClose(); return }
-    // Double-tap toggles zoom (buttons remain the visible alternative).
+    if (zoom <= 1 && dy > 100 && Math.abs(dy) > Math.abs(dx) * 1.4) { handleClose(); return }
+    // Double-tap focal zoom: zoom toward the tapped point, tap again to reset.
     if (!isVideo && !isPdf && Math.hypot(dx, dy) < 12) {
       const now = performance.now()
       if (now - lastTapRef.current < 320) {
         lastTapRef.current = 0
-        setZoom(z => (z > 1 ? 1 : 2))
+        if (zoom > 1) {
+          setZoom(1)
+          setPan({ x: 0, y: 0 })
+          setOrigin('50% 50%')
+        } else {
+          setOrigin(`${(e.changedTouches[0].clientX / window.innerWidth) * 100}% ${(e.changedTouches[0].clientY / window.innerHeight) * 100}%`)
+          setZoom(2)
+        }
       } else {
         lastTapRef.current = now
       }
@@ -117,7 +149,7 @@ export function Lightbox({ images, startIndex, onClose }: {
         <div className="flex items-center gap-1 shrink-0">
           {!isVideo && !isPdf && (
             <>
-              <button onClick={()=> setZoom(z=> Math.max(0.5, z-0.25))} className="p-2 hover:bg-white/10 rounded-full min-w-[44px] min-h-[44px] flex items-center justify-center" aria-label="Zoom out"><ZoomOut className="w-5 h-5"/></button>
+              <button onClick={()=> setZoom(z=> { const n = Math.max(0.5, z-0.25); if (n <= 1) setPan({ x: 0, y: 0 }); return n })} className="p-2 hover:bg-white/10 rounded-full min-w-[44px] min-h-[44px] flex items-center justify-center" aria-label="Zoom out"><ZoomOut className="w-5 h-5"/></button>
               <span className="text-xs w-10 text-center">{Math.round(zoom*100)}%</span>
               <button onClick={()=> setZoom(z=> Math.min(3, z+0.25))} className="p-2 hover:bg-white/10 rounded-full min-w-[44px] min-h-[44px] flex items-center justify-center" aria-label="Zoom in"><ZoomIn className="w-5 h-5"/></button>
             </>
@@ -133,7 +165,7 @@ export function Lightbox({ images, startIndex, onClose }: {
         ) : isPdf ? (
           <iframe src={cur.url} title={cur.name} className="w-full max-w-3xl h-[70dvh] sm:h-[78dvh] min-w-0 rounded-xl shadow-2xl bg-white" />
         ) : (
-          <img src={cur.url} alt={cur.name} style={{ transform:`scale(${zoom})` }} className="max-w-full max-h-[70dvh] sm:max-h-[78dvh] min-w-0 object-contain transition-transform select-none rounded-lg shadow-2xl" draggable={false} />
+          <img src={cur.url} alt={cur.name} title="Double-tap toggles zoom. Drag to pan while zoomed." style={{ transform:`translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transformOrigin: origin }} className="max-w-full max-h-[70dvh] sm:max-h-[78dvh] min-w-0 object-contain transition-transform select-none rounded-lg shadow-2xl" draggable={false} />
         )}
         {multi && <button onClick={()=> setIdx(i=> (i+1)%images.length)} className="absolute right-2 sm:right-4 p-2 sm:p-3 rounded-full bg-white/10 hover:bg-white/20 text-white backdrop-blur z-10 min-w-[44px] min-h-[44px] flex items-center justify-center" aria-label="Next media"><ChevronRight className="w-5 h-5 sm:w-6 sm:h-6"/></button>}
       </div>

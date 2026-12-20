@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Phone, Video, PhoneMissed, PhoneIncoming, PhoneOutgoing, X, Search, RotateCcw, Users,
+  Phone, Video, PhoneMissed, PhoneIncoming, PhoneOutgoing, X, Search, RotateCcw, Users, MessageSquare,
 } from 'lucide-react'
 import { callsApi } from '../services/api'
 import { useAuthStore } from '../store/auth'
@@ -10,6 +10,8 @@ import {
   type CallHistoryItem, type CallType, type NormalizedCall,
 } from '../utils/calls'
 import { PanelHeader, CloseButton } from './PanelHeader'
+import { swipeTabHandlers } from '../utils/motion'
+import { LongPressable } from './LongPressable'
 
 export type CallBackTarget = {
   peerId: number
@@ -39,9 +41,10 @@ function Avatar({ name, missed }: { name: string; missed?: boolean }) {
   )
 }
 
-export function CallsPanel({ onClose, onCallBack }: {
+export function CallsPanel({ onClose, onCallBack, onMessage }: {
   onClose: () => void
   onCallBack?: (target: CallBackTarget) => void
+  onMessage?: (conversationId: number) => void
 }) {
   const meId = useAuthStore((s) => s.user?.id)
   const cachedCalls = historyCache && historyCache.ownerId === meId ? historyCache.calls : null
@@ -181,6 +184,17 @@ export function CallsPanel({ onClose, onCallBack }: {
         >
           <Phone className="w-5 h-5" aria-hidden="true" />
         </button>
+        {onMessage && call.conversationId != null && (
+          <button
+            type="button"
+            className="calls-icon-btn"
+            aria-label={`Message ${call.peerName}`}
+            title={`Message ${call.peerName}`}
+            onClick={() => onMessage(call.conversationId!)}
+          >
+            <MessageSquare className="w-5 h-5" aria-hidden="true" />
+          </button>
+        )}
         <button
           type="button"
           className="calls-icon-btn"
@@ -240,7 +254,7 @@ export function CallsPanel({ onClose, onCallBack }: {
             </button>
           )}
         </label>
-        <div className="calls-segmented" role="tablist" aria-label="Call history filter">
+        <div className="calls-segmented" role="tablist" aria-label="Call history filter" {...swipeTabHandlers(filter === 'all' ? 0 : 1, 2, (i) => setFilter(i === 0 ? 'all' : 'missed'))}>
           {(['all', 'missed'] as Filter[]).map((value) => (
             <button
               key={value}
@@ -373,7 +387,13 @@ export function CallsPanel({ onClose, onCallBack }: {
               <h3 className="calls-section-label">{group.label}</h3>
               <ul className="calls-list">
                 {group.calls.map((call) => (
-                  <li key={call.id} className={`calls-row${call.missed ? ' calls-row-missed' : ''}`}>
+                  <li key={call.id}>
+                  <LongPressable
+                    className={`calls-row${call.missed ? ' calls-row-missed' : ''}`}
+                    onLongPress={() => startCall(call, call.type)}
+                    onSwipeRight={() => startCall(call, call.type)}
+                    onSwipeLeft={() => { if (onMessage && call.conversationId != null) onMessage(call.conversationId) }}
+                  >
                     <Avatar name={call.peerName} missed={call.missed} />
                     <span className="calls-row-text">
                       <span className="calls-row-name">
@@ -393,6 +413,7 @@ export function CallsPanel({ onClose, onCallBack }: {
                       </span>
                     </span>
                     {callButtons(call)}
+                  </LongPressable>
                   </li>
                 ))}
               </ul>

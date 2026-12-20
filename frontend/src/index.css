@@ -5867,6 +5867,195 @@ html[data-reduce-transparency="true"] [role="listbox"] {
    closes the sheet (onClick on every overlay). Pointer cursor says so. */
 .bottom-sheet-overlay.open { cursor: pointer; }
 
+/* Phase 14.2 — header/list menu containment. AnchoredMenu portals to body
+   and positions fixed from the trigger, capping height to the space on
+   the chosen side (at most calc(100dvh - top - 12px) below the trigger),
+   so the bottom edge and last item padding stay inside the viewport and
+   the menu scrolls internally instead. On short viewports items compact
+   slightly so more of the menu shows before scrolling. Channel/community
+   header menus stay absolute under their slim header, so their cap
+   subtracts that header offset too. */
+.anchored-menu {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.45) transparent;
+}
+.anchored-menu::-webkit-scrollbar { width: 8px; }
+.anchored-menu::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.45);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+.anchored-menu::-webkit-scrollbar-track { background: transparent; }
+@media (max-height: 720px) {
+  .anchored-menu [role="menuitem"] { min-height: 40px; }
+}
+.channels-menu, .communities-menu {
+  max-height: calc(100dvh - 76px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Phase 15 — advanced gestures and motion. Transform and opacity only,
+   capped stagger, and every expressive effect yields to reduced motion
+   (system or in-app) and to the Calm motion-intensity setting. */
+@keyframes phase15RowEnter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.phase15-row-enter {
+  animation: phase15RowEnter 280ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+@keyframes phase15BadgePop {
+  0% { transform: scale(0.6); }
+  60% { transform: scale(1.25); }
+  100% { transform: scale(1); }
+}
+.phase15-badge-pop { animation: phase15BadgePop 300ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes phase15ReactionPop {
+  0% { transform: scale(0.7); }
+  60% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+.phase15-reaction-pop { animation: phase15ReactionPop 260ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.phase15-pull-indicator {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex: none;
+}
+.phase15-pull-spinner {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 2.5px solid rgba(255, 255, 255, 0.25);
+  border-top-color: var(--primary, #f59e0b);
+}
+.phase15-pull-spinner.spinning { animation: phase15Spin 700ms linear infinite; }
+@keyframes phase15Spin { to { transform: rotate(360deg); } }
+.msg-swipe-react-icon {
+  position: absolute;
+  right: -34px;
+  top: 50%;
+  transform: translateY(-50%) scale(0.8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: rgba(239, 68, 68, 0.18);
+  color: #f87171;
+  pointer-events: none;
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+@keyframes phase15HeartPop {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.4); }
+  35% { opacity: 1; transform: translate(-50%, -60%) scale(1.25); }
+  100% { opacity: 0; transform: translate(-50%, -110%) scale(1); }
+}
+.msg-heart-pop {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  font-size: 34px;
+  line-height: 1;
+  pointer-events: none;
+  z-index: 5;
+  animation: phase15HeartPop 650ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.bottom-sheet.snap-half { max-height: 58dvh; }
+.bottom-sheet.snap-full { max-height: 92dvh; }
+.bottom-sheet.snap-half, .bottom-sheet.snap-full {
+  overflow-y: auto;
+  transition: max-height 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.phase15-scroll-progress {
+  height: 2px;
+  flex: none;
+  background: transparent;
+  overflow: hidden;
+}
+.phase15-scroll-progress span {
+  display: block;
+  height: 100%;
+  background: var(--primary, #f59e0b);
+  opacity: 0.55;
+  transform-origin: left center;
+  transform: scaleX(0);
+}
+@keyframes phase15PresencePulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.35); }
+  50% { box-shadow: 0 0 0 4px rgba(74, 222, 128, 0); }
+}
+.presence-online-pulse, .conv-avatar.online::after { animation: phase15PresencePulse 2.4s ease-in-out infinite; }
+@keyframes phase15SendMorph {
+  from { opacity: 0; transform: scale(0.7) rotate(-30deg); }
+  to { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+.send-morph { animation: phase15SendMorph 220ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes phase15SkeletonCrossfade {
+  from { opacity: 0.35; }
+  to { opacity: 1; }
+}
+.skeleton-crossfade { animation: phase15SkeletonCrossfade 320ms ease both; }
+.conv-list { overscroll-behavior-y: contain; }
+@media (hover: hover) and (pointer: fine) {
+  .channels-card, .communities-card {
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .channels-card:hover, .communities-card:hover { transform: translateY(-2px); }
+}
+@supports (animation-timeline: scroll()) {
+  .channels-hero-cover, .communities-hero {
+    animation: phase15Parallax linear both;
+    animation-timeline: scroll(nearest);
+    animation-range: 0 240px;
+  }
+  @keyframes phase15Parallax {
+    from { transform: translateY(0); }
+    to { transform: translateY(14px); }
+  }
+}
+html[data-motion-intensity="calm"] .phase15-row-enter,
+html[data-motion-intensity="calm"] .phase15-badge-pop,
+html[data-motion-intensity="calm"] .phase15-reaction-pop,
+html[data-motion-intensity="calm"] .send-morph,
+html[data-motion-intensity="calm"] .skeleton-crossfade,
+html[data-motion-intensity="calm"] .presence-online-pulse, html[data-motion-intensity="calm"] .conv-avatar.online::after { animation: none; }
+html[data-motion-intensity="calm"] .channels-hero-cover,
+html[data-motion-intensity="calm"] .communities-hero { animation: none; }
+html[data-motion-intensity="calm"] .channels-card:hover,
+html[data-motion-intensity="calm"] .communities-card:hover { transform: none; }
+html[data-motion-intensity="expressive"] .phase15-row-enter { animation-duration: 380ms; }
+@media (prefers-reduced-motion: reduce) {
+  .phase15-row-enter, .phase15-badge-pop, .phase15-reaction-pop,
+  .msg-heart-pop, .send-morph, .skeleton-crossfade,
+  .presence-online-pulse, .phase15-pull-spinner.spinning { animation: none; }
+  .msg-heart-pop { opacity: 0; }
+  .bottom-sheet.snap-half, .bottom-sheet.snap-full { transition: none; }
+  .channels-card:hover, .communities-card:hover { transform: none; }
+  .channels-hero-cover, .communities-hero { animation: none; }
+}
+html[data-reduce-motion="true"] .phase15-row-enter,
+html[data-reduce-motion="true"] .phase15-badge-pop,
+html[data-reduce-motion="true"] .phase15-reaction-pop,
+html[data-reduce-motion="true"] .msg-heart-pop,
+html[data-reduce-motion="true"] .send-morph,
+html[data-reduce-motion="true"] .skeleton-crossfade,
+html[data-reduce-motion="true"] .presence-online-pulse,
+html[data-reduce-motion="true"] .phase15-pull-spinner.spinning { animation: none; }
+html[data-reduce-motion="true"] .msg-heart-pop { opacity: 0; }
+html[data-reduce-motion="true"] .bottom-sheet.snap-half,
+html[data-reduce-motion="true"] .bottom-sheet.snap-full { transition: none; }
+html[data-reduce-motion="true"] .channels-card:hover,
+html[data-reduce-motion="true"] .communities-card:hover { transform: none; }
+html[data-reduce-motion="true"] .channels-hero-cover,
+html[data-reduce-motion="true"] .communities-hero { animation: none; }
+
 /* Phase 11 — Kryzen AI premium redesign. Scoped .ai-* materials matching
    Status/Calls/Communities/Channels: calm surfaces, hairlines, no glow,
    no gradients, 44px targets, readable centered column on desktop. */

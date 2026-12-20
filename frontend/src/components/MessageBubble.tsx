@@ -1,6 +1,6 @@
 import { Message } from '../types'
 import { formatTime } from '../utils/format'
-import { Check, CheckCheck, Clock, Trash2, Edit3, Copy, Forward, Bookmark, MoreHorizontal, Flag, Pin, Sparkles, Languages, FileText, Mic, Play, Pause, RotateCcw, AlertTriangle, Download, Smile, SmilePlus, Info, MapPin, Navigation, Volume2, VolumeX, Reply } from 'lucide-react'
+import { Check, CheckCheck, Clock, Trash2, Edit3, Copy, Forward, Bookmark, MoreHorizontal, Flag, Pin, Sparkles, Languages, FileText, Mic, Play, Pause, RotateCcw, AlertTriangle, Download, Smile, SmilePlus, Info, MapPin, Navigation, Volume2, VolumeX, Reply, Heart } from 'lucide-react'
 import { MessageInfo } from './MessageInfo'
 import type { Theme as EmojiTheme } from 'emoji-picker-react'
 import { useState, useRef, useEffect, lazy, Suspense } from 'react'
@@ -18,7 +18,7 @@ import { parseContactCard } from '../utils/messageEffects'
 import { renderFormattedText } from '../utils/formattedText'
 import { parseLiveSessionId } from '../utils/liveLocation'
 import { menuPositionForAnchor, type MenuPosition } from '../utils/menuPosition'
-import { hapticTick, swipeReplyDecision } from '../utils/motion'
+import { hapticTick, swipeReactDecision, swipeReplyDecision } from '../utils/motion'
 import { useLongPress } from '../hooks/useDismiss'
 import { LiveLocationCard } from './LiveLocationCard'
 import { TicTacToeGame, isTTTChallenge } from './TicTacToeGame'
@@ -511,6 +511,8 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
   const swipeStart = useRef<{x:number,y:number,t:number}|null>(null)
   const [swipeOffset, setSwipeOffset] = useState(0)
   const [swipeProgress, setSwipeProgress] = useState(0)
+  const [reactProgress, setReactProgress] = useState(0)
+  const [heartPop, setHeartPop] = useState(0)
   const [swipeSettling, setSwipeSettling] = useState(false)
   const swipeHapticFired = useRef(false)
   const reactBtnRef = useRef<HTMLButtonElement | null>(null)
@@ -627,20 +629,29 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
   const inInteractive = (t: HTMLElement | null) =>
     !!t && typeof t.closest === 'function' && !!t.closest('input,textarea,select,button,a,video,audio,iframe,[role="slider"]')
 
-  // Single tap opens the sheet (slightly delayed); a second tap within
-  // 300ms cancels it and opens the reaction picker instead (WhatsApp-style).
+  // Single tap opens the sheet (mobile, slightly delayed); double-tap
+  // toggles a heart reaction (Phase 15 — the reaction bar button and
+  // swipe-left remain the alternatives). The tap timer lets a second
+  // tap pre-empt the sheet. Text selection never hearts.
   const handleTap = (e: React.SyntheticEvent) => {
     const t = e.target as HTMLElement | null
     if (inInteractive(t)) return
-    if (!sheetAllowed) return
+    if (msg.is_deleted) return
     const now = Date.now()
-    if (lastTap.current && now - lastTap.current < 300) {
+    if (!isGameCard && lastTap.current && now - lastTap.current < 300) {
       lastTap.current = 0
       if (tapTimer.current) { clearTimeout(tapTimer.current); tapTimer.current = null }
-      if (!msg.is_deleted && !isGameCard) openPicker()
+      try {
+        const sel = window.getSelection()
+        if (sel && !sel.isCollapsed) return
+      } catch {}
+      hapticTick(12)
+      setHeartPop((n) => n + 1)
+      onReact(msg.id, '❤️')
       return
     }
     lastTap.current = now
+    if (!sheetAllowed) return
     if (tapTimer.current) clearTimeout(tapTimer.current)
     tapTimer.current = setTimeout(() => {
       tapTimer.current = null
@@ -659,14 +670,20 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
     setSwipeSettling(true)
     setSwipeOffset(0)
     setSwipeProgress(0)
+    setReactProgress(0)
   }
   const trackSwipe = (x: number, y: number) => {
     const s = swipeStart.current
     if (!s || msg.is_deleted || isGameCard) return
-    const d = swipeReplyDecision(x - s.x, y - s.y, performance.now() - s.t)
+    const dt = performance.now() - s.t
+    // Right = reply, left = quick reactions (Phase 15).
+    const d = x >= s.x
+      ? swipeReplyDecision(x - s.x, y - s.y, dt)
+      : swipeReactDecision(x - s.x, y - s.y, dt)
     setSwipeSettling(false)
     setSwipeOffset(d.offset)
-    setSwipeProgress(d.progress)
+    setSwipeProgress(x >= s.x ? d.progress : 0)
+    setReactProgress(x < s.x ? d.progress : 0)
     if (d.commit && !swipeHapticFired.current) {
       swipeHapticFired.current = true
       hapticTick()
@@ -674,10 +691,14 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
   }
   const finishSwipe = (x: number, y: number, ok: boolean) => {
     const s = swipeStart.current
-    const commit = !!s && ok && !msg.is_deleted && !isGameCard
-      && swipeReplyDecision(x - s.x, y - s.y, performance.now() - s.t).commit
+    const dt = s ? performance.now() - s.t : 999
+    const reply = !!s && ok && !msg.is_deleted && !isGameCard
+      && swipeReplyDecision(x - s.x, y - s.y, dt).commit
+    const react = !!s && ok && !msg.is_deleted && !isGameCard
+      && swipeReactDecision(x - s.x, y - s.y, dt).commit
     resetSwipe()
-    if (commit) onReply(msg)
+    if (reply) onReply(msg)
+    else if (react) openPicker()
   }
   const handleTouchStart = (e: React.TouchEvent) => {
     const t = e.touches[0]
@@ -801,6 +822,8 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
   return (
     <div className={`flex ${isOwn?'justify-end':'justify-start'} group px-2 sm:px-4 py-1 min-w-0 max-w-full overflow-x-clip msg-swipe-wrap ${isSelected ? 'bg-primary/5' : ''} msg-enter`} onTouchStart={handleTouchStart} onTouchMove={handleTouchMove} onTouchEnd={handleTouchEnd} onTouchCancel={resetSwipe} onMouseDown={handleMouseDown} onMouseMove={handleMouseMove} onMouseUp={handleMouseUp} onMouseLeave={resetSwipe} {...longPress.handlers}>
       <span className="msg-swipe-reply-icon" aria-hidden="true" style={{ opacity: swipeProgress, transform: `scale(${0.7 + swipeProgress * 0.3})` }}><Reply className="w-4 h-4" /></span>
+      <span className="msg-swipe-react-icon" aria-hidden="true" style={{ opacity: reactProgress, transform: `scale(${0.7 + reactProgress * 0.3})` }}><Heart className="w-4 h-4" /></span>
+      {heartPop > 0 && <span key={heartPop} className="msg-heart-pop" aria-hidden="true">❤️</span>}
       <div className="flex items-center mr-1 shrink-0">
         {onSelect && (selectionActive || isSelected) && <input type="checkbox" aria-label="Select message" checked={!!isSelected} onChange={()=> safeSelect(msg)} className="w-4 h-4 rounded border block accent-primary" />}
       </div>
@@ -1115,7 +1138,7 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
                 acc[r.emoji]=(acc[r.emoji]||0)+1
                 return acc
               }, {})).map(([emoji, count]:any)=>(
-                <span key={emoji} className="px-1.5 py-0.5 rounded-full bg-background border text-xs shadow-sm">{emoji} {count as number}</span>
+                <span key={`${emoji}-${count}`} className="phase15-reaction-pop px-1.5 py-0.5 rounded-full bg-background border text-xs shadow-sm">{emoji} {count as number}</span>
               ))}
             </div>
           )}

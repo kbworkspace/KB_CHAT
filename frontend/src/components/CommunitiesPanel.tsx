@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { handleMenuKeyDown } from '../utils/menuKeyboard'
+import { swipeTabHandlers } from '../utils/motion'
+import { LongPressable } from './LongPressable'
 import {
   ChevronRight,
   Megaphone,
@@ -126,7 +128,7 @@ export function CommunitiesPanel({
 
   const restoreFocus = (opener: HTMLElement | null) => {
     requestAnimationFrame(() => {
-      if (opener?.isConnected) opener.focus({ preventScroll: true })
+      if (opener?.isConnected) opener.focus({ preventScroll: true, focusVisible: true } as FocusOptions)
     })
   }
   const openForm = (next: FormState, opener: HTMLElement | null) => {
@@ -226,7 +228,7 @@ export function CommunitiesPanel({
         e.preventDefault(); e.stopPropagation(); closePicker()
       } else if (menuOpen) {
         e.preventDefault(); e.stopPropagation(); setMenuOpen(false)
-        menuBtnRef.current?.focus({ preventScroll: true })
+        menuBtnRef.current?.focus({ preventScroll: true, focusVisible: true } as FocusOptions)
       } else if (openId != null) {
         e.preventDefault(); e.stopPropagation(); closeDetail()
       }
@@ -395,8 +397,8 @@ export function CommunitiesPanel({
     return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
   }
 
-  const avatar = (name: string, url?: string | null, size = 'md') => (
-    <span className={`communities-avatar communities-avatar-${size}`} aria-hidden="true">
+  const avatar = (name: string, url?: string | null, size = 'md', vtName?: string) => (
+    <span className={`communities-avatar communities-avatar-${size}`} aria-hidden="true" style={vtName ? ({ viewTransitionName: vtName } as React.CSSProperties) : undefined}>
       {url ? <img src={url} alt="" loading="lazy" /> : (name || '?').trim().charAt(0).toUpperCase() || '?'}
     </span>
   )
@@ -608,7 +610,7 @@ export function CommunitiesPanel({
               </button>
               {menuOpen && (
                 <>
-                  <div className="communities-menu-scrim" onClick={() => { setMenuOpen(false); menuBtnRef.current?.focus({ preventScroll: true }) }} />
+                  <div className="communities-menu-scrim" onClick={() => { setMenuOpen(false); menuBtnRef.current?.focus({ preventScroll: true, focusVisible: true } as FocusOptions) }} />
                   <div className="communities-menu kryzen-menu-popover" role="menu" aria-label="Community options" onKeyDown={handleMenuKeyDown}>
                     <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); openForm({ mode: 'edit', id: c.id, name: c.name, desc: c.description || '', error: null, busy: false }, menuBtnRef.current) }}>
                       <Pencil className="w-4 h-4" /> Edit community
@@ -626,7 +628,7 @@ export function CommunitiesPanel({
 
         <div className="communities-scroll">
           <div className="communities-hero communities-hero-compact">
-            {avatar(c.name, null, 'md')}
+            {avatar(c.name, null, 'md', `community-avatar-${c.id}`)}
             <div className="communities-hero-text">
               <h1>{c.name}</h1>
               <p>{c.description || 'No description yet.'}</p>
@@ -639,7 +641,7 @@ export function CommunitiesPanel({
             </div>
           </div>
 
-          <div className="communities-tabs" role="tablist" aria-label="Community sections">
+          <div className="communities-tabs" role="tablist" aria-label="Community sections" {...swipeTabHandlers(DETAIL_TABS.findIndex((t) => t.id === detailTab), DETAIL_TABS.length, (i) => setDetailTab(DETAIL_TABS[i].id))}>
             {DETAIL_TABS.map((t, i) => (
               <button
                 key={t.id}
@@ -964,6 +966,11 @@ export function CommunitiesPanel({
     const role = communityRole(c, user?.id)
     return (
       <li key={c.id}>
+        <LongPressable
+          onLongPress={() => { openCommunity(c); requestAnimationFrame(() => setDetailTab('groups')) }}
+          onSwipeRight={() => openCommunity(c)}
+          onSwipeLeft={() => { openCommunity(c); requestAnimationFrame(() => setDetailTab('groups')) }}
+        >
         <button
           type="button"
           className="communities-card"
@@ -971,7 +978,7 @@ export function CommunitiesPanel({
           aria-label={`Open ${c.name}`}
           onClick={() => openCommunity(c)}
         >
-          {avatar(c.name, null, 'lg')}
+          {avatar(c.name, null, 'lg', `community-avatar-${c.id}`)}
           <span className="communities-card-text">
             <span className="communities-card-title">
               <span>{c.name}</span>
@@ -989,6 +996,7 @@ export function CommunitiesPanel({
           </span>
           <ChevronRight className="w-5 h-5 communities-chevron" aria-hidden="true" />
         </button>
+        </LongPressable>
       </li>
     )
   }
@@ -1036,7 +1044,7 @@ export function CommunitiesPanel({
             </button>
           )}
         </div>
-        <div className="communities-segmented" role="group" aria-label="Filter communities">
+        <div className="communities-segmented" role="group" aria-label="Filter communities" {...swipeTabHandlers(['all', 'owned', 'joined'].indexOf(filter), 3, (i) => setFilter((['all', 'owned', 'joined'] as CommunityFilter[])[i]))}>
           {([
             ['all', 'All', lists.length],
             ['owned', 'Owned by you', ownedCount],

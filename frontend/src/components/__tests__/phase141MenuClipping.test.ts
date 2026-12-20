@@ -35,20 +35,32 @@ describe('phase 14.1 menu clipping', () => {
   })
 
   it('header, sidebar, channel and community menus share popover + keyboard nav', () => {
-    for (const file of ['ChatHeader', 'ChatSidebar', 'ChannelsPanel', 'CommunitiesPanel']) {
+    // Phase 14.2: header/sidebar menus moved into the shared AnchoredMenu
+    // (portal + fixed viewport positioning + keyboard nav); channel and
+    // community menus keep the popover class + shared keyboard handler.
+    for (const file of ['ChatHeader', 'ChatSidebar']) {
+      const src = read(`src/components/${file}.tsx`)
+      expect(src).toContain('AnchoredMenu')
+    }
+    for (const file of ['ChannelsPanel', 'CommunitiesPanel']) {
       const src = read(`src/components/${file}.tsx`)
       expect(src).toContain('kryzen-menu-popover')
       expect(src).toContain('onKeyDown={handleMenuKeyDown}')
     }
+    const anchored = read('src/components/AnchoredMenu.tsx')
+    expect(anchored).toContain('kryzen-menu-popover')
+    expect(anchored).toContain('focusMenuItem')
     const helper = read('src/utils/menuKeyboard.ts')
     expect(helper).toContain("scrollIntoView({ block: 'nearest' })")
   })
 
   it('conversation row menu portals to body with fixed viewport positioning', () => {
     const list = read('src/components/ConversationList.tsx')
-    expect(list).toContain('createPortal(')
-    expect(list).toContain('menuPositionForAnchor')
-    expect(list).toContain('kryzen-menu-popover')
+    expect(list).toContain('AnchoredMenu')
+    const anchored = read('src/components/AnchoredMenu.tsx')
+    expect(anchored).toContain('createPortal(')
+    expect(anchored).toContain('menuPositionForAnchor')
+    expect(anchored).toContain('kryzen-menu-popover')
   })
 
   it('rail is wide enough for the selected Communities label', () => {
