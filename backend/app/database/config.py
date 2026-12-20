@@ -50,18 +50,12 @@ class Settings(BaseSettings):
     AI_MODEL: str = "gpt-4o-mini"
     AI_BASE_URL: str = "https://api.openai.com/v1"
     AI_PROVIDER: str = "mock"
-    # revChatGPT (uses your ChatGPT web account — no OpenAI API key needed)
-    REVCHATGPT_ACCESS_TOKEN: str = ""
-    REVCHATGPT_EMAIL: str = ""
-    REVCHATGPT_PASSWORD: str = ""
-    REVCHATGPT_MODEL: str = "gpt-4o-mini"
     # Per-provider keys for the in-app model picker (dashboard-managed
     # secrets — never commit values). Each enables one named backend.
     GROQ_API_KEY: str = ""
     OPENROUTER_API_KEY: str = ""
     OLLAMA_API_KEY: str = ""
     OLLAMA_BASE_URL: str = "https://ollama.com"
-    OPENCODE_API_KEY: str = ""
     # Text-to-image backends (dashboard-managed secrets — never commit values).
     # Cloudflare Workers AI (free 10k neurons/day). Account ID + API token
     # with Workers AI permission. Separate from the TURN credentials below.

@@ -8,8 +8,6 @@ const CURATED_MODELS: Record<string, string[]> = {
   groq: ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'],
   openrouter: ['nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', 'z-ai/glm-5.3:free'],
   ollama: ['gpt-oss:120b', 'gemma4:31b', 'gpt-oss:20b'],
-  opencode: ['deepseek-v4.1-flash-free', 'glm-5.3-flash', 'mimo-v2.6-flash-free'],
-  openai: ['gpt-4o-mini', 'gpt-4o'],
 }
 
 const KEY = 'kb_ai_model'

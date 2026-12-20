@@ -132,7 +132,7 @@ def test_agent_stream_persists_turn():
 
 
 def test_ai_chat_falls_back_when_provider_returns_error_text(monkeypatch):
-    """Dead upstream (revChatGPT) returns its error as the reply string;
+    """A dead upstream can return its error as the reply string;
     /api/ai/chat must degrade to the built-in help guide, never surface
     the raw connection error to the user (team-page live-answer bug)."""
     from app.ai import provider as provider_mod
@@ -141,9 +141,8 @@ def test_ai_chat_falls_back_when_provider_returns_error_text(monkeypatch):
     async def fake_chat(self, messages, context=None):
         return "Sorry, I encountered an error: HTTPSConnectionPool(host='bypass.example', port=443): Max retries exceeded..."
 
-    monkeypatch.setattr(provider_mod.RevChatGPTProvider, "__init__", lambda self: None)
-    monkeypatch.setattr(provider_mod.RevChatGPTProvider, "chat", fake_chat)
-    monkeypatch.setattr(settings, "AI_PROVIDER", "revchatgpt")
+    monkeypatch.setattr(provider_mod.OpenAICompatibleProvider, "chat", fake_chat)
+    monkeypatch.setattr(settings, "AI_PROVIDER", "openai")
 
     headers = _signup()
     r = client.post(
