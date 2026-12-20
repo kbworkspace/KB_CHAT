@@ -6173,3 +6173,235 @@ button.channels-card-main:hover { background: var(--material-control-hover, rgba
   .ai-status-pill.is-live::before { background: Highlight; }
   .ai-history-search:focus-within { outline: 3px solid Highlight; outline-offset: 2px; }
 }
+
+/* Phase 11.3 — Kryzen AI app-shell height/dock fix. Live desktop
+   1295×809 showed the page taller than the viewport: ancestors only
+   set min-height, so .ai-page height:100% grew with content and the
+   composer sat below the fold. The AI page is now a true app shell:
+   header pinned top, conversation the only scroll region, modes +
+   composer dock pinned bottom. Phase 11.2 polish, 11.1 delete
+   confirmation and mobile header preserved; overrides only. */
+.ai-page {
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100vh;
+  max-height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+.ai-header { flex: 0 0 auto; }
+.ai-scroll-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+.ai-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scroll-padding-bottom: 24px;
+}
+.ai-composer-wrap {
+  flex: 0 0 auto;
+  position: relative;
+  z-index: 2;
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+}
+.ai-textarea { max-height: min(160px, 28dvh); overflow-y: auto; }
+/* Scroll-to-latest floats inside the scroll region, above the dock. */
+.ai-scroll-bottom { bottom: 12px; right: max(16px, env(safe-area-inset-right)); }
+.ai-dialog { max-height: min(80dvh, 720px); }
+/* AgentPanel: same family — panel never grows past its sheet, its
+   message list is the only scroll region, input dock stays visible. */
+.agent-panel {
+  height: 100%;
+  max-height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+.agent-panel > :first-child,
+.agent-panel > :last-child { flex-shrink: 0; }
+/* Short heights (1295×809 desktop, landscape phones, keyboard open):
+   compact the empty state and dock so header, modes, composer,
+   counter and hint all stay inside the viewport; suggestions scroll
+   within the conversation region instead of pushing the dock out. */
+@media (max-height: 860px) {
+  .ai-empty { gap: 6px; padding: clamp(14px, 3.5dvh, 28px) 4px 14px; }
+  .ai-empty-privacy { margin-top: 8px; }
+  .ai-suggestions { margin-top: 8px; }
+  .ai-messages { padding-top: 16px; padding-bottom: 18px; }
+  .ai-composer-wrap { padding-top: 8px; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+  .ai-mode-row { margin-bottom: 6px; }
+  .ai-model-row, .ai-attach-chip { margin-bottom: 6px; }
+  .ai-composer-hint { margin-top: 4px; }
+}
+@media (max-height: 620px) {
+  .ai-header-inner { padding-top: 4px; padding-bottom: 4px; }
+  .ai-empty { padding-top: 10px; }
+  .ai-empty-note { font-size: 13px; line-height: 1.45; }
+  .ai-suggestion { min-height: 48px; }
+  .ai-composer-hint { font-size: 10.5px; line-height: 1.35; }
+  .ai-textarea { max-height: min(96px, 22dvh); }
+}
+
+/* Phase 11.3 redesign — fuller premium AI improvement (Krishna:
+   "I cannot scroll down" + "I want redesign or improve"). Calm
+   Apple-like hierarchy on the app shell above: quiet materials,
+   hairlines, one accent used sparingly, no gradients/glow. Real
+   capabilities only; safety/header/dock contracts preserved. */
+/* Scrolling must genuinely work: vertical pan is explicit on the
+   conversation region and everything inside it, so a swipe starting
+   on a suggestion card or message still scrolls on touch devices. */
+.ai-page, .ai-scroll, .ai-messages, .ai-suggestion, .ai-panel-scroll {
+  touch-action: pan-y;
+}
+.ai-scroll, .ai-panel-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}
+.ai-panel-scroll {
+  min-height: 0;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scroll-padding-bottom: 20px;
+}
+/* Reading column: narrower, calmer measure than the old 860px. */
+.ai-column { max-width: 780px; padding-inline: clamp(16px, 4vw, 28px); }
+/* Header: quiet bar, circular icon buttons, pill as status only. */
+.ai-header { border-bottom: 1px solid var(--hairline); }
+.ai-header-inner { padding-top: 10px; padding-bottom: 10px; }
+.ai-title { font-size: 17px; font-weight: 700; letter-spacing: -0.015em; }
+.ai-subtitle { font-size: 12px; }
+.ai-icon-button { border-radius: 999px; }
+.ai-status-pill {
+  padding: 5px 11px; font-size: 11px; letter-spacing: 0.01em;
+  background: transparent; border-color: var(--hairline);
+}
+/* Empty state: editorial hierarchy, left-aligned on wide screens
+   inside the reading column, centred feel kept on phones. */
+.ai-empty {
+  align-items: flex-start; text-align: left;
+  gap: 10px; padding: clamp(36px, 8dvh, 72px) 0 24px;
+}
+.ai-empty-greeting {
+  margin-top: 10px; font-size: 12px; font-weight: 700;
+  letter-spacing: 0.08em; text-transform: uppercase;
+  color: color-mix(in srgb, var(--accent-tertiary, #c084fc) 72%, #fff);
+}
+.ai-empty-title { font-size: clamp(28px, 5.4vw, 38px); letter-spacing: -0.025em; line-height: 1.12; }
+.ai-empty-note { max-width: 480px; font-size: 15px; line-height: 1.6; }
+.ai-empty-privacy { text-align: left; margin-top: 16px; }
+.ai-suggestions { max-width: 680px; gap: 10px; margin-top: 18px; }
+.ai-suggestion {
+  min-height: 64px; padding: 12px 14px; border-radius: 18px;
+  border: 1px solid var(--hairline); background: var(--material-card);
+  font-size: 14px; font-weight: 550; line-height: 1.4;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+.ai-suggestion:hover:not(:disabled) {
+  background: var(--material-control-hover);
+  border-color: rgba(255, 255, 255, 0.16);
+  transform: translateY(-1px);
+}
+.ai-suggestion-icon {
+  width: 34px; height: 34px; border-radius: 11px;
+  background: rgba(var(--accent-rgb), 0.14);
+  color: color-mix(in srgb, var(--accent-tertiary, #c084fc) 78%, #fff);
+}
+@media (max-width: 560px) {
+  .ai-empty { align-items: center; text-align: center; }
+  .ai-empty-privacy { text-align: center; }
+  .ai-suggestion { text-align: left; }
+}
+/* Modes: inset segmented control, raised selected segment. */
+.ai-mode-row {
+  max-width: 420px; margin-inline: auto; padding: 4px;
+  background: rgba(255, 255, 255, 0.05); border-color: var(--hairline);
+}
+.ai-mode-button { min-height: 44px; font-size: 13.5px; }
+.ai-mode-button.is-active {
+  background: var(--bg-elevated); border-color: var(--hairline);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+/* Composer dock: floating-feel card, calm accent send. */
+.ai-composer-wrap { border-top: 1px solid var(--hairline); }
+.ai-composer {
+  border-radius: 28px; padding: 6px;
+  border: 1px solid var(--hairline);
+  background: var(--material-card);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.3);
+}
+.ai-textarea { padding: 11px 10px; line-height: 1.5; }
+.ai-send-button {
+  background: color-mix(in srgb, var(--accent-primary, #7c5cfc) 78%, #23232e);
+  color: #fff;
+}
+.ai-send-button:disabled { opacity: 0.32; }
+.ai-send-button.is-stop { background: var(--material-control); color: var(--text-primary); }
+.ai-composer-hint { padding-inline: 6px; }
+/* Conversation: plain assistant text, tinted user bubble, quiet
+   role labels and action pills. */
+.ai-messages { gap: 28px; }
+.ai-message-role { font-size: 10.5px; letter-spacing: 0.07em; }
+.ai-message.is-user .ai-message-body {
+  background: rgba(var(--accent-rgb), 0.16);
+  border: 1px solid rgba(var(--accent-rgb), 0.22);
+  border-radius: 20px; border-bottom-right-radius: 8px;
+  padding: 11px 15px;
+}
+.ai-message.is-assistant .ai-message-body { font-size: 15.5px; line-height: 1.68; }
+.ai-action-button { border-radius: 999px; padding-inline: 12px; }
+.ai-action-button:hover:not(:disabled) { background: var(--material-control); }
+.ai-thinking { background: var(--material-card); border-color: var(--hairline); }
+.ai-error { border-color: var(--hairline); border-radius: 18px; }
+/* History: sheet radius, card rows, quiet group labels. */
+.ai-dialog { border-radius: 28px; border-color: var(--hairline); }
+.ai-history-main {
+  border: 1px solid transparent; border-radius: 16px; min-height: 56px;
+}
+.ai-history-main:hover { background: var(--material-control); }
+.ai-history-main.is-active {
+  background: rgba(var(--accent-rgb), 0.12);
+  border-color: rgba(var(--accent-rgb), 0.24); box-shadow: none;
+}
+.ai-new-chat-button { border-radius: 16px; min-height: 48px; }
+.ai-history-search { border-radius: 16px; border-color: var(--hairline); }
+/* AgentPanel consistency with the AI page. */
+.agent-panel { background: var(--bg-primary); }
+.ai-panel-empty { gap: 10px; }
+.ai-panel-textarea, .ai-panel-input {
+  border-radius: 18px; border-color: var(--hairline);
+  background: var(--material-card);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-suggestion { transition: none; }
+  .ai-suggestion:hover:not(:disabled) { transform: none; }
+}
+@media (prefers-contrast: more) {
+  .ai-suggestion, .ai-composer, .ai-mode-row, .ai-history-main.is-active {
+    border-color: var(--text-tertiary);
+  }
+  .ai-empty-greeting, .ai-suggestion-icon { color: var(--text-primary); }
+}
+@media (forced-colors: active) {
+  .ai-suggestion, .ai-composer, .ai-mode-row, .ai-dialog, .ai-history-search {
+    border: 1px solid CanvasText; background: Canvas; color: CanvasText; box-shadow: none;
+  }
+  .ai-send-button { background: Highlight; color: HighlightText; }
+  .ai-message.is-user .ai-message-body { border: 1px solid CanvasText; background: Canvas; }
+}
+/* Re-assert short-height compaction after the redesign sizes above,
+   so 1295×809 and keyboard-short viewports keep the dock visible. */
+@media (max-height: 860px) {
+  .ai-empty { gap: 6px; padding: clamp(14px, 3.5dvh, 28px) 0 14px; }
+  .ai-empty-title { font-size: clamp(24px, 4.6vw, 30px); }
+  .ai-suggestions { margin-top: 10px; }
+  .ai-suggestion { min-height: 56px; }
+  .ai-empty-privacy { margin-top: 10px; }
+}
+@media (max-height: 620px) {
+  .ai-empty { padding-top: 10px; }
+  .ai-suggestion { min-height: 48px; }
+}

@@ -277,7 +277,7 @@ export function AgentPanel({
       </div>
 
       {/* Messages */}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto p-3 space-y-3 min-h-0">
+      <div ref={scrollRef} className="ai-panel-scroll flex-1 overflow-y-auto p-3 space-y-3 min-h-0">
         {messages.length === 0 && (
           <div className="ai-panel-empty">
             <AiFace size={40} state="idle" />
