@@ -601,7 +601,17 @@ export function WhatsAppSettings({
   const [profileMsg, setProfileMsg] = useState<string | null>(null)
   const [showQr, setShowQr] = useState(false)
   const qrDialogRef = useRef<HTMLDivElement>(null)
-  useEscapeKey(() => setShowQr(false), showQr)
+  const shareBtnRef = useRef<HTMLButtonElement>(null)
+  // Phase 13.1: every share-dialog close path (Escape via the topmost-only
+  // capture hook, X, scrim) stays in Settings and returns focus to the
+  // exact share opener with a visible ring.
+  const closeShare = () => {
+    setShowQr(false)
+    requestAnimationFrame(() => {
+      shareBtnRef.current?.focus({ preventScroll: true, focusVisible: true } as FocusOptions)
+    })
+  }
+  useEscapeKey(closeShare, showQr)
   useFocusTrap(qrDialogRef, showQr)
   const [notice, setNotice] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<'logout'|'logout-others'|'clear-local'|null>(null)
@@ -734,15 +744,15 @@ export function WhatsAppSettings({
   }
   const GROUP_ORDER = ['Account', 'Privacy and safety', 'Notifications', 'Appearance and accessibility', 'Chats and media', 'Storage and data', 'Help and about']
   const ROW_KEYWORDS: Record<string, string> = {
-    linked: 'devices sessions login browser qr pairing',
-    account: 'password passkey security email username two step pin logout',
-    privacy: 'blocked disappearing online last seen read receipts groups callers location app lock chat lock link previews',
-    lists: 'contacts people groups communities broadcast',
-    chats: 'enter send font typing backup archive transcript stickers media',
+    linked: 'devices sessions login browser qr pairing log out logout',
+    account: 'password passkey security email username two step pin logout log out sign out remove',
+    privacy: 'blocked disappearing timer delete messages online last seen read receipts groups callers location app lock chat lock link previews',
+    lists: 'contacts people groups communities broadcast delete',
+    chats: 'enter send font typing backup archive transcript stickers media delete',
     appearance: 'theme light dark system accent colour color wallpaper ai model font bubble',
-    broadcasts: 'broadcast list send many',
+    broadcasts: 'broadcast list send many delete remove',
     notifications: 'alerts sound tone vibration desktop previews do not disturb permission',
-    storage: 'data network download upload quality clear local cache size',
+    storage: 'data network download upload quality clear local cache size delete erase wipe',
     parental: 'family safety children app lock',
     accessibility: 'contrast text size spacing animation large',
     language: 'language english hindi tamil',
@@ -751,7 +761,7 @@ export function WhatsAppSettings({
     moderation: 'admin reports safety',
     updates: 'version build update reload',
     install: 'install pwa home screen offline app',
-    accounts: 'profile email verified sessions logout account centre center',
+    accounts: 'profile email verified sessions logout log out sign out delete account account deletion remove account account centre center',
   }
 
   const rows: Row[] = [
@@ -1302,6 +1312,7 @@ export function WhatsAppSettings({
               <button type="button" onClick={() => setConfirm('logout')} className="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 rounded-xl font-medium bg-destructive/10 text-destructive border border-destructive/20 hover:bg-destructive/25 transition-colors text-sm">
                 <LogOut className="w-4 h-4" /> Log out
               </button>
+              <InfoRow title="Delete account" sub="Account deletion isn't available in Kryzen yet — logging out or clearing local data does not delete your account." />
               <p className="text-xs text-muted-foreground text-center">One account per device — log out to switch accounts.</p>
             </div>
           </div>
@@ -1335,7 +1346,7 @@ export function WhatsAppSettings({
           title="Settings"
           leading={<BackButton label="Back to chats" onClick={onBack} />}
           actions={<>
-            <button type="button" onClick={() => setShowQr(true)} className="panel-nav-btn" aria-label="Share profile link" title="Share profile link">
+            <button type="button" ref={shareBtnRef} onClick={() => setShowQr(true)} className="panel-nav-btn" aria-label="Share profile link" title="Share profile link">
               <Link2 className="panel-nav-icon" aria-hidden="true" />
             </button>
             <button type="button" onClick={startEdit} className="panel-nav-btn" aria-label="Edit profile" title="Edit profile">
@@ -1515,9 +1526,9 @@ export function WhatsAppSettings({
       )}
 
       {showQr && (
-        <div className="confirm-scrim" onClick={() => setShowQr(false)}>
+        <div className="confirm-scrim" onClick={closeShare}>
           <div ref={qrDialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="profile-link-title" className="settings13-link-dialog" onClick={(e) => e.stopPropagation()}>
-            <DialogHeader titleId="profile-link-title" title="Share profile" closeLabel="Close share profile" onClose={() => setShowQr(false)} />
+            <DialogHeader titleId="profile-link-title" title="Share profile" closeLabel="Close share profile" onClose={closeShare} />
             <QRProfile username={user?.username || ''} displayName={user?.display_name} />
           </div>
         </div>

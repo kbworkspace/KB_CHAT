@@ -1,17 +1,38 @@
 import { useEffect, useRef } from 'react'
 import type React from 'react'
 
-/** Close on Escape. No-op when inactive. Listener always cleaned up. */
+const escapeStack: object[] = []
+
+/**
+ * Close on Escape — topmost layer only (Phase 13.1).
+ *
+ * Capture phase + stopPropagation so a dialog/sheet/menu opened inside a
+ * panel consumes Escape itself instead of also letting the panel's own
+ * bubble-phase Escape handler close the whole panel (the live Share-profile
+ * bug: Escape closed Settings entirely). A shared stack means nested
+ * layers close one at a time, innermost (last activated) first.
+ * No-op when inactive. Listener always cleaned up.
+ */
 export function useEscapeKey(onClose: () => void, active = true) {
   const ref = useRef(onClose)
   ref.current = onClose
   useEffect(() => {
     if (!active) return
+    const token = {}
+    escapeStack.push(token)
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') ref.current()
+      if (e.key !== 'Escape') return
+      if (escapeStack[escapeStack.length - 1] !== token) return
+      e.preventDefault()
+      e.stopPropagation()
+      ref.current()
     }
-    window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
+    window.addEventListener('keydown', handler, true)
+    return () => {
+      window.removeEventListener('keydown', handler, true)
+      const index = escapeStack.indexOf(token)
+      if (index >= 0) escapeStack.splice(index, 1)
+    }
   }, [active])
 }
 
@@ -210,7 +231,9 @@ export function useFocusTrap(
         !container.contains(previouslyFocused) &&
         (currentFocus === document.body || container.contains(currentFocus))
       ) {
-        previouslyFocused.focus({ preventScroll: true })
+        // focusVisible so the returned-to opener shows its ring even when
+        // the dialog was opened/closed with a mouse (Phase 13.1).
+        previouslyFocused.focus({ preventScroll: true, focusVisible: true } as FocusOptions)
       }
     }
   }, [active, containerRef, initialFocus])

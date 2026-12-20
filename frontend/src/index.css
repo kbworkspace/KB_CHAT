@@ -6557,6 +6557,8 @@ button.channels-card-main:hover { background: var(--material-control-hover, rgba
   transition: background .15s ease, color .15s ease;
 }
 .panel-nav-btn:hover { background: var(--material-control-hover, rgba(255,255,255,.11)); color: var(--text-primary, #f5f5f7); }
+/* Phase 13.1: opener focus return must be visibly ringed. */
+.panel-nav-btn:focus-visible { outline: 2px solid #c4b5fd; outline-offset: 2px; }
 .panel-nav-btn:active { transform: scale(.96); }
 .panel-nav-btn:disabled { opacity: .45; }
 .panel-nav-icon { width: 20px; height: 20px; stroke-width: 2.25; flex: 0 0 auto; display: block; overflow: visible; }

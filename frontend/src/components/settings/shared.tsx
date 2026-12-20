@@ -722,7 +722,7 @@ export function PrivacyQuickSettings() {
       <SelectRow k="online_status_visible" label="Online status" desc="Who can see when you're online" options={VISIBILITY_OPTS} />
       <ToggleRow k="read_receipts" label="Read receipts" desc="Send blue ticks when you read messages" />
       <SelectRow k="last_seen_visible" label="Last seen" desc="Who can see your last active time" options={VISIBILITY_OPTS} />
-      <DefaultTimerRow />
+      {/* Default timer lives once, under Disappearing messages (Phase 13.1). */}
     </div>
   )
 }
