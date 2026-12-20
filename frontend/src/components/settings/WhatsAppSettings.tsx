@@ -20,7 +20,6 @@ import { useEscapeKey, useFocusTrap } from '../../hooks/useDismiss'
 import { useSettingsStore } from '../../store/settings'
 import {
   Search,
-  QrCode,
   Pencil,
   X,
   LogOut,
@@ -44,14 +43,17 @@ import {
   Trash2,
   Check,
   Copy,
-  ChevronDown,
+  ChevronRight,
+  Link2,
   Plus,
   Send,
   Info,
   Download,
 } from 'lucide-react'
 import PrivacyCenter from '../PrivacyCenter'
-import { PanelHeader, BackButton } from '../PanelHeader'
+import { PanelHeader, BackButton, DialogHeader } from '../PanelHeader'
+import { ConfirmDialog } from '../ConfirmDialog'
+import QRProfile from '../QRProfile'
 import { PwaInstallSection } from '../PwaInstallSection'
 import { SecurityAlerts } from './SecurityAlerts'
 import { FeedbackForm } from './FeedbackForm'
@@ -95,13 +97,17 @@ function BroadcastManager({ showSend }: { showSend: boolean }) {
   const [drafts, setDrafts] = useState<Record<number, string>>({})
   const [sendingId, setSendingId] = useState<number | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState(false)
+  const [deleteId, setDeleteId] = useState<number | null>(null)
 
   useEffect(() => {
     broadcastApi
       .list()
       .then((r: any) => {
         if (r?.success) setLists(r.data || [])
+        else setLoadError(true)
       })
+      .catch(() => setLoadError(true))
       .finally(() => setLoading(false))
   }, [])
 
@@ -130,12 +136,14 @@ function BroadcastManager({ showSend }: { showSend: boolean }) {
   }
 
   const remove = async (id: number) => {
-    if (!confirm('Delete this broadcast list?')) return
     try {
-      await broadcastApi.remove(id)
+      const r: any = await broadcastApi.remove(id)
+      if (r && r.success === false) { setMsg(r.message || 'List could not be deleted'); return }
       setLists((l) => l.filter((x) => x.id !== id))
+      setDeleteId(null)
+      setMsg('Broadcast list deleted')
     } catch (e: any) {
-      setMsg(e.response?.data?.message || 'Failed')
+      setMsg(e.response?.data?.detail || e.response?.data?.message || 'List could not be deleted')
     }
   }
 
@@ -183,13 +191,15 @@ function BroadcastManager({ showSend }: { showSend: boolean }) {
             className="w-full min-h-[44px] px-3 py-2 rounded-xl border outline-none text-base"
             style={fieldStyle}
           />
-          <button onClick={create} disabled={creating} className="w-full min-h-[44px] py-2 rounded-xl btn-primary text-sm font-medium disabled:opacity-50">
+          <button onClick={create} disabled={creating || !name.trim() || !usernames.trim()} className="w-full min-h-[44px] py-2 rounded-xl btn-primary text-sm font-medium disabled:opacity-50">
             {creating ? 'Creating…' : 'Create list'}
           </button>
         </div>
       )}
-      {msg && <p className="text-xs text-center text-muted-foreground">{msg}</p>}
-      {loading ? (
+      {msg && <p role="status" aria-live="polite" className="text-xs text-center text-muted-foreground">{msg}</p>}
+      {loadError && !loading ? (
+        <p className="text-xs text-center text-muted-foreground py-3">Broadcast lists could not be loaded. Close and reopen Settings to try again.</p>
+      ) : loading ? (
         <p className="text-xs text-muted-foreground text-center py-3">Loading…</p>
       ) : lists.length === 0 && !showCreate ? (
         <p className="text-xs text-muted-foreground text-center py-2">
@@ -205,7 +215,7 @@ function BroadcastManager({ showSend }: { showSend: boolean }) {
               </p>
               <div className="flex items-center gap-1 shrink-0">
                 <span className="text-[11px] text-muted-foreground">{l.member_count ?? 0} people</span>
-                <button onClick={() => remove(l.id)} className="touch-44 p-1.5 rounded-full hover:bg-muted text-muted-foreground hover:text-destructive" aria-label="Delete list">
+                <button onClick={() => setDeleteId(l.id)} className="touch-44 p-1.5 rounded-full hover:bg-muted text-muted-foreground hover:text-destructive" aria-label="Delete list">
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -240,6 +250,15 @@ function BroadcastManager({ showSend }: { showSend: boolean }) {
           </div>
         ))
       )}
+      {deleteId !== null && (
+        <ConfirmDialog
+          title="Delete this broadcast list?"
+          body="The list will be deleted. Chats already sent stay in your chat list."
+          confirmLabel="Delete list"
+          onCancel={() => setDeleteId(null)}
+          onConfirm={() => remove(deleteId)}
+        />
+      )}
     </div>
   )
 }
@@ -248,17 +267,21 @@ function BroadcastManager({ showSend }: { showSend: boolean }) {
 function CommunitiesQuickList({ onOpen }: { onOpen: (convId: number) => void }) {
   const [lists, setLists] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
 
   useEffect(() => {
     communityApi
       .list()
       .then((r: any) => {
         if (r?.success) setLists(r.data || [])
+        else setError(true)
       })
+      .catch(() => setError(true))
       .finally(() => setLoading(false))
   }, [])
 
-  if (loading) return <p className="text-xs text-muted-foreground text-center py-2">Loading…</p>
+  if (loading) return <p className="text-xs text-muted-foreground text-center py-2" role="status">Loading communities…</p>
+  if (error) return <p className="text-xs text-muted-foreground">Communities could not be loaded. Close and reopen Settings to try again.</p>
   if (lists.length === 0)
     return (
       <p className="text-xs text-muted-foreground">
@@ -571,7 +594,6 @@ export function WhatsAppSettings({
   const [buildInfo, setBuildInfo] = useState<{ service?: string; version?: string; commit?: string }>({})
   const [openRow, setOpenRow] = useState<string | null>(null)
   const [query, setQuery] = useState('')
-  const [searching, setSearching] = useState(false)
   const [editing, setEditing] = useState(false)
   const [editName, setEditName] = useState('')
   const [editAbout, setEditAbout] = useState('')
@@ -582,11 +604,17 @@ export function WhatsAppSettings({
   useEscapeKey(() => setShowQr(false), showQr)
   useFocusTrap(qrDialogRef, showQr)
   const [notice, setNotice] = useState<string | null>(null)
+  const [confirm, setConfirm] = useState<'logout'|'logout-others'|'clear-local'|null>(null)
+  const [sessionsState, setSessionsState] = useState<'loading'|'ready'|'error'>('loading')
+  const [storageState, setStorageState] = useState<'loading'|'ready'|'error'>('loading')
+  const [blockedState, setBlockedState] = useState<'loading'|'ready'|'error'>('loading')
+  const [actionMsg, setActionMsg] = useState<string | null>(null)
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null)
 
-  useEffect(()=>{ sessionsApi.list().then(r=>{ if(r.success) setSessions(r.data) }).catch(()=>{}) }, [])
-  useEffect(()=>{ storageApi.dashboard().then(r=>{ if(r.success) setStorage(r.data)}).catch(()=>{}) }, [])
-  useEffect(()=>{ blockApi.list().then((r:any)=>{ if (r?.success) setBlocked(r.data || []) }).catch(()=> setBlocked([])) }, [])
+  const loadSessions = () => { setSessionsState('loading'); sessionsApi.list().then(r=>{ if(r.success) { setSessions(r.data); setSessionsState('ready') } else setSessionsState('error') }).catch(()=> setSessionsState('error')) }
+  const loadStorage = () => { setStorageState('loading'); storageApi.dashboard().then(r=>{ if(r.success) { setStorage(r.data); setStorageState('ready') } else setStorageState('error') }).catch(()=> setStorageState('error')) }
+  const loadBlocked = () => { setBlockedState('loading'); blockApi.list().then((r:any)=>{ if (r?.success) { setBlocked(r.data || []); setBlockedState('ready') } else setBlockedState('error') }).catch(()=> setBlockedState('error')) }
+  useEffect(()=>{ loadSessions(); loadStorage(); loadBlocked() }, [])
   useEffect(()=>{
     fetch('/api/health').then(r=>r.json()).then(j=> setBuildInfo({ service: j?.data?.service, version: j?.data?.version, commit: j?.data?.commit })).catch(()=>{})
   }, [])
@@ -598,6 +626,7 @@ export function WhatsAppSettings({
     try {
       const res = await extendedApi.changePassword(currentPwd, newPwd)
       if (res.success) { setPwdMsg('Password updated'); setCurrentPwd(''); setNewPwd('') }
+      else setPwdMsg(res.message || 'Password could not be updated')
     } catch (e:any) { setPwdMsg(e.response?.data?.detail || e.response?.data?.message || 'Failed') }
     finally { setChangingPassword(false) }
   }
@@ -609,16 +638,29 @@ export function WhatsAppSettings({
 
   const handleDeleteSession = async (id: number)=>{
     try {
-      await sessionsApi.remove(id)
+      const r: any = await sessionsApi.remove(id)
+      if (r && r.success === false) { setActionMsg(r.message || 'That session could not be logged out'); return }
       setSessions(s=> s.filter((x:any)=> x.id !== id))
-    } catch {}
+      setActionMsg('Session logged out')
+    } catch (e:any) { setActionMsg(e.response?.data?.detail || e.response?.data?.message || 'That session could not be logged out') }
+  }
+  const handleLogoutOthers = async () => {
+    try {
+      const r: any = await sessionsApi.logoutOthers()
+      if (r && r.success === false) { setActionMsg(r.message || 'Other sessions could not be logged out'); return }
+      setSessions(sessions.filter(s => s.is_current))
+      setConfirm(null)
+      setActionMsg('Other sessions logged out')
+    } catch (e:any) { setActionMsg(e.response?.data?.detail || e.response?.data?.message || 'Other sessions could not be logged out') }
   }
 
   const handleUnblock = async (userId: number)=>{
     try {
-      await blockApi.unblock(userId)
+      const r: any = await blockApi.unblock(userId)
+      if (r && r.success === false) { setActionMsg(r.message || 'That person could not be unblocked'); return }
       setBlocked(b=> (b || []).filter((x:any)=> x.user_id !== userId))
-    } catch {}
+      setActionMsg('Person unblocked')
+    } catch (e:any) { setActionMsg(e.response?.data?.detail || e.response?.data?.message || 'That person could not be unblocked') }
   }
 
   const startEdit = () => {
@@ -634,10 +676,14 @@ export function WhatsAppSettings({
     setSavingProfile(true)
     try {
       const r = await usersApi.updateMe({ display_name: editName.trim(), about: editAbout.trim() })
-      if (r?.success && r.data) setUser(r.data)
-      else setUser({ ...user, display_name: editName.trim(), about: editAbout.trim() })
-      setEditing(false)
-      setProfileMsg(null)
+      if (r?.success && r.data) {
+        setUser(r.data)
+        setEditing(false)
+        setNotice('Profile updated')
+        setProfileMsg(null)
+      } else {
+        setProfileMsg(r?.message || 'Profile could not be saved')
+      }
     } catch (e: any) {
       setProfileMsg(e.response?.data?.detail || e.response?.data?.message || 'Could not save')
     } finally {
@@ -649,7 +695,7 @@ export function WhatsAppSettings({
     try {
       await navigator.clipboard.writeText(`@${user?.username || ''}`)
       setNotice('Handle copied')
-    } catch {}
+    } catch { setNotice('Handle could not be copied in this browser') }
   }
 
   const openConversation = async (id: number) => {
@@ -677,6 +723,36 @@ export function WhatsAppSettings({
     subtitle?: string
     body?: React.ReactNode
   }
+  const ROW_GROUP: Record<string, string> = {
+    linked: 'Account', account: 'Account', accounts: 'Account', moderation: 'Account',
+    privacy: 'Privacy and safety', parental: 'Privacy and safety',
+    notifications: 'Notifications',
+    appearance: 'Appearance and accessibility', accessibility: 'Appearance and accessibility', language: 'Appearance and accessibility',
+    chats: 'Chats and media', lists: 'Chats and media', broadcasts: 'Chats and media', invite: 'Chats and media',
+    storage: 'Storage and data',
+    help: 'Help and about', updates: 'Help and about', install: 'Help and about',
+  }
+  const GROUP_ORDER = ['Account', 'Privacy and safety', 'Notifications', 'Appearance and accessibility', 'Chats and media', 'Storage and data', 'Help and about']
+  const ROW_KEYWORDS: Record<string, string> = {
+    linked: 'devices sessions login browser qr pairing',
+    account: 'password passkey security email username two step pin logout',
+    privacy: 'blocked disappearing online last seen read receipts groups callers location app lock chat lock link previews',
+    lists: 'contacts people groups communities broadcast',
+    chats: 'enter send font typing backup archive transcript stickers media',
+    appearance: 'theme light dark system accent colour color wallpaper ai model font bubble',
+    broadcasts: 'broadcast list send many',
+    notifications: 'alerts sound tone vibration desktop previews do not disturb permission',
+    storage: 'data network download upload quality clear local cache size',
+    parental: 'family safety children app lock',
+    accessibility: 'contrast text size spacing animation large',
+    language: 'language english hindi tamil',
+    help: 'feedback support contact terms policy version debug',
+    invite: 'invite friend share link contacts',
+    moderation: 'admin reports safety',
+    updates: 'version build update reload',
+    install: 'install pwa home screen offline app',
+    accounts: 'profile email verified sessions logout account centre center',
+  }
 
   const rows: Row[] = [
     {
@@ -687,7 +763,14 @@ export function WhatsAppSettings({
       body: (
         <div className="space-y-2">
           <SectionLabel>Device status</SectionLabel>
-          {sessions.length === 0 && <p className="text-xs text-muted-foreground">No sessions found</p>}
+          {sessionsState === 'loading' && <p role="status" className="text-xs text-muted-foreground">Loading sessions…</p>}
+          {sessionsState === 'error' && (
+            <div className="settings-inline-state">
+              <p>Sessions could not be loaded.</p>
+              <button type="button" onClick={loadSessions}>Try again</button>
+            </div>
+          )}
+          {sessionsState === 'ready' && sessions.length === 0 && <p className="text-xs text-muted-foreground">No sessions found.</p>}
           {sessions.map((s: any) => (
             <div key={s.id} className="flex justify-between items-center gap-2 py-1.5 border-b border-[var(--k-border)]/40 last:border-0">
               <div className="min-w-0">
@@ -700,7 +783,7 @@ export function WhatsAppSettings({
             </div>
           ))}
           {sessions.length > 1 && (
-            <button onClick={() => sessionsApi.logoutOthers().then(() => setSessions(sessions.filter(s => s.is_current)))} className="mt-1 w-full min-h-[44px] py-1.5 rounded-lg bg-background border border-[var(--k-border)] text-xs hover:bg-muted transition-colors">
+            <button onClick={() => setConfirm('logout-others')} className="mt-1 w-full min-h-[44px] py-1.5 rounded-lg bg-background border border-[var(--k-border)] text-xs hover:bg-muted transition-colors">
               Log out other sessions
             </button>
           )}
@@ -736,10 +819,11 @@ export function WhatsAppSettings({
                 </div>
                 <input type="password" value={currentPwd} onChange={e => setCurrentPwd(e.target.value)} placeholder="Current password" aria-label="Current password" autoComplete="current-password" className="auth-input w-full min-h-[44px] px-3 py-2 rounded-lg text-base mt-1" />
                 <input type="password" value={newPwd} onChange={e => setNewPwd(e.target.value)} placeholder="New password (min 6)" aria-label="New password" autoComplete="new-password" className="auth-input w-full min-h-[44px] px-3 py-2 rounded-lg text-base mt-1.5" />
-                <button onClick={handleChangePwd} className="auth-submit-btn w-full min-h-[44px] py-2 rounded-lg text-white text-sm font-medium mt-1.5" disabled={changingPassword}>
+                <button onClick={handleChangePwd} className="auth-submit-btn w-full min-h-[44px] py-2 rounded-lg text-white text-sm font-medium mt-1.5" disabled={changingPassword || !currentPwd || newPwd.length < 6}>
                   {changingPassword ? 'Updating...' : 'Update password'}
                 </button>
-                {pwdMsg && <p className="text-xs text-center p-1.5 rounded-lg bg-background mt-1.5">{pwdMsg}</p>}
+                {pwdMsg && <p role="status" aria-live="polite" className="text-xs text-center p-1.5 rounded-lg bg-background mt-1.5">{pwdMsg}</p>}
+                {newPwd.length > 0 && newPwd.length < 6 && <p className="text-xs text-muted-foreground mt-1">New password needs at least 6 characters.</p>}
                 <div className="flex justify-between text-xs gap-2 py-1">
                   <span className="text-muted-foreground shrink-0">Email</span>
                   <span className="font-medium truncate ml-2">{user?.email || '—'}{(user as any)?.email_verified ? ' · verified' : ''}</span>
@@ -771,7 +855,7 @@ export function WhatsAppSettings({
               <InfoRow title="Ad preferences in Accounts Centre" sub="Kryzen shows no ads — there's nothing to prefer." />
             </div>
           </div>
-          <button onClick={handleLogout} className="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 rounded-xl font-medium text-red-500 hover:bg-red-500/10 transition-colors text-sm">
+          <button type="button" onClick={() => setConfirm('logout')} className="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 rounded-xl font-medium text-red-500 hover:bg-red-500/10 transition-colors text-sm">
             <LogOut className="w-4 h-4" /> Log out
           </button>
         </div>
@@ -813,9 +897,11 @@ export function WhatsAppSettings({
           <div>
             <SectionLabel>Contacts</SectionLabel>
             <div className="mt-1">
-              {blocked === null ? (
-                <p className="text-xs text-muted-foreground">Loading...</p>
-              ) : blocked.length === 0 ? (
+              {blockedState === 'loading' ? (
+                <p role="status" className="text-xs text-muted-foreground">Loading blocked accounts…</p>
+              ) : blockedState === 'error' ? (
+                <div className="settings-inline-state"><p>Blocked accounts could not be loaded.</p><button type="button" onClick={loadBlocked}>Try again</button></div>
+              ) : !blocked || blocked.length === 0 ? (
                 <p className="text-xs text-muted-foreground">Nobody blocked.</p>
               ) : blocked.map((b: any) => (
                 <div key={b.user_id} className="flex items-center gap-2.5 py-1.5 border-b border-[var(--k-border)]/40 last:border-0">
@@ -985,7 +1071,9 @@ export function WhatsAppSettings({
         <div className="space-y-3">
           <div>
             <SectionLabel>Manage storage</SectionLabel>
-            {storage ? (
+            {storageState === 'error' ? (
+              <div className="settings-inline-state"><p>Storage could not be measured.</p><button type="button" onClick={loadStorage}>Try again</button></div>
+            ) : storage ? (
               <div className="mt-1.5 rounded-xl border border-[var(--k-border)] p-3 space-y-1.5">
                 <div className="flex justify-between text-xs"><span>Images</span><span>{(storage.images/1024/1024).toFixed(1)} MB</span></div>
                 <div className="flex justify-between text-xs"><span>Videos</span><span>{(storage.videos/1024/1024).toFixed(1)} MB</span></div>
@@ -994,9 +1082,9 @@ export function WhatsAppSettings({
                 <div className="border-t border-[var(--k-border)]/40 pt-1.5 flex justify-between text-xs font-medium"><span>Total</span><span>{(storage.total/1024/1024).toFixed(1)} MB</span></div>
               </div>
             ) : (
-              <p className="text-xs text-muted-foreground mt-1">Measuring…</p>
+              <p role="status" className="text-xs text-muted-foreground mt-1">Measuring storage…</p>
             )}
-            <button onClick={() => { if (window.confirm('Clear local data? This signs you out and removes your app-lock PIN and local settings on this device.')) { localStorage.clear(); window.location.reload(); } }} className="mt-2 w-full flex items-center justify-center gap-2 min-h-[44px] rounded-lg bg-destructive/10 border border-destructive/20 text-destructive hover:bg-destructive/20 transition-colors text-sm">
+            <button type="button" onClick={() => setConfirm('clear-local')} className="mt-2 w-full flex items-center justify-center gap-2 min-h-[44px] rounded-lg bg-destructive/10 border border-destructive/20 text-destructive hover:bg-destructive/20 transition-colors text-sm">
               <Trash className="w-4 h-4" /> Clear local data (signs you out)
             </button>
           </div>
@@ -1207,11 +1295,11 @@ export function WhatsAppSettings({
             <SectionLabel>Manage accounts</SectionLabel>
             <div className="mt-1 space-y-2">
               {sessions.length > 1 && (
-                <button onClick={() => sessionsApi.logoutOthers().then(() => setSessions(sessions.filter(s => s.is_current)))} className="w-full py-2 rounded-xl bg-background border border-[var(--k-border)] text-sm hover:bg-muted transition-colors">
+                <button onClick={() => setConfirm('logout-others')} className="w-full py-2 rounded-xl bg-background border border-[var(--k-border)] text-sm hover:bg-muted transition-colors">
                   Log out other sessions
                 </button>
               )}
-              <button onClick={handleLogout} className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-white font-medium bg-destructive/10 border border-destructive/20 hover:bg-destructive/25 transition-colors text-sm">
+              <button type="button" onClick={() => setConfirm('logout')} className="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 rounded-xl font-medium bg-destructive/10 text-destructive border border-destructive/20 hover:bg-destructive/25 transition-colors text-sm">
                 <LogOut className="w-4 h-4" /> Log out
               </button>
               <p className="text-xs text-muted-foreground text-center">One account per device — log out to switch accounts.</p>
@@ -1225,183 +1313,212 @@ export function WhatsAppSettings({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (!q) return rows
-    return rows.filter(
-      (r) => r.title.toLowerCase().includes(q) || (r.subtitle || '').toLowerCase().includes(q)
+    return rows.filter((r) =>
+      [r.title, r.subtitle || '', ROW_GROUP[r.id] || '', ROW_KEYWORDS[r.id] || '']
+        .join(' ')
+        .toLowerCase()
+        .includes(q),
     )
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, sessions, blocked, storage, buildInfo, showPrivacy, currentPwd, newPwd, pwdMsg, feedbackMsg])
+  }, [query, sessions, blocked, storage, buildInfo, showPrivacy, currentPwd, newPwd, pwdMsg, feedbackMsg, sessionsState, storageState, blockedState, actionMsg])
 
-  const scrollClass = layout === 'page' ? 'min-h-screen bg-background' : 'h-full flex flex-col bg-card'
-  const contentClass = layout === 'page' ? 'settings-page-scroll max-w-3xl mx-auto' : 'settings-scroll flex-1 overflow-y-auto min-h-0'
+  const scrollClass = layout === 'page' ? 'settings13 settings13-page min-h-screen bg-background' : 'settings13 h-full flex flex-col bg-card'
+  const grouped = GROUP_ORDER
+    .map((group) => ({ group, rows: filtered.filter((r) => (ROW_GROUP[r.id] || 'Help and about') === group) }))
+    .filter((g) => g.rows.length > 0)
 
   return (
     <div className={scrollClass}>
-      <div className={layout === 'page' ? contentClass : 'flex flex-col h-full min-h-0'}>
-        {/* Top bar */}
+      <div className={layout === 'page' ? 'settings-page-scroll max-w-3xl mx-auto flex flex-col min-h-screen' : 'flex flex-col h-full min-h-0'}>
         <PanelHeader
           className="settings-topbar sticky top-0 z-20 shrink-0"
           title="Settings"
           leading={<BackButton label="Back to chats" onClick={onBack} />}
           actions={<>
-            <button onClick={() => { setSearching((v) => !v); setQuery('') }} aria-expanded={searching} className="panel-nav-btn" aria-label="Search settings" title="Search settings">
-              <Search className="panel-nav-icon" aria-hidden="true" />
+            <button type="button" onClick={() => setShowQr(true)} className="panel-nav-btn" aria-label="Share profile link" title="Share profile link">
+              <Link2 className="panel-nav-icon" aria-hidden="true" />
             </button>
-            <button onClick={() => setShowQr(true)} className="panel-nav-btn" aria-label="My code" title="My code">
-              <QrCode className="panel-nav-icon" aria-hidden="true" />
-            </button>
-            <button onClick={startEdit} className="panel-nav-btn" aria-label="Edit profile" title="Edit profile">
+            <button type="button" onClick={startEdit} className="panel-nav-btn" aria-label="Edit profile" title="Edit profile">
               <Pencil className="panel-nav-icon" aria-hidden="true" />
             </button>
           </>}
         />
 
-        <div className={layout === 'page' ? undefined : 'settings-scroll flex-1 overflow-y-auto min-h-0'}>
-          {searching && (
-            <div className="px-4 py-2 border-b border-[var(--k-border)]">
+        <div className={layout === 'page' ? 'flex-1' : 'settings-scroll flex-1 overflow-y-auto min-h-0'}>
+          <div className="settings13-content">
+            <div className="settings13-search">
+              <Search className="w-4 h-4" aria-hidden="true" />
               <input
-                autoFocus
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search settings…"
+                placeholder="Search settings"
                 aria-label="Search settings"
-                className="w-full px-4 min-h-[44px] rounded-full bg-elevated border border-medium outline-none text-base"
               />
+              {query && (
+                <button type="button" onClick={() => setQuery('')} aria-label="Clear settings search">
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              )}
             </div>
-          )}
-
-          {notice && <p role="status" aria-live="polite" className="px-4 py-2 text-sm text-muted-foreground border-b border-[var(--k-border)]">{notice}</p>}
-
-          {/* Profile header */}
-          <div
-            className="settings-profile-hero px-4 pt-3 pb-4 text-center"
-            style={{
-              backgroundImage: 'radial-gradient(rgba(255,255,255,0.055) 1.2px, transparent 1.2px)',
-              backgroundSize: '20px 20px',
-            }}
-          >
-            {user?.about && !editing && (
-              <div className="flex justify-center mb-2">
-                <div className="relative rounded-2xl bg-elevated border border-subtle px-6 py-2.5 max-w-[85%]">
-                  <p className="text-[15px] font-semibold tracking-wide">{displayAbout(user.about)}</p>
-                  <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2.5 h-2.5 rotate-45 bg-elevated border-b border-r border-subtle" />
-                </div>
-              </div>
+            {query.trim() && (
+              <p role="status" aria-live="polite" className="settings13-result-count">
+                {filtered.length} {filtered.length === 1 ? 'setting' : 'settings'} matching “{query.trim()}”
+              </p>
             )}
-            <div className="flex justify-center mt-3">
-              <div className="kryzen-avatar-ring rounded-full p-[2px]">
+            {(notice || actionMsg) && (
+              <p role="status" aria-live="polite" className="settings13-notice">{actionMsg || notice}</p>
+            )}
+
+            {/* Compact profile summary card */}
+            <section className="settings13-profile" aria-label="Your profile">
+              <div className="settings13-profile-main">
                 {user?.avatar_url ? (
-                  <img
-                    src={user.avatar_url}
-                    alt=""
-                    className="w-24 h-24 rounded-full object-cover ring-2 ring-black/40"
-                  />
+                  <img src={user.avatar_url} alt="" className="settings13-avatar" />
                 ) : (
-                  <div className="w-24 h-24 rounded-full bg-card flex items-center justify-center text-white text-4xl font-extrabold ring-2 ring-black/40">
+                  <div className="settings13-avatar settings13-avatar-fallback" aria-hidden="true">
                     {(user?.display_name || user?.username || '?')[0].toUpperCase()}
                   </div>
                 )}
-              </div>
-            </div>
-            {!editing ? (
-              <>
-                <p className="mt-3 text-[20px] font-bold tracking-tight flex items-center justify-center gap-1">
-                  <span>{user?.display_name || 'Your name'}</span>
-                  <button onClick={startEdit} className="p-1 rounded-full text-muted-foreground hover:text-secondary" aria-label="Edit profile">
-                    <ChevronDown className="w-5 h-5" />
+                <div className="min-w-0 flex-1">
+                  <p className="settings13-profile-name">{user?.display_name || 'Your name'}</p>
+                  <button type="button" onClick={copyHandle} className="settings13-handle" title="Copy handle">
+                    @{user?.username || 'handle'} <Copy className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
-                </p>
-                <button onClick={copyHandle} className="mt-1 text-[15px] text-muted-foreground flex items-center justify-center gap-1.5 mx-auto uppercase tracking-wide" title="Copy handle">
-                  @{user?.username || 'handle'} <Copy className="w-3.5 h-3.5 opacity-60" />
-                </button>
-              </>
-            ) : (
-              <div className="mt-3 max-w-sm mx-auto space-y-2 text-left">
-                <input
-                  value={editName}
-                  onChange={(e) => setEditName(e.target.value)}
-                  placeholder="Display name"
-                  aria-label="Display name"
-                  maxLength={100}
-                  className="w-full px-3 py-2.5 rounded-xl bg-elevated border border-medium outline-none text-sm text-center"
-                />
-                <input
-                  value={editAbout}
-                  onChange={(e) => setEditAbout(e.target.value)}
-                  placeholder="About (shown in the bubble)"
-                  aria-label="About"
-                  maxLength={140}
-                  className="w-full px-3 py-2.5 rounded-xl bg-elevated border border-medium outline-none text-sm text-center"
-                />
-                {profileMsg && <p className="text-xs text-center text-muted-foreground">{profileMsg}</p>}
-                <div className="flex gap-2">
-                  <button onClick={saveProfile} disabled={savingProfile} className="flex-1 py-2 rounded-xl btn-primary text-sm font-medium disabled:opacity-50 flex items-center justify-center gap-1.5">
-                    <Check className="w-4 h-4" /> {savingProfile ? 'Saving…' : 'Save'}
-                  </button>
-                  <button onClick={() => setEditing(false)} className="px-4 py-2 rounded-xl bg-elevated border border-medium text-sm">
-                    Cancel
-                  </button>
+                  {user?.about && !editing && <p className="settings13-about">{displayAbout(user.about)}</p>}
                 </div>
-              </div>
-            )}
-          </div>
-
-          {/* Rows */}
-          <div>
-            {filtered.map((r) => {
-              const Icon = r.icon
-              const isOpen = openRow === r.id
-              const divided = r.id === 'accounts'
-              return (
-                <div key={r.id} className={divided ? 'border-t border-[var(--k-border)]' : undefined}>
-                  <button
-                    aria-expanded={isOpen}
-                    onClick={() => setOpenRow(isOpen ? null : r.id)}
-                    className="w-full flex items-center gap-5 px-5 py-[18px] text-left hover:bg-muted/40 transition-colors"
-                  >
-                    <Icon className={`w-7 h-7 shrink-0 transition-colors ${isOpen ? 'text-primary' : 'text-tertiary'}`} />
-                    <span className="flex-1 min-w-0">
-                      <span className={`block text-[17px] font-semibold leading-snug transition-colors ${isOpen ? 'text-primary' : ''}`}>{r.title}</span>
-                      {r.subtitle && (
-                        <span className="block text-sm text-muted-foreground leading-snug mt-1">{r.subtitle}</span>
-                      )}
-                    </span>
+                {!editing && (
+                  <button type="button" onClick={startEdit} className="settings13-edit-btn">
+                    <Pencil className="w-4 h-4" aria-hidden="true" /> Edit
                   </button>
-                  {isOpen && r.body && (
-                    <div className="px-4 sm:px-5 pb-5 sm:pl-[68px]">
-                      <div className="settings-detail-enter rounded-2xl bg-elevated/60 border border-subtle p-3.5">{r.body}</div>
+                )}
+              </div>
+              {editing && (
+                <div className="settings13-edit">
+                  <div>
+                    <div className="settings13-field-head">
+                      <label htmlFor="settings-display-name">Display name</label>
+                      <span>{editName.length}/100</span>
                     </div>
-                  )}
+                    <input
+                      id="settings-display-name"
+                      value={editName}
+                      onChange={(e) => setEditName(e.target.value)}
+                      placeholder="Display name"
+                      maxLength={100}
+                      aria-invalid={!editName.trim()}
+                      className="settings13-field"
+                    />
+                    {!editName.trim() && <p className="settings13-error">Display name is required.</p>}
+                  </div>
+                  <div>
+                    <div className="settings13-field-head">
+                      <label htmlFor="settings-about">About</label>
+                      <span>{editAbout.length}/140</span>
+                    </div>
+                    <input
+                      id="settings-about"
+                      value={editAbout}
+                      onChange={(e) => setEditAbout(e.target.value.slice(0, 140))}
+                      placeholder="About"
+                      maxLength={140}
+                      className="settings13-field"
+                    />
+                  </div>
+                  {profileMsg && <p role="alert" className="settings13-error">{profileMsg}</p>}
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={saveProfile}
+                      disabled={savingProfile || !editName.trim()}
+                      className="settings13-primary-btn"
+                    >
+                      <Check className="w-4 h-4" aria-hidden="true" /> {savingProfile ? 'Saving…' : 'Save profile'}
+                    </button>
+                    <button type="button" onClick={() => setEditing(false)} className="settings13-secondary-btn">
+                      Cancel
+                    </button>
+                  </div>
                 </div>
-              )
-            })}
+              )}
+            </section>
+
+            {grouped.map(({ group, rows: groupRows }) => (
+              <section key={group} className="settings13-group" aria-label={group}>
+                <h2 className="settings13-group-title">{group}</h2>
+                <div className="settings13-card">
+                  {groupRows.map((r) => {
+                    const Icon = r.icon
+                    const isOpen = openRow === r.id
+                    return (
+                      <div key={r.id} className="settings13-row-wrap">
+                        <button
+                          type="button"
+                          aria-expanded={isOpen}
+                          aria-controls={`settings-detail-${r.id}`}
+                          onClick={() => setOpenRow(isOpen ? null : r.id)}
+                          className="settings13-row"
+                        >
+                          <span className="settings13-row-icon" aria-hidden="true"><Icon className="w-5 h-5" /></span>
+                          <span className="settings13-row-text">
+                            <span className="settings13-row-title">{r.title}</span>
+                            {r.subtitle && <span className="settings13-row-sub">{r.subtitle}</span>}
+                          </span>
+                          <ChevronRight className={`settings13-chevron ${isOpen ? 'open' : ''}`} aria-hidden="true" />
+                        </button>
+                        {isOpen && r.body && (
+                          <div id={`settings-detail-${r.id}`} className="settings13-detail">
+                            {r.body}
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              </section>
+            ))}
             {filtered.length === 0 && (
-              <p className="text-sm text-muted-foreground text-center py-8">No settings match “{query}”.</p>
+              <div className="settings13-empty">
+                <p>No settings match “{query}”.</p>
+                <button type="button" onClick={() => setQuery('')}>Clear search</button>
+              </div>
             )}
           </div>
-
         </div>
       </div>
 
-      {/* QR / handle modal */}
+      {confirm === 'logout' && (
+        <ConfirmDialog
+          title="Log out of Kryzen?"
+          body="You will need to sign in again on this device. Your chats and account stay saved."
+          confirmLabel="Log out"
+          onCancel={() => setConfirm(null)}
+          onConfirm={handleLogout}
+        />
+      )}
+      {confirm === 'logout-others' && (
+        <ConfirmDialog
+          title="Log out other sessions?"
+          body="Every other signed-in browser or app will be signed out. This device stays signed in."
+          confirmLabel="Log out others"
+          onCancel={() => setConfirm(null)}
+          onConfirm={handleLogoutOthers}
+        />
+      )}
+      {confirm === 'clear-local' && (
+        <ConfirmDialog
+          title="Clear local data?"
+          body="This signs you out and removes your app-lock PIN and local settings on this device. Your Kryzen account and chats on the server are not deleted."
+          confirmLabel="Clear local data"
+          onCancel={() => setConfirm(null)}
+          onConfirm={() => { localStorage.clear(); window.location.reload() }}
+        />
+      )}
+
       {showQr && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-6" onClick={() => setShowQr(false)}>
-          <div ref={qrDialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="my-code-title" className="bg-card border border-border rounded-3xl p-6 w-full max-w-xs text-center" onClick={(e) => e.stopPropagation()}>
-            <h2 id="my-code-title" className="sr-only">My code</h2>
-            {user?.avatar_url ? (
-              <img src={user.avatar_url} alt="" className="w-16 h-16 rounded-full object-cover mx-auto ring-2 ring-[var(--k-border)]" />
-            ) : (
-              <div className="w-16 h-16 rounded-full gradient-primary flex items-center justify-center text-white text-2xl font-extrabold mx-auto">
-                {(user?.display_name || user?.username || '?')[0].toUpperCase()}
-              </div>
-            )}
-            <p className="mt-2 font-bold">{user?.display_name}</p>
-            <p className="text-sm text-muted-foreground">@{user?.username}</p>
-            <button onClick={copyHandle} className="mt-3 w-full min-h-[44px] py-2 rounded-xl bg-elevated border border-medium text-sm font-medium">
-              Copy handle
-            </button>
-            <button onClick={() => setShowQr(false)} className="mt-2 w-full min-h-[44px] py-2 rounded-xl btn-primary text-sm font-medium flex items-center justify-center gap-1.5">
-              <X className="w-4 h-4" /> Done
-            </button>
+        <div className="confirm-scrim" onClick={() => setShowQr(false)}>
+          <div ref={qrDialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="profile-link-title" className="settings13-link-dialog" onClick={(e) => e.stopPropagation()}>
+            <DialogHeader titleId="profile-link-title" title="Share profile" closeLabel="Close share profile" onClose={() => setShowQr(false)} />
+            <QRProfile username={user?.username || ''} displayName={user?.display_name} />
           </div>
         </div>
       )}

@@ -4,6 +4,7 @@ import { useSettingsStore, type UserSettings } from '../../store/settings'
 import { useToastStore } from '../../store/toast'
 import { useThemeStore, THEME_PRESETS } from '../../store/theme'
 import { useLockStore, PIN_RE } from '../../store/lock'
+import { ConfirmDialog } from '../ConfirmDialog'
 import {
   WALLPAPERS,
   THEME_PACKS,
@@ -79,7 +80,7 @@ export function SelectRow({
       <select
         value={value}
         onChange={(e) => update({ [k]: e.target.value } as any)}
-        className="mt-1 w-full px-3 py-2 rounded-lg border-[var(--k-border)] bg-background text-sm outline-none focus:ring-2 focus:ring-ring"
+        className="mt-1 w-full min-h-[44px] px-3 py-2 rounded-lg border-[var(--k-border)] bg-background text-base outline-none focus:ring-2 focus:ring-ring"
         aria-label={label}
       >
         {options.map((opt) => (
@@ -498,6 +499,10 @@ export function LanguagePicker() {
 export function AppearanceSettings() {
   return (
     <div className="space-y-3">
+      <p className="text-xs text-muted-foreground">
+        Theme, accent and wallpaper save to your account. Font size, spacing and bubble style are saved on this device only.
+        Light mode changes surfaces that support it; a few screens are still dark while Kryzen finishes its light theme.
+      </p>
       <MagicThemes />
       <div>
         <p className="text-xs font-medium mb-2">3D theme presets</p>
@@ -523,7 +528,7 @@ export function AppearanceSettings() {
       <SelectRow
         k="chat_font_size"
         label="Chat font size"
-        desc="Message text size in the conversation view"
+        desc="Message text size on this device"
         options={[
           { id: 'small', label: 'Small' },
           { id: 'medium', label: 'Medium' },
@@ -533,7 +538,7 @@ export function AppearanceSettings() {
       <SelectRow
         k="message_density"
         label="Message spacing"
-        desc="Comfortable breathes; compact fits more on screen"
+        desc="Spacing on this device"
         options={[
           { id: 'comfortable', label: 'Comfortable' },
           { id: 'compact', label: 'Compact' },
@@ -589,6 +594,7 @@ export function AppLockSettings() {
   const [pin, setPin] = useState('')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
+  const [confirmRemove, setConfirmRemove] = useState(false)
 
   const save = async () => {
     if (!PIN_RE.test(pin)) {
@@ -636,14 +642,14 @@ export function AppLockSettings() {
             value={pin}
             onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
             placeholder={hasPin ? 'New 4–6 digit PIN' : 'Choose a 4–6 digit PIN'}
-            className="auth-input w-full px-3 py-2 rounded-lg text-sm tracking-[0.3em] text-center"
+            className="auth-input w-full min-h-[44px] px-3 py-2 rounded-lg text-base tracking-[0.3em] text-center" aria-label="App lock PIN"
           />
           <div className="flex gap-2">
-            <button onClick={save} disabled={busy} className="auth-submit-btn flex-1 py-2 rounded-lg text-white text-sm font-medium disabled:opacity-50">
+            <button onClick={save} disabled={busy || !PIN_RE.test(pin)} className="auth-submit-btn flex-1 min-h-[44px] py-2 rounded-lg text-white text-sm font-medium disabled:opacity-50">
               {busy ? 'Saving…' : hasPin ? 'Change PIN' : 'Turn on app lock'}
             </button>
             {hasPin && (
-              <button onClick={() => { setSettingUp(false); setPin(''); setMsg(null) }} className="px-3 py-2 rounded-lg bg-background border border-[var(--k-border)] text-sm">
+              <button onClick={() => { setSettingUp(false); setPin(''); setMsg(null) }} className="px-3 min-h-[44px] py-2 rounded-lg bg-background border border-[var(--k-border)] text-sm">
                 Cancel
               </button>
             )}
@@ -651,21 +657,31 @@ export function AppLockSettings() {
         </div>
       ) : (
         <div className="flex gap-2 pt-1">
-          <button onClick={() => { setSettingUp(true); setMsg(null) }} className="flex-1 py-1.5 rounded-lg bg-background border border-[var(--k-border)] text-xs hover:bg-muted transition-colors">
+          <button onClick={() => { setSettingUp(true); setMsg(null) }} className="flex-1 min-h-[44px] py-1.5 rounded-lg bg-background border border-[var(--k-border)] text-xs hover:bg-muted transition-colors">
             Change PIN
           </button>
-          <button onClick={() => lock()} className="flex-1 py-1.5 rounded-lg bg-background border border-[var(--k-border)] text-xs hover:bg-muted transition-colors">
+          <button onClick={() => lock()} className="flex-1 min-h-[44px] py-1.5 rounded-lg bg-background border border-[var(--k-border)] text-xs hover:bg-muted transition-colors">
             Lock now
           </button>
           <button
-            onClick={() => { if (confirm('Remove the app lock PIN from this device?')) { clearPin(); setMsg(null) } }}
-            className="flex-1 py-1.5 rounded-lg bg-background border border-[var(--k-border)] text-xs text-destructive hover:bg-destructive/10 transition-colors"
+            type="button"
+            onClick={() => setConfirmRemove(true)}
+            className="flex-1 min-h-[44px] py-1.5 rounded-lg bg-background border border-[var(--k-border)] text-xs text-destructive hover:bg-destructive/10 transition-colors"
           >
             Remove
           </button>
         </div>
       )}
-      {msg && <p className="text-xs text-center p-1.5 rounded-lg bg-background">{msg}</p>}
+      {msg && <p role="status" aria-live="polite" className="text-xs text-center p-1.5 rounded-lg bg-background">{msg}</p>}
+      {confirmRemove && (
+        <ConfirmDialog
+          title="Remove app lock PIN?"
+          body="The PIN will be removed from this device only. Anyone with this device could open Kryzen and locked chats."
+          confirmLabel="Remove PIN"
+          onCancel={() => setConfirmRemove(false)}
+          onConfirm={() => { clearPin(); setConfirmRemove(false); setMsg('App lock PIN removed from this device') }}
+        />
+      )}
     </div>
   )
 }
@@ -687,7 +703,7 @@ export function DefaultTimerRow() {
       <select
         value={value == null ? '' : String(value)}
         onChange={(e) => update({ default_disappearing: e.target.value === '' ? null : Number(e.target.value) } as any)}
-        className="mt-1 w-full px-3 py-2 rounded-lg border-[var(--k-border)] bg-background text-sm outline-none focus:ring-2 focus:ring-ring"
+        className="mt-1 w-full min-h-[44px] px-3 py-2 rounded-lg border-[var(--k-border)] bg-background text-base outline-none focus:ring-2 focus:ring-ring"
         aria-label="Default disappearing timer"
       >
         {TIMER_OPTS.map((opt) => (

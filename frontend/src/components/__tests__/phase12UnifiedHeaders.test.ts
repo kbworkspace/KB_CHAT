@@ -88,7 +88,7 @@ describe('Phase 12 section headers', () => {
   it('Settings Back only + compact profile hero; Profile cover removed', () => {
     expect(settings).toContain('<BackButton label="Back to chats"')
     expect(settings).toContain('title="Settings"')
-    expect(settings).toContain('w-24 h-24')
+    expect(settings).toContain('settings13-avatar')
     expect(settings).not.toContain('w-36 h-36')
     expect(profile).toContain('title="Profile"')
     expect(profile).toContain('<CloseButton label="Close profile"')

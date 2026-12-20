@@ -273,7 +273,7 @@ function applyDesktopPref(enabled: boolean) {
 interface SettingsState extends UserSettings {
   loading: boolean
   init: () => Promise<void>
-  update: (patch: Partial<UserSettings>) => Promise<void>
+  update: (patch: Partial<UserSettings>) => Promise<boolean>
   setLocal: (patch: Partial<UserSettings>) => void
 }
 
@@ -323,6 +323,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   },
 
   update: async (patch) => {
+    const previous = { ...get() }
     set(patch as any)
     // A manual theme edit wins over Auto mode (auto writes bypass this).
     if (
@@ -347,9 +348,28 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     }
     if (Object.keys(serverPatch).length) {
       try {
-        await settingsApi.update(serverPatch)
-      } catch {}
+        const res: any = await settingsApi.update(serverPatch)
+        if (res && res.success === false) throw new Error(res.message || 'Settings could not be saved')
+      } catch {
+        // Honest save: roll the optimistic change back instead of
+        // leaving the UI claiming a server setting that never saved.
+        const rollback: Record<string, unknown> = {}
+        for (const k of Object.keys(serverPatch)) {
+          rollback[k] = (previous as any)[k]
+          writeLocal(k as keyof UserSettings, (previous as any)[k])
+        }
+        set(rollback as any)
+        if ('theme' in rollback) applyTheme(String(rollback.theme))
+        if ('accent_color' in rollback) applyAccent(String(rollback.accent_color))
+        if ('desktop_notifications' in rollback) applyDesktopPref(!!rollback.desktop_notifications)
+        try {
+          const { useToastStore } = await import('./toast')
+          useToastStore.getState().push('Setting could not be saved. Check your connection and try again.', 'error')
+        } catch {}
+        return false
+      }
     }
+    return true
   },
 
   setLocal: (patch) => set(patch as any),

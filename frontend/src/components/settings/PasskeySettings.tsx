@@ -5,6 +5,7 @@ import {
   browserSupportsWebAuthn,
 } from '@simplewebauthn/browser'
 import { passkeyApi } from '../../services/api'
+import { ConfirmDialog } from '../ConfirmDialog'
 
 type Passkey = {
   id: number
@@ -20,6 +21,7 @@ export function PasskeySettings() {
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
+  const [removeId, setRemoveId] = useState<number | null>(null)
   const supported = (() => {
     try {
       return browserSupportsWebAuthn()
@@ -68,12 +70,14 @@ export function PasskeySettings() {
   }
 
   const remove = async (id: number) => {
-    if (!confirm('Remove this passkey?')) return
     try {
-      await passkeyApi.remove(id)
+      const r: any = await passkeyApi.remove(id)
+      if (r && r.success === false) { setMsg(r.message || 'Could not remove passkey.'); return }
       setKeys((l) => l.filter((k) => k.id !== id))
-    } catch {
-      setMsg('Could not remove passkey.')
+      setRemoveId(null)
+      setMsg('Passkey removed.')
+    } catch (e: any) {
+      setMsg(e.response?.data?.detail || e.response?.data?.message || 'Could not remove passkey.')
     }
   }
 
@@ -89,7 +93,7 @@ export function PasskeySettings() {
       {failed ? (
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs text-muted-foreground">Couldn&apos;t load passkeys.</p>
-          <button onClick={load} className="text-xs px-2.5 py-1 rounded-lg bg-background border border-[var(--k-border)] hover:bg-muted shrink-0">
+          <button onClick={load} className="text-xs min-h-[44px] px-3 py-1 rounded-lg bg-background border border-[var(--k-border)] hover:bg-muted shrink-0">
             Retry
           </button>
         </div>
@@ -108,7 +112,7 @@ export function PasskeySettings() {
                   {k.last_used_at ? `Last used ${k.last_used_at.slice(0, 10)}` : 'Never used yet'}
                 </p>
               </div>
-              <button onClick={() => remove(k.id)} className="p-1.5 rounded-full hover:bg-muted text-destructive" aria-label="Remove passkey">
+              <button onClick={() => setRemoveId(k.id)} className="touch-44 p-1.5 rounded-full hover:bg-muted text-destructive" aria-label="Remove passkey">
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -119,10 +123,19 @@ export function PasskeySettings() {
       <button
         onClick={register}
         disabled={busy || !supported}
-        className="w-full py-2 rounded-xl btn-primary text-sm font-medium disabled:opacity-50 flex items-center justify-center gap-1.5"
+        className="w-full min-h-[44px] py-2 rounded-xl btn-primary text-sm font-medium disabled:opacity-50 flex items-center justify-center gap-1.5"
       >
         <Plus className="w-4 h-4" /> {busy ? 'Follow the browser prompt…' : 'Register this device'}
       </button>
+      {removeId !== null && (
+        <ConfirmDialog
+          title="Remove this passkey?"
+          body="This device or security key will no longer sign you in to Kryzen. Your password still works."
+          confirmLabel="Remove passkey"
+          onCancel={() => setRemoveId(null)}
+          onConfirm={() => remove(removeId)}
+        />
+      )}
     </div>
   )
 }

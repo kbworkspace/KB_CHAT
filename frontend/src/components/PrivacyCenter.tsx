@@ -17,27 +17,43 @@ export default function PrivacyCenter() {
   const [settings, setSettings] = useState<PrivacySettings | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    privacyApi.get().then(r => { setSettings(r.data); setLoading(false) }).catch(() => setLoading(false))
-  }, [])
+  const load = () => {
+    setLoading(true); setError(null)
+    privacyApi.get()
+      .then(r => { if (r?.success && r.data) setSettings(r.data); else setError('Privacy settings could not be loaded.') })
+      .catch(() => setError('Privacy settings could not be loaded.'))
+      .finally(() => setLoading(false))
+  }
+  useEffect(load, [])
 
   const update = async (key: string, value: any) => {
     if (!settings) return
-    const updated = { ...settings, [key]: value }
-    setSettings(updated)
-    setSaving(true)
-    try { await privacyApi.update({ [key]: value }) } catch {}
-    setSaving(false)
+    const previous = settings
+    setSettings({ ...settings, [key]: value })
+    setSaving(true); setError(null)
+    try {
+      const r: any = await privacyApi.update({ [key]: value })
+      if (r && r.success === false) throw new Error(r.message || 'save failed')
+    } catch {
+      setSettings(previous)
+      setError('That privacy choice could not be saved. It has been put back.')
+    } finally { setSaving(false) }
   }
 
-  if (loading) return <div className="p-4 text-sm text-muted-foreground">Loading...</div>
-  if (!settings) return <div className="p-4 text-sm text-muted-foreground">Failed to load</div>
+  if (loading) return <div role="status" className="p-4 text-sm text-muted-foreground">Loading privacy settings…</div>
+  if (!settings) return (
+    <div className="settings-inline-state">
+      <p>{error || 'Privacy settings could not be loaded.'}</p>
+      <button type="button" onClick={load}>Try again</button>
+    </div>
+  )
 
   const Select = ({ label, value, options, onChange }: { label: string; value: string; options: { v: string; l: string }[]; onChange: (v: string) => void }) => (
     <div className="flex items-center justify-between py-2">
       <span className="text-sm">{label}</span>
-      <select aria-label={label} value={value} onChange={e => onChange(e.target.value)} className="input text-sm min-h-[40px] px-2 w-36">
+      <select aria-label={label} value={value} onChange={e => onChange(e.target.value)} className="input text-base min-h-[44px] px-2 w-40 max-w-[55%]">
         {options.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}
       </select>
     </div>
@@ -46,7 +62,7 @@ export default function PrivacyCenter() {
   const Toggle = ({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) => (
     <div className="flex items-center justify-between py-2">
       <span className="text-sm">{label}</span>
-      <button role="switch" aria-checked={value} aria-label={label} onClick={() => onChange(!value)} className="w-12 h-10 rounded-full relative shrink-0">
+      <button role="switch" aria-checked={value} aria-label={label} onClick={() => onChange(!value)} className="w-12 h-11 min-h-[44px] rounded-full relative shrink-0">
         <span aria-hidden="true" className={`absolute left-1 right-1 top-1/2 -translate-y-1/2 h-6 rounded-full transition-colors ${value ? 'bg-[var(--primary)]' : 'bg-gray-500'}`} />
         <span aria-hidden="true" className={`absolute top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-white shadow transition-all ${value ? 'left-6' : 'left-1.5'}`} />
       </button>
@@ -59,18 +75,20 @@ export default function PrivacyCenter() {
     <div className="space-y-4 p-4">
       <div className="flex items-center justify-between">
         <h3 className="font-semibold text-sm">Privacy Center</h3>
-        {saving && <span className="text-xs text-muted-foreground">Saving...</span>}
+        {saving && <span role="status" className="text-xs text-muted-foreground">Saving…</span>}
       </div>
+      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+      <p className="text-xs text-muted-foreground">Everyone means any Kryzen user. Contacts means people you chat with. Nobody hides it from everyone.</p>
       <div className="space-y-1 divide-y divide-[var(--border)]">
-        <Select label="Last Seen" value={settings.last_seen_visible} options={visOpts} onChange={v => update('last_seen_visible', v)} />
-        <Select label="Online Status" value={settings.online_status_visible} options={visOpts} onChange={v => update('online_status_visible', v)} />
-        <Toggle label="Read Receipts" value={settings.read_receipts} onChange={v => update('read_receipts', v)} />
-        <Select label="Profile Visibility" value={settings.profile_visibility} options={visOpts} onChange={v => update('profile_visibility', v)} />
-        <Select label="Status Visibility" value={settings.status_visibility} options={visOpts} onChange={v => update('status_visibility', v)} />
-        <Select label="Who Can Contact" value={settings.who_can_contact} options={visOpts} onChange={v => update('who_can_contact', v)} />
-        <Select label="Who Can Add to Groups" value={settings.group_add_privacy || 'everyone'} options={visOpts} onChange={v => update('group_add_privacy', v)} />
-        <Toggle label="Notification Previews" value={settings.notification_previews} onChange={v => update('notification_previews', v)} />
-        <Toggle label="Silence Unknown Callers" value={!!settings.silence_unknown_callers} onChange={v => update('silence_unknown_callers', v)} />
+        <Select label="Last seen" value={settings.last_seen_visible} options={visOpts} onChange={v => update('last_seen_visible', v)} />
+        <Select label="Online status" value={settings.online_status_visible} options={visOpts} onChange={v => update('online_status_visible', v)} />
+        <Toggle label="Read receipts" value={settings.read_receipts} onChange={v => update('read_receipts', v)} />
+        <Select label="Profile visibility" value={settings.profile_visibility} options={visOpts} onChange={v => update('profile_visibility', v)} />
+        <Select label="Status visibility" value={settings.status_visibility} options={visOpts} onChange={v => update('status_visibility', v)} />
+        <Select label="Who can contact you" value={settings.who_can_contact} options={visOpts} onChange={v => update('who_can_contact', v)} />
+        <Select label="Who can add you to groups" value={settings.group_add_privacy || 'everyone'} options={visOpts} onChange={v => update('group_add_privacy', v)} />
+        <Toggle label="Notification previews" value={settings.notification_previews} onChange={v => update('notification_previews', v)} />
+        <Toggle label="Silence unknown callers" value={!!settings.silence_unknown_callers} onChange={v => update('silence_unknown_callers', v)} />
       </div>
     </div>
   )
