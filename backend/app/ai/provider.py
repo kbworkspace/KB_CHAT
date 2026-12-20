@@ -1054,6 +1054,12 @@ PROVIDER_PRESETS: Dict[str, Dict[str, Any]] = {
         "key": lambda: settings.OPENCODE_API_KEY,
         "default_model": "deepseek-v4.1-flash-free",
     },
+    "openai": {
+        "label": "OpenAI",
+        "base_url": "https://api.openai.com/v1",
+        "key": lambda: settings.AI_API_KEY,
+        "default_model": "gpt-4o-mini",
+    },
 }
 
 
