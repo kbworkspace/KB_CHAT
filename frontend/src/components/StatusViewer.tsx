@@ -3,6 +3,7 @@ import { Eye, Send, ChevronLeft, ChevronRight, Pause, Play, Mic } from 'lucide-r
 import { CloseButton } from './PanelHeader'
 import { statusApi, convApi, msgApi } from '../services/api'
 import { useFocusTrap } from '../hooks/useDismiss'
+import { pageSwipeDecision } from '../utils/motion'
 import {
   resolveStatusBackground, statusTextClass, statusTimeLabel, STATUS_REACTIONS,
 } from '../utils/status'
@@ -32,6 +33,8 @@ export function StatusViewer({ statuses, startIndex, onClose }: {
   const [sentReaction, setSentReaction] = useState<string | null>(null)
   const elapsedRef = useRef(0)
   const dialogRef = useRef<HTMLDivElement>(null)
+  const swipeRef = useRef<{ x: number; y: number; t: number } | null>(null)
+  const swipeConsumed = useRef(false)
   const cur = statuses[idx]
   useFocusTrap(dialogRef, !!cur, 'container')
 
@@ -191,8 +194,21 @@ export function StatusViewer({ statuses, startIndex, onClose }: {
 
         <div
           className={`status-stage ${isText ? resolveStatusBackground(cur.background) : ''}`}
-          onClick={() => setPaused((p) => !p)}
-          title={paused ? 'Tap to play' : 'Tap to pause'}
+          onPointerDown={(e) => { swipeRef.current = { x: e.clientX, y: e.clientY, t: performance.now() }; swipeConsumed.current = false }}
+          onPointerUp={(e) => {
+            const start = swipeRef.current
+            swipeRef.current = null
+            if (!start) return
+            const dx = e.clientX - start.x
+            const dy = e.clientY - start.y
+            const page = pageSwipeDecision(dx, dy, performance.now() - start.t)
+            if (page === 'next') { swipeConsumed.current = true; goNext() }
+            else if (page === 'prev') { swipeConsumed.current = true; goPrev() }
+            else if (dy > 90 && Math.abs(dy) > Math.abs(dx) * 1.4) { swipeConsumed.current = true; onClose() }
+          }}
+          onPointerCancel={() => { swipeRef.current = null }}
+          onClick={() => { if (!swipeConsumed.current) setPaused((p) => !p); swipeConsumed.current = false }}
+          title={paused ? 'Tap to play, swipe for next or previous, swipe down to close' : 'Tap to pause, swipe for next or previous, swipe down to close'}
         >
           {isText ? (
             <p className={`status-stage-text ${statusTextClass(cur.content)}`}>{cur.content}</p>

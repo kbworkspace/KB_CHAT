@@ -27,6 +27,7 @@ import { isGameCardMsg, isMediaMsg } from '../utils/messageEffects'
 import { canDeleteMessage, canEditMessage, canReplyToMessage, replyTargetForMessage } from '../utils/messageReply'
 import { useNavigate } from 'react-router-dom'
 import wsService from '../services/websocket'
+import { withViewTransition } from '../utils/motion'
 
 // Stable empty-array identity for selectors (see ChatView).
 const EMPTY_PAGE_MSGS: any[] = []
@@ -507,27 +508,30 @@ export default function ChatPage() {
 
   // ─── Nav panel tab change ───
   const handleNavTabChange = (tab: NavTab) => {
-    // One panel at a time: tabs always replace, never stack overlays.
-    closeAllPanels()
-    setNavTab(tab)
-    if (tab === 'chats') {
-      setMobileView('list')
-      setShowStatus(false)
-    } else if (tab === 'status') {
-      setMobileView('list')
-      setShowStatus(true)
-    } else if (tab === 'calls') {
-      setMobileView('list')
-      setShowCalls(true)
-    } else if (tab === 'communities') {
-      setMobileView('list')
-      setShowCommunities(true)
-    } else if (tab === 'channels') {
-      setMobileView('list')
-      setShowChannels(true)
-    } else if (tab === 'ai') {
-      nav('/ai')
-    }
+    // Phase 14: View Transitions where supported (instant fallback,
+    // reduced-motion safe). One panel at a time: tabs always replace.
+    withViewTransition(() => {
+      closeAllPanels()
+      setNavTab(tab)
+      if (tab === 'chats') {
+        setMobileView('list')
+        setShowStatus(false)
+      } else if (tab === 'status') {
+        setMobileView('list')
+        setShowStatus(true)
+      } else if (tab === 'calls') {
+        setMobileView('list')
+        setShowCalls(true)
+      } else if (tab === 'communities') {
+        setMobileView('list')
+        setShowCommunities(true)
+      } else if (tab === 'channels') {
+        setMobileView('list')
+        setShowChannels(true)
+      } else if (tab === 'ai') {
+        nav('/ai')
+      }
+    })
   }
 
   // ─── Close panels mutually exclusively ───
@@ -625,6 +629,7 @@ export default function ChatPage() {
 
   return (
     <ChatLayout>
+      <a href="#main-content" className="skip-link">Skip to conversation</a>
       {/* Ambient 3D background orbs */}
       <div className="ambient-bg" aria-hidden="true" style={{ position: 'fixed', inset: 0, zIndex: 0, pointerEvents: 'none', overflow: 'hidden', background: 'radial-gradient(ellipse at 25% 15%, rgba(var(--accent-rgb), 0.12) 0%, transparent 55%), radial-gradient(ellipse at 75% 85%, rgba(var(--cyan-rgb), 0.08) 0%, transparent 55%), radial-gradient(ellipse at 50% 50%, rgba(var(--pink-rgb), 0.05) 0%, transparent 60%), #06060e' }}>
         <div style={{ position: 'absolute', width: 400, height: 400, borderRadius: '50%', background: 'radial-gradient(circle, rgba(var(--accent-rgb), 0.18), transparent 70%)', top: -120, right: -120, filter: 'blur(80px)', animation: 'ambientDrift 14s ease-in-out infinite' }} />
@@ -666,7 +671,7 @@ export default function ChatPage() {
 
         {/* Chat panel */}
         {showChatView && (
-          <main className="chat-panel col-12 col-lg-8 col-xl-9" aria-label="Conversation" style={{ background: 'var(--bg-primary)' }}>
+          <main id="main-content" tabIndex={-1} className="chat-panel col-12 col-lg-8 col-xl-9" aria-label="Conversation" style={{ background: 'var(--bg-primary)' }}>
             <ErrorBoundary fallback={(err, stack) =>
               <div className="flex-1 flex flex-col items-center justify-center gap-3 p-6">
                 <div className="w-12 h-12 rounded-2xl flex items-center justify-center" style={{ background: 'rgba(239, 68, 68, 0.1)' }}>

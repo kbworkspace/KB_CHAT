@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react'
-import { shouldDismissSwipe, useEscapeKey, useFocusTrap } from '../hooks/useDismiss'
+import { useEffect, useRef, useState } from 'react'
+import { useEscapeKey, useFocusTrap } from '../hooks/useDismiss'
+import { hapticTick, sheetDragDecision } from '../utils/motion'
 
 interface BottomSheetProps {
   open: boolean
@@ -10,7 +11,9 @@ interface BottomSheetProps {
 
 export function BottomSheet({ open, onClose, title, children }: BottomSheetProps) {
   const sheetRef = useRef<HTMLDivElement>(null)
-  const gesture = useRef<{ y: number; t: number } | null>(null)
+  const gesture = useRef<{ y: number; t: number; id: number } | null>(null)
+  const [dragY, setDragY] = useState(0)
+  const [dragging, setDragging] = useState(false)
   const historyPushed = useRef(false)
   useEscapeKey(onClose, open)
   useFocusTrap(sheetRef, open)
@@ -20,29 +23,43 @@ export function BottomSheet({ open, onClose, title, children }: BottomSheetProps
       document.body.classList.add('modal-open')
     } else {
       document.body.classList.remove('modal-open')
+      setDragY(0)
+      setDragging(false)
+      gesture.current = null
     }
     return ()=> document.body.classList.remove('modal-open')
   }, [open])
 
-  // Swipe down to dismiss — gesture starts ONLY on the handle / title
-  // chrome ([data-sheet-chrome]), never inside scrollable content, so list
-  // scrolling, inputs and sliders are untouched. Dismissal needs either a
-  // long deliberate drag (>120px) or a shorter flick with velocity (>40px
-  // at >0.5px/ms). Small accidental movements never dismiss.
-  const onTouchStart = (e: React.TouchEvent)=>{
+  // Phase 14 drag-to-dismiss: Pointer Events on the handle / title chrome
+  // only ([data-sheet-chrome]), never inside scrollable content, so list
+  // scrolling, inputs and sliders are untouched. The sheet follows the
+  // finger (transform only), snaps back under threshold, and dismisses on
+  // a long drag or a velocity flick. Cancel always snaps back. The Done /
+  // Close button and Escape remain the non-gesture alternatives.
+  const onPointerDown = (e: React.PointerEvent)=>{
     const el = e.target as HTMLElement
-    if (!el.closest?.('[data-sheet-chrome]')) {
-      gesture.current = null
-      return
-    }
-    gesture.current = { y: e.touches[0].clientY, t: performance.now() }
+    if (!el.closest?.('[data-sheet-chrome]')) return
+    if (el.closest('button, a, input, select, textarea')) return
+    gesture.current = { y: e.clientY, t: performance.now(), id: e.pointerId }
+    setDragging(true)
+    try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId) } catch {}
   }
-  const onTouchEnd = (e: React.TouchEvent)=>{
+  const onPointerMove = (e: React.PointerEvent)=>{
+    const g = gesture.current
+    if (!g || e.pointerId !== g.id) return
+    setDragY(sheetDragDecision(e.clientY - g.y, performance.now() - g.t).offset)
+  }
+  const endDrag = (e: React.PointerEvent, cancelled: boolean)=>{
     const g = gesture.current
     gesture.current = null
-    if (!g || e.changedTouches.length === 0) return
-    const dy = e.changedTouches[0].clientY - g.y
-    if (shouldDismissSwipe(dy, performance.now() - g.t)) onClose()
+    setDragging(false)
+    if (!g || e.pointerId !== g.id) { setDragY(0); return }
+    const decision = sheetDragDecision(e.clientY - g.y, performance.now() - g.t)
+    setDragY(0)
+    if (!cancelled && decision.commit) {
+      hapticTick()
+      onClose()
+    }
   }
 
   // Back button support — push history entry when opened, pop on close
@@ -74,12 +91,15 @@ export function BottomSheet({ open, onClose, title, children }: BottomSheetProps
         ref={sheetRef}
         tabIndex={-1}
         aria-hidden={!open}
-        className={`bottom-sheet ${open ? 'open' : ''}`}
+        className={`bottom-sheet ${open ? 'open' : ''} ${dragging ? 'dragging' : ''}`}
+        style={open && dragY !== 0 ? { transform: `translateY(${dragY}px)` } : undefined}
         role="dialog"
         aria-modal="true"
         aria-label={title || 'Actions'}
-        onTouchStart={onTouchStart}
-        onTouchEnd={onTouchEnd}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={(e)=>endDrag(e, false)}
+        onPointerCancel={(e)=>endDrag(e, true)}
       >
         <div className="bottom-sheet-handle" data-sheet-chrome style={{ touchAction: 'none' }} />
         {title && (

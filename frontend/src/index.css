@@ -6618,8 +6618,19 @@ button.channels-card-main:hover { background: var(--material-control-hover, rgba
    Chat and AI selectors are intentionally not used here. */
 .settings13-content { max-width: 760px; margin: 0 auto; padding: 14px 14px calc(28px + env(safe-area-inset-bottom, 0px)); }
 .settings13-search { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 8px 0 14px; border-radius: 16px; background: var(--bg-elevated, rgba(255,255,255,.06)); border: 1px solid var(--k-border, rgba(255,255,255,.1)); color: var(--text-secondary, #a7a7b8); }
-.settings13-search:focus-within { outline: 2px solid var(--focus-ring, var(--accent-primary)); outline-offset: 2px; }
+.settings13-search:has(> input:focus) { outline: 2px solid var(--focus-ring, var(--accent-primary)); outline-offset: 2px; }
 .settings13-search input { flex: 1; min-width: 0; min-height: 44px; background: transparent; border: 0; outline: 0; color: var(--text-primary, #fff); font-size: 16px; }
+/* Phase 13.2 — single Settings focus ring, matching Channels search.
+   The search wrapper draws the ring while its input is focused, so
+   the input must not add the global :focus-visible outline inside it.
+   Scoping to the input (not :focus-within) keeps the clear button's
+   own single ring when it, rather than the input, has focus.
+   Other Settings fields that already draw a shadow ring on :focus
+   (auth-input, input, Tailwind focus:ring selects) likewise drop the
+   shadow and keep only the one global outline. */
+.settings13-search input:focus-visible { outline: none !important; }
+.settings13 .auth-input:focus, .settings13 .input:focus,
+.settings13-detail select:focus { box-shadow: none; }
 .settings13-search button { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 999px; }
 .settings13-result-count, .settings13-notice { margin-top: 10px; font-size: 12.5px; color: var(--text-secondary, #a7a7b8); }
 .settings13-notice { padding: 10px 12px; border-radius: 14px; background: var(--bg-elevated, rgba(255,255,255,.06)); border: 1px solid var(--k-border, rgba(255,255,255,.1)); color: var(--text-primary, #fff); }
@@ -6704,11 +6715,187 @@ button.channels-card-main:hover { background: var(--material-control-hover, rgba
   .settings13-card, .settings13-profile, .settings13-search { background: var(--bg-secondary, #14141d); }
 }
 @media (prefers-contrast: more) {
+  .settings13-search:has(> input:focus) { outline-width: 3px; outline-offset: 3px; }
   .settings13-card, .settings13-profile, .settings13-search, .confirm-card, .settings13-link-dialog { border-color: rgba(255,255,255,.42); }
   .settings13-row-sub, .settings13-about, .confirm-body { color: var(--text-primary, #fff); }
 }
 @media (forced-colors: active) {
+  .settings13-search:has(> input:focus) { outline: 3px solid Highlight; outline-offset: 2px; }
   .settings13-card, .settings13-profile, .settings13-search, .confirm-card, .settings13-link-dialog, .profile-share-url { background: Canvas; color: CanvasText; border: 1px solid CanvasText; }
   .settings13-row-icon, .profile-share-icon { background: Canvas; color: CanvasText; border: 1px solid CanvasText; }
   .confirm-danger { background: Highlight; color: HighlightText; }
 }
+
+/* Phase 14 — premium gestures, motion and accessibility system.
+   Tokens first; every animation below is transform or opacity only and
+   interruptible. Reduced motion (OS or in-app) removes movement while
+   keeping state changes instant and visible. */
+:root {
+  --motion-instant: 90ms;
+  --motion-fast: 160ms;
+  --motion-base: 240ms;
+  --motion-slow: 360ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.22, 1.18, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --press-scale: 0.98;
+}
+
+/* Press feedback: one scale everywhere, never on disabled controls. */
+:where(button, [role="button"], a):active:not(:disabled):not([aria-disabled="true"]) {
+  transform: scale(var(--press-scale));
+  transition: transform var(--motion-instant) var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .channels-card:hover, .communities-card:hover, .status-person:hover,
+  .premium-card:hover, .panel-row:hover {
+    transform: translateY(-1px);
+    transition: transform var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out);
+  }
+}
+
+/* Panels, dialogs, sheets, menus, toasts: shared enter motion. */
+@keyframes phase14-panel-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.995); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes phase14-toast-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes phase14-menu-in {
+  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.panel-sheet, .settings13 {
+  animation: phase14-panel-in var(--motion-base) var(--ease-spring) both;
+}
+[role="dialog"]:not(.bottom-sheet), [role="alertdialog"] {
+  animation: phase14-panel-in var(--motion-fast) var(--ease-spring) both;
+}
+[role="menu"], [role="listbox"] {
+  transform-origin: top center;
+  animation: phase14-menu-in var(--motion-fast) var(--ease-spring) both;
+}
+.bottom-sheet {
+  transition: transform var(--motion-slow) var(--ease-spring), visibility 0s linear var(--motion-slow);
+}
+.bottom-sheet.open {
+  transition: transform var(--motion-slow) var(--ease-spring), visibility 0s;
+}
+.bottom-sheet.dragging { transition: none; will-change: transform; }
+.bottom-sheet-handle {
+  width: 44px; height: 5px; border-radius: 999px;
+  cursor: grab;
+}
+.bottom-sheet-handle:active { cursor: grabbing; }
+
+/* Tab and nav indicators glide instead of popping. */
+.bottom-nav-active-bar, .bottom-nav-active-wash, .desktop-nav-item,
+[role="tab"] {
+  transition: transform var(--motion-base) var(--ease-spring),
+    opacity var(--motion-fast) var(--ease-out),
+    background-color var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out);
+}
+.bottom-nav-item.active .bottom-nav-icon,
+.desktop-nav-item.active .desktop-nav-icon {
+  transform: translateY(-1px) scale(1.06);
+  transition: transform var(--motion-base) var(--ease-spring);
+}
+
+/* Message arrival and swipe-to-reply affordance. */
+.msg-enter { animation: messageSlideIn var(--motion-base) var(--ease-spring) both; }
+.msg-swipe-wrap { position: relative; touch-action: pan-y; }
+.msg-swipe-reply-icon {
+  position: absolute; left: 10px; top: 50%;
+  width: 34px; height: 34px; margin-top: -17px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 999px; pointer-events: none;
+  background: rgba(var(--accent-rgb), 0.18); color: var(--accent-tertiary);
+  transition: opacity var(--motion-instant) linear;
+}
+.msg-swipe-inner { will-change: transform; }
+.msg-swipe-inner.settling {
+  transition: transform var(--motion-base) var(--ease-spring);
+}
+
+/* Skeleton shimmer is opacity-only and stops under reduced motion. */
+.skeleton, .status-skeleton-row, .calls-skeleton-row {
+  animation: shimmer 1.6s var(--ease-in-out) infinite;
+}
+
+/* Skip link: first Tab stop on the chat shell. */
+.skip-link {
+  position: fixed; left: 12px; top: -64px; z-index: 400;
+  min-height: 44px; display: inline-flex; align-items: center;
+  padding: 10px 16px; border-radius: 12px;
+  background: var(--bg-elevated); color: var(--text-primary);
+  border: 1px solid var(--hairline); font-weight: 650;
+  transition: top var(--motion-fast) var(--ease-out);
+}
+.skip-link:focus-visible { top: calc(12px + var(--safe-top)); }
+
+/* View Transitions: gentle cross-fade plus rise for section changes. */
+::view-transition-old(root) { animation: phase14-vt-out var(--motion-fast) var(--ease-in-out) both; }
+::view-transition-new(root) { animation: phase14-vt-in var(--motion-base) var(--ease-out) both; }
+@keyframes phase14-vt-out { to { opacity: 0; transform: translateY(-6px); } }
+@keyframes phase14-vt-in { from { opacity: 0; transform: translateY(8px); } }
+
+/* In-app accessibility preferences (device-only settings). */
+html[data-reduce-motion="true"] *,
+html[data-reduce-motion="true"] *::before,
+html[data-reduce-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+html[data-reduce-transparency="true"] .glass,
+html[data-reduce-transparency="true"] .bottom-sheet,
+html[data-reduce-transparency="true"] .modal-content,
+html[data-reduce-transparency="true"] .panel-sheet,
+html[data-larger-text="true"] { font-size: 112.5%; }
+html[data-larger-text="true"] body { line-height: 1.55; }
+
+/* OS preferences always win independently of the in-app toggles. */
+@media (prefers-reduced-motion: reduce) {
+  .panel-sheet, .settings13,
+  [role="dialog"]:not(.bottom-sheet), [role="alertdialog"], [role="menu"], [role="listbox"],
+  .msg-enter, .skeleton, .status-skeleton-row, .calls-skeleton-row {
+    animation: none !important;
+  }
+  .bottom-sheet, .bottom-sheet.open, .msg-swipe-inner.settling,
+  .bottom-nav-active-bar, .desktop-nav-item, [role="tab"] {
+    transition: none !important;
+  }
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none !important; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass, .bottom-sheet, .modal-content, .panel-sheet {
+    background: var(--bg-secondary) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+@media (prefers-contrast: more) {
+  :where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline-width: 3px !important; outline-offset: 3px;
+  }
+  .msg-swipe-reply-icon { background: var(--bg-elevated); border: 1px solid currentColor; }
+}
+@media (forced-colors: active) {
+  .msg-swipe-reply-icon, .bottom-sheet-handle { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .skip-link { border: 2px solid Highlight; }
+  [aria-pressed="true"], [aria-selected="true"], [aria-current="page"] {
+    outline: 2px solid Highlight; outline-offset: -2px;
+  }
+}
+/* Text scaling and narrow screens: rows wrap, targets stay 44px. */
+@media (max-width: 430px) {
+  .bottom-nav-item span { font-size: 10.5px; }
+  .msg-swipe-reply-icon { left: 6px; }
+}
+.phase14-toast { animation: phase14-toast-in var(--motion-base) var(--ease-spring) both; }
+@media (prefers-reduced-motion: reduce) { .phase14-toast { animation: none !important; } }
+html[data-reduce-motion="true"] .phase14-toast { animation: none !important; }

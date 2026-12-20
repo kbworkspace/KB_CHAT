@@ -754,7 +754,7 @@ export function WhatsAppSettings({
     notifications: 'alerts sound tone vibration desktop previews do not disturb permission',
     storage: 'data network download upload quality clear local cache size delete erase wipe',
     parental: 'family safety children app lock',
-    accessibility: 'contrast text size spacing animation large',
+    accessibility: 'contrast text size spacing animation large reduce motion transparency gestures haptics vibration',
     language: 'language english hindi tamil',
     help: 'feedback support contact terms policy version debug',
     invite: 'invite friend share link contacts',
@@ -1165,7 +1165,10 @@ export function WhatsAppSettings({
               { id: 'compact', label: 'Compact' },
             ]}
           />
-          <p className="text-xs text-muted-foreground">A dedicated high-contrast mode and sticker-animation control aren&apos;t here yet.</p>
+          <ToggleRow k="reduce_motion" label="Reduce motion" desc="Calmer animation on this device. Your system setting is always respected too." />
+          <ToggleRow k="reduce_transparency" label="Reduce transparency" desc="Solid panels instead of blurred glass on this device" />
+          <ToggleRow k="larger_text" label="Larger text" desc="Bigger interface text on this device" />
+          <p className="text-xs text-muted-foreground">Gestures always have a button alternative: swipe a message to reply or use its actions menu; long-press opens the same menu as the visible button; drag a sheet down or tap Close. A dedicated high-contrast mode isn&apos;t here yet — system contrast and forced-colours settings are respected.</p>
         </div>
       ),
     },

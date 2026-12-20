@@ -69,6 +69,10 @@ export interface UserSettings {
   link_previews: boolean
   default_disappearing: number | null
   app_language: string
+  // Phase 14 accessibility (device-only, real local effect)
+  reduce_motion: boolean
+  reduce_transparency: boolean
+  larger_text: boolean
 }
 
 const defaults: UserSettings = {
@@ -96,6 +100,9 @@ const defaults: UserSettings = {
   typing_indicators: true,
   link_previews: true,
   app_language: 'en',
+  reduce_motion: false,
+  reduce_transparency: false,
+  larger_text: false,
 }
 
 /** Keys with a backend column (sent to PATCH /api/settings). */
@@ -233,6 +240,23 @@ function applyAccent(color: string) {
   for (const [k, v] of Object.entries(vars)) root.setProperty(k, v)
 }
 
+/**
+ * Phase 14 accessibility preferences (device-only). Applied as data
+ * attributes on the html element; index.css keys motion, transparency
+ * and text-size rules off them. OS preferences still apply via media
+ * queries — these toggles only ever add reduction, never remove it.
+ */
+export function applyAccessibilityPrefs(prefs: {
+  reduce_motion: boolean
+  reduce_transparency: boolean
+  larger_text: boolean
+}) {
+  const root = document.documentElement
+  root.dataset.reduceMotion = String(!!prefs.reduce_motion)
+  root.dataset.reduceTransparency = String(!!prefs.reduce_transparency)
+  root.dataset.largerText = String(!!prefs.larger_text)
+}
+
 /** Per-conversation accent overrides: { [convId]: accentId }. Absent =
  * follow the global theme accent. Local only (never synced). */
 const CONV_ACCENT_KEY = 'kb_accent_conv'
@@ -300,6 +324,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     if (Object.keys(cached).length) set(cached as any)
     applyTheme(get().theme)
     applyAccent(get().accent_color)
+    applyAccessibilityPrefs(get())
 
     // 2. Server truth (only when logged in); server wins for server keys.
     try {
@@ -335,6 +360,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     }
     if (patch.theme) applyTheme(patch.theme)
     if (patch.accent_color) applyAccent(patch.accent_color)
+    if ('reduce_motion' in patch || 'reduce_transparency' in patch || 'larger_text' in patch) applyAccessibilityPrefs(get())
     if (patch.desktop_notifications !== undefined) {
       applyDesktopPref(patch.desktop_notifications)
     }
@@ -372,5 +398,5 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     return true
   },
 
-  setLocal: (patch) => set(patch as any),
+  setLocal: (patch) => { set(patch as any); applyAccessibilityPrefs(get()) },
 }))

@@ -18,6 +18,8 @@ import { parseContactCard } from '../utils/messageEffects'
 import { renderFormattedText } from '../utils/formattedText'
 import { parseLiveSessionId } from '../utils/liveLocation'
 import { menuPositionForAnchor, type MenuPosition } from '../utils/menuPosition'
+import { hapticTick, swipeReplyDecision } from '../utils/motion'
+import { useLongPress } from '../hooks/useDismiss'
 import { LiveLocationCard } from './LiveLocationCard'
 import { TicTacToeGame, isTTTChallenge } from './TicTacToeGame'
 import { RpsGame, isRpsChallenge, type RpsChoice } from './RockPaperScissors'
@@ -506,7 +508,11 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
   const [showCustomEmoji, setShowCustomEmoji]=useState(false)
   const tapTimer = useRef<any>(null)
   const lastTap = useRef(0)
-  const swipeStart = useRef<{x:number,y:number}|null>(null)
+  const swipeStart = useRef<{x:number,y:number,t:number}|null>(null)
+  const [swipeOffset, setSwipeOffset] = useState(0)
+  const [swipeProgress, setSwipeProgress] = useState(0)
+  const [swipeSettling, setSwipeSettling] = useState(false)
+  const swipeHapticFired = useRef(false)
   const reactBtnRef = useRef<HTMLButtonElement | null>(null)
   const [pickerPos, setPickerPos] = useState<{ bottom: number; left: number } | null>(null)
   useEffect(() => () => { if (tapTimer.current) clearTimeout(tapTimer.current) }, [])
@@ -641,39 +647,76 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
     }, 300)
   }
 
-  // WhatsApp-style swipe-right to reply. Touch + mouse drag; text selection
-  // and interactive children never trigger it.
+  // Phase 14 swipe-right to reply: rubber-band follow, reply icon reveal,
+  // haptic tick at threshold, velocity flick commits, cancel snaps back.
+  // Touch + mouse; text selection and interactive children never trigger.
+  // Non-gesture alternative: the visible More actions / Reply menu item.
   const swipeOkTarget = (e: { target: unknown }) => !inInteractive(e.target as HTMLElement | null)
+  const resetSwipe = () => {
+    swipeStart.current = null
+    swipeHapticFired.current = false
+    setSwipeSettling(true)
+    setSwipeOffset(0)
+    setSwipeProgress(0)
+  }
+  const trackSwipe = (x: number, y: number) => {
+    const s = swipeStart.current
+    if (!s || msg.is_deleted || isGameCard) return
+    const d = swipeReplyDecision(x - s.x, y - s.y, performance.now() - s.t)
+    setSwipeSettling(false)
+    setSwipeOffset(d.offset)
+    setSwipeProgress(d.progress)
+    if (d.commit && !swipeHapticFired.current) {
+      swipeHapticFired.current = true
+      hapticTick()
+    }
+  }
+  const finishSwipe = (x: number, y: number, ok: boolean) => {
+    const s = swipeStart.current
+    const commit = !!s && ok && !msg.is_deleted && !isGameCard
+      && swipeReplyDecision(x - s.x, y - s.y, performance.now() - s.t).commit
+    resetSwipe()
+    if (commit) onReply(msg)
+  }
   const handleTouchStart = (e: React.TouchEvent) => {
     const t = e.touches[0]
-    if (t) swipeStart.current = { x: t.clientX, y: t.clientY }
+    if (t) swipeStart.current = { x: t.clientX, y: t.clientY, t: performance.now() }
+  }
+  const handleTouchMove = (e: React.TouchEvent) => {
+    const t = e.touches[0]
+    if (t) trackSwipe(t.clientX, t.clientY)
   }
   const handleTouchEnd = (e: React.TouchEvent) => {
-    const s = swipeStart.current
-    swipeStart.current = null
-    if (!s || msg.is_deleted || isGameCard || !swipeOkTarget(e)) return
     const t = e.changedTouches[0]
-    if (!t) return
-    const dx = t.clientX - s.x
-    const dy = t.clientY - s.y
-    if (dx > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) onReply(msg)
+    if (!t) { resetSwipe(); return }
+    finishSwipe(t.clientX, t.clientY, swipeOkTarget(e))
   }
   const handleMouseDown = (e: React.MouseEvent) => {
     if (e.button !== 0) return
-    swipeStart.current = { x: e.clientX, y: e.clientY }
+    swipeStart.current = { x: e.clientX, y: e.clientY, t: performance.now() }
+  }
+  const handleMouseMove = (e: React.MouseEvent) => {
+    if (swipeStart.current && e.buttons === 1) trackSwipe(e.clientX, e.clientY)
   }
   const handleMouseUp = (e: React.MouseEvent) => {
-    const s = swipeStart.current
-    swipeStart.current = null
-    if (!s || msg.is_deleted || isGameCard || !swipeOkTarget(e)) return
+    let ok = swipeOkTarget(e)
     try {
       const sel = window.getSelection()
-      if (sel && !sel.isCollapsed) return
+      if (sel && !sel.isCollapsed) ok = false
     } catch {}
-    const dx = e.clientX - s.x
-    const dy = e.clientY - s.y
-    if (dx > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) onReply(msg)
+    finishSwipe(e.clientX, e.clientY, ok)
   }
+  // Long-press opens the same actions as tap / the visible More button.
+  const longPress = useLongPress({
+    onLongPress: () => {
+      if (msg.is_deleted || isGameCard) return
+      hapticTick(14)
+      if (tapTimer.current) { clearTimeout(tapTimer.current); tapTimer.current = null }
+      lastTap.current = 0
+      if (sheetAllowed) onMobileMore!(msg)
+      else if (!showMenu) toggleMenu()
+    },
+  })
   const isVoice = msg.message_type === 'voice'
   const isAi = (msg as any).message_type === 'ai' && !msg.is_deleted
   const isVideoNote = (msg as any).message_type === 'video_note' && !msg.is_deleted
@@ -755,11 +798,12 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
     && (imgAtts.length > 0 || videoAtts.length > 0 || !!loneImageUrl)
 
   return (
-    <div className={`flex ${isOwn?'justify-end':'justify-start'} group px-2 sm:px-4 py-1 min-w-0 max-w-full overflow-x-clip ${isSelected ? 'bg-primary/5' : ''} msg-enter`} onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd} onTouchCancel={() => { swipeStart.current = null }} onMouseDown={handleMouseDown} onMouseUp={handleMouseUp} onMouseLeave={() => { swipeStart.current = null }}>
+    <div className={`flex ${isOwn?'justify-end':'justify-start'} group px-2 sm:px-4 py-1 min-w-0 max-w-full overflow-x-clip msg-swipe-wrap ${isSelected ? 'bg-primary/5' : ''} msg-enter`} onTouchStart={handleTouchStart} onTouchMove={handleTouchMove} onTouchEnd={handleTouchEnd} onTouchCancel={resetSwipe} onMouseDown={handleMouseDown} onMouseMove={handleMouseMove} onMouseUp={handleMouseUp} onMouseLeave={resetSwipe} {...longPress.handlers}>
+      <span className="msg-swipe-reply-icon" aria-hidden="true" style={{ opacity: swipeProgress, transform: `scale(${0.7 + swipeProgress * 0.3})` }}><Reply className="w-4 h-4" /></span>
       <div className="flex items-center mr-1 shrink-0">
         {onSelect && (selectionActive || isSelected) && <input type="checkbox" aria-label="Select message" checked={!!isSelected} onChange={()=> safeSelect(msg)} className="w-4 h-4 rounded border block accent-primary" />}
       </div>
-      <div className={`flex flex-1 min-w-0 max-w-full items-center ${isOwn ? 'justify-end' : 'justify-start'}`}>
+      <div className={`flex flex-1 min-w-0 max-w-full items-center msg-swipe-inner ${swipeSettling ? 'settling' : ''} ${isOwn ? 'justify-end' : 'justify-start'}`} style={swipeOffset ? { transform: `translateX(${swipeOffset}px)` } : undefined}>
         {isOwn && !isGameCard && (
           <div className="msg-action-gutter hidden sm:flex w-[52px] shrink-0 items-center justify-center self-center">
             <div className={`flex items-center gap-1 p-1 rounded-full kryzen-msg-actions transition-opacity motion-reduce:transition-none ${showMenu ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto'}`}>

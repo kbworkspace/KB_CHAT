@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { X, ZoomIn, ZoomOut, Download, ChevronLeft, ChevronRight, Play, Pause, Volume2, Maximize } from 'lucide-react'
+import { pageSwipeDecision } from '../utils/motion'
 
 export function Lightbox({ images, startIndex, onClose }: {
   images: { url:string, name:string, type?:string }[],
@@ -51,10 +52,11 @@ export function Lightbox({ images, startIndex, onClose }: {
 
   // pinch zoom for mobile
   const lastDistRef = useRef<number|null>(null)
-  const swipeStartRef = useRef<{ x: number; y: number } | null>(null)
+  const swipeStartRef = useRef<{ x: number; y: number; t: number } | null>(null)
+  const lastTapRef = useRef(0)
   const handleTouchStart = (e: React.TouchEvent) => {
     if (e.touches.length === 1) {
-      swipeStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }
+      swipeStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: performance.now() }
     } else {
       swipeStartRef.current = null
     }
@@ -83,8 +85,21 @@ export function Lightbox({ images, startIndex, onClose }: {
     if (!s || e.changedTouches.length === 0 || !multi) return
     const dx = e.changedTouches[0].clientX - s.x
     const dy = e.changedTouches[0].clientY - s.y
-    if (Math.abs(dx) > 60 && Math.abs(dy) < 40) {
-      setIdx(i => (i + (dx < 0 ? 1 : -1) + images.length) % images.length)
+    const page = multi ? pageSwipeDecision(dx, dy, performance.now() - s.t) : null
+    if (page) {
+      setIdx(i => (i + (page === 'next' ? 1 : -1) + images.length) % images.length)
+      return
+    }
+    if (dy > 100 && Math.abs(dy) > Math.abs(dx) * 1.4) { handleClose(); return }
+    // Double-tap toggles zoom (buttons remain the visible alternative).
+    if (!isVideo && !isPdf && Math.hypot(dx, dy) < 12) {
+      const now = performance.now()
+      if (now - lastTapRef.current < 320) {
+        lastTapRef.current = 0
+        setZoom(z => (z > 1 ? 1 : 2))
+      } else {
+        lastTapRef.current = now
+      }
     }
   }
 
@@ -112,7 +127,7 @@ export function Lightbox({ images, startIndex, onClose }: {
         </div>
       </div>
       <div className="flex-1 flex items-center justify-center relative p-2 sm:p-4 overflow-hidden min-h-0 min-w-0 w-full">
-        {multi && <button onClick={()=> setIdx(i=> (i-1+images.length)%images.length)} className="absolute left-2 sm:left-4 p-2 sm:p-3 rounded-full bg-white/10 hover:bg-white/20 text-white backdrop-blur z-10" aria-label="Previous"><ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6"/></button>}
+        {multi && <button onClick={()=> setIdx(i=> (i-1+images.length)%images.length)} className="absolute left-2 sm:left-4 p-2 sm:p-3 rounded-full bg-white/10 hover:bg-white/20 text-white backdrop-blur z-10 min-w-[44px] min-h-[44px] flex items-center justify-center" aria-label="Previous media"><ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6"/></button>}
         {isVideo ? (
           <video src={cur.url} controls autoPlay playsInline className="w-full max-w-3xl max-h-[70dvh] min-w-0 rounded-xl shadow-2xl bg-black object-contain" controlsList="nodownload" />
         ) : isPdf ? (
@@ -120,7 +135,7 @@ export function Lightbox({ images, startIndex, onClose }: {
         ) : (
           <img src={cur.url} alt={cur.name} style={{ transform:`scale(${zoom})` }} className="max-w-full max-h-[70dvh] sm:max-h-[78dvh] min-w-0 object-contain transition-transform select-none rounded-lg shadow-2xl" draggable={false} />
         )}
-        {multi && <button onClick={()=> setIdx(i=> (i+1)%images.length)} className="absolute right-2 sm:right-4 p-2 sm:p-3 rounded-full bg-white/10 hover:bg-white/20 text-white backdrop-blur z-10" aria-label="Next"><ChevronRight className="w-5 h-5 sm:w-6 sm:h-6"/></button>}
+        {multi && <button onClick={()=> setIdx(i=> (i+1)%images.length)} className="absolute right-2 sm:right-4 p-2 sm:p-3 rounded-full bg-white/10 hover:bg-white/20 text-white backdrop-blur z-10 min-w-[44px] min-h-[44px] flex items-center justify-center" aria-label="Next media"><ChevronRight className="w-5 h-5 sm:w-6 sm:h-6"/></button>}
       </div>
       <div className="p-3 pb-[max(12px,env(safe-area-inset-bottom))] text-center text-xs text-white/50 border-t border-white/10 shrink-0 truncate px-4">
         {isVideo ? 'Video • ' : isPdf ? 'PDF • ' : 'Image • '}{cur.name}
