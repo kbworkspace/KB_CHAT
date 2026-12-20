@@ -1040,13 +1040,13 @@ PROVIDER_PRESETS: Dict[str, Dict[str, Any]] = {
         "label": "OpenRouter",
         "base_url": "https://openrouter.ai/api/v1",
         "key": lambda: settings.OPENROUTER_API_KEY,
-        "default_model": "liquid/lfm-2.5-2.6b:free",
+        "default_model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
     },
     "ollama": {
         "label": "Ollama",
         "base_url": lambda: settings.OLLAMA_BASE_URL,
         "key": lambda: settings.OLLAMA_API_KEY,
-        "default_model": "gemma4:31b-cloud",
+        "default_model": "gpt-oss:120b",
     },
     "opencode": {
         "label": "OpenCode",
@@ -1136,4 +1136,19 @@ def get_ai_provider() -> AIProvider:
         return ServiceProvider()
     if name == "revchatgpt":
         return RevChatGPTProvider()
+    if name == "ollama":
+        # Server default via the Ollama preset (its own base URL + key),
+        # not the generic OpenAI fields — AI_PROVIDER=ollama with the
+        # default AI_BASE_URL/AI_API_KEY pointed at the wrong backend.
+        model = (
+            settings.AI_MODEL
+            if "AI_MODEL" in settings.model_fields_set
+            and settings.AI_MODEL != "gpt-4o-mini"
+            else "gpt-oss:120b"
+        )
+        return OpenAICompatibleProvider(
+            base_url=settings.OLLAMA_BASE_URL,
+            api_key=settings.OLLAMA_API_KEY,
+            model=model,
+        )
     return OpenAICompatibleProvider()
