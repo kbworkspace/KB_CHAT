@@ -6458,3 +6458,56 @@ button.channels-card-main:hover { background: var(--material-control-hover, rgba
     padding-bottom: max(12px, env(safe-area-inset-bottom));
   }
 }
+
+/* Phase 11.5 — Kryzen AI compact header (Krishna: "reduce or remove
+   header"). Essential controls stay, everything else goes: no header
+   face, no model/saved-chat detail second line (that honest detail now
+   lives in the empty-state privacy line, the history dialog and the
+   status pill tooltip/aria-label). One slim row, ~54px + safe-area,
+   at every width; Clear chat joins the same row. Scroll shell, dock
+   and delete confirmation preserved; overrides only. */
+.ai-header .ai-header-inner {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 54px;
+  padding-top: max(5px, env(safe-area-inset-top));
+  padding-bottom: 5px;
+}
+.ai-header .ai-header-text { display: block; flex: 1 1 auto; min-width: 0; }
+.ai-header .ai-title { font-size: 16px; line-height: 1.2; white-space: nowrap; }
+.ai-header .ai-status-pill {
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding: 3px 9px;
+  font-size: 11px;
+}
+/* Status dot for every state, not only live (help-guide = amber). */
+.ai-header .ai-status-pill::before {
+  content: ""; width: 6px; height: 6px; border-radius: 999px;
+  background: #d9a441; flex-shrink: 0;
+}
+.ai-header .ai-status-pill.is-live::before { background: #4cc38a; }
+@media (max-width: 767px) {
+  .ai-header .ai-header-inner { padding-inline: 10px; }
+}
+@media (max-width: 430px) {
+  .ai-header .ai-title { font-size: 15px; }
+  .ai-header .ai-status-pill { padding: 3px 8px; font-size: 10.5px; }
+}
+@media (max-width: 359px) {
+  /* 320px with Back + History + New + Clear at 44px leaves no room
+     for pill text beside the title, so the pill becomes dot-only;
+     its aria-label/title still carry the full honest status. */
+  .ai-header .ai-header-inner { gap: 2px; padding-inline: 8px; }
+  .ai-header .ai-title { font-size: 14.5px; }
+  .ai-header .ai-status-pill {
+    width: 22px; height: 22px; padding: 0;
+    justify-content: center; font-size: 0; gap: 0;
+  }
+}
+/* AgentPanel header: same slim single row (44px buttons + 4px pads). */
+.ai-panel-header { min-height: 52px; }
+@media (forced-colors: active) {
+  .ai-header .ai-status-pill::before { background: CanvasText; }
+}

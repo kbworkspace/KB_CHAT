@@ -575,14 +575,17 @@ export default function KBAIPage() {
           >
             <ArrowLeft className="w-5 h-5" aria-hidden="true" />
           </button>
-          <span className="ai-header-face"><AiFace size={36} state={busy ? 'thinking' : 'idle'} label="Kryzen AI" /></span>
           <div className="ai-header-text">
             <h1 className="ai-title">Kryzen AI</h1>
-            <p className="ai-subtitle" aria-live="polite">
-              {loading ? 'Thinking…' : imgLoading ? 'Creating your image…' : anaLoading ? 'Reading your file…' : searchLoading ? 'Searching your chats…' : status.detail}
-            </p>
           </div>
-          <span className={`ai-status-pill ${aiStatus?.live ? 'is-live' : ''}`}>{status.pill}</span>
+          <span
+            className={`ai-status-pill ${aiStatus?.live ? 'is-live' : ''}`}
+            role="status"
+            title={status.detail}
+            aria-label={`${status.pill}. ${status.detail}`}
+          >
+            {loading ? 'Thinking…' : imgLoading ? 'Creating image…' : anaLoading ? 'Reading file…' : searchLoading ? 'Searching…' : status.pill}
+          </span>
           <button
             ref={historyButtonRef}
             type="button"
@@ -608,6 +611,7 @@ export default function KBAIPage() {
               onClick={() => setConfirmClear(true)}
               disabled={busy}
               aria-label="Clear chat"
+              title="Clear chat"
               className="ai-icon-button ai-header-clear"
             >
               <Trash2 className="w-5 h-5" aria-hidden />
@@ -628,8 +632,8 @@ export default function KBAIPage() {
                 Ask about Kryzen, search your chats, analyze a file, or create an image.
               </p>
               <AiSuggestions disabled={busy} onSelect={q => { setMode('chat'); void send(q) }} />
-              <p className="ai-empty-privacy">
-                AI can make mistakes — check important answers. Don&apos;t share passwords or secret keys.
+              <p className="ai-empty-privacy" aria-live="polite">
+                {status.detail} AI can make mistakes — check important answers. Don&apos;t share passwords or secret keys.
               </p>
             </div>
           )}
@@ -885,16 +889,24 @@ export default function KBAIPage() {
               </button>
             )}
           </div>
-          <p id="kbai-composer-hint" className="ai-composer-hint">
-            <span>
-              {mode === 'search'
-                ? 'Searches only chats you belong to.'
-                : mode === 'image'
-                  ? 'Image prompts are sent to the image service.'
-                  : 'Enter to send · Shift+Enter for a new line'}
-            </span>
-            <span aria-live="polite" className={`ai-composer-count ${input.length >= limit * 0.9 ? 'is-near-limit' : ''}`}>{input.length}/{limit}</span>
+          {/* Phase 11.5: no visible hint/counter row (Krishna asked to
+              remove it). The instruction stays for screen readers via
+              aria-describedby; the counter appears only near the limit,
+              which maxLength still enforces. */}
+          <p id="kbai-composer-hint" className="sr-only">
+            {mode === 'search'
+              ? 'Searches only chats you belong to. '
+              : mode === 'image'
+                ? 'Image prompts are sent to the image service. '
+                : ''}
+            Enter to send · Shift+Enter for a new line. Limit {limit} characters.
           </p>
+          {input.length >= limit * 0.9 && (
+            <p className="ai-composer-hint ai-composer-near-limit" role="status">
+              <span>{limit - input.length} characters left</span>
+              <span className="ai-composer-count is-near-limit">{input.length}/{limit}</span>
+            </p>
+          )}
         </div>
       </div>
 
@@ -917,6 +929,7 @@ export default function KBAIPage() {
                     {conversations.length} saved chat{conversations.length === 1 ? '' : 's'} total
                   </p>
                 )}
+                <p className="ai-note">{status.detail}</p>
               </div>
               <button
                 ref={historyCloseRef}

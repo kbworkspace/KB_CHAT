@@ -242,19 +242,16 @@ export function AgentPanel({
   return (
     <div className="agent-panel flex flex-col h-full bg-card">
       {/* Header */}
-      <div className="shrink-0 p-3 border-b border-border flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <AiFace size={32} state={loading ? 'thinking' : 'idle'} label="Assistant" />
-          <div>
-            <h2 className="text-sm font-semibold">Kryzen Assistant</h2>
-            <p className="text-[11px] text-muted-foreground flex items-center gap-1">
-              <span
-                title={live ? 'Connected to a live AI model' : 'Answering from the built-in Kryzen help guide'}
-                className={`inline-block w-1.5 h-1.5 rounded-full ${live ? 'bg-emerald-400' : 'bg-amber-400'}`}
-              />
-              {loading ? 'Working…' : provider ? (live ? 'Live AI' : 'Help-guide mode') : 'Ask about Kryzen'}
-            </p>
-          </div>
+      <div className="ai-panel-header shrink-0 px-2 py-1 border-b border-border flex items-center justify-between">
+        <div className="flex items-center gap-2 min-w-0 pl-1">
+          <span
+            title={live ? 'Connected to a live AI model' : 'Answering from the built-in Kryzen help guide'}
+            className={`inline-block w-2 h-2 shrink-0 rounded-full ${live ? 'bg-emerald-400' : 'bg-amber-400'}`}
+          />
+          <h2 className="text-sm font-semibold whitespace-nowrap">Kryzen Assistant</h2>
+          <span className="sr-only" role="status">
+            {loading ? 'Working…' : provider ? (live ? 'Live AI' : 'Help-guide mode') : 'Ask about Kryzen'}
+          </span>
         </div>
         <div className="flex items-center gap-1">
           <button onClick={() => setShowCode(v => !v)} className={`icon-btn ai-panel-icon-button ${showCode ? 'text-primary' : ''}`} title="Code search" aria-label="Toggle code search" aria-expanded={showCode}>
@@ -446,10 +443,17 @@ export function AgentPanel({
             </button>
           )}
         </div>
-        <p id="agent-composer-hint" className="ai-composer-hint">
-          <span>Enter to send · Shift+Enter for a new line · chats are saved to your account</span>
-          <span aria-live="polite">{input.length}/{AI_LIMITS.chat}</span>
+        {/* Phase 11.5: hint/counter row removed visually; instruction
+            kept for screen readers, counter only near the limit. */}
+        <p id="agent-composer-hint" className="sr-only">
+          Enter to send · Shift+Enter for a new line · chats are saved to your account. Limit {AI_LIMITS.chat} characters.
         </p>
+        {input.length >= AI_LIMITS.chat * 0.9 && (
+          <p className="ai-composer-hint ai-composer-near-limit" role="status">
+            <span>{AI_LIMITS.chat - input.length} characters left</span>
+            <span className="ai-composer-count is-near-limit">{input.length}/{AI_LIMITS.chat}</span>
+          </p>
+        )}
       </div>
     </div>
   )

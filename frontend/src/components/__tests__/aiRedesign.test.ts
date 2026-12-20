@@ -98,7 +98,7 @@ describe('Phase 11 AI page behaviour', () => {
     expect(host.textContent).toContain('Help-guide mode')
   })
 
-  it('mode buttons expose pressed state and the composer is labelled with a counter', async () => {
+  it('mode buttons expose pressed state and the composer is labelled (counter hidden until near limit, Phase 11.5)', async () => {
     renderPage()
     await act(async () => {})
     const image = host.querySelector('button[aria-label="Toggle image generation"]')!
@@ -106,7 +106,11 @@ describe('Phase 11 AI page behaviour', () => {
     click(image)
     expect(image.getAttribute('aria-pressed')).toBe('true')
     expect(host.querySelector('label[for="kbai-input"]')?.textContent).toContain('Describe the image')
-    expect(host.textContent).toContain('0/2000')
+    // No visible counter row; the limit is announced to screen readers
+    // and maxLength still enforces it.
+    expect(host.textContent).not.toContain('0/2000')
+    expect(host.querySelector('#kbai-composer-hint')?.textContent).toContain('Limit 2000 characters')
+    expect((host.querySelector('#kbai-input') as HTMLTextAreaElement).maxLength).toBe(2000)
   })
 
   it('history dialog lists real conversations; Escape closes only it and returns focus', async () => {

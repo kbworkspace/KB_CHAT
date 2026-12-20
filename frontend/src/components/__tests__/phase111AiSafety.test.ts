@@ -245,7 +245,8 @@ describe('Phase 11.1 mobile AI header layout', () => {
   })
 
   it('header elements carry grid-area classes; detail wording retained', () => {
-    for (const cls of ['ai-header-back', 'ai-header-face', 'ai-header-history', 'ai-header-new', 'ai-header-clear']) {
+    // Phase 11.5 removed the decorative header face (compact header).
+    for (const cls of ['ai-header-back', 'ai-header-history', 'ai-header-new', 'ai-header-clear']) {
       expect(page).toContain(cls)
     }
     expect(page).toContain('<h1 className="ai-title">Kryzen AI</h1>')
