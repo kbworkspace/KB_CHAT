@@ -354,6 +354,9 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
     const root = document.documentElement
     const c = theme.colors
     root.style.setProperty('--bg-primary', c.bgPrimary)
+    // Keep the device/browser chrome (theme-color) on the same color as the
+    // app header background so the top strip never shows a color seam.
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', c.bgPrimary)
     root.style.setProperty('--bg-secondary', c.bgSecondary)
     root.style.setProperty('--bg-tertiary', c.bgTertiary)
     root.style.setProperty('--bg-surface', c.bgSurface)

@@ -16,7 +16,7 @@ const SPLINE_SCENE = import.meta.env.VITE_SPLINE_SCENE_URL as string | undefined
 const RIVE_SRC = import.meta.env.VITE_RIVE_SRC as string | undefined
 
 // Free Android build (signed APK, GitHub Release asset — no Play account needed).
-const APK_VERSION = '1.2.3'
+const APK_VERSION = '1.2.4'
 const APK_URL = `https://github.com/kbworkspace/KB_CHAT/releases/download/v${APK_VERSION}/kryzen-v${APK_VERSION}.apk`
 
 function usePrefersReducedMotion() {
@@ -203,7 +203,7 @@ export default function LandingPage() {
               <BrandLogo size={36} />
               <span className="font-bold text-lg tracking-tight lp-brand">Kryzen</span>
             </Link>
-            <span className="hidden sm:inline text-xs px-2 py-1 rounded-full bg-primary/10 text-primary font-medium">V1.2.3</span>
+            <span className="hidden sm:inline text-xs px-2 py-1 rounded-full bg-primary/10 text-primary font-medium">V1.2.4</span>
             {RIVE_SRC ? (
               <Suspense fallback={null}>
                 <RiveBadge src={RIVE_SRC} />

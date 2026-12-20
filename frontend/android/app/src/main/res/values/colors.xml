@@ -3,4 +3,7 @@
     <color name="colorPrimary">#7c5cfc</color>
     <color name="colorPrimaryDark">#040406</color>
     <color name="colorAccent">#22d3ee</color>
+    <!-- Device header (status bar) blend color = default theme header bg, so
+         the strip above the app header shows no color seam. -->
+    <color name="status_bg">#06060e</color>
 </resources>
