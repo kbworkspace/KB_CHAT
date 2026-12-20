@@ -972,26 +972,33 @@ def resolve_provider(
 
 
 def get_ai_provider() -> AIProvider:
-    # Anything that names a real backend (openai, ollama, custom, ...) uses
-    # the OpenAI-compatible client; only explicit offline values stay mock.
-    # The client still falls back to mock per-request when no key is set or
-    # the endpoint errors, so a misconfigured name can never break the app.
+    # Anything that names a real backend uses the OpenAI-compatible client;
+    # only explicit offline values stay mock. The client still falls back
+    # to mock per-request when no key is set or the endpoint errors, so a
+    # misconfigured name can never break the app.
     name = (settings.AI_PROVIDER or "mock").strip().lower()
     if name in ("", "mock", "none", "off", "disabled"):
         return ServiceProvider()
-    if name == "ollama":
-        # Server default via the Ollama preset (its own base URL + key),
-        # not the generic OpenAI fields — AI_PROVIDER=ollama with the
-        # default AI_BASE_URL/AI_API_KEY pointed at the wrong backend.
+    preset = PROVIDER_PRESETS.get(name)
+    if preset:
+        # Named server default (groq/openrouter/ollama): route through its
+        # preset — its own base URL + key — not the generic AI_* fields,
+        # which may point at a different backend than AI_PROVIDER names.
+        base = preset["base_url"]
+        base = base() if callable(base) else base
+        extra = (
+            {"HTTP-Referer": settings.FRONTEND_URL} if name == "openrouter" else None
+        )
         model = (
             settings.AI_MODEL
             if "AI_MODEL" in settings.model_fields_set
             and settings.AI_MODEL != "gpt-4o-mini"
-            else "gpt-oss:120b"
+            else preset["default_model"]
         )
         return OpenAICompatibleProvider(
-            base_url=settings.OLLAMA_BASE_URL,
-            api_key=settings.OLLAMA_API_KEY,
+            base_url=base,
+            api_key=preset["key"](),
             model=model,
+            extra_headers=extra,
         )
     return OpenAICompatibleProvider()
