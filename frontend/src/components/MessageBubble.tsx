@@ -549,7 +549,7 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
       viewportWidth: window.innerWidth,
       viewportHeight: window.innerHeight,
       menuWidth: 208,
-      preferredHeight: 460,
+      preferredHeight: 640,
       align: isOwn ? 'end' : 'start',
     })
   }
@@ -597,14 +597,15 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
             : event.key === 'ArrowDown'
               ? (current + 1) % items.length
               : (current - 1 + items.length) % items.length
-      items[next]?.focus()
+      items[next]?.focus({ preventScroll: true })
+      items[next]?.scrollIntoView({ block: 'nearest' })
     }
     const reposition = () => setMenuPos(positionMenu())
     window.addEventListener('keydown', onKeyDown, true)
     window.addEventListener('resize', reposition)
     window.addEventListener('scroll', reposition, true)
     requestAnimationFrame(() => {
-      menuRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
+      menuRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true })
     })
     return () => {
       window.removeEventListener('keydown', onKeyDown, true)
@@ -1172,7 +1173,7 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
                 ref={menuRef}
                 role="menu"
                 aria-label="Message actions"
-                className="fixed z-[81] w-52 overflow-y-auto rounded-xl kryzen-dropdown-glass py-1 text-sm shadow-2xl"
+                className="fixed z-[81] w-52 overflow-y-auto rounded-xl kryzen-dropdown-glass kryzen-menu-popover py-1 text-sm shadow-2xl"
                 style={menuPos ? { top: menuPos.top, left: menuPos.left, maxHeight: menuPos.maxHeight } : { top: 8, left: 8, maxHeight: 'calc(100vh - 16px)' }}
                 onClick={(e)=>e.stopPropagation()}
               >

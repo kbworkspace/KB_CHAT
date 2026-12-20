@@ -1,4 +1,7 @@
-import { memo, useEffect, useState, type ReactNode } from 'react'
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { menuPositionForAnchor, type MenuPosition } from '../utils/menuPosition'
+import { handleMenuKeyDown } from '../utils/menuKeyboard'
 import { Conversation } from '../types'
 import { formatTime, initials } from '../utils/format'
 import { prettyPreview } from '../utils/messageEffects'
@@ -120,6 +123,30 @@ function RowMenu({ conv, onPin, onArchive, onChanged, onClose }: {
 }) {
   const [busy, setBusy] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  // Portal + fixed positioning: an absolute menu inside the scrolling
+  // conversation list was clipped by the list at the bottom rows.
+  const anchorRef = useRef<HTMLSpanElement | null>(null)
+  const [menuPos, setMenuPos] = useState<MenuPosition | null>(null)
+  useEffect(() => {
+    const place = () => {
+      const rect = anchorRef.current?.getBoundingClientRect()
+      if (!rect || typeof window === 'undefined') return
+      setMenuPos(menuPositionForAnchor(rect, {
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
+        menuWidth: 192,
+        preferredHeight: 220,
+        align: 'end',
+      }))
+    }
+    place()
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => {
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
+    }
+  }, [])
   const muted = !!conv.is_muted
   const pinned = !!conv.is_pinned
   useEffect(() => {
@@ -143,8 +170,11 @@ function RowMenu({ conv, onPin, onArchive, onChanged, onClose }: {
   const itemCls = 'w-full text-left px-3 py-2.5 hover:bg-muted flex items-center gap-2.5 text-sm min-h-[44px] disabled:opacity-50'
   return (
     <>
+      <span ref={anchorRef} className="absolute right-1 top-9 w-0 h-0" aria-hidden="true" />
+      {createPortal(
+        <>
       <div className="fixed inset-0 z-40" onClick={onClose} aria-hidden="true" />
-      <div role="menu" aria-label="Conversation actions" className="absolute right-1 top-9 z-50 w-48 rounded-xl border border-border bg-card shadow-xl py-1">
+      <div role="menu" aria-label="Conversation actions" onKeyDown={handleMenuKeyDown} className="fixed z-50 w-48 rounded-xl border border-border kryzen-menu-popover shadow-xl py-1" style={menuPos ? { top: menuPos.top, left: menuPos.left, maxHeight: menuPos.maxHeight } : { top: 8, right: 8 }}>
         <button role="menuitem" disabled={!!busy} onClick={() => run('pin', () => onPin?.(conv.id))} className={itemCls}>
           <Pin className="w-4 h-4 text-muted-foreground" /> {busy === 'pin' ? 'Working…' : pinned ? 'Unpin' : 'Pin'}
         </button>
@@ -157,6 +187,9 @@ function RowMenu({ conv, onPin, onArchive, onChanged, onClose }: {
         </button>
         {err && <p role="alert" className="px-3 py-1.5 text-xs text-destructive">{err}</p>}
       </div>
+        </>,
+        document.body,
+      )}
     </>
   )
 }

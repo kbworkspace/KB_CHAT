@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { handleMenuKeyDown } from '../utils/menuKeyboard'
 import {
   ChevronRight,
   Megaphone,
@@ -608,7 +609,7 @@ export function CommunitiesPanel({
               {menuOpen && (
                 <>
                   <div className="communities-menu-scrim" onClick={() => { setMenuOpen(false); menuBtnRef.current?.focus({ preventScroll: true }) }} />
-                  <div className="communities-menu" role="menu" aria-label="Community options">
+                  <div className="communities-menu kryzen-menu-popover" role="menu" aria-label="Community options" onKeyDown={handleMenuKeyDown}>
                     <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); openForm({ mode: 'edit', id: c.id, name: c.name, desc: c.description || '', error: null, busy: false }, menuBtnRef.current) }}>
                       <Pencil className="w-4 h-4" /> Edit community
                     </button>

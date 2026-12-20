@@ -39,16 +39,20 @@ export function menuPositionForAnchor(
   const margin = options.margin ?? 8
   const availableBelow = options.viewportHeight - anchor.bottom - gap - margin
   const availableAbove = anchor.top - gap - margin
-  const placement =
-    availableBelow >= Math.min(preferredHeight, 220) || availableBelow >= availableAbove
-      ? 'below'
-      : 'above'
+  // Flip to whichever side shows more of the menu. The old rule stayed
+  // below whenever 220px fit, so a mid-screen 13-item menu showed only
+  // ~8 items even though more room existed above the trigger.
+  const fitsBelow = availableBelow >= Math.min(preferredHeight, options.viewportHeight - margin * 2)
+  const placement = fitsBelow || availableBelow >= availableAbove ? 'below' : 'above'
   const available = placement === 'below' ? availableBelow : availableAbove
-  const maxHeight = Math.max(120, Math.min(preferredHeight, available))
+  const maxHeight = Math.max(
+    44,
+    Math.min(preferredHeight, available, options.viewportHeight - margin * 2),
+  )
   const top =
     placement === 'below'
-      ? clamp(anchor.bottom + gap, margin, options.viewportHeight - margin - 44)
-      : clamp(anchor.top - gap - maxHeight, margin, options.viewportHeight - margin - 44)
+      ? clamp(anchor.bottom + gap, margin, options.viewportHeight - margin - maxHeight)
+      : clamp(anchor.top - gap - maxHeight, margin, options.viewportHeight - margin - maxHeight)
   const desiredLeft = options.align === 'end' ? anchor.right - menuWidth : anchor.left
   const left = clamp(desiredLeft, margin, options.viewportWidth - menuWidth - margin)
   return { top, left, maxHeight, placement }

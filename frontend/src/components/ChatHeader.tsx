@@ -5,6 +5,7 @@ import { useLockStore } from '../store/lock'
 import { useDisplayTitle } from '../utils/nicknames'
 import { useState } from 'react'
 import { useEscapeKey } from '../hooks/useDismiss'
+import { handleMenuKeyDown } from '../utils/menuKeyboard'
 
 export type ExtrasKey = 'polls' | 'events' | 'pinned' | 'schedule' | 'insights' | 'export' | 'wallpaper' | 'lock' | 'timer' | 'archive' | 'draw' | 'autoreply' | 'autotranslate'
 
@@ -134,7 +135,7 @@ export function ChatHeader({
           {showMenu && (
             <>
               <div className="fixed inset-0 z-10" onClick={close} />
-              <div className="absolute right-0 top-full mt-2 w-52 rounded-xl kryzen-dropdown-glass py-1 z-20 text-sm max-h-[70vh] overflow-y-auto" role="menu">
+              <div className="absolute right-0 top-full mt-2 w-52 rounded-xl kryzen-dropdown-glass kryzen-menu-popover py-1 z-20 text-sm overflow-y-auto" role="menu" onKeyDown={handleMenuKeyDown}>
                 {menuItems.map(({ label, icon: Icon, run }) => (
                   <button key={label} role="menuitem" onClick={fire(run)} className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2.5 min-h-[44px]">
                     <Icon className="w-4 h-4 text-primary" />

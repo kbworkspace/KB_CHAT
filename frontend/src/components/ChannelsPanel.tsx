@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { handleMenuKeyDown } from '../utils/menuKeyboard'
 import type { CSSProperties } from 'react'
 import {
   BarChart3,
@@ -1003,7 +1004,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
             {menuOpen && (
               <>
                 <div className="channels-menu-scrim" onClick={() => setMenuOpen(false)} />
-                <div className="channels-menu" role="menu" aria-label="Channel actions">
+                <div className="channels-menu kryzen-menu-popover" role="menu" aria-label="Channel actions" onKeyDown={handleMenuKeyDown}>
                   {c.is_owner && (
                     <button type="button" role="menuitem" onClick={(e) => openForm(editForm(c), menuBtnRef.current)}>
                       <Pencil aria-hidden="true" /> Edit channel

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { handleMenuKeyDown } from '../utils/menuKeyboard'
 import { useAuthStore } from '../store/auth'
 import { useChatStore } from '../store/chat'
 import { ConversationList } from './ConversationList'
@@ -201,7 +202,7 @@ export function ChatSidebar({
           {showMenu && (
             <>
               <div className="fixed inset-0 z-10" onClick={closeMenu} />
-              <div className="absolute right-0 top-full mt-2 w-52 rounded-xl kryzen-dropdown-glass py-1 z-20 text-sm max-h-[70vh] overflow-y-auto" role="menu">
+              <div className="absolute right-0 top-full mt-2 w-52 rounded-xl kryzen-dropdown-glass kryzen-menu-popover py-1 z-20 text-sm overflow-y-auto" role="menu" onKeyDown={handleMenuKeyDown}>
                 <button role="menuitem" onClick={menuFire(() => setShowNewGroup(true))} className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2.5 min-h-[44px]">
                   <Users className="w-4 h-4 text-primary" />
                   New group

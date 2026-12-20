@@ -5781,6 +5781,92 @@ button.channels-card-main:hover { background: var(--material-control-hover, rgba
 .communities-search input:focus-visible,
 .calls-search input:focus-visible { outline: none !important; }
 
+/* Phase 14.1 — menu clipping fixes. Every menu/popover is viewport-aware:
+   capped at 100dvh minus margins, scrolls internally with a visible thin
+   scrollbar, and sits on a solid material so content behind never bleeds
+   through. Enter motion ends at transform:none (fill backwards only) so
+   fixed positioning is never offset by a lingering transform. */
+[role="menu"], [role="listbox"], .kryzen-menu-popover {
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.45) transparent;
+  background: #17171f;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  animation-fill-mode: backwards;
+}
+[role="menu"]::-webkit-scrollbar, [role="listbox"]::-webkit-scrollbar,
+.kryzen-menu-popover::-webkit-scrollbar { width: 8px; }
+[role="menu"]::-webkit-scrollbar-thumb, [role="listbox"]::-webkit-scrollbar-thumb,
+.kryzen-menu-popover::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.45);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+[role="menu"]::-webkit-scrollbar-track, [role="listbox"]::-webkit-scrollbar-track,
+.kryzen-menu-popover::-webkit-scrollbar-track { background: transparent; }
+.kryzen-dropdown-glass {
+  background: #17171f;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+html[data-reduce-transparency="true"] [role="menu"],
+html[data-reduce-transparency="true"] [role="listbox"] {
+  background: var(--bg-secondary) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+@media (prefers-reduced-transparency: reduce) {
+  [role="menu"], [role="listbox"] {
+    background: var(--bg-secondary) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+@media (forced-colors: active) {
+  [role="menu"], [role="listbox"] {
+    background: Canvas !important; color: CanvasText !important;
+    border: 1px solid CanvasText !important; box-shadow: none !important;
+  }
+}
+/* Selected Communities label truncated in the active pill (bold, and
+   larger under the Larger text setting): wider rail, tighter padding,
+   slightly smaller label. Fits in full at 1024/1295/1920. */
+@media (min-width: 1024px) {
+  .desktop-nav.desktop-nav { flex-basis: 124px; width: 124px; padding-inline: 6px; }
+  .desktop-nav-item { padding-inline: 1px; }
+  .desktop-nav-label { font-size: 11px; letter-spacing: -0.02em; overflow: visible; text-overflow: clip; }
+}
+/* Category/chip rows: no visible internal scrollbar; edge fade hints
+   more chips, end padding lets the last chip clear the fade. */
+.channels-category-row, .channels-chip-row, .channel-filter-row {
+  scrollbar-width: none;
+  padding-inline-end: 28px;
+  scroll-padding-inline-end: 28px;
+  mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+}
+.channels-category-row::-webkit-scrollbar, .channels-chip-row::-webkit-scrollbar,
+.channel-filter-row::-webkit-scrollbar { display: none; }
+@media (prefers-contrast: more) {
+  .channels-category-row, .channels-chip-row, .channel-filter-row {
+    mask-image: none; -webkit-mask-image: none;
+  }
+}
+/* Clear-search focus ring sits inside the field, not beyond it. */
+.settings13-search button:focus-visible,
+.channels-search > button:focus-visible,
+.communities-search > button:focus-visible {
+  outline-offset: -2px;
+}
+/* Bottom-sheet scrim covers the composer toggle by design; clicking it
+   closes the sheet (onClick on every overlay). Pointer cursor says so. */
+.bottom-sheet-overlay.open { cursor: pointer; }
+
 /* Phase 11 — Kryzen AI premium redesign. Scoped .ai-* materials matching
    Status/Calls/Communities/Channels: calm surfaces, hairlines, no glow,
    no gradients, 44px targets, readable centered column on desktop. */
@@ -6765,7 +6851,7 @@ button.channels-card-main:hover { background: var(--material-control-hover, rgba
 }
 @keyframes phase14-menu-in {
   from { opacity: 0; transform: translateY(-4px) scale(0.98); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 1; transform: none; }
 }
 .panel-sheet, .settings13 {
   animation: phase14-panel-in var(--motion-base) var(--ease-spring) both;
@@ -6775,7 +6861,7 @@ button.channels-card-main:hover { background: var(--material-control-hover, rgba
 }
 [role="menu"], [role="listbox"] {
   transform-origin: top center;
-  animation: phase14-menu-in var(--motion-fast) var(--ease-spring) both;
+  animation: phase14-menu-in var(--motion-fast) var(--ease-spring) backwards;
 }
 .bottom-sheet {
   transition: transform var(--motion-slow) var(--ease-spring), visibility 0s linear var(--motion-slow);
@@ -6854,7 +6940,11 @@ html[data-reduce-motion="true"] *::after {
 html[data-reduce-transparency="true"] .glass,
 html[data-reduce-transparency="true"] .bottom-sheet,
 html[data-reduce-transparency="true"] .modal-content,
-html[data-reduce-transparency="true"] .panel-sheet,
+html[data-reduce-transparency="true"] .panel-sheet {
+  background: var(--bg-secondary) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
 html[data-larger-text="true"] { font-size: 112.5%; }
 html[data-larger-text="true"] body { line-height: 1.55; }
 
