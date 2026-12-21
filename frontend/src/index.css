@@ -7178,3 +7178,36 @@ html[data-larger-text="true"] body { line-height: 1.55; }
 .phase14-toast { animation: phase14-toast-in var(--motion-base) var(--ease-spring) both; }
 @media (prefers-reduced-motion: reduce) { .phase14-toast { animation: none !important; } }
 html[data-reduce-motion="true"] .phase14-toast { animation: none !important; }
+
+/* Phase 15.1 — gesture fixes. Visible Refresh chats at every breakpoint,
+   reserved Actions space so hover/focus never covers the timestamp, and
+   breathing room for the active Communities rail label (this block is
+   last so it wins over the older 116px rail rules above). */
+.sidebar-refresh-btn {
+  flex: 0 0 auto; min-height: 44px; margin-right: 8px; padding: 0 12px;
+  display: inline-flex; align-items: center; gap: 6px; border-radius: 9999px;
+  font-size: 13px; font-weight: 650; white-space: nowrap;
+  color: var(--text-secondary); background: var(--material-control, rgba(255,255,255,.07));
+  border: 1px solid var(--hairline, rgba(255,255,255,.09));
+}
+.sidebar-refresh-btn:hover:not(:disabled) { color: var(--text-primary); background: var(--material-control-hover, rgba(255,255,255,.11)); }
+.sidebar-refresh-btn:disabled { opacity: .55; cursor: default; }
+.sidebar-refresh-spin { animation: phase15Spin 700ms linear infinite; }
+@media (prefers-reduced-motion: reduce) { .sidebar-refresh-spin { animation: none; } }
+html[data-reduce-motion="true"] .sidebar-refresh-spin { animation: none; }
+@media (max-width: 430px) {
+  .sidebar-refresh-btn { padding: 0 10px; font-size: 12.5px; }
+}
+/* Reserve the Actions column inside the row: timestamp/preview end
+   before the button instead of sliding underneath it on hover/focus. */
+.phase151-row .conv-item { padding-right: 58px; }
+.conv-actions-btn { opacity: .72; background: var(--material-control, rgba(255,255,255,.07)); }
+.conv-actions-btn:hover, .conv-actions-btn:focus-visible,
+.conv-actions-btn[aria-expanded="true"] { opacity: 1; }
+@media (min-width: 1024px) {
+  .desktop-nav.desktop-nav { flex-basis: 132px; width: 132px; padding-inline: 8px; }
+  .desktop-nav-item { padding-inline: 6px; }
+  .desktop-nav-label { font-size: 11px; letter-spacing: 0; padding-inline: 4px; overflow: visible; text-overflow: clip; }
+}
+.bottom-nav-item { padding-inline: 2px; }
+.bottom-nav-item span { padding-inline: 2px; }

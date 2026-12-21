@@ -157,7 +157,7 @@ function RowMenu({ conv, triggerRef, autoFocusFirst, onPin, onArchive, onChanged
       onClose={onClose}
       ariaLabel="Conversation actions"
       menuWidth={192}
-      preferredHeight={220}
+      preferredHeight={156}
       autoFocusFirst={autoFocusFirst}
     >
       <button role="menuitem" disabled={!!busy} onClick={() => run('pin', () => onPin?.(conv.id))} className={itemCls}>
@@ -236,7 +236,7 @@ function SwipeRow({ conv, index, onLongPress, onPin, onArchive, onChanged, child
   const revealBtn = 'flex flex-col items-center justify-center gap-1 text-[11px] font-semibold text-white min-h-[44px]'
   return (
     <div
-      className="relative group overflow-hidden phase15-row-enter"
+      className="relative group overflow-hidden phase15-row-enter phase151-row"
       style={{ animationDelay: `${staggerDelayMs(index)}ms` }}
     >
       <div className="absolute inset-y-0 left-0 flex" style={{ width: ROW_REVEAL_LEFT }} aria-hidden={offset <= 0}>
@@ -260,9 +260,11 @@ function SwipeRow({ conv, index, onLongPress, onPin, onArchive, onChanged, child
           touchAction: 'pan-y',
         }}
         onPointerDown={(e) => {
+          // Buttons (Actions, revealed Pin/Mute/Archive) own their press:
+          // arming long-press/swipe here could swallow their click.
+          if ((e.target as HTMLElement).closest('button')) return
           longPress.onPointerDown(e)
           if (e.pointerType === 'mouse' && e.button !== 0) return
-          if ((e.target as HTMLElement).closest('button')) return
           startRef.current = { x: e.clientX, y: e.clientY, t: performance.now(), open: offset }
           swipedRef.current = false
           setSettling(false)
@@ -290,6 +292,7 @@ function SwipeRow({ conv, index, onLongPress, onPin, onArchive, onChanged, child
         onPointerCancel={() => { longPress.onPointerCancel(); startRef.current = null; close() }}
         onPointerLeave={() => { longPress.onPointerLeave() }}
         onClickCapture={(e) => {
+          if ((e.target as HTMLElement).closest('button[aria-haspopup="menu"]')) return
           longPress.onClickCapture(e)
           if (swipedRef.current || offset !== 0) {
             // A swipe (or tap on an open row) must not also open the chat.
@@ -370,7 +373,7 @@ export function ConversationList({ conversations, activeId, onSelect, search, on
   const windowed = visible.slice(0, windowCount)
   const remaining = visible.length - windowed.length
   // Phase 15 pull-to-refresh: real reload of the conversation list.
-  // Alternative: Sidebar menu -> Refresh chats (and auto-refresh on
+  // Alternative: the visible Refresh chats button above the list (and
   // reconnect). Only from scrollTop 0 so list scrolling is untouched.
   const listRef = useRef<HTMLDivElement | null>(null)
   const pullStart = useRef<{ x: number; y: number; t: number } | null>(null)
@@ -507,12 +510,15 @@ export function ConversationList({ conversations, activeId, onSelect, search, on
                   onArchive={onArchive}
                 />
                 <button
+                  type="button"
                   ref={(el) => { if (el) actionBtnRefs.current.set(c.id, el); else actionBtnRefs.current.delete(c.id) }}
-                  onClick={(e) => { e.stopPropagation(); setMenuFromKeyboard(e.detail === 0); setMenuFor(menuFor === c.id ? null : c.id) }}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onPointerUp={(e) => e.stopPropagation()}
+                  onClick={(e) => { e.stopPropagation(); e.preventDefault(); setMenuFromKeyboard(e.detail === 0); setMenuFor((prev) => (prev === c.id ? null : c.id)) }}
                   aria-label={`Actions for ${c.title || 'conversation'}`}
                   aria-haspopup="menu"
                   aria-expanded={menuFor === c.id}
-                  className="absolute right-1 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full flex items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 focus-visible:opacity-100 transition"
+                  className="conv-actions-btn absolute right-1.5 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full flex items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground transition"
                 >
                   <MoreVertical className="w-4 h-4" />
                 </button>

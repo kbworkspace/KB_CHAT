@@ -57,6 +57,11 @@ export function AnchoredMenu({
 }) {
   const menuRef = useRef<HTMLDivElement | null>(null)
   const [pos, setPos] = useState<MenuPosition | null>(null)
+  // Actual rendered content height, measured after first paint. Without
+  // it, an above-placement menu was positioned using the (taller)
+  // preferredHeight cap, so its bottom edge floated detached above the
+  // trigger, over earlier rows (Phase 15.1 row-menu bug).
+  const [measuredHeight, setMeasuredHeight] = useState<number | null>(null)
 
   const place = useCallback(() => {
     const rect = anchorRef.current?.getBoundingClientRect()
@@ -65,7 +70,7 @@ export function AnchoredMenu({
       viewportWidth: window.innerWidth,
       viewportHeight: window.innerHeight,
       menuWidth,
-      preferredHeight,
+      preferredHeight: measuredHeight ?? preferredHeight,
       gap: 8,
       margin: 12,
       align,
@@ -79,7 +84,7 @@ export function AnchoredMenu({
         ? prev
         : next,
     )
-  }, [anchorRef, menuWidth, preferredHeight, align])
+  }, [anchorRef, menuWidth, preferredHeight, measuredHeight, align])
 
   // Position before paint so the menu never flashes at a stale/clipped
   // spot, then keep it glued to the trigger on resize/scroll. Scrolls
@@ -88,9 +93,14 @@ export function AnchoredMenu({
   useLayoutEffect(() => {
     if (!open) {
       setPos(null)
+      setMeasuredHeight((prev) => (prev === null ? prev : null))
       return
     }
     place()
+    // Recompute from the trigger's live rect once layout settles (row
+    // enter animation, pull indicator, font swap can move the trigger
+    // between the click and first paint).
+    const raf = requestAnimationFrame(() => place())
     const onScroll = (event: Event) => {
       if (menuRef.current && event.target instanceof Node && menuRef.current.contains(event.target)) return
       place()
@@ -98,12 +108,25 @@ export function AnchoredMenu({
     window.addEventListener('resize', place)
     window.addEventListener('scroll', onScroll, true)
     window.visualViewport?.addEventListener('resize', place)
+    window.visualViewport?.addEventListener('scroll', place)
     return () => {
+      cancelAnimationFrame(raf)
       window.removeEventListener('resize', place)
       window.removeEventListener('scroll', onScroll, true)
       window.visualViewport?.removeEventListener('resize', place)
+      window.visualViewport?.removeEventListener('scroll', place)
     }
   }, [open, place])
+
+  // Measure the real content height and re-place adjacent to the
+  // trigger (flip/clamp math in menuPositionForAnchor). scrollHeight is
+  // the uncapped content height; cap it at preferredHeight so tall
+  // menus still scroll internally instead of growing past the viewport.
+  useLayoutEffect(() => {
+    if (!open || !pos || !menuRef.current) return
+    const next = Math.min(menuRef.current.scrollHeight, preferredHeight)
+    if (next > 0 && next !== measuredHeight) setMeasuredHeight(next)
+  }, [open, pos, preferredHeight, measuredHeight])
 
   const closeAndRestoreFocus = useCallback(() => {
     onClose()
@@ -158,6 +181,7 @@ export function AnchoredMenu({
       <div
         ref={menuRef}
         role="menu"
+        data-placement={pos?.placement}
         aria-label={ariaLabel}
         className={`anchored-menu fixed z-[85] rounded-xl border border-border kryzen-menu-popover py-1 text-sm shadow-2xl ${className}`}
         style={

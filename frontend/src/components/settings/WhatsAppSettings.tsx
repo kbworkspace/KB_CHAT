@@ -1184,7 +1184,7 @@ export function WhatsAppSettings({
             <p>Gestures always have a button alternative with the same action:</p>
             <ul className="list-disc pl-4 space-y-1">
               <li>Swipe a chat right for Pin/Mute, left for Archive — or use its ⋯ menu. Undo appears after each action.</li>
-              <li>Pull the chat list down to refresh — or Sidebar ⋮ → Refresh chats.</li>
+              <li>Pull the chat list down to refresh — or tap the Refresh chats button above the chat list.</li>
               <li>Swipe a message right to reply, left for reactions; double-tap hearts it.</li>
               <li>Long-press chats, messages, channels, communities, calls and status for quick actions.</li>
               <li>Hold the mic to record: slide left to cancel, slide up to lock hands-free.</li>

@@ -72,10 +72,19 @@ export function ChatSidebar({
   const [groupMembers, setGroupMembers] = useState<any[]>([])
   const [showMenu, setShowMenu] = useState(false)
   const [menuFromKeyboard, setMenuFromKeyboard] = useState(false)
+  const [refreshingChats, setRefreshingChats] = useState(false)
   const menuBtnRef = useRef<HTMLButtonElement | null>(null)
   const lockEnabled = useLockStore((s) => s.enabled)
   const lockNow = useLockStore((s) => s.lock)
   const closeMenu = () => setShowMenu(false)
+  // Visible at every breakpoint (Phase 15.1): the gesture guide promises
+  // a Refresh chats button alternative to pull-to-refresh, but it only
+  // existed in the mobile header menu, which desktop never renders.
+  const handleRefreshChats = async () => {
+    if (refreshingChats) return
+    setRefreshingChats(true)
+    try { await fetchConversations() } catch {} finally { setRefreshingChats(false) }
+  }
   const menuFire = (fn?: () => void) => () => { closeMenu(); fn?.() }
 
   // Opened from anywhere (sidebar menu, command palette) via 'kb:new-group'.
@@ -243,7 +252,7 @@ export function ChatSidebar({
                   <Megaphone className="w-4 h-4 text-primary" />
                   Broadcast lists
                 </button>
-                <button role="menuitem" onClick={menuFire(() => fetchConversations())} className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2.5 min-h-[44px]">
+                <button role="menuitem" onClick={menuFire(() => { void handleRefreshChats() })} className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2.5 min-h-[44px]">
                   <RotateCw className="w-4 h-4 text-primary" />
                   Refresh chats
                 </button>
@@ -290,6 +299,18 @@ export function ChatSidebar({
               className="min-w-0"
             />
           </div>
+          <button
+            type="button"
+            onClick={() => { void handleRefreshChats() }}
+            disabled={refreshingChats || loadingConvs}
+            aria-busy={refreshingChats || loadingConvs}
+            aria-label="Refresh chats"
+            title="Refresh chats"
+            className="sidebar-refresh-btn"
+          >
+            <RotateCw className={`w-4 h-4 ${refreshingChats || loadingConvs ? 'sidebar-refresh-spin' : ''}`} aria-hidden="true" />
+            <span>{refreshingChats ? 'Refreshing…' : 'Refresh chats'}</span>
+          </button>
           {onSearch && (
             <button
               onClick={onSearch}
