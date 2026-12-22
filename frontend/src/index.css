@@ -2723,7 +2723,7 @@ body {
 }
 
 /* ═══════════════════════════════════════════════════════════════
-   BOOT SPLASH — animated brand intro (gold KZ, KRIZEN, tagline)
+   BOOT SPLASH — animated brand intro (origami bird, Kronizen, tagline)
    ═══════════════════════════════════════════════════════════════ */
 
 .boot-overlay {
@@ -2756,9 +2756,19 @@ body {
 .boot-logo {
   display: block;
   width: min(56vw, 220px);
-  height: auto;
+  height: min(56vw, 220px);
+  aspect-ratio: 1 / 1;
   animation: bootLogoIn 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
   filter: drop-shadow(0 0 44px rgba(212, 175, 55, 0.30));
+}
+
+/* Inline BrandLogo fills the explicitly-sized splash box (its inline
+   220px size is the desktop cap; this keeps phones proportional). */
+.boot-logo .brand-logo {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: 24px;
 }
 
 .boot-shine {

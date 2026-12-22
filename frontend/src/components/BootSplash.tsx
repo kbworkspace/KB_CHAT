@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { BrandLogo } from './BrandLogo'
 
 /**
  * Branded cold-start splash: the Kronizen bird, wordmark and tagline, light sweep
@@ -31,7 +32,14 @@ export function BootSplash({ onDone }: { onDone: () => void }) {
   return (
     <div className={`boot-overlay ${leaving ? 'boot-leaving' : ''}`} aria-hidden="true">
       <div className="boot-logo-wrap">
-        <img src="/kronizen-logo.svg" alt="" className="boot-logo" draggable={false} />
+        {/* Phase 16.2: inline SVG, not an external <img>. The external
+            kronizen-logo.svg has a viewBox but no intrinsic width/height,
+            so with height:auto the img could lay out 275x0 until load
+            (seen live on /chat reloads; root only worked from cache).
+            Inline BrandLogo paints in the first frame, no load timing. */}
+        <div className="boot-logo">
+          <BrandLogo size={220} />
+        </div>
         <div className="boot-shine" />
       </div>
       <div className="boot-wordmark">Kronizen</div>

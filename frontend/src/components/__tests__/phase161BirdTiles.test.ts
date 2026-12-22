@@ -13,7 +13,7 @@ const read = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8'
 describe('Phase 16.1 bird tiles + splash wordmark', () => {
   it('boot splash shows bird, Kronizen wordmark and tagline', () => {
     const splash = read('src/components/BootSplash.tsx')
-    expect(splash).toContain('/kronizen-logo.svg')
+    expect(splash).toContain('<BrandLogo size={220} />')
     expect(splash).toContain('boot-wordmark">Kronizen<')
     expect(splash).toContain('boot-tagline">Connect. Chat. Share.<')
     const css = read('src/index.css')
