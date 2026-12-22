@@ -2736,6 +2736,10 @@ body {
   justify-content: center;
   background: #040406;
   transition: opacity 0.45s ease;
+  /* Decorative, aria-hidden brand intro over an already-interactive app:
+     it must never swallow the first press (Phase 15.2 — initial-state
+     clicks landing during the splash read as dead controls). */
+  pointer-events: none;
 }
 
 .boot-leaving {

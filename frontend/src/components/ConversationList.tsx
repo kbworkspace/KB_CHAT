@@ -118,9 +118,10 @@ export const ConversationItem = memo(ConversationItemInner, (prev, next) =>
  * pin, mute, archive — all plumbed through existing handlers. Nothing
  * destructive lives here, so no confirmation is needed.
  */
-function RowMenu({ conv, triggerRef, autoFocusFirst, onPin, onArchive, onChanged, onClose }: {
+function RowMenu({ conv, triggerRef, rowRef, autoFocusFirst, onPin, onArchive, onChanged, onClose }: {
   conv: any
   triggerRef: RefObject<HTMLElement | null>
+  rowRef?: RefObject<HTMLElement | null>
   autoFocusFirst?: boolean
   onPin?: (id: number) => void
   onArchive?: (id: number) => void
@@ -154,6 +155,7 @@ function RowMenu({ conv, triggerRef, autoFocusFirst, onPin, onArchive, onChanged
     <AnchoredMenu
       open
       anchorRef={triggerRef}
+      boundsRef={rowRef}
       onClose={onClose}
       ariaLabel="Conversation actions"
       menuWidth={192}
@@ -182,9 +184,10 @@ function RowMenu({ conv, triggerRef, autoFocusFirst, onPin, onArchive, onChanged
  * the visible Actions button open the same menu as before (the
  * non-gesture alternative with identical actions).
  */
-function SwipeRow({ conv, index, onLongPress, onPin, onArchive, onChanged, children }: {
+function SwipeRow({ conv, index, outerRef, onLongPress, onPin, onArchive, onChanged, children }: {
   conv: any
   index: number
+  outerRef?: (el: HTMLDivElement | null) => void
   onLongPress: () => void
   onPin?: (id: number) => void
   onArchive?: (id: number) => void
@@ -236,10 +239,14 @@ function SwipeRow({ conv, index, onLongPress, onPin, onArchive, onChanged, child
   const revealBtn = 'flex flex-col items-center justify-center gap-1 text-[11px] font-semibold text-white min-h-[44px]'
   return (
     <div
+      ref={outerRef}
       className="relative group overflow-hidden phase15-row-enter phase151-row"
       style={{ animationDelay: `${staggerDelayMs(index)}ms` }}
     >
-      <div className="absolute inset-y-0 left-0 flex" style={{ width: ROW_REVEAL_LEFT }} aria-hidden={offset <= 0}>
+      {/* Hidden reveal actions must never intercept a press meant for the
+          row or its Actions button (Phase 15.2): only the revealed side
+          is hit-testable, the covered side is pointer-events-none. */}
+      <div className="absolute inset-y-0 left-0 flex" style={{ width: ROW_REVEAL_LEFT, pointerEvents: offset > 0 ? 'auto' : 'none' }} aria-hidden={offset <= 0}>
         <button type="button" tabIndex={offset > 0 ? 0 : -1} onClick={doPin} aria-label={`${pinned ? 'Unpin' : 'Pin'} ${title}`} className={`${revealBtn} flex-1 bg-[#2563eb]`}>
           <Pin className="w-4 h-4" aria-hidden="true" />{pinned ? 'Unpin' : 'Pin'}
         </button>
@@ -247,7 +254,7 @@ function SwipeRow({ conv, index, onLongPress, onPin, onArchive, onChanged, child
           {muted ? <Bell className="w-4 h-4" aria-hidden="true" /> : <BellOff className="w-4 h-4" aria-hidden="true" />}{muted ? 'Unmute' : 'Mute'}
         </button>
       </div>
-      <div className="absolute inset-y-0 right-0 flex" style={{ width: ROW_REVEAL_RIGHT }} aria-hidden={offset >= 0}>
+      <div className="absolute inset-y-0 right-0 flex" style={{ width: ROW_REVEAL_RIGHT, pointerEvents: offset < 0 ? 'auto' : 'none' }} aria-hidden={offset >= 0}>
         <button type="button" tabIndex={offset < 0 ? 0 : -1} onClick={doArchive} aria-label={`Archive ${title}`} className={`${revealBtn} flex-1 bg-[#475569]`}>
           <Archive className="w-4 h-4" aria-hidden="true" />Archive
         </button>
@@ -332,6 +339,20 @@ export function ConversationList({ conversations, activeId, onSelect, search, on
   const [menuFor, setMenuFor] = useState<number | null>(null)
   const [menuFromKeyboard, setMenuFromKeyboard] = useState(false)
   const actionBtnRefs = useRef(new Map<number, HTMLButtonElement>())
+  const rowRefs = useRef(new Map<number, HTMLDivElement>())
+  // Phase 15.2: a duplicated click for the same press (native shell /
+  // automation double-dispatch) must not toggle the menu straight back
+  // closed, which read live as "first click did nothing". One toggle
+  // per row per 250ms; backdrop/Escape/items still close instantly.
+  const lastToggleRef = useRef<{ id: number; at: number } | null>(null)
+  const toggleMenu = (id: number, fromKeyboard: boolean) => {
+    const now = Date.now()
+    const last = lastToggleRef.current
+    if (last && last.id === id && now - last.at < 250) return
+    lastToggleRef.current = { id, at: now }
+    setMenuFromKeyboard(fromKeyboard)
+    setMenuFor((prev) => (prev === id ? null : id))
+  }
   const [requestedCount, setRequestedCount] = useState(CONVERSATION_PAGE_SIZE)
   // A new search term is a new result set: restart at the first page
   // instead of carrying a previously-expanded window into it.
@@ -372,6 +393,11 @@ export function ConversationList({ conversations, activeId, onSelect, search, on
   const windowCount = Math.max(requestedCount, activeIdx >= 0 ? activeIdx + 1 : 0)
   const windowed = visible.slice(0, windowCount)
   const remaining = visible.length - windowed.length
+  // Never carry a stale open-menu id for a row that left the list
+  // (archived/filtered): the next Actions press must start from closed.
+  useEffect(() => {
+    if (menuFor != null && !visible.some((c) => c.id === menuFor)) setMenuFor(null)
+  }, [menuFor, visible])
   // Phase 15 pull-to-refresh: real reload of the conversation list.
   // Alternative: the visible Refresh chats button above the list (and
   // reconnect). Only from scrollTop 0 so list scrolling is untouched.
@@ -498,7 +524,7 @@ export function ConversationList({ conversations, activeId, onSelect, search, on
               </button>
             )}
             {windowed.map((c, rowIndex) => (
-              <SwipeRow key={c.id} conv={c} index={rowIndex} onLongPress={() => { setMenuFromKeyboard(false); setMenuFor(c.id) }} onPin={onPin} onArchive={onArchive} onChanged={onChanged}>
+              <SwipeRow key={c.id} conv={c} index={rowIndex} outerRef={(el) => { if (el) rowRefs.current.set(c.id, el); else rowRefs.current.delete(c.id) }} onLongPress={() => { setMenuFromKeyboard(false); setMenuFor(c.id) }} onPin={onPin} onArchive={onArchive} onChanged={onChanged}>
                 <ConversationItem
                   conv={c}
                   active={c.id === activeId}
@@ -514,11 +540,11 @@ export function ConversationList({ conversations, activeId, onSelect, search, on
                   ref={(el) => { if (el) actionBtnRefs.current.set(c.id, el); else actionBtnRefs.current.delete(c.id) }}
                   onPointerDown={(e) => e.stopPropagation()}
                   onPointerUp={(e) => e.stopPropagation()}
-                  onClick={(e) => { e.stopPropagation(); e.preventDefault(); setMenuFromKeyboard(e.detail === 0); setMenuFor((prev) => (prev === c.id ? null : c.id)) }}
+                  onClick={(e) => { e.stopPropagation(); e.preventDefault(); toggleMenu(c.id, e.detail === 0) }}
                   aria-label={`Actions for ${c.title || 'conversation'}`}
                   aria-haspopup="menu"
                   aria-expanded={menuFor === c.id}
-                  className="conv-actions-btn absolute right-1.5 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full flex items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground transition"
+                  className="conv-actions-btn absolute z-10 pointer-events-auto touch-manipulation right-1.5 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full flex items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground transition"
                 >
                   <MoreVertical className="w-4 h-4" />
                 </button>
@@ -526,6 +552,7 @@ export function ConversationList({ conversations, activeId, onSelect, search, on
                   <RowMenu
                     conv={c}
                     triggerRef={{ current: actionBtnRefs.current.get(c.id) ?? null }}
+                    rowRef={{ current: rowRefs.current.get(c.id) ?? null }}
                     autoFocusFirst={menuFromKeyboard}
                     onPin={onPin}
                     onArchive={onArchive}

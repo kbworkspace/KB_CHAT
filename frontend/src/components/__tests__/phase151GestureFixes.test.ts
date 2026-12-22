@@ -26,7 +26,10 @@ describe('Phase 15.1 gesture fixes', () => {
     expect(down).toBeGreaterThan(-1)
     expect(down).toBeLessThan(arm)
     expect(list).toContain('onPointerDown={(e) => e.stopPropagation()}')
-    expect(list).toContain('setMenuFor((prev) => (prev === c.id ? null : c.id))')
+    // Phase 15.2: toggle goes through the duplicate-click guard, still
+    // functional state so a stale closure cannot reopen/close wrongly.
+    expect(list).toContain('toggleMenu(c.id, e.detail === 0)')
+    expect(list).toContain('setMenuFor((prev) => (prev === id ? null : id))')
     expect(list).toContain('conv-actions-btn')
     expect(list).not.toContain('sm:opacity-0')
   })

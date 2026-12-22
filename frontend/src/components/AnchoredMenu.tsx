@@ -35,6 +35,7 @@ import { menuPositionForAnchor, type MenuPosition } from '../utils/menuPosition'
 export function AnchoredMenu({
   open,
   anchorRef,
+  boundsRef,
   onClose,
   ariaLabel,
   menuWidth = 208,
@@ -46,6 +47,15 @@ export function AnchoredMenu({
 }: {
   open: boolean
   anchorRef: RefObject<HTMLElement | null>
+  /**
+   * Optional row/container whose top/bottom bound vertical placement
+   * (Phase 15.2). The conversation-row Actions button sits centred in
+   * its row, so anchoring to the button put an above-placement menu's
+   * bottom edge over the row's timestamp. With bounds, above means
+   * bottom <= row top - gap and below means top >= row bottom + gap;
+   * horizontal alignment and focus return still use the trigger.
+   */
+  boundsRef?: RefObject<HTMLElement | null>
   onClose: () => void
   ariaLabel: string
   menuWidth?: number
@@ -66,7 +76,11 @@ export function AnchoredMenu({
   const place = useCallback(() => {
     const rect = anchorRef.current?.getBoundingClientRect()
     if (!rect || typeof window === 'undefined') return
-    const next = menuPositionForAnchor(rect, {
+    const bounds = boundsRef?.current?.getBoundingClientRect()
+    const anchor = bounds
+      ? { top: bounds.top, bottom: bounds.bottom, left: rect.left, right: rect.right }
+      : rect
+    const next = menuPositionForAnchor(anchor, {
       viewportWidth: window.innerWidth,
       viewportHeight: window.innerHeight,
       menuWidth,
@@ -84,7 +98,7 @@ export function AnchoredMenu({
         ? prev
         : next,
     )
-  }, [anchorRef, menuWidth, preferredHeight, measuredHeight, align])
+  }, [anchorRef, boundsRef, menuWidth, preferredHeight, measuredHeight, align])
 
   // Position before paint so the menu never flashes at a stale/clipped
   // spot, then keep it glued to the trigger on resize/scroll. Scrolls

@@ -54,6 +54,14 @@ export function menuPositionForAnchor(
       ? clamp(anchor.bottom + gap, margin, options.viewportHeight - margin - maxHeight)
       : clamp(anchor.top - gap - maxHeight, margin, options.viewportHeight - margin - maxHeight)
   const desiredLeft = options.align === 'end' ? anchor.right - menuWidth : anchor.left
-  const left = clamp(desiredLeft, margin, options.viewportWidth - menuWidth - margin)
+  let left = clamp(desiredLeft, margin, options.viewportWidth - menuWidth - margin)
+  // Pathological short viewport: neither side can keep the gap even at
+  // minimum menu height, so the clamped top would overlap the anchor
+  // row. Shift left of the anchor instead (still viewport-contained)
+  // rather than covering the row/timestamp (Phase 15.2).
+  if (available < 44) {
+    const shifted = anchor.left - menuWidth - gap
+    if (shifted >= margin) left = shifted
+  }
   return { top, left, maxHeight, placement }
 }
