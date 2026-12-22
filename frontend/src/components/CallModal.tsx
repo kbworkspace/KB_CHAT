@@ -1,14 +1,198 @@
 import { useEffect, useRef, useState } from 'react'
-import { PhoneOff, Mic, MicOff, Video, VideoOff, Phone, ScreenShare, ScreenShareOff, Captions, SwitchCamera } from 'lucide-react'
+import { PhoneOff, Mic, MicOff, Video, VideoOff, Phone, ScreenShare, ScreenShareOff, Captions, SwitchCamera, MessageSquare, UserPlus, X, Send } from 'lucide-react'
 import wsService from '../services/websocket'
-import { callsApi, msgApi, uploadApi } from '../services/api'
+import { callsApi, convApi, groupCallsApi, msgApi, uploadApi } from '../services/api'
 import { useAuthStore } from '../store/auth'
 import { captionsSupported, createCaptionRecognizer, fitCaption, shouldSendCaption } from '../utils/captions'
 import { useFocusTrap } from '../hooks/useDismiss'
-import { callPhaseLabel, formatElapsed, type CallPhase } from '../utils/calls'
+import { useChatStore } from '../store/chat'
+import { useGroupCallStore } from '../store/groupCall'
+import {
+  appendCallChat, callChatCandidates, callPhaseLabel, findGroupConversationId,
+  formatElapsed, makeCallChatMessage, sanitizeCallChatText,
+  CALL_CHAT_LABEL, CALL_CHAT_MAX_CHARS,
+  type CallChatMessage, type CallPerson, type CallPhase,
+} from '../utils/calls'
 import { mediaPermissionError, requestMediaStream } from '../utils/permissions'
 
 type CallType = 'voice' | 'video'
+
+/* ── Phase 18 shared in-call panels ────────────────────────────────────
+ * Ephemeral call chat + add-participant picker, shared by the 1-1 and
+ * group call screens. Inline styles (no new CSS classes this phase);
+ * every target is at least 44px; Escape closes the panel, never the
+ * call (capture-phase handler, panel only). */
+const panelStyle: React.CSSProperties = {
+  position: 'absolute', top: 72, bottom: 118, insetInlineEnd: 12, zIndex: 6,
+  width: 'min(360px, calc(100vw - 24px))', display: 'flex', flexDirection: 'column',
+  background: 'rgba(18,18,24,0.94)', color: '#fff', borderRadius: 20,
+  border: '1px solid rgba(255,255,255,0.16)', boxShadow: '0 18px 50px rgba(0,0,0,0.5)',
+  backdropFilter: 'blur(14px)', overflow: 'hidden',
+}
+/* Escape closes the open panel only — never the call. Capture phase +
+ * stopPropagation so nothing underneath also reacts. CallModal's
+ * contract stands: Escape cannot dismiss the call screen itself. */
+function usePanelEscape(onClose: () => void, active = true) {
+  const ref = useRef(onClose)
+  ref.current = onClose
+  useEffect(() => {
+    if (!active) return
+    const handler = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      ref.current()
+    }
+    window.addEventListener('keydown', handler, true)
+    return () => window.removeEventListener('keydown', handler, true)
+  }, [active])
+}
+
+const panelBtn: React.CSSProperties = {
+  minWidth: 44, minHeight: 44, display: 'inline-flex', alignItems: 'center',
+  justifyContent: 'center', gap: 6, borderRadius: 12, border: 'none',
+  background: 'rgba(255,255,255,0.12)', color: '#fff', cursor: 'pointer', fontSize: 14,
+}
+
+export function CallChatPanel({ messages, onSend, onClose }: {
+  messages: CallChatMessage[]
+  onSend: (text: string) => boolean
+  onClose: () => void
+}) {
+  const [draft, setDraft] = useState('')
+  const listRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+  usePanelEscape(onClose, true)
+  useEffect(() => { inputRef.current?.focus() }, [])
+  useEffect(() => {
+    const el = listRef.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [messages.length])
+  const submit = () => {
+    const text = sanitizeCallChatText(draft)
+    if (!text) return
+    if (onSend(text)) setDraft('')
+  }
+  return (
+    <section style={panelStyle} role="dialog" aria-label={CALL_CHAT_LABEL}>
+      <header style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', borderBottom: '1px solid rgba(255,255,255,0.12)' }}>
+        <h3 style={{ flex: 1, margin: 0, fontSize: 14, fontWeight: 600 }}>{CALL_CHAT_LABEL}</h3>
+        <button type="button" style={panelBtn} aria-label="Close call chat" onClick={onClose}>
+          <X className="w-5 h-5" aria-hidden="true" />
+        </button>
+      </header>
+      <div ref={listRef} aria-live="polite" aria-label="Call chat messages"
+        style={{ flex: 1, overflowY: 'auto', padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {messages.length === 0 && (
+          <p style={{ margin: 0, fontSize: 13, opacity: 0.75 }}>
+            No messages yet. Anything you send here is only for this call.
+          </p>
+        )}
+        {messages.map((m) => (
+          <div key={m.id} style={{ alignSelf: m.mine ? 'flex-end' : 'flex-start', maxWidth: '85%' }}>
+            {!m.mine && <p style={{ margin: '0 0 2px', fontSize: 11, opacity: 0.7 }}>{m.fromName}</p>}
+            <p style={{
+              margin: 0, padding: '8px 12px', borderRadius: 16, fontSize: 14,
+              overflowWrap: 'anywhere', whiteSpace: 'pre-wrap',
+              background: m.mine ? 'var(--accent, #6c5ce7)' : 'rgba(255,255,255,0.14)',
+            }}>{m.text}</p>
+          </div>
+        ))}
+      </div>
+      <div style={{ display: 'flex', gap: 8, padding: 12, borderTop: '1px solid rgba(255,255,255,0.12)' }}>
+        <input
+          ref={inputRef}
+          value={draft}
+          maxLength={CALL_CHAT_MAX_CHARS}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submit() } }}
+          placeholder="Message this call…"
+          aria-label="Message this call"
+          style={{
+            flex: 1, minHeight: 44, borderRadius: 12, border: '1px solid rgba(255,255,255,0.2)',
+            background: 'rgba(255,255,255,0.08)', color: '#fff', padding: '0 12px', fontSize: 15,
+          }}
+        />
+        <button type="button" style={{ ...panelBtn, padding: '0 14px' }} aria-label="Send call chat message"
+          disabled={!sanitizeCallChatText(draft)} onClick={submit}>
+          <Send className="w-5 h-5" aria-hidden="true" /> Send
+        </button>
+      </div>
+    </section>
+  )
+}
+
+export function CallInvitePicker({ title, hint, people, busyId, emptyText, onPick, onClose }: {
+  title: string
+  hint: string
+  people: Array<CallPerson & { note?: string; disabled?: boolean }>
+  busyId?: number | null
+  emptyText: string
+  onPick: (person: CallPerson) => void
+  onClose: () => void
+}) {
+  const [query, setQuery] = useState('')
+  usePanelEscape(onClose, true)
+  const shown = people.filter((p) => p.name.toLowerCase().includes(query.trim().toLowerCase()))
+  return (
+    <section style={panelStyle} role="dialog" aria-label={title}>
+      <header style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', borderBottom: '1px solid rgba(255,255,255,0.12)' }}>
+        <h3 style={{ flex: 1, margin: 0, fontSize: 15, fontWeight: 600 }}>{title}</h3>
+        <button type="button" style={panelBtn} aria-label="Close add participant" onClick={onClose}>
+          <X className="w-5 h-5" aria-hidden="true" />
+        </button>
+      </header>
+      <p style={{ margin: 0, padding: '10px 12px 0', fontSize: 13, opacity: 0.8 }}>{hint}</p>
+      <div style={{ padding: 12 }}>
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search people"
+          aria-label="Search people to add"
+          style={{
+            width: '100%', minHeight: 44, borderRadius: 12, boxSizing: 'border-box',
+            border: '1px solid rgba(255,255,255,0.2)', background: 'rgba(255,255,255,0.08)',
+            color: '#fff', padding: '0 12px', fontSize: 15,
+          }}
+        />
+      </div>
+      <div style={{ flex: 1, overflowY: 'auto', padding: '0 12px 12px', display: 'flex', flexDirection: 'column', gap: 4 }}>
+        {shown.length === 0 && <p style={{ margin: 0, fontSize: 13, opacity: 0.75 }}>{emptyText}</p>}
+        {shown.map((person) => (
+          <button
+            key={person.id}
+            type="button"
+            disabled={person.disabled || busyId != null}
+            onClick={() => onPick(person)}
+            aria-label={person.disabled ? `${person.name} — ${person.note || 'already in this call'}` : `Add ${person.name} to this call`}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 10, minHeight: 52, width: '100%',
+              padding: '6px 10px', borderRadius: 14, border: 'none', textAlign: 'start',
+              background: 'transparent', color: '#fff',
+              cursor: person.disabled ? 'default' : 'pointer', opacity: person.disabled ? 0.55 : 1,
+            }}
+          >
+            <span aria-hidden="true" style={{
+              width: 40, height: 40, borderRadius: '50%', flexShrink: 0, overflow: 'hidden',
+              display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+              background: 'rgba(255,255,255,0.16)', fontWeight: 600,
+            }}>
+              {person.avatar
+                ? <img src={person.avatar} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                : (person.name.trim()[0]?.toUpperCase() || '?')}
+            </span>
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <span style={{ display: 'block', fontSize: 15, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{person.name}</span>
+              {person.note && <span style={{ display: 'block', fontSize: 12, opacity: 0.7 }}>{person.note}</span>}
+            </span>
+            <span style={{ fontSize: 13, opacity: 0.85 }}>{busyId === person.id ? 'Adding…' : person.disabled ? '' : 'Add'}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  )
+}
+
 
 export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId, peerId, conversationId, onAccept, onReject, onEnd, onMissed }: {
   open: boolean,
@@ -53,6 +237,16 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
   const lastCapSentRef=useRef(0)
   const capExpireRef=useRef<ReturnType<typeof setTimeout>|null>(null)
   const meName = useAuthStore(s=>s.user?.display_name || s.user?.username || 'Someone')
+  const myId = useAuthStore(s=>s.user?.id ?? null)
+  const conversations = useChatStore(s=>s.conversations)
+  // Phase 18: ephemeral in-call chat + add participant.
+  const [chatOpen, setChatOpen]=useState(false)
+  const [chatMsgs, setChatMsgs]=useState<CallChatMessage[]>([])
+  const [chatUnread, setChatUnread]=useState(0)
+  const chatOpenRef=useRef(false)
+  const [inviteOpen, setInviteOpen]=useState(false)
+  const [inviteBusyId, setInviteBusyId]=useState<number|null>(null)
+  const [pendingAdd, setPendingAdd]=useState<CallPerson|null>(null)
   const mountedRef=useRef(true)
   const recCtxRef=useRef<AudioContext|null>(null)
   const recStreamRef=useRef<MediaStream|null>(null)
@@ -190,6 +384,79 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
     const t=setInterval(()=> setElapsed(e=>e+1), 1000)
     return ()=> clearInterval(t)
   }, [open, connected])
+
+  // Phase 18 in-call chat: relayed over the existing socket as
+  // `call.chat`, validated server-side against the live call row, and
+  // kept only in this screen's state — closing the call discards it.
+  useEffect(()=>{ chatOpenRef.current = chatOpen; if (chatOpen) setChatUnread(0) }, [chatOpen])
+  usePanelEscape(()=>setPendingAdd(null), inviteOpen && !!pendingAdd)
+  useEffect(()=>{
+    if (!open) {
+      setChatMsgs([]); setChatUnread(0); setChatOpen(false)
+      setInviteOpen(false); setPendingAdd(null); setInviteBusyId(null)
+      return
+    }
+    const onCallChat = (payload:any)=>{
+      if (!payload || payload.callId !== callId) return
+      if (peerId == null || payload.from_user_id !== peerId) return
+      const text = sanitizeCallChatText(payload.text)
+      if (!text) return
+      const msg = makeCallChatMessage(peerId, payload.from_name || peerName, text, false)
+      setChatMsgs(list=>appendCallChat(list, msg))
+      if (!chatOpenRef.current) setChatUnread(n=>n+1)
+    }
+    wsService.on('call.chat', onCallChat)
+    return ()=>{ wsService.off('call.chat', onCallChat) }
+  }, [open, callId, peerId, peerName])
+
+  const sendCallChat = (text:string):boolean=>{
+    if (callId == null || peerId == null) return false
+    if (!wsService.isConnected()) { setNotice('You are offline — call chat needs a connection.'); return false }
+    wsService.send({ type: 'call.chat', payload: { callId, to_user_id: peerId, text } })
+    if (myId != null) {
+      setChatMsgs(list=>appendCallChat(list, makeCallChatMessage(myId, meName, text, true)))
+    }
+    return true
+  }
+
+  // Phase 18 add participant from a 1-1 call. A 1-1 peer connection
+  // cannot grow a third leg, so this moves everyone to a group-call
+  // room: reuse a group chat that already has all three people, else
+  // create one, start the group call there (invite fan-out reaches the
+  // peer and the added person), join it, then end this 1-1 call. The
+  // peer still chooses to join from the invite — nobody is dragged in
+  // silently, and the picker copy says so before confirming.
+  const addParticipant = async (person: CallPerson)=>{
+    if (peerId == null || inviteBusyId != null) return
+    setInviteBusyId(person.id)
+    try {
+      const required = myId != null ? [myId, peerId, person.id] : [peerId, person.id]
+      let convId: number | null = findGroupConversationId(conversations as any, required)
+      let title = `${peerName}, ${person.name} and me`
+      if (convId == null) {
+        title = `${meName}, ${peerName} and ${person.name}`.slice(0, 90)
+        const created = await convApi.create({ is_group: true, title, member_ids: [peerId, person.id] })
+        if (!created?.success || !created.data?.id) throw new Error('group create failed')
+        convId = created.data.id
+        title = created.data.title || title
+        void useChatStore.getState().fetchConversations()
+      } else {
+        const existing = (conversations as any[]).find((c:any)=>c.id===convId)
+        title = existing?.title || title
+      }
+      if (convId == null) throw new Error('no group conversation')
+      const started = await groupCallsApi.start({ conversation_id: convId, call_type: type })
+      if (!started?.success || !started.data?.id) throw new Error('group call start failed')
+      useGroupCallStore.getState().join(started.data, title)
+      setInviteOpen(false)
+      setPendingAdd(null)
+      onEnd()
+    } catch {
+      setNotice(`Could not add ${person.name}. This call is still going — try again.`)
+    } finally {
+      setInviteBusyId(null)
+    }
+  }
 
   // setup media + peer connection - ONLY runs once when open becomes true
   useEffect(()=>{
@@ -793,7 +1060,7 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
     label: string,
     icon: React.ReactNode,
     onClick: () => void,
-    opts: { pressed?: boolean; active?: boolean; danger?: boolean; accept?: boolean; disabled?: boolean; title?: string } = {},
+    opts: { pressed?: boolean; active?: boolean; danger?: boolean; accept?: boolean; disabled?: boolean; title?: string; badge?: number } = {},
   ) => (
     <button
       type="button"
@@ -804,7 +1071,17 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
       onClick={onClick}
       className={`call-control${opts.active ? ' call-control-active' : ''}${opts.danger ? ' call-control-danger' : ''}${opts.accept ? ' call-control-accept' : ''}`}
     >
-      <span className="call-control-icon">{icon}</span>
+      <span className="call-control-icon" style={{ position: 'relative' }}>
+        {icon}
+        {!!opts.badge && (
+          <span aria-hidden="true" style={{
+            position: 'absolute', top: -6, insetInlineEnd: -10, minWidth: 20, height: 20,
+            padding: '0 5px', borderRadius: 999, background: '#e5484d', color: '#fff',
+            fontSize: 11, fontWeight: 700, display: 'inline-flex', alignItems: 'center',
+            justifyContent: 'center', boxSizing: 'border-box',
+          }}>{opts.badge > 9 ? '9+' : opts.badge}</span>
+        )}
+      </span>
       <span className="call-control-label">{label}</span>
     </button>
   )
@@ -879,6 +1156,51 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
         )}
       </main>
 
+      {chatOpen && hasAccepted && (
+        <CallChatPanel messages={chatMsgs} onSend={sendCallChat} onClose={() => setChatOpen(false)} />
+      )}
+      {inviteOpen && hasAccepted && !pendingAdd && (
+        <CallInvitePicker
+          title="Add someone"
+          hint={`Adding a person moves you and ${peerName} to a group call. They get an invite and choose whether to join.`}
+          people={callChatCandidates(conversations as any, myId, [peerId])}
+          busyId={inviteBusyId}
+          emptyText="No one to add yet — people you already chat with will appear here."
+          onPick={(person) => setPendingAdd(person)}
+          onClose={() => setInviteOpen(false)}
+        />
+      )}
+      {inviteOpen && pendingAdd && (
+        <section
+          role="alertdialog"
+          aria-label={`Add ${pendingAdd.name} to this call?`}
+          style={{
+            position: 'absolute', top: 72, bottom: 118, insetInlineEnd: 12, zIndex: 6,
+            width: 'min(360px, calc(100vw - 24px))', display: 'flex', flexDirection: 'column',
+            gap: 12, padding: 16, boxSizing: 'border-box', overflowY: 'auto',
+            background: 'rgba(18,18,24,0.94)', color: '#fff', borderRadius: 20,
+            border: '1px solid rgba(255,255,255,0.16)', boxShadow: '0 18px 50px rgba(0,0,0,0.5)',
+          }}
+        >
+          <h3 style={{ margin: 0, fontSize: 16 }}>Add {pendingAdd.name}?</h3>
+          <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, opacity: 0.85 }}>
+            This 1-to-1 call ends and a group call starts. {peerName} and {pendingAdd.name} get
+            an invite to join it — if they don’t join, you’ll be waiting in the group call.
+            A group chat with the three of you is used, or created if there isn’t one.
+          </p>
+          <div style={{ display: 'flex', gap: 8, marginTop: 'auto' }}>
+            <button type="button" disabled={inviteBusyId != null} onClick={() => setPendingAdd(null)}
+              style={{ flex: 1, minHeight: 48, borderRadius: 14, border: '1px solid rgba(255,255,255,0.25)', background: 'transparent', color: '#fff', cursor: 'pointer', fontSize: 15 }}>
+              Back
+            </button>
+            <button type="button" disabled={inviteBusyId != null} onClick={() => void addParticipant(pendingAdd)}
+              style={{ flex: 1, minHeight: 48, borderRadius: 14, border: 'none', background: 'var(--accent, #6c5ce7)', color: '#fff', cursor: 'pointer', fontSize: 15, fontWeight: 600 }}>
+              {inviteBusyId != null ? 'Starting…' : 'Start group call'}
+            </button>
+          </div>
+        </section>
+      )}
+
       <footer className="call-dock-wrap">
         <div className="call-dock" role="group" aria-label="Call controls">
           {hasAccepted && control(micOn ? 'Mute' : 'Unmute', micOn ? <Mic className="w-6 h-6" /> : <MicOff className="w-6 h-6" />, () => setMicOn(!micOn), { pressed: !micOn, active: !micOn, title: micOn ? 'Mute microphone' : 'Unmute microphone' })}
@@ -887,6 +1209,8 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
           {hasAccepted && type === 'video' && connected && !permissionError && control(sharing ? 'Stop share' : 'Share', sharing ? <ScreenShareOff className="w-6 h-6" /> : <ScreenShare className="w-6 h-6" />, () => { void (sharing ? stopShare() : startShare()) }, { pressed: sharing, active: sharing, title: sharing ? 'Stop sharing your screen' : 'Share your screen' })}
           {hasAccepted && connected && !permissionError && conversationId != null && control(recording ? 'Stop rec' : 'Record', <span className={`call-record-dot${recording ? ' call-record-live' : ''}`} aria-hidden="true" />, () => { void (recording ? stopRecording() : startRecording()) }, { pressed: recording, active: recording, disabled: recBusy, title: recording ? `Stop recording (${formatElapsed(recElapsed)})` : 'Record this call — the other person is notified in chat' })}
           {hasAccepted && connected && !permissionError && conversationId != null && control('Captions', <Captions className="w-6 h-6" />, toggleCC, { pressed: ccOn, active: ccOn, title: ccOn ? 'Turn off live captions' : 'Turn on live captions' })}
+          {hasAccepted && connected && control('Chat', <MessageSquare className="w-6 h-6" />, () => { setInviteOpen(false); setPendingAdd(null); setChatOpen(v=>!v) }, { pressed: chatOpen, active: chatOpen, badge: chatUnread, title: chatUnread ? `Call chat — ${chatUnread} unread` : 'Call chat' })}
+          {hasAccepted && connected && peerId != null && control('Add', <UserPlus className="w-6 h-6" />, () => { setChatOpen(false); setPendingAdd(null); setInviteOpen(v=>!v) }, { pressed: inviteOpen, active: inviteOpen, title: 'Add someone to this call' })}
           {hasAccepted ? (
             control('End', <PhoneOff className="w-7 h-7" />, onEnd, { danger: true, title: 'End call' })
           ) : (
@@ -896,7 +1220,7 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
             </>
           )}
         </div>
-        <p className="call-privacy-note">Peer-to-peer call · captions and recording only when you turn them on</p>
+        <p className="call-privacy-note">Peer-to-peer call · call chat disappears when the call ends · captions and recording only when you turn them on</p>
       </footer>
     </div>
   )

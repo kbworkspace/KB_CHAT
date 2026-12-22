@@ -250,3 +250,112 @@ export function groupGridClass(total: number): string {
   if (total <= 6) return 'calls-grid calls-grid-six'
   return 'calls-grid calls-grid-many'
 }
+
+/* ── Phase 18: in-call chat + add participant ──────────────────────────
+ * In-call chat is ephemeral: relayed over the existing WebSocket
+ * (`call.chat` / `group_call.chat`), never persisted, gone when the
+ * call screen closes. The UI label says exactly that. */
+
+export const CALL_CHAT_MAX_CHARS = 500
+export const CALL_CHAT_LABEL = 'Call chat — messages disappear when call ends'
+
+export interface CallChatMessage {
+  id: string
+  fromId: number
+  fromName: string
+  text: string
+  mine: boolean
+  at: number
+}
+
+/** Trim + cap like the server does; null when nothing sendable remains. */
+export function sanitizeCallChatText(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null
+  const text = raw.trim().slice(0, CALL_CHAT_MAX_CHARS).trim()
+  return text || null
+}
+
+let callChatSeq = 0
+export function makeCallChatMessage(
+  fromId: number,
+  fromName: string,
+  text: string,
+  mine: boolean,
+  at = Date.now(),
+): CallChatMessage {
+  callChatSeq += 1
+  return { id: `${fromId}:${at}:${callChatSeq}`, fromId, fromName, text, mine, at }
+}
+
+/** Append with a hard cap so a long call cannot grow the list unbounded. */
+export function appendCallChat(
+  list: CallChatMessage[],
+  msg: CallChatMessage,
+  cap = 100,
+): CallChatMessage[] {
+  if (list.some((m) => m.id === msg.id)) return list
+  const next = [...list, msg]
+  return next.length > cap ? next.slice(next.length - cap) : next
+}
+
+export interface CallPerson {
+  id: number
+  name: string
+  avatar?: string | null
+}
+
+interface ConversationLike {
+  id: number
+  is_group?: boolean
+  members?: Array<{
+    user_id: number
+    display_name?: string | null
+    username?: string | null
+    avatar_url?: string | null
+  }>
+}
+
+/**
+ * People the user can add to a call, drawn from conversations already
+ * loaded in the chat store (no extra fetch, no invented contacts).
+ * Deduped by user id, self and excluded ids removed, name-sorted.
+ */
+export function callChatCandidates(
+  conversations: ConversationLike[],
+  myId: number | null | undefined,
+  excludeIds: Array<number | null | undefined> = [],
+): CallPerson[] {
+  const excluded = new Set(excludeIds.filter((x): x is number => x != null))
+  const byId = new Map<number, CallPerson>()
+  for (const conv of conversations || []) {
+    for (const m of conv.members || []) {
+      if (m.user_id == null || m.user_id === myId || excluded.has(m.user_id)) continue
+      if (byId.has(m.user_id)) continue
+      byId.set(m.user_id, {
+        id: m.user_id,
+        name: cleanName(m.display_name) || cleanName(m.username) || `User ${m.user_id}`,
+        avatar: m.avatar_url || null,
+      })
+    }
+  }
+  return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/**
+ * An existing group conversation that already contains everyone needed
+ * for an ad-hoc group call, so adding a participant reuses it instead
+ * of creating a new group every time. Smallest such group wins.
+ */
+export function findGroupConversationId(
+  conversations: ConversationLike[],
+  requiredIds: number[],
+): number | null {
+  let best: { id: number; size: number } | null = null
+  for (const conv of conversations || []) {
+    if (!conv.is_group) continue
+    const memberIds = new Set((conv.members || []).map((m) => m.user_id))
+    if (!requiredIds.every((id) => memberIds.has(id))) continue
+    if (!best || memberIds.size < best.size) best = { id: conv.id, size: memberIds.size }
+  }
+  return best?.id ?? null
+}

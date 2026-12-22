@@ -2,7 +2,7 @@ import { useRef, useEffect, useState, useMemo, lazy, Suspense } from 'react'
 import { useAuthStore } from '../store/auth'
 import { useChatStore } from '../store/chat'
 import { useGroupCallStore } from '../store/groupCall'
-import { useSettingsStore, getAccentVars, getConvAccent, setConvAccent } from '../store/settings'
+import { useSettingsStore, getAccentVars, getConvAccent, setConvAccent, resolveTheme } from '../store/settings'
 import { useLockStore } from '../store/lock'
 import { ACCENTS } from './settings/shared'
 import { useToastStore } from '../store/toast'
@@ -784,7 +784,7 @@ export function ChatView({
           </div>
           <div className="flex items-center gap-1">
             <button onClick={onThemeToggle} className="icon-btn" title="Toggle theme" aria-label="Toggle theme">
-              {settings.theme === 'dark' ? <Sun className="w-[18px] h-[18px]" /> : <Moon className="w-[18px] h-[18px]" />}
+              {resolveTheme(settings.theme, typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches) === 'dark' ? <Sun className="w-[18px] h-[18px]" /> : <Moon className="w-[18px] h-[18px]" />}
             </button>
             <button onClick={onNotifications} className="icon-btn relative" title="Notifications" aria-label={totalUnread > 0 ? `Notifications, ${totalUnread} unread` : 'Notifications'}>
               <Bell className="w-[18px] h-[18px]" />

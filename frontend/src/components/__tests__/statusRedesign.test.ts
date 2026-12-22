@@ -10,7 +10,8 @@ const read = (path: string) => readFileSync(path, 'utf8')
 const panel = read('src/components/StatusPanel.tsx')
 const viewer = read('src/components/StatusViewer.tsx')
 const css = read('src/index.css')
-const phase7 = css.slice(css.indexOf('PHASE 7'))
+// Phase 18 light overrides legitimately restyle chat home; bound the slice.
+const phase7 = css.slice(css.indexOf('PHASE 7'), css.indexOf('Phase 18 — full light theme'))
 
 describe('Phase 7 status home', () => {
   it('groups updates by person with segmented unseen rings', () => {

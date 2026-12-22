@@ -7291,3 +7291,279 @@ html[data-reduce-motion="true"] .sidebar-refresh-spin { animation: none; }
   .profile-qr-wrap { border: 1px solid CanvasText; forced-color-adjust: none; }
   .status-mute-btn17, .delete-account-field17 input { border: 1px solid CanvasText; }
 }
+
+/* ═══════════════════════════════════════════════════════════════
+   Phase 18 — full light theme.
+   Token-based: html[data-theme="light"] flips every design token;
+   scoped overrides below only fix surfaces that hardcode dark
+   colours. Dark rules above are untouched, so the approved dark
+   look is pixel-identical. Media surfaces (status viewer, in-call
+   screen, lightbox) intentionally stay dark in both themes.
+   !important on the bg/glass tokens because the 3D preset store writes
+   dark values inline on <html>; a stylesheet !important is the only
+   cascade level that beats a non-important inline style.
+   ═══════════════════════════════════════════════════════════════ */
+html[data-theme="light"] {
+  color-scheme: light;
+  --background: 240 10% 96%;
+  --foreground: 240 10% 10%;
+  --muted: 240 8% 92%;
+  --muted-foreground: 240 6% 30%;
+  --card: 0 0% 100%;
+  --card-foreground: 240 10% 10%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 240 10% 10%;
+  --border: 240 8% 84%;
+  --input: 240 8% 84%;
+  --bg-primary: #f5f5f7 !important;
+  --bg-secondary: #ffffff !important;
+  --bg-tertiary: #ececf1 !important;
+  --bg-elevated: #ffffff !important;
+  --bg-surface: #e3e3ea !important;
+  --bg-card: #ffffff;
+  --glass-a: rgba(255, 255, 255, 0.78) !important;
+  --glass-b: rgba(var(--accent-rgb), 0.08) !important;
+  --text-primary: #17171f;
+  --text-secondary: #454552;
+  --text-tertiary: #55555f;
+  --text-inverse: #ffffff;
+  --success: #15803d;
+  --warning: #b45309;
+  --error: #c62828;
+  --online: #15803d;
+  --border-subtle: rgba(20, 20, 30, 0.10);
+  --border-medium: rgba(20, 20, 30, 0.16);
+  --hairline: rgba(20, 20, 30, 0.10);
+  --k-border: rgba(20, 20, 30, 0.12);
+  --material-bar: rgba(255, 255, 255, 0.86);
+  --material-sheet: rgba(255, 255, 255, 0.97);
+  --material-card: rgba(255, 255, 255, 0.94);
+  --material-control: rgba(20, 20, 30, 0.06);
+  --material-control-hover: rgba(20, 20, 30, 0.10);
+  --shadow-sm: 0 1px 2px rgba(20, 20, 30, 0.08);
+  --shadow-md: 0 4px 14px rgba(20, 20, 30, 0.10);
+  --shadow-lg: 0 10px 30px rgba(20, 20, 30, 0.14), 0 0 0 1px rgba(20, 20, 30, 0.04);
+  --shadow-xl: 0 18px 48px rgba(20, 20, 30, 0.18), 0 0 0 1px rgba(20, 20, 30, 0.05);
+  /* Pastel tertiary is unreadable as text on white; darken from the
+     live accent so presets/packs stay readable too. */
+  --accent-tertiary: color-mix(in srgb, var(--accent-primary) 62%, #101018) !important;
+  --focus-ring: color-mix(in srgb, var(--accent-primary) 72%, #101018);
+}
+html[data-theme="light"] body,
+html[data-theme="light"] #root { background: var(--bg-primary); color: var(--text-primary); }
+
+/* Glass + bars + headers (chat home, sidebar, panels) */
+html[data-theme="light"] .glass,
+html[data-theme="light"] .glass-subtle { background: rgba(255, 255, 255, 0.78); }
+html[data-theme="light"] .glass-strong,
+html[data-theme="light"] .kryzen-glass-strong { background: rgba(255, 255, 255, 0.94); }
+html[data-theme="light"] .glass-elevated { background: rgba(255, 255, 255, 0.97); }
+html[data-theme="light"] .bottom-nav,
+html[data-theme="light"] .mobile-header,
+html[data-theme="light"] .chat-header,
+html[data-theme="light"] .lp-header,
+html[data-theme="light"] .composer,
+html[data-theme="light"] .composer-wrapper {
+  background: var(--material-bar);
+  box-shadow: 0 1px 12px rgba(20, 20, 30, 0.08);
+}
+html[data-theme="light"] .bottom-nav { box-shadow: 0 -4px 24px rgba(20, 20, 30, 0.10); }
+html[data-theme="light"] .nav-panel { background: rgba(255, 255, 255, 0.94); box-shadow: 2px 0 16px rgba(20, 20, 30, 0.08); }
+html[data-theme="light"] .desktop-nav-item.active .desktop-nav-icon,
+html[data-theme="light"] .bottom-nav-item.active,
+html[data-theme="light"] .text-primary { color: var(--accent-tertiary); }
+html[data-theme="light"] .search-bar {
+  background: var(--material-control) !important;
+  border-color: var(--hairline) !important;
+  box-shadow: none !important;
+}
+html[data-theme="light"] .conv-avatar { box-shadow: 0 4px 16px rgba(20, 20, 30, 0.18), 0 0 0 1px rgba(20, 20, 30, 0.06); }
+html[data-theme="light"] .avatar-ring-seen { background: rgba(20, 20, 30, 0.14); }
+
+/* Chat bubbles, composer, reply bars */
+html[data-theme="light"] .msg-received,
+html[data-theme="light"] .kryzen-msg-received,
+html[data-theme="light"] .msg-bubble-received {
+  background: #ffffff;
+  color: var(--text-primary);
+  border: 1px solid var(--hairline);
+  box-shadow: 0 1px 4px rgba(20, 20, 30, 0.08);
+}
+html[data-theme="light"] .msg-bubble-ai {
+  background: color-mix(in srgb, var(--accent-primary) 10%, #ffffff);
+  color: var(--text-primary);
+}
+html[data-theme="light"] .msg-meta-received { color: var(--text-tertiary); }
+html[data-theme="light"] .msg-date-sep span { background: rgba(255, 255, 255, 0.92); color: var(--text-secondary); }
+html[data-theme="light"] .composer-input-wrap,
+html[data-theme="light"] .composer-textarea {
+  background: #ffffff;
+  color: var(--text-primary);
+  border-color: var(--border-medium);
+}
+html[data-theme="light"] .reply-preview,
+html[data-theme="light"] .composer-reply-preview,
+html[data-theme="light"] .composer-upload-progress,
+html[data-theme="light"] .kryzen-reply-bar { background: var(--bg-tertiary); }
+html[data-theme="light"] .channel-composer input {
+  background-color: #ffffff !important;
+  color: var(--text-primary) !important;
+  caret-color: var(--text-primary);
+  color-scheme: light;
+}
+
+/* Sheets, dialogs, menus, toasts, cards */
+html[data-theme="light"] .bottom-sheet,
+html[data-theme="light"] .modal-content { background: #ffffff; box-shadow: 0 -6px 28px rgba(20, 20, 30, 0.16); }
+html[data-theme="light"] .bottom-sheet-handle { background: rgba(20, 20, 30, 0.18); }
+html[data-theme="light"] [role="menu"],
+html[data-theme="light"] [role="listbox"],
+html[data-theme="light"] .kryzen-menu-popover,
+html[data-theme="light"] .kryzen-dropdown-glass,
+html[data-theme="light"] .kryzen-msg-actions {
+  background: #ffffff;
+  color: var(--text-primary);
+  box-shadow: 0 18px 44px rgba(20, 20, 30, 0.18);
+}
+html[data-theme="light"] [role="menu"]::-webkit-scrollbar-thumb,
+html[data-theme="light"] [role="listbox"]::-webkit-scrollbar-thumb,
+html[data-theme="light"] .kryzen-menu-popover::-webkit-scrollbar-thumb,
+html[data-theme="light"] .anchored-menu::-webkit-scrollbar-thumb { background: rgba(20, 20, 30, 0.35); }
+html[data-theme="light"] .anchored-menu { scrollbar-color: rgba(20, 20, 30, 0.35) transparent; }
+html[data-theme="light"] .premium-card,
+html[data-theme="light"] .feature-card,
+html[data-theme="light"] .lp-feature-card,
+html[data-theme="light"] .lp-status-card,
+html[data-theme="light"] .lp-msg-in { background: var(--material-card); color: var(--text-primary); }
+html[data-theme="light"] .lp-preview-card,
+html[data-theme="light"] .auth-card { background: var(--material-sheet); }
+html[data-theme="light"] .lp-secure { background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.10), rgba(var(--cyan-rgb), 0.05)), #ffffff; }
+html[data-theme="light"] .skeleton {
+  background: linear-gradient(90deg, rgba(20, 20, 30, 0.06) 25%, rgba(20, 20, 30, 0.12) 50%, rgba(20, 20, 30, 0.06) 75%);
+  background-size: 200% 100%;
+}
+html[data-theme="light"] .profile-skeleton-avatar,
+html[data-theme="light"] .profile-skeleton-line,
+html[data-theme="light"] .profile-skeleton-card,
+html[data-theme="light"] .communities-skeleton > div > span,
+html[data-theme="light"] .communities-skeleton i,
+html[data-theme="light"] .channels-skeleton > div > span,
+html[data-theme="light"] .channels-skeleton i,
+html[data-theme="light"] .app-loading-line,
+html[data-theme="light"] .app-loading-row i { background: rgba(20, 20, 30, 0.10); }
+html[data-theme="light"] .app-loading-text,
+html[data-theme="light"] .boot-wordmark { color: var(--text-primary); }
+html[data-theme="light"] .boot-bar { background: rgba(20, 20, 30, 0.12); }
+html[data-theme="light"] .confirm-card { background: #ffffff; box-shadow: 0 24px 70px rgba(20, 20, 30, 0.28); }
+html[data-theme="light"] .confirm-cancel { background: var(--material-control); color: var(--text-primary); }
+html[data-theme="light"] .phase14-toast { box-shadow: 0 10px 30px rgba(20, 20, 30, 0.18); }
+
+/* Tailwind destructive utilities resolve through hsl(var(--error)),
+   which is invalid while --error is a hex token; give light mode the
+   real colour so danger buttons/toasts/labels paint at all. */
+html[data-theme="light"] .bg-destructive { background-color: #c62828; }
+html[data-theme="light"] .text-destructive { color: #c62828; }
+html[data-theme="light"] .border-destructive { border-color: #c62828; }
+html[data-theme="light"] .bg-destructive\/10 { background-color: rgba(198, 40, 40, 0.10); }
+html[data-theme="light"] .hover\:bg-destructive:hover { background-color: #c62828; }
+html[data-theme="light"] .text-gray-400,
+html[data-theme="light"] .text-gray-300 { color: var(--text-secondary); }
+
+/* Inputs + auth + landing */
+html[data-theme="light"] .input,
+html[data-theme="light"] .auth-input {
+  background: #ffffff;
+  border-color: var(--border-medium);
+  color: var(--text-primary);
+}
+html[data-theme="light"] .auth-input::placeholder,
+html[data-theme="light"] .input::placeholder { color: var(--text-tertiary); }
+html[data-theme="light"] .auth-google-btn { border-color: var(--border-medium); background: rgba(20, 20, 30, 0.03); }
+html[data-theme="light"] .auth-hero-quote { background: rgba(255, 255, 255, 0.72); border-color: var(--hairline); }
+html[data-theme="light"] .brand-logo { background: #ffffff; box-shadow: inset 0 0 0 1px rgba(20, 20, 30, 0.10); }
+
+/* Settings */
+html[data-theme="light"] .settings-accent-dot { border-color: rgba(20, 20, 30, 0.18); }
+html[data-theme="light"] .settings-accent-dot.active { border-color: var(--text-primary); box-shadow: 0 0 0 3px rgba(20, 20, 30, 0.18); }
+html[data-theme="light"] .settings-wallpaper-btn.active { border-color: var(--accent-tertiary); box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.35); }
+html[data-theme="light"] .settings-toggle::before { background: #d8d8e0; border-color: #b9b9c6; }
+html[data-theme="light"] .settings-toggle::after { background: #ffffff; border-color: #b9b9c6; }
+html[data-theme="light"] .settings13-row:hover { background: rgba(20, 20, 30, 0.04); }
+html[data-theme="light"] .delete-account-error17 { color: #c62828; }
+
+/* Channels / Communities / Status / Calls list surfaces.
+   (Their headers/cards are token-driven; these fix hardcoded bits.) */
+html[data-theme="light"] .channel-search,
+html[data-theme="light"] .channel-tabbar,
+html[data-theme="light"] .channel-card { background: #ffffff; border-color: var(--hairline); box-shadow: 0 3px 14px rgba(20, 20, 30, 0.08); }
+html[data-theme="light"] .channel-count-badge { background: rgba(20, 20, 30, 0.08); color: var(--text-primary); }
+html[data-theme="light"] .channel-following-btn,
+html[data-theme="light"] .channel-category-pill,
+html[data-theme="light"] .channel-category-filter {
+  background: rgba(20, 20, 30, 0.05);
+  border-color: var(--hairline);
+  color: var(--text-secondary);
+}
+html[data-theme="light"] .channel-owner-badge { border-color: rgba(20, 20, 30, 0.28); color: var(--text-secondary); }
+html[data-theme="light"] .channel-tab,
+html[data-theme="light"] .channel-meta-grid,
+html[data-theme="light"] .communities-head p,
+html[data-theme="light"] .communities-card-desc,
+html[data-theme="light"] .communities-card-meta,
+html[data-theme="light"] .communities-quiet,
+html[data-theme="light"] .communities-row-preview,
+html[data-theme="light"] .communities-row-meta,
+html[data-theme="light"] .communities-composer-hint,
+html[data-theme="light"] .communities-form-hint,
+html[data-theme="light"] .calls-subtitle,
+html[data-theme="light"] .calls-row-detail,
+html[data-theme="light"] .calls-person-meta,
+html[data-theme="light"] .calls-recent-kind,
+html[data-theme="light"] .calls-empty-text { color: var(--text-secondary); }
+html[data-theme="light"] .communities-segment span,
+html[data-theme="light"] .channels-segment span,
+html[data-theme="light"] .communities-pill-quiet,
+html[data-theme="light"] .channels-pill-quiet { background: rgba(20, 20, 30, 0.07); }
+html[data-theme="light"] .communities-menu .communities-menu-danger,
+html[data-theme="light"] .channels-menu .channels-menu-danger,
+html[data-theme="light"] .channels-hint-alert,
+html[data-theme="light"] .communities-danger-outline-btn,
+html[data-theme="light"] .communities-unlink-btn:hover,
+html[data-theme="light"] .status-icon-btn-danger:hover { color: #c62828; }
+html[data-theme="light"] .communities-online-label { color: #15803d; }
+html[data-theme="light"] .status-ring-seg-seen { stroke: rgba(20, 20, 30, 0.28); }
+html[data-theme="light"] .status-empty { border-color: rgba(20, 20, 30, 0.18); }
+html[data-theme="light"] .status-dropzone { border-color: rgba(20, 20, 30, 0.22); }
+html[data-theme="light"] .status-bg-selected { box-shadow: inset 0 0 0 2px #ffffff, 0 0 0 2px var(--bg-primary), 0 0 0 4px rgba(20, 20, 30, 0.45); }
+html[data-theme="light"] .status-contact-check { border-color: rgba(20, 20, 30, 0.32); }
+html[data-theme="light"] .calls-empty { border-color: rgba(20, 20, 30, 0.18); }
+html[data-theme="light"] .panel-nav-btn-overlay { background: rgba(255, 255, 255, 0.88); color: var(--text-primary); }
+html[data-theme="light"] .panel-nav-btn-overlay:hover { background: #ffffff; }
+
+/* AI */
+html[data-theme="light"] .ai-mode-row { background: rgba(20, 20, 30, 0.05); }
+html[data-theme="light"] .ai-shimmer {
+  background: linear-gradient(110deg, rgba(20, 20, 30, 0.04) 30%, rgba(var(--accent-rgb), 0.14) 48%, rgba(var(--cyan-rgb), 0.12) 55%, rgba(20, 20, 30, 0.04) 70%);
+  background-size: 220% 100%;
+}
+
+/* Media surfaces stay dark in light mode too (status viewer, in-call,
+   lightbox-style stages): re-assert so token flips never wash them out. */
+html[data-theme="light"] .status-viewer { background: #060608; color: #f5f5f7; }
+html[data-theme="light"] .call-screen { background: linear-gradient(180deg, #06060e 0%, rgba(20, 20, 42, 0.98) 100%); color: #f5f5f7; }
+html[data-theme="light"] .call-screen-v2 { background: radial-gradient(120% 90% at 50% 0%, #1c1c28 0%, #0a0a0f 58%, #060608 100%); color: #f5f5f7; }
+html[data-theme="light"] .call-action-btn.mute { background: rgba(20, 20, 42, 0.9); color: #f5f5f7; }
+
+@media (prefers-contrast: more) {
+  html[data-theme="light"] {
+    --text-secondary: #2c2c36;
+    --text-tertiary: #3a3a46;
+    --border-subtle: rgba(20, 20, 30, 0.32);
+    --border-medium: rgba(20, 20, 30, 0.42);
+    --hairline: rgba(20, 20, 30, 0.32);
+  }
+  html[data-theme="light"] .settings13-card,
+  html[data-theme="light"] .settings13-profile,
+  html[data-theme="light"] .confirm-card,
+  html[data-theme="light"] .settings13-link-dialog { border-color: rgba(20, 20, 30, 0.42); }
+}

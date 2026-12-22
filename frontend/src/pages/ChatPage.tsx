@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef, useCallback } from 'react'
 import { useAuthStore } from '../store/auth'
 import { useChatStore, initChatWS } from '../store/chat'
-import { useSettingsStore } from '../store/settings'
+import { useSettingsStore, resolveTheme } from '../store/settings'
 import { ChatLayout } from '../components/ChatLayout'
 import { ChatSidebar } from '../components/ChatSidebar'
 import { ChatView } from '../components/ChatView'
@@ -749,7 +749,7 @@ export default function ChatPage() {
                 onSearch={() => setShowMessageSearch(!showMessageSearch)}
                 onSaved={() => { closeAllPanels(); setShowSaved(true) }}
                 onSettings={() => { closeAllPanels(); setShowSettings(true) }}
-                onThemeToggle={() => settings.update({ theme: settings.theme === 'dark' ? 'light' : 'dark' })}
+                onThemeToggle={() => settings.update({ theme: resolveTheme(settings.theme, typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches) === 'dark' ? 'light' : 'dark' })}
                 onLogout={() => { logout(); nav('/login') }}
                 showLanguageSelector={showLanguageSelector}
                 languages={languages}
@@ -848,7 +848,7 @@ export default function ChatPage() {
           onCalls={() => { closeAllPanels(); setShowCalls(true) }}
           onOpenNav={handleNavTabChange}
           onNotifications={() => { closeAllPanels(); setShowNotifications(true) }}
-          onToggleTheme={() => settings.update({ theme: settings.theme === 'dark' ? 'light' : 'dark' })}
+          onToggleTheme={() => settings.update({ theme: resolveTheme(settings.theme, typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches) === 'dark' ? 'light' : 'dark' })}
           onLogout={() => { logout(); nav('/login') }}
           onCallAccept={handleCallAccept}
           onCallRejectOrEnd={handleCallRejectOrEnd}

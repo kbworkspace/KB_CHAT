@@ -8,7 +8,7 @@ import { isAutoWriting, isThemeAutoOn, setThemeAutoOn } from '../utils/wallpaper
  * Every key below is FUNCTIONAL — each one has a documented consumer:
  *
  *  appearance
- *   theme               -> applyTheme(): <html> dark class              (server)
+ *   theme               -> applyTheme(): data-theme + dark class        (server)
  *   accent_color        -> applyAccent(): --primary + kb_setting        (server)
  *   chat_wallpaper      -> ChatView wallpaperStyle()                   (server)
  *   chat_font_size      -> ChatView data-fontsize + index.css rules     (local)
@@ -78,7 +78,9 @@ export interface UserSettings {
 }
 
 const defaults: UserSettings = {
-  theme: 'system',
+  // Phase 18: new users start on the approved dark look; a stored
+  // Light/System choice (local or server) is always preserved.
+  theme: 'dark',
   accent_color: 'violet',
   chat_wallpaper: 'default',
   chat_font_size: 'medium',
@@ -144,14 +146,58 @@ function writeLocal(k: keyof UserSettings, v: unknown) {
   } catch {}
 }
 
-function applyTheme(theme: string) {
-  const resolved =
-    theme === 'system'
-      ? window.matchMedia('(prefers-color-scheme: dark)').matches
-        ? 'dark'
-        : 'light'
-      : theme
-  document.documentElement.classList.toggle('dark', resolved === 'dark')
+export type ResolvedTheme = 'light' | 'dark'
+
+/** Phase 18 — resolve a stored preference to the painted theme.
+ * Unknown/missing values fall back to dark (the approved default look),
+ * never to the OS, so only an explicit System choice follows the OS. */
+export function resolveTheme(theme: string | null | undefined, systemDark: boolean): ResolvedTheme {
+  if (theme === 'light') return 'light'
+  if (theme === 'system') return systemDark ? 'dark' : 'light'
+  return 'dark'
+}
+
+let systemThemeQuery: MediaQueryList | null = null
+let systemThemeListener: ((e: MediaQueryListEvent) => void) | null = null
+let lastThemePref: string = 'dark'
+let lastAccentColor: string = 'violet'
+
+/**
+ * Single writer for the painted theme: html[data-theme] (index.css light
+ * tokens key off it), the legacy .dark class (Tailwind dark: variants and
+ * the emoji picker read it), color-scheme (scrollbars/form controls) and
+ * the browser-chrome theme-color. A System preference subscribes to
+ * prefers-color-scheme so OS flips repaint live; any other preference
+ * unsubscribes. Accent vars are re-derived for the resolved mode so
+ * accent text stays readable on light surfaces.
+ */
+export function applyTheme(theme: string, accentColor?: string) {
+  lastThemePref = theme
+  if (accentColor) lastAccentColor = accentColor
+  const query = window.matchMedia('(prefers-color-scheme: dark)')
+  const resolved = resolveTheme(theme, query.matches)
+  const root = document.documentElement
+  root.dataset.theme = resolved
+  root.classList.toggle('dark', resolved === 'dark')
+  root.style.colorScheme = resolved
+  document
+    .querySelector('meta[name="theme-color"]')
+    ?.setAttribute('content', resolved === 'dark' ? '#06060e' : '#f5f5f7')
+  if (theme === 'system') {
+    if (systemThemeQuery !== query || !systemThemeListener) {
+      if (systemThemeQuery && systemThemeListener) {
+        systemThemeQuery.removeEventListener?.('change', systemThemeListener)
+      }
+      systemThemeListener = () => applyTheme('system')
+      systemThemeQuery = query
+      query.addEventListener?.('change', systemThemeListener)
+    }
+  } else if (systemThemeQuery && systemThemeListener) {
+    systemThemeQuery.removeEventListener?.('change', systemThemeListener)
+    systemThemeQuery = null
+    systemThemeListener = null
+  }
+  applyAccent(lastAccentColor)
 }
 
 function hslToRgb(h: number, s: number, l: number): [number, number, number] {
@@ -199,19 +245,23 @@ const ACCENT_HUES: Record<string, AccentHsl> = {
  * contrast text) from one hue id. Pure — usable for the global theme AND
  * per-conversation overrides.
  */
-export function getAccentVars(color: string): Record<string, string> {
-  const P = ACCENT_HUES[color] || ACCENT_HUES.violet
+export function getAccentVars(color: string, mode: ResolvedTheme = 'dark'): Record<string, string> {
+  const base = ACCENT_HUES[color] || ACCENT_HUES.violet
+  // Light surfaces: the same hues at dark-mode lightness (amber/cyan/gold
+  // especially) fail as text on white, so the text-facing family is
+  // darkened while --primary fills keep the chosen hue.
+  const P = mode === 'light' ? { ...base, l: Math.min(base.l, 40) } : base
   const rot = (h: number, d: number) => (h + d + 360) % 360
-  const S = { h: rot(P.h, 18), s: Math.max(P.s - 16, 42), l: Math.min(P.l + 3, 58) }
-  const T = { h: rot(P.h, 36), s: Math.min(Math.max(P.s - 18, 48), 64), l: Math.max(72, Math.min(P.l + 16, 82)) }
-  const C = { h: rot(P.h, 180), s: P.s, l: P.l }
-  const Pi = { h: rot(P.h, 300), s: P.s, l: P.l }
+  const S = { h: rot(P.h, 18), s: Math.max(P.s - 16, 42), l: mode === 'light' ? Math.min(P.l + 2, 38) : Math.min(P.l + 3, 58) }
+  const T = { h: rot(P.h, 36), s: Math.min(Math.max(P.s - 18, 48), 64), l: mode === 'light' ? 32 : Math.max(72, Math.min(P.l + 16, 82)) }
+  const C = { h: rot(P.h, 180), s: P.s, l: mode === 'light' ? Math.min(P.l, 34) : P.l }
+  const Pi = { h: rot(P.h, 300), s: P.s, l: mode === 'light' ? Math.min(P.l, 38) : P.l }
   const tri = (c: AccentHsl) => `${c.h} ${c.s}% ${c.l}%`
   const hsl = (c: AccentHsl) => `hsl(${c.h} ${c.s}% ${c.l}%)`
   const hsla = (c: AccentHsl, a: number) => `hsla(${c.h}, ${c.s}%, ${c.l}%, ${a})`
   const rgb = (c: AccentHsl) => hslToRgb(c.h, c.s, c.l).join(', ')
   return {
-    '--primary': tri(P),
+    '--primary': tri(base),
     '--ring': tri(P),
     '--accent-primary': hsl(P),
     '--accent-secondary': hsl(S),
@@ -228,7 +278,7 @@ export function getAccentVars(color: string): Record<string, string> {
     '--cyan-glow': hsla(C, 0.08),
     '--pink-glow': hsla(Pi, 0.08),
     // Readable text on top of the accent (white, or near-black for light accents like gold).
-    '--accent-contrast': luminance(hslToRgb(P.h, P.s, P.l)) > 0.35 ? '#1a1204' : '#ffffff',
+    '--accent-contrast': luminance(hslToRgb(base.h, base.s, base.l)) > 0.35 ? '#1a1204' : '#ffffff',
   }
 }
 
@@ -238,7 +288,12 @@ export function getAccentVars(color: string): Record<string, string> {
  * the chosen hue, so theme packs recolor the entire app.
  */
 function applyAccent(color: string) {
-  const vars = getAccentVars(color)
+  lastAccentColor = color
+  const mode: ResolvedTheme =
+    typeof document !== 'undefined' && document.documentElement.dataset.theme === 'light'
+      ? 'light'
+      : 'dark'
+  const vars = getAccentVars(color, mode)
   const root = document.documentElement.style
   for (const [k, v] of Object.entries(vars)) root.setProperty(k, v)
 }
@@ -327,9 +382,9 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       const legacy = localStorage.getItem('kb_theme') as Theme | null
       if (legacy) cached.theme = legacy
     }
+    const hadLocalTheme = cached.theme != null
     if (Object.keys(cached).length) set(cached as any)
-    applyTheme(get().theme)
-    applyAccent(get().accent_color)
+    applyTheme(get().theme, get().accent_color)
     applyAccessibilityPrefs(get())
 
     // 2. Server truth (only when logged in); server wins for server keys.
@@ -341,14 +396,20 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         const data = res.data as Partial<UserSettings>
         const serverPatch: Partial<UserSettings> = {}
         for (const k of SERVER_KEYS) {
+          // Phase 18: the backend column defaults to 'system', which is
+          // indistinguishable from an explicit System choice. With no
+          // local preference on this device, keep the dark default
+          // instead of flipping a new user to their OS theme; explicit
+          // server light/dark always wins, and choosing System in
+          // Settings writes both local + server from then on.
+          if (k === 'theme' && !hadLocalTheme && data.theme === 'system') continue
           if (data[k] !== undefined && data[k] !== null) {
             ;(serverPatch as any)[k] = data[k]
             writeLocal(k, data[k])
           }
         }
         if (Object.keys(serverPatch).length) set(serverPatch as any)
-        applyTheme(get().theme)
-        applyAccent(get().accent_color)
+        applyTheme(get().theme, get().accent_color)
       }
     } catch {}
   },
@@ -364,8 +425,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     ) {
       setThemeAutoOn(false)
     }
-    if (patch.theme) applyTheme(patch.theme)
-    if (patch.accent_color) applyAccent(patch.accent_color)
+    if (patch.theme) applyTheme(patch.theme, patch.accent_color ?? previous.accent_color)
+    else if (patch.accent_color) applyAccent(patch.accent_color)
     if ('reduce_motion' in patch || 'reduce_transparency' in patch || 'larger_text' in patch || 'motion_intensity' in patch) applyAccessibilityPrefs(get())
     if (patch.desktop_notifications !== undefined) {
       applyDesktopPref(patch.desktop_notifications)
@@ -391,8 +452,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
           writeLocal(k as keyof UserSettings, (previous as any)[k])
         }
         set(rollback as any)
-        if ('theme' in rollback) applyTheme(String(rollback.theme))
-        if ('accent_color' in rollback) applyAccent(String(rollback.accent_color))
+        if ('theme' in rollback) applyTheme(String(rollback.theme), String(rollback.accent_color ?? previous.accent_color))
+        else if ('accent_color' in rollback) applyAccent(String(rollback.accent_color))
         if ('desktop_notifications' in rollback) applyDesktopPref(!!rollback.desktop_notifications)
         try {
           const { useToastStore } = await import('./toast')

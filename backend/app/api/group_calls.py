@@ -223,3 +223,62 @@ def active_call(
     if not s or not _is_live(s):
         return success_response(None)
     return success_response(_session_to_dict(db, s))
+
+
+@router.post("/{session_id}/invite")
+async def invite_to_group_call(
+    session_id: int,
+    payload: dict,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Phase 18 add-participant: re-ring one group member into a live room.
+
+    Group calls are conversation-scoped mesh rooms, so only members of
+    that conversation can join — inviting a non-member is refused here
+    rather than sending an invite that could never connect. The invite
+    is a targeted ``group_call.invite`` (the same event the start
+    fan-out uses, so existing clients show the join banner/toast); an
+    offline invitee still sees the room via ``GET /active`` when they
+    open the group chat. Nothing is persisted.
+    """
+    s = db.query(GroupCallSession).filter_by(id=session_id).first()
+    if not s:
+        raise HTTPException(status_code=404, detail="Call not found")
+    _require_member(db, s.conversation_id, current_user.id)
+    if not _is_live(s):
+        raise HTTPException(status_code=409, detail="This call already ended")
+    try:
+        invitee_id = int(payload.get("user_id"))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="user_id required")
+    if invitee_id == current_user.id:
+        raise HTTPException(status_code=400, detail="You are already in this call")
+    invitee_member = (
+        db.query(ConversationMember)
+        .filter_by(conversation_id=s.conversation_id, user_id=invitee_id)
+        .first()
+    )
+    if not invitee_member:
+        raise HTTPException(
+            status_code=403,
+            detail="Only group members can join this call",
+        )
+    from app.websocket.manager import manager
+
+    await manager.send_to_user(
+        invitee_id,
+        {
+            "type": "group_call.invite",
+            "payload": {
+                **_session_to_dict(db, s),
+                "invited_by": current_user.id,
+                "invited_by_name": current_user.display_name
+                or current_user.username,
+            },
+        },
+    )
+    return success_response(
+        {"invited_user_id": invitee_id, "online": manager.is_online(invitee_id)},
+        "Invite sent",
+    )

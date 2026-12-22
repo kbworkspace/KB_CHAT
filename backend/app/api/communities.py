@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import or_
+from sqlalchemy import func, or_
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database.connection import get_db
@@ -7,7 +8,10 @@ from app.auth.dependencies import get_current_user
 from app.models.user import User
 from app.models.conversation import Conversation, ConversationMember
 from app.models.message import Message
-from app.models.community import Community, CommunityGroup
+# Importing CommunityMember here also registers its table with Base.metadata
+# before main.create_tables() runs (routers are imported before that call),
+# so the new table is created additively on Postgres and SQLite alike.
+from app.models.community import Community, CommunityGroup, CommunityMember
 from app.schemas.common import success_response
 
 router = APIRouter(prefix="/api/communities", tags=["communities"])
@@ -50,47 +54,121 @@ def _my_group_ids(db: Session, user_id: int) -> set:
     return {r[0] for r in rows}
 
 
-def _community_to_dict(db: Session, c: Community):
-    links = db.query(CommunityGroup).filter_by(community_id=c.id).all()
+def _bool_field(payload: dict, field: str):
+    """Return payload[field] (or None) rejecting non-bool JSON values.
+
+    ``isinstance(1, bool)`` is False, so 0/1/"true" are all rejected; only
+    a real JSON true/false may flip a community public.
+    """
+    if field not in payload or payload.get(field) is None:
+        return None
+    value = payload[field]
+    if not isinstance(value, bool):
+        raise HTTPException(status_code=400, detail=f"{field} must be true or false")
+    return value
+
+
+def _linked_group_ids(db: Session, community_id: int) -> list:
+    return [
+        g.conversation_id
+        for g in db.query(CommunityGroup).filter_by(community_id=community_id).all()
+    ]
+
+
+def _role(db: Session, c: Community, user_id: int):
+    """'owner' | 'member' (explicitly joined) | 'linked' (in a linked
+    group) | None. Owner is implicitly a member and has no member row."""
+    if c.owner_id is not None and c.owner_id == user_id:
+        return "owner"
+    joined = (
+        db.query(CommunityMember.id)
+        .filter_by(community_id=c.id, user_id=user_id)
+        .first()
+    )
+    if joined:
+        return "member"
+    linked = set(_linked_group_ids(db, c.id))
+    if linked and (linked & _my_group_ids(db, user_id)):
+        return "linked"
+    return None
+
+
+def _member_user_ids(db: Session, c: Community, linked_ids: list) -> set:
+    """Unique people in the community, each counted once: the owner,
+    explicitly joined members, and members of linked groups. Someone in
+    two linked groups (or joined *and* in a group) counts a single time,
+    so this is an honest member total, not a memberships sum."""
+    ids = set()
+    if c.owner_id is not None:
+        ids.add(c.owner_id)
+    ids.update(
+        r[0]
+        for r in db.query(CommunityMember.user_id).filter_by(community_id=c.id).all()
+    )
+    if linked_ids:
+        ids.update(
+            r[0]
+            for r in db.query(ConversationMember.user_id)
+            .filter(ConversationMember.conversation_id.in_(linked_ids))
+            .distinct()
+            .all()
+        )
+    return ids
+
+
+def _community_to_dict(db: Session, c: Community, user_id: int = None):
+    linked_ids = _linked_group_ids(db, c.id)
+    role = _role(db, c, user_id) if user_id is not None else None
     groups = []
-    for link in links:
-        conv = db.query(Conversation).filter_by(id=link.conversation_id).first()
-        if not conv:
-            continue
-        member_count = (
-            db.query(ConversationMember).filter_by(conversation_id=conv.id).count()
-        )
-        groups.append(
-            {
-                "id": conv.id,
-                "title": conv.title,
-                "avatar_url": conv.avatar_url,
-                "member_count": member_count,
-            }
-        )
+    # A public community's card/detail metadata is visible to non-members,
+    # but its linked groups are not: only owner/member/linked see them.
+    if role is not None:
+        for conv_id in linked_ids:
+            conv = db.query(Conversation).filter_by(id=conv_id).first()
+            if not conv:
+                continue
+            member_count = (
+                db.query(ConversationMember).filter_by(conversation_id=conv.id).count()
+            )
+            groups.append(
+                {
+                    "id": conv.id,
+                    "title": conv.title,
+                    "avatar_url": conv.avatar_url,
+                    "member_count": member_count,
+                }
+            )
     return {
         "id": c.id,
         "name": c.name,
         "description": c.description,
         "owner_id": c.owner_id,
+        "is_public": bool(c.is_public),
+        "role": role,
+        # Explicitly joined (or owner). 'linked' access is reported via
+        # role, not as joined, because there is no join to undo.
+        "joined": role in ("owner", "member"),
+        "member_count": len(_member_user_ids(db, c, linked_ids)),
+        "group_count": len(linked_ids),
         "created_at": c.created_at.isoformat() if c.created_at else None,
         "groups": groups,
     }
 
 
 def _get_visible(db: Session, community_id: int, user_id: int):
-    """Community if the user owns it or sits in one of its groups."""
+    """Community if the user may read its announcements: owner, joined
+    member, or in one of its linked groups. Public non-members may see
+    the card/detail metadata but not announcements until they join."""
     c = db.query(Community).filter_by(id=community_id).first()
     if not c:
         raise HTTPException(status_code=404, detail="Community not found")
-    if c.owner_id != user_id:
-        linked = {
-            g.conversation_id
-            for g in db.query(CommunityGroup).filter_by(community_id=c.id).all()
-        }
-        mine = _my_group_ids(db, user_id)
-        if not (linked & mine):
-            raise HTTPException(status_code=403, detail="Not a community member")
+    if _role(db, c, user_id) is None:
+        if c.is_public:
+            raise HTTPException(
+                status_code=403,
+                detail="Join this community to read its announcements",
+            )
+        raise HTTPException(status_code=403, detail="Not a community member")
     return c
 
 
@@ -117,9 +195,16 @@ def list_communities(
         .distinct()
         .all()
     }
+    joined_ids = {
+        row[0]
+        for row in db.query(CommunityMember.community_id)
+        .filter(CommunityMember.user_id == current_user.id)
+        .all()
+    }
     visible = Community.owner_id == current_user.id
-    if linked_ids:
-        visible = or_(visible, Community.id.in_(linked_ids))
+    extra_ids = linked_ids | joined_ids
+    if extra_ids:
+        visible = or_(visible, Community.id.in_(extra_ids))
     rows = (
         db.query(Community)
         .filter(visible)
@@ -127,7 +212,138 @@ def list_communities(
         .limit(limit)
         .all()
     )
-    return success_response([_community_to_dict(db, c) for c in rows])
+    return success_response(
+        [_community_to_dict(db, c, current_user.id) for c in rows]
+    )
+
+
+@router.get("/discover")
+def discover_communities(
+    q: str = Query("", max_length=100),
+    limit: int = Query(50, ge=1, le=100),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Public communities anyone signed in may find and join.
+
+    Private communities never appear here. Ordered newest first — no
+    trending/popularity ranking is computed or implied. Communities the
+    user already owns/joined/reaches via a group are included with their
+    role/joined flags so the UI can show honest Join/Joined states.
+    """
+    query = db.query(Community).filter(Community.is_public.is_(True))
+    needle = (q or "").strip()
+    if needle:
+        pattern = f"%{needle}%"
+        query = query.filter(
+            or_(
+                func.lower(Community.name).like(func.lower(pattern)),
+                func.lower(func.coalesce(Community.description, "")).like(
+                    func.lower(pattern)
+                ),
+            )
+        )
+    rows = query.order_by(Community.id.desc()).limit(limit).all()
+    return success_response(
+        [_community_to_dict(db, c, current_user.id) for c in rows]
+    )
+
+
+@router.get("/{community_id}")
+def community_detail(
+    community_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Card/detail metadata. Public communities are readable by any
+    signed-in user (groups/announcements stay gated to members); a
+    private community the user has no access to reads as not found."""
+    c = db.query(Community).filter_by(id=community_id).first()
+    if not c:
+        raise HTTPException(status_code=404, detail="Community not found")
+    if not c.is_public and _role(db, c, current_user.id) is None:
+        raise HTTPException(status_code=404, detail="Community not found")
+    return success_response(_community_to_dict(db, c, current_user.id))
+
+
+@router.post("/{community_id}/join")
+def join_community(
+    community_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Join a public community. Idempotent: joining twice (or as the
+    owner) succeeds without creating a duplicate member row."""
+    c = db.query(Community).filter_by(id=community_id).first()
+    if not c:
+        raise HTTPException(status_code=404, detail="Community not found")
+    role = _role(db, c, current_user.id)
+    if role in ("owner", "member"):
+        return success_response(
+            _community_to_dict(db, c, current_user.id), "Already a member"
+        )
+    if not c.is_public:
+        if role == "linked":
+            raise HTTPException(
+                status_code=403,
+                detail="This community is private; you see it through a linked group",
+            )
+        # Do not confirm a private community exists to outsiders.
+        raise HTTPException(status_code=404, detail="Community not found")
+    db.add(
+        CommunityMember(community_id=c.id, user_id=current_user.id, role="member")
+    )
+    try:
+        db.commit()
+    except IntegrityError:
+        # Concurrent join won the unique constraint; that is still joined.
+        db.rollback()
+    db.refresh(c)
+    return success_response(_community_to_dict(db, c, current_user.id), "Joined")
+
+
+def _leave_community(db: Session, community_id: int, current_user: User):
+    c = db.query(Community).filter_by(id=community_id).first()
+    if not c:
+        raise HTTPException(status_code=404, detail="Community not found")
+    if c.owner_id == current_user.id:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "The owner cannot leave their community. "
+                "Delete the community instead."
+            ),
+        )
+    role = _role(db, c, current_user.id)
+    if role is None and not c.is_public:
+        raise HTTPException(status_code=404, detail="Community not found")
+    # Idempotent: leaving when not joined (never joined, already left, or
+    # only linked via a group) succeeds and changes nothing. Linked-group
+    # access is unaffected — it follows the group, not a join.
+    db.query(CommunityMember).filter_by(
+        community_id=c.id, user_id=current_user.id
+    ).delete()
+    db.commit()
+    db.refresh(c)
+    return success_response(_community_to_dict(db, c, current_user.id), "Left")
+
+
+@router.post("/{community_id}/leave")
+def leave_community_post(
+    community_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return _leave_community(db, community_id, current_user)
+
+
+@router.delete("/{community_id}/leave")
+def leave_community_delete(
+    community_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return _leave_community(db, community_id, current_user)
 
 
 @router.post("")
@@ -144,15 +360,18 @@ def create_community(
     description = _clean_description(
         _string_field(payload, "description", "Description must be a string")
     )
+    is_public = _bool_field(payload, "is_public")
     c = Community(
         owner_id=current_user.id,
         name=name[:100],
         description=description,
+        # Private unless the owner explicitly opts in at creation.
+        is_public=bool(is_public),
     )
     db.add(c)
     db.commit()
     db.refresh(c)
-    return success_response(_community_to_dict(db, c), "Community created")
+    return success_response(_community_to_dict(db, c, current_user.id), "Community created")
 
 
 @router.patch("/{community_id}")
@@ -184,13 +403,18 @@ def update_community(
         if has_description
         else None
     )
+    # Only the owner reaches here, so only the owner can flip visibility;
+    # a non-bool value is rejected before anything mutates.
+    new_is_public = _bool_field(payload, "is_public")
     if new_name is not None:
         c.name = new_name[:100]
     if has_description:
         c.description = new_description
+    if new_is_public is not None:
+        c.is_public = new_is_public
     db.commit()
     db.refresh(c)
-    return success_response(_community_to_dict(db, c), "Community updated")
+    return success_response(_community_to_dict(db, c, current_user.id), "Community updated")
 
 
 @router.delete("/{community_id}")
@@ -205,6 +429,7 @@ def delete_community(
     if c.owner_id != current_user.id:
         raise HTTPException(status_code=403, detail="Only the owner can delete")
     db.query(CommunityGroup).filter_by(community_id=c.id).delete()
+    db.query(CommunityMember).filter_by(community_id=c.id).delete()
     db.delete(c)
     db.commit()
     return success_response(None, "Community deleted")
@@ -252,7 +477,7 @@ def add_community_group(
         db.add(CommunityGroup(community_id=c.id, conversation_id=conv.id))
         db.commit()
     db.refresh(c)
-    return success_response(_community_to_dict(db, c), "Group added")
+    return success_response(_community_to_dict(db, c, current_user.id), "Group added")
 
 
 @router.delete("/{community_id}/groups/{conv_id}")
@@ -272,7 +497,7 @@ def remove_community_group(
     ).delete()
     db.commit()
     db.refresh(c)
-    return success_response(_community_to_dict(db, c), "Group removed")
+    return success_response(_community_to_dict(db, c, current_user.id), "Group removed")
 
 
 @router.get("/{community_id}/announcements")

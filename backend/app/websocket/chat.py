@@ -129,6 +129,10 @@ async def _handle_ws(websocket: WebSocket, token: str | None):
                 await _handle_read_receipt(user.id, payload)
             elif mtype in ("call.offer", "call.answer", "call.ice_candidate"):
                 await _handle_call_signaling(user.id, mtype, payload)
+            elif mtype == "call.chat":
+                await _handle_call_chat(user.id, payload)
+            elif mtype == "group_call.chat":
+                await _handle_group_call_chat(user.id, payload)
             elif mtype in (
                 "group_call.join",
                 "group_call.leave",
@@ -404,6 +408,19 @@ async def _handle_group_call(user_id: int, mtype: str, payload: dict):
                     s = None
                 if not s or s.status != "ongoing":
                     return
+                # Phase 18: remember who is actually in the room so
+                # in-call chat can be limited to participants, not
+                # every conversation member. In-memory only (single
+                # instance); a restart mid-call means chat resumes
+                # after the next join event.
+                if mtype == "group_call.join":
+                    _group_call_roster.setdefault(int(session_id), set()).add(user_id)
+                elif mtype == "group_call.leave":
+                    room = _group_call_roster.get(int(session_id))
+                    if room is not None:
+                        room.discard(user_id)
+                        if not room:
+                            _group_call_roster.pop(int(session_id), None)
             await manager.broadcast_to_conversation(
                 cid,
                 {"type": mtype, "payload": {**payload, "from_user_id": user_id}},
@@ -413,3 +430,133 @@ async def _handle_group_call(user_id: int, mtype: str, payload: dict):
             db.close()
     except Exception as e:
         logger.error(f"Failed to handle group call event: {e}")
+
+
+# Phase 18 in-call chat: ephemeral by design. Messages are relayed over
+# the existing socket and never written to the database — they exist only
+# in each participant's call screen and disappear when the call ends.
+# The client labels this honestly ("Call chat — messages disappear when
+# call ends"). Length is capped server-side regardless of client limits.
+CALL_CHAT_MAX_CHARS = 500
+
+# session_id -> user ids currently in the room (from group_call.join/leave).
+_group_call_roster: dict[int, set[int]] = {}
+
+
+def _clean_call_chat_text(payload: dict) -> str | None:
+    text = payload.get("text")
+    if not isinstance(text, str):
+        return None
+    text = text.strip()[:CALL_CHAT_MAX_CHARS].strip()
+    return text or None
+
+
+def _sender_name(db, user_id: int) -> str | None:
+    u = db.query(User).filter_by(id=user_id).first()
+    if not u:
+        return None
+    return u.display_name or u.username
+
+
+async def _handle_call_chat(user_id: int, payload: dict):
+    """Relay one ephemeral 1-1 in-call chat message to the other party.
+
+    The call row is the authority: the sender must be a party of a live
+    (ongoing/accepted) call, and the recipient is derived from the row —
+    a client-supplied recipient is never trusted, so this cannot be used
+    to message strangers or to keep chatting after the call ends.
+    """
+    text = _clean_call_chat_text(payload)
+    if not text:
+        return
+    try:
+        call_id = int(payload.get("callId") or payload.get("call_id"))
+    except (TypeError, ValueError):
+        return
+    db = SessionLocal()
+    try:
+        from app.models.call import CallHistory
+
+        call = db.query(CallHistory).filter_by(id=call_id).first()
+        if not call or call.status not in ("ongoing", "accepted"):
+            return
+        if user_id not in (call.caller_id, call.callee_id):
+            return
+        other = call.callee_id if user_id == call.caller_id else call.caller_id
+        if not other or other == user_id:
+            return
+        await manager.send_to_user(
+            other,
+            {
+                "type": "call.chat",
+                "payload": {
+                    "callId": call_id,
+                    "text": text,
+                    "from_user_id": user_id,
+                    "from_name": _sender_name(db, user_id),
+                    "at": datetime.now(timezone.utc).isoformat(),
+                },
+            },
+        )
+    except Exception as e:
+        logger.error(f"Failed to handle call chat: {e}")
+    finally:
+        db.close()
+
+
+async def _handle_group_call_chat(user_id: int, payload: dict):
+    """Relay one ephemeral group in-call chat message to the room.
+
+    Stricter than presence events: a live session of that conversation is
+    mandatory, the sender must be a conversation member, and the relayed
+    payload is rebuilt server-side (no verbatim client fields).
+    """
+    text = _clean_call_chat_text(payload)
+    if not text:
+        return
+    try:
+        cid = int(payload.get("conversation_id"))
+        session_id = int(payload.get("session_id") or payload.get("callId"))
+    except (TypeError, ValueError):
+        return
+    db = SessionLocal()
+    try:
+        member = (
+            db.query(ConversationMember)
+            .filter_by(conversation_id=cid, user_id=user_id)
+            .first()
+        )
+        if not member:
+            return
+        from app.models.group_call import GroupCallSession
+
+        session = (
+            db.query(GroupCallSession)
+            .filter_by(id=session_id, conversation_id=cid)
+            .first()
+        )
+        if not session or session.status != "ongoing":
+            return
+        # Participants only: group members who never joined the call
+        # neither send nor receive call chat.
+        room = _group_call_roster.get(session_id, set())
+        if user_id not in room:
+            return
+        data = {
+            "type": "group_call.chat",
+            "payload": {
+                "conversation_id": cid,
+                "session_id": session_id,
+                "text": text,
+                "from_user_id": user_id,
+                "from_name": _sender_name(db, user_id),
+                "at": datetime.now(timezone.utc).isoformat(),
+            },
+        }
+        for peer_id in list(room):
+            if peer_id != user_id:
+                await manager.send_to_user(peer_id, data)
+    except Exception as e:
+        logger.error(f"Failed to handle group call chat: {e}")
+    finally:
+        db.close()

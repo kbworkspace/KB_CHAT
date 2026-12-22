@@ -334,6 +334,7 @@ export const groupCallsApi = {
   start: (data:{conversation_id:number, call_type:'voice'|'video'}) => api.post('/api/group-calls/start', data).then(r=>r.data),
   end: (id:number) => api.post(`/api/group-calls/${id}/end`).then(r=>r.data),
   active: (convId:number, signal?:AbortSignal) => api.get(`/api/group-calls/active?conversation_id=${convId}`, { signal }).then(r=>r.data),
+  invite: (id:number, userId:number) => api.post(`/api/group-calls/${id}/invite`, { user_id: userId }).then(r=>r.data),
 }
 
 export const msgApi = {

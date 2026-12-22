@@ -119,7 +119,7 @@ describe('Communities home', () => {
     return [mk(1, 'Alpha', 10), mk(2, 'Beta', 8), mk(3, 'Gamma', 5), mk(4, 'Delta', 1)]
   }
 
-  it('groups owned and joined honestly with no trending or discover claim', async () => {
+  it('groups owned and joined honestly with no trending claim', async () => {
     cList.mockResolvedValue({ success: true, data: bigList() })
     renderPanel()
     await act(async () => {})
@@ -129,7 +129,7 @@ describe('Communities home', () => {
     expect(host.textContent).not.toContain('Trending')
     expect(host.textContent).not.toContain('Rising')
     expect(host.textContent).not.toContain('Popular')
-    expect(host.textContent).not.toContain('Discover')
+    expect(host.textContent).toContain('Discover')
     // Incomplete rosters: summed counts are memberships, not unique members.
     expect(host.textContent).toContain('10 group memberships')
     expect(host.querySelector('[aria-label="Open Delta"]')).not.toBeNull()

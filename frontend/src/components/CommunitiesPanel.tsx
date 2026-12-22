@@ -16,7 +16,7 @@ import {
   Users,
   X,
 } from 'lucide-react'
-import { communityApi } from '../services/api'
+import api, { communityApi } from '../services/api'
 import { PanelHeader, BackButton, CloseButton, DialogHeader } from './PanelHeader'
 import { useAuthStore } from '../store/auth'
 import { useFocusTrap } from '../hooks/useDismiss'
@@ -26,24 +26,97 @@ import {
   communityRole,
   communityStats,
   groupCommunities,
-  normalizeCommunities,
   normalizeCommunity,
   peopleLabel,
   validateCommunityForm,
-  visibilityLabel,
   type Community,
   type CommunityFilter,
 } from '../utils/communities'
 
 /**
- * Communities — Phase 9 premium redesign.
+ * Communities — Phase 9 premium redesign + Phase 18 public discovery.
  *
- * Honest scope: the backend returns only communities you own or reach
- * through a linked group. There is no public discovery, join/leave,
- * invite, category, privacy, or role system, so none is presented.
- * Owners can create/edit/delete, link/unlink their groups, and announce
- * to every linked group. Members read announcements and open groups.
+ * Your list holds communities you own, explicitly joined, or reach through
+ * a linked group. Discover lists public communities (newest first, no
+ * trending ranking); anyone signed in can join one, and announcements and
+ * linked groups open only after joining. Private communities never appear
+ * in Discover. Owners choose Public/Private; owners cannot leave (they
+ * delete instead), and linked-group access has no join to undo.
  */
+
+/** Community plus the Phase 18 fields the shared normalizer strips. */
+type CommunityEx = Community & {
+  is_public: boolean
+  role: 'owner' | 'member' | 'linked' | null
+  joined: boolean
+  member_count: number | null
+  group_count: number | null
+}
+
+const finiteOrNull = (v: unknown): number | null => {
+  const n = typeof v === 'number' ? v : Number(v)
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null
+}
+
+function normalizeEx(raw: any): CommunityEx | null {
+  const base = normalizeCommunity(raw)
+  if (!base) return null
+  const role = ['owner', 'member', 'linked'].includes(raw?.role) ? raw.role : null
+  return {
+    ...base,
+    is_public: raw?.is_public === true,
+    role,
+    joined: raw?.joined === true || role === 'owner' || role === 'member',
+    member_count: finiteOrNull(raw?.member_count),
+    group_count: finiteOrNull(raw?.group_count),
+  }
+}
+
+function normalizeExList(raw: unknown): CommunityEx[] {
+  if (!Array.isArray(raw)) return []
+  const seen = new Set<number>()
+  const out: CommunityEx[] = []
+  for (const row of raw) {
+    const c = normalizeEx(row)
+    if (!c || seen.has(c.id)) continue
+    seen.add(c.id)
+    out.push(c)
+  }
+  return out
+}
+
+/* Phase 18 endpoints. Prefer communityApi methods when present; fall back
+   to the shared axios instance so this panel works before api.ts grows
+   discover/join/leave helpers. */
+const discoverApi = (q: string) =>
+  typeof (communityApi as any).discover === 'function'
+    ? (communityApi as any).discover(q)
+    : (api as any).get('/api/communities/discover', { params: { q } }).then((r: any) => r.data)
+const joinApi = (id: number) =>
+  typeof (communityApi as any).join === 'function'
+    ? (communityApi as any).join(id)
+    : (api as any).post(`/api/communities/${id}/join`).then((r: any) => r.data)
+const leaveApi = (id: number) =>
+  typeof (communityApi as any).leave === 'function'
+    ? (communityApi as any).leave(id)
+    : (api as any).post(`/api/communities/${id}/leave`).then((r: any) => r.data)
+
+const roleLabel = (c: CommunityEx, userId: number | null | undefined) =>
+  c.role === 'owner' || communityRole(c, userId) === 'owner'
+    ? 'Owner'
+    : c.role === 'member'
+      ? 'Joined'
+      : c.role === 'linked'
+        ? 'In via group'
+        : null
+
+/** Honest member label: backend member_count counts the owner, joined
+    members and linked-group members once each. Without it (legacy rows)
+    fall back to the roster-derived label, which never overclaims. */
+const membersLabel = (c: CommunityEx, fallback: string) =>
+  c.member_count != null
+    ? `${c.member_count} ${c.member_count === 1 ? 'member' : 'members'}`
+    : fallback
 
 type DetailTab = 'home' | 'groups' | 'members' | 'about'
 const DETAIL_TABS: { id: DetailTab; label: string }[] = [
@@ -58,6 +131,8 @@ interface FormState {
   id?: number
   name: string
   desc: string
+  isPublic: boolean
+  initialIsPublic: boolean
   error: string | null
   busy: boolean
 }
@@ -83,11 +158,11 @@ export function CommunitiesPanel({
   onOpenChat: (id: number) => void
 }) {
   const { user } = useAuthStore()
-  const [lists, setLists] = useState<Community[]>([])
+  const [lists, setLists] = useState<CommunityEx[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
   const [refreshError, setRefreshError] = useState(false)
-  const [filter, setFilter] = useState<CommunityFilter>('all')
+  const [filter, setFilter] = useState<CommunityFilter | 'discover'>('all')
   const [query, setQuery] = useState('')
   const [openId, setOpenId] = useState<number | null>(null)
   const [detailTab, setDetailTab] = useState<DetailTab>('home')
@@ -106,8 +181,14 @@ export function CommunitiesPanel({
   const [form, setForm] = useState<FormState | null>(null)
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null)
   const [showAllMembers, setShowAllMembers] = useState(false)
+  const [discoverLists, setDiscoverLists] = useState<CommunityEx[]>([])
+  const [discoverLoading, setDiscoverLoading] = useState(false)
+  const [discoverError, setDiscoverError] = useState(false)
+  const [discoverLoaded, setDiscoverLoaded] = useState(false)
+  const [membershipBusyId, setMembershipBusyId] = useState<number | null>(null)
 
   const loadSeq = useRef(0)
+  const discoverSeq = useRef(0)
   const openerRef = useRef<number | null>(null)
   const menuBtnRef = useRef<HTMLButtonElement | null>(null)
   const formRef = useRef<HTMLDivElement | null>(null)
@@ -166,7 +247,7 @@ export function CommunitiesPanel({
       .then((r: any) => {
         if (seq !== loadSeq.current) return
         if (r?.success) {
-          setLists(normalizeCommunities(r.data))
+          setLists(normalizeExList(r.data))
           setLoadError(false)
           setRefreshError(false)
         } else if (lists.length > 0) setRefreshError(true)
@@ -183,15 +264,92 @@ export function CommunitiesPanel({
   }
   useEffect(load, []) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const loadDiscover = (q: string) => {
+    const seq = ++discoverSeq.current
+    setDiscoverLoading(true)
+    discoverApi(q.trim())
+      .then((r: any) => {
+        if (seq !== discoverSeq.current) return
+        if (r?.success) {
+          setDiscoverLists(normalizeExList(r.data))
+          setDiscoverError(false)
+          setDiscoverLoaded(true)
+        } else setDiscoverError(true)
+      })
+      .catch(() => {
+        if (seq === discoverSeq.current) setDiscoverError(true)
+      })
+      .finally(() => {
+        if (seq === discoverSeq.current) setDiscoverLoading(false)
+      })
+  }
+
+  /* Discover search is server-side (public name/description), debounced;
+     the same search box filters your own list client-side elsewhere. */
+  useEffect(() => {
+    if (filter !== 'discover') return
+    const t = setTimeout(() => loadDiscover(query), discoverLoaded ? 300 : 0)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filter, query])
+
+  const applyMembership = (saved: CommunityEx) => {
+    setDiscoverLists((l) => l.map((x) => (x.id === saved.id ? saved : x)))
+    setLists((l) => {
+      if (saved.role == null) return l.filter((x) => x.id !== saved.id)
+      return l.some((x) => x.id === saved.id)
+        ? l.map((x) => (x.id === saved.id ? saved : x))
+        : [saved, ...l]
+    })
+  }
+
+  const joinCommunity = async (c: CommunityEx) => {
+    if (membershipBusyId != null) return
+    setMembershipBusyId(c.id)
+    try {
+      const r = await joinApi(c.id)
+      const saved = normalizeEx(r?.data)
+      if (!r?.success || !saved) throw new Error(r?.message || 'Failed')
+      applyMembership(saved)
+      setNotice({ kind: 'status', text: `Joined “${saved.name}”. Its announcements are open to you now.` })
+      if (openId === saved.id) loadThread(saved.id)
+    } catch (e: any) {
+      setNotice({ kind: 'alert', text: errorText(e, 'Could not join this community.') })
+    } finally {
+      setMembershipBusyId(null)
+    }
+  }
+
+  const leaveCommunity = async (c: CommunityEx) => {
+    if (membershipBusyId != null) return
+    setMembershipBusyId(c.id)
+    try {
+      const r = await leaveApi(c.id)
+      const saved = normalizeEx(r?.data)
+      if (!r?.success || !saved) throw new Error(r?.message || 'Failed')
+      applyMembership(saved)
+      if (saved.role == null) {
+        setThreads((t) => ({ ...t, [saved.id]: [] }))
+        setNotice({ kind: 'status', text: `Left “${saved.name}”. You can rejoin from Discover while it stays public.` })
+      } else {
+        setNotice({ kind: 'status', text: `Left “${saved.name}”, but you still see it through a linked group.` })
+      }
+    } catch (e: any) {
+      setNotice({ kind: 'alert', text: errorText(e, 'Could not leave this community.') })
+    } finally {
+      setMembershipBusyId(null)
+    }
+  }
+
   const convById = useMemo(() => {
     const m = new Map<number, any>()
     for (const c of conversations || []) if (c?.id != null) m.set(c.id, c)
     return m
   }, [conversations])
 
-  const openData = lists.find((c) => c.id === openId) || null
+  const openData = lists.find((c) => c.id === openId) || discoverLists.find((c) => c.id === openId) || null
   const sections = useMemo(
-    () => groupCommunities(lists, user?.id, query, filter, convById),
+    () => groupCommunities(lists, user?.id, query, filter === 'discover' ? 'all' : filter, convById),
     [lists, user?.id, query, filter, convById],
   )
   const ownedCount = lists.filter((c) => communityRole(c, user?.id) === 'owner').length
@@ -250,7 +408,7 @@ export function CommunitiesPanel({
       .finally(() => setThreadLoading((t) => ({ ...t, [id]: false })))
   }
 
-  const openCommunity = (c: Community) => {
+  const openCommunity = (c: CommunityEx) => {
     openerRef.current = c.id
     setOpenId(c.id)
     setDetailTab('home')
@@ -258,7 +416,9 @@ export function CommunitiesPanel({
     setPickerOpen(false)
     setShowAllMembers(false)
     setAnnounceError(null)
-    loadThread(c.id)
+    /* Public non-members preview metadata only; announcements are gated
+       by the backend until they join, so don't fetch (or error) yet. */
+    if (c.role != null || communityRole(c, user?.id) === 'owner') loadThread(c.id)
   }
 
   const submitForm = async () => {
@@ -270,14 +430,22 @@ export function CommunitiesPanel({
     }
     setForm({ ...form, busy: true, error: null })
     try {
-      const payload = { name: form.name.trim(), description: form.desc.trim() || undefined }
+      /* Only send is_public when it actually changes (create: when
+         public), so a plain rename never touches visibility. */
+      const visibilityChanged = form.isPublic !== form.initialIsPublic
+      const payload = {
+        name: form.name.trim(),
+        description: form.desc.trim() || undefined,
+        ...(visibilityChanged ? { is_public: form.isPublic } : {}),
+      }
       const r = form.mode === 'create'
-        ? await communityApi.create(payload)
-        : await communityApi.update(form.id!, {
+        ? await (communityApi as any).create(payload)
+        : await (communityApi as any).update(form.id!, {
             name: payload.name,
             description: form.desc.trim() || null,
+            ...(visibilityChanged ? { is_public: form.isPublic } : {}),
           })
-      const saved = normalizeCommunity(r?.data)
+      const saved = normalizeEx(r?.data)
       if (!r?.success || !saved) {
         setForm({ ...form, busy: false, error: r?.message || 'Could not save this community.' })
         return
@@ -286,6 +454,13 @@ export function CommunitiesPanel({
         form.mode === 'create'
           ? [saved, ...l.filter((x) => x.id !== saved.id)]
           : l.map((x) => (x.id === saved.id ? saved : x)),
+      )
+      setDiscoverLists((l) =>
+        saved.is_public
+          ? l.some((x) => x.id === saved.id)
+            ? l.map((x) => (x.id === saved.id ? saved : x))
+            : l
+          : l.filter((x) => x.id !== saved.id),
       )
       setForm(null)
       if (form.mode === 'create') {
@@ -322,7 +497,7 @@ export function CommunitiesPanel({
         })
       } else {
         const r = await communityApi.removeGroup(openData.id, confirmState.groupId!)
-        const saved = normalizeCommunity(r?.data)
+        const saved = normalizeEx(r?.data)
         if (!r?.success || !saved) throw new Error(r?.message || 'Failed')
         setLists((l) => l.map((x) => (x.id === saved.id ? saved : x)))
         setConfirmState(null)
@@ -344,7 +519,7 @@ export function CommunitiesPanel({
     setPickerError(null)
     try {
       const r = await communityApi.addGroup(openData.id, convId)
-      const saved = normalizeCommunity(r?.data)
+      const saved = normalizeEx(r?.data)
       if (!r?.success || !saved) throw new Error(r?.message || 'Failed')
       setLists((l) => l.map((x) => (x.id === saved.id ? saved : x)))
       setPickerOpen(false)
@@ -357,7 +532,7 @@ export function CommunitiesPanel({
     }
   }
 
-  const announce = async (c: Community) => {
+  const announce = async (c: CommunityEx) => {
     const content = (drafts[c.id] || '').trim()
     if (!content || sendingId != null || c.groups.length === 0) return
     setSendingId(c.id)
@@ -474,6 +649,32 @@ export function CommunitiesPanel({
           />
           <small>{form.desc.trim().length}/500</small>
         </label>
+        <div className="communities-field">
+          <span>Visibility</span>
+          <div className="communities-segmented" role="group" aria-label="Community visibility">
+            <button
+              type="button"
+              aria-pressed={!form.isPublic}
+              className={!form.isPublic ? 'communities-segment communities-segment-active' : 'communities-segment'}
+              onClick={() => setForm({ ...form, isPublic: false, initialIsPublic: false, error: null })}
+            >
+              Private
+            </button>
+            <button
+              type="button"
+              aria-pressed={form.isPublic}
+              className={form.isPublic ? 'communities-segment communities-segment-active' : 'communities-segment'}
+              onClick={() => setForm({ ...form, isPublic: true, error: null })}
+            >
+              Public
+            </button>
+          </div>
+          <small>
+            {form.isPublic
+              ? 'Public: anyone signed in can find this community in Discover and join it. Announcements and linked groups open only after they join.'
+              : 'Private: only you and people in its linked groups can see this community. It never appears in Discover.'}
+          </small>
+        </div>
         {form.error ? (
           <p id="community-form-error" className="communities-inline-error" role="alert">{form.error}</p>
         ) : formHint ? (
@@ -516,6 +717,12 @@ export function CommunitiesPanel({
     const c = openData
     const role = communityRole(c, user?.id)
     const isOwner = role === 'owner'
+    /* Access = owner / joined / linked. Legacy rows without a role that
+       arrived via your own list keep access; a public Discover preview
+       (role null, not in your list) is metadata-only until you join. */
+    const hasAccess = isOwner || c.role != null || lists.some((x) => x.id === c.id)
+    const myRoleLabel = roleLabel(c, user?.id) || (hasAccess ? 'Member' : null)
+    const groupTotal = c.group_count ?? c.groups.length
     const st = communityStats(c, convById)
     const members = [...st.knownMembers].sort((a, b) =>
       String(a.display_name || a.username || '').localeCompare(String(b.display_name || b.username || '')),
@@ -612,7 +819,7 @@ export function CommunitiesPanel({
                 <>
                   <div className="communities-menu-scrim" onClick={() => { setMenuOpen(false); menuBtnRef.current?.focus({ preventScroll: true, focusVisible: true } as FocusOptions) }} />
                   <div className="communities-menu kryzen-menu-popover" role="menu" aria-label="Community options" onKeyDown={handleMenuKeyDown}>
-                    <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); openForm({ mode: 'edit', id: c.id, name: c.name, desc: c.description || '', error: null, busy: false }, menuBtnRef.current) }}>
+                    <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); openForm({ mode: 'edit', id: c.id, name: c.name, desc: c.description || '', isPublic: c.is_public, initialIsPublic: c.is_public, error: null, busy: false }, menuBtnRef.current) }}>
                       <Pencil className="w-4 h-4" /> Edit community
                     </button>
                     <button type="button" role="menuitem" className="communities-menu-danger" onClick={() => { setMenuOpen(false); openConfirm({ kind: 'delete', error: null, busy: false }, menuBtnRef.current) }}>
@@ -633,10 +840,19 @@ export function CommunitiesPanel({
               <h1>{c.name}</h1>
               <p>{c.description || 'No description yet.'}</p>
               <div className="communities-hero-meta">
-                <span className="communities-pill">{isOwner ? 'Owner' : 'Member'}</span>
-                <span>{plural(st.groups, 'group')} · {peopleLabel(st)}</span>
+                {myRoleLabel && <span className="communities-pill">{myRoleLabel}</span>}
+                <span className="communities-pill communities-pill-quiet">{c.is_public ? 'Public' : 'Private'}</span>
+                <span>{plural(groupTotal, 'group')} · {membersLabel(c, peopleLabel(st))}</span>
                 {st.knownOnline > 0 && <span>{plural(st.knownOnline, 'member')} online</span>}
               </div>
+              {!hasAccess && c.is_public && (
+                <div className="communities-callout">
+                  <p>Join to read announcements and see this community’s groups.</p>
+                  <button type="button" disabled={membershipBusyId === c.id} onClick={() => joinCommunity(c)}>
+                    {membershipBusyId === c.id ? 'Joining…' : 'Join community'}
+                  </button>
+                </div>
+              )}
               {members.length > 0 && memberCluster(members)}
             </div>
           </div>
@@ -677,7 +893,11 @@ export function CommunitiesPanel({
                   {(threads[c.id]?.length ?? 0) > 0 && <span>{threads[c.id].length}</span>}
                 </div>
                 <div className="communities-thread" aria-label="Announcement thread" aria-live="polite" aria-busy={!!threadLoading[c.id]}>
-                  {threadLoading[c.id] ? (
+                  {!hasAccess ? (
+                    <p className="communities-quiet">
+                      Announcements open after you join this community.
+                    </p>
+                  ) : threadLoading[c.id] ? (
                     <div className="communities-thread-skeleton" role="status" aria-label="Loading announcements">
                       <span /><span /><span />
                     </div>
@@ -754,11 +974,11 @@ export function CommunitiesPanel({
                       {announceError && <p className="communities-inline-error" role="alert">{announceError}</p>}
                     </>
                   )
-                ) : (
+                ) : hasAccess ? (
                   <p className="communities-readonly">
                     <Megaphone className="w-4 h-4" /> Only the community owner can send announcements here.
                   </p>
-                )}
+                ) : null}
               </section>
 
               <section aria-labelledby="community-activity-title">
@@ -804,7 +1024,16 @@ export function CommunitiesPanel({
 
           {detailTab === 'groups' && (
             <div role="tabpanel" id="community-panel-groups" aria-labelledby="community-tab-groups" className="communities-detail-body">
-              {c.groups.length === 0 ? (
+              {!hasAccess ? (
+                <div className="communities-empty">
+                  <Users className="w-7 h-7" />
+                  <h2>{plural(groupTotal, 'linked group')}</h2>
+                  <p>Join this community to see its groups.</p>
+                  <button type="button" className="communities-primary-btn" disabled={membershipBusyId === c.id} onClick={() => joinCommunity(c)}>
+                    {membershipBusyId === c.id ? 'Joining…' : 'Join community'}
+                  </button>
+                </div>
+              ) : c.groups.length === 0 ? (
                 <div className="communities-empty">
                   <Users className="w-7 h-7" />
                   <h2>No groups linked yet</h2>
@@ -822,7 +1051,7 @@ export function CommunitiesPanel({
                   <UserPlus className="w-5 h-5" /> Add one of your groups
                 </button>
               )}
-              {!isOwner && (
+              {!isOwner && hasAccess && (
                 <p className="communities-quiet">Only the owner can link or unlink groups.</p>
               )}
             </div>
@@ -831,10 +1060,19 @@ export function CommunitiesPanel({
           {detailTab === 'members' && (
             <div role="tabpanel" id="community-panel-members" aria-labelledby="community-tab-members" className="communities-detail-body">
               <p className="communities-quiet">
-                People found in this community’s linked groups.
-                {!st.rosterComplete && ' This list may be incomplete until those groups load in your chat list.'}
+                {hasAccess
+                  ? <>People found in this community’s linked groups.
+                    {!st.rosterComplete && ' This list may be incomplete until those groups load in your chat list.'}</>
+                  : 'Join this community to see who is in it.'}
+                {c.member_count != null && <> Member count ({c.member_count}) counts the owner, joined members and linked-group members once each.</>}
               </p>
-              {members.length === 0 ? (
+              {!hasAccess ? (
+                <div className="communities-empty">
+                  <Users className="w-7 h-7" />
+                  <h2>{membersLabel(c, 'Members')}</h2>
+                  <p>Join to see the member list.</p>
+                </div>
+              ) : members.length === 0 ? (
                 <div className="communities-empty">
                   <Users className="w-7 h-7" />
                   <h2>No member info yet</h2>
@@ -874,20 +1112,38 @@ export function CommunitiesPanel({
                 <h2>About</h2>
                 <p>{c.description || 'No description yet.'}</p>
                 <dl>
-                  <div><dt>Your role</dt><dd>{isOwner ? 'Owner' : 'Member'}</dd></div>
-                  <div><dt>Visibility</dt><dd>{visibilityLabel(role)}</dd></div>
-                  <div><dt>Groups</dt><dd>{st.groups}</dd></div>
-                  <div><dt>People</dt><dd>{peopleLabel(st)}</dd></div>
+                  <div><dt>Your role</dt><dd>{myRoleLabel || 'Not joined'}</dd></div>
+                  <div><dt>Visibility</dt><dd>{c.is_public ? 'Public — anyone signed in can find it in Discover and join' : 'Private — only the owner and linked-group members can see it'}</dd></div>
+                  <div><dt>Groups</dt><dd>{groupTotal}</dd></div>
+                  <div><dt>Members</dt><dd>{membersLabel(c, peopleLabel(st))}</dd></div>
                   {c.created_at && fmtDay(c.created_at) && (
                     <div><dt>Created</dt><dd>{fmtDay(c.created_at)}</dd></div>
                   )}
                 </dl>
                 <p className="communities-quiet">
-                  There is no separate join button yet: people see this community when they own it or belong to a linked group.
+                  {c.member_count != null
+                    ? 'The member count counts the owner, joined members and linked-group members once each — nobody is double-counted.'
+                    : 'People see this community when they own it, join it, or belong to a linked group.'}
+                  {isOwner && ' As the owner you cannot leave; delete the community instead.'}
+                  {c.role === 'linked' && ' You see this through a linked group, so there is no join to undo — leaving that group ends this access.'}
                 </p>
+                {!hasAccess && c.is_public && (
+                  <div className="communities-about-actions">
+                    <button type="button" className="communities-primary-btn" disabled={membershipBusyId === c.id} onClick={() => joinCommunity(c)}>
+                      {membershipBusyId === c.id ? 'Joining…' : 'Join community'}
+                    </button>
+                  </div>
+                )}
+                {c.role === 'member' && (
+                  <div className="communities-about-actions">
+                    <button type="button" className="communities-danger-outline-btn" disabled={membershipBusyId === c.id} onClick={() => leaveCommunity(c)}>
+                      {membershipBusyId === c.id ? 'Leaving…' : 'Leave community'}
+                    </button>
+                  </div>
+                )}
                 {isOwner && (
                   <div className="communities-about-actions">
-                    <button type="button" className="communities-secondary-btn" onClick={(e) => openForm({ mode: 'edit', id: c.id, name: c.name, desc: c.description || '', error: null, busy: false }, e.currentTarget)}>
+                    <button type="button" className="communities-secondary-btn" onClick={(e) => openForm({ mode: 'edit', id: c.id, name: c.name, desc: c.description || '', isPublic: c.is_public, initialIsPublic: c.is_public, error: null, busy: false }, e.currentTarget)}>
                       <Pencil className="w-4 h-4" /> Edit community
                     </button>
                     <button type="button" className="communities-danger-outline-btn" onClick={(e) => openConfirm({ kind: 'delete', error: null, busy: false }, e.currentTarget)}>
@@ -961,7 +1217,7 @@ export function CommunitiesPanel({
   }
 
   /* ═══════════ LIST ═══════════ */
-  const communityCard = (c: Community) => {
+  const communityCard = (c: CommunityEx) => {
     const st = communityStats(c, convById)
     const role = communityRole(c, user?.id)
     return (
@@ -982,13 +1238,14 @@ export function CommunitiesPanel({
           <span className="communities-card-text">
             <span className="communities-card-title">
               <span>{c.name}</span>
-              <span className="communities-pill">{role === 'owner' ? 'Owner' : 'Member'}</span>
+              <span className="communities-pill">{roleLabel(c, user?.id) || (role === 'owner' ? 'Owner' : 'Member')}</span>
+              <span className="communities-pill communities-pill-quiet">{c.is_public ? 'Public' : 'Private'}</span>
             </span>
             <span className="communities-card-desc">{c.description || 'No description yet.'}</span>
             <span className="communities-card-meta">
               {st.knownMembers.length > 0 && memberCluster(st.knownMembers)}
               <span>
-                {plural(st.groups, 'group')} · {peopleLabel(st)}
+                {plural(c.group_count ?? st.groups, 'group')} · {membersLabel(c, peopleLabel(st))}
                 {st.knownOnline > 0 && <> · {plural(st.knownOnline, 'member')} online</>}
                 {st.lastActivityAt && <> · {fmtDay(st.lastActivityAt)}</>}
               </span>
@@ -1001,7 +1258,7 @@ export function CommunitiesPanel({
     )
   }
 
-  const section = (title: string, rows: Community[]) =>
+  const section = (title: string, rows: CommunityEx[]) =>
     rows.length > 0 && (
       <section key={title} aria-label={title}>
         <div className="communities-section-head">
@@ -1012,6 +1269,91 @@ export function CommunitiesPanel({
       </section>
     )
 
+  const discoverCard = (c: CommunityEx) => {
+    const label = roleLabel(c, user?.id)
+    const busy = membershipBusyId === c.id
+    return (
+      <li key={c.id}>
+        <button
+          type="button"
+          className="communities-card"
+          data-community-open={c.id}
+          aria-label={`Open ${c.name}`}
+          onClick={() => openCommunity(c)}
+        >
+          {avatar(c.name, null, 'lg', `community-avatar-${c.id}`)}
+          <span className="communities-card-text">
+            <span className="communities-card-title">
+              <span>{c.name}</span>
+              <span className="communities-pill communities-pill-quiet">Public</span>
+              {label && <span className="communities-pill">{label}</span>}
+            </span>
+            <span className="communities-card-desc">{c.description || 'No description yet.'}</span>
+            <span className="communities-card-meta">
+              <span>
+                {plural(c.group_count ?? c.groups.length, 'group')} · {membersLabel(c, 'Members')}
+              </span>
+            </span>
+          </span>
+          <ChevronRight className="w-5 h-5 communities-chevron" aria-hidden="true" />
+        </button>
+        <div className="communities-about-actions">
+          {c.role === 'member' ? (
+            <>
+              <span className="communities-pill" role="status">Joined</span>
+              <button type="button" className="communities-secondary-btn" disabled={busy} onClick={() => leaveCommunity(c)}>
+                {busy ? 'Leaving…' : 'Leave'}
+              </button>
+            </>
+          ) : c.role === 'owner' || communityRole(c, user?.id) === 'owner' ? (
+            <span className="communities-quiet">You own this community.</span>
+          ) : (
+            <button type="button" className="communities-primary-btn" disabled={busy} onClick={() => joinCommunity(c)}>
+              {busy ? 'Joining…' : `Join ${c.name}`}
+            </button>
+          )}
+        </div>
+      </li>
+    )
+  }
+
+  const discoverBody = (
+    <div className="communities-sections">
+      <p className="communities-quiet">
+        Public communities anyone signed in can join, newest first. Private communities never appear here.
+        Announcements open after you join.
+      </p>
+      {discoverLoading && discoverLists.length === 0 ? (
+        <div className="communities-skeleton" role="status" aria-label="Loading public communities">
+          {[0, 1, 2].map((i) => (
+            <div key={i}><span /><p><i /><i /></p></div>
+          ))}
+        </div>
+      ) : discoverError && discoverLists.length === 0 ? (
+        <div className="communities-empty" role="alert">
+          <Search className="w-7 h-7" />
+          <h2>Couldn’t load Discover</h2>
+          <p>Check your connection and try again.</p>
+          <button type="button" className="communities-primary-btn" onClick={() => loadDiscover(query)}>Try again</button>
+        </div>
+      ) : discoverLists.length === 0 ? (
+        <div className="communities-empty">
+          <Users className="w-7 h-7" />
+          <h2>{query.trim() ? `No public community matches “${query.trim()}”` : 'No public communities yet'}</h2>
+          <p>{query.trim() ? 'Try a different search.' : 'When someone makes a community public, it will appear here for anyone to join.'}</p>
+        </div>
+      ) : (
+        <section aria-label="Public communities">
+          <div className="communities-section-head">
+            <h2>Public communities</h2>
+            <span>{discoverLists.length}</span>
+          </div>
+          <ul className="communities-card-list">{discoverLists.map(discoverCard)}</ul>
+        </section>
+      )}
+    </div>
+  )
+
   return (
     <section className="communities-panel" aria-label="Communities">
       <PanelHeader
@@ -1021,7 +1363,7 @@ export function CommunitiesPanel({
         <button
           type="button"
           className="communities-create-btn"
-          onClick={(e) => openForm({ mode: 'create', name: '', desc: '', error: null, busy: false }, e.currentTarget)}
+          onClick={(e) => openForm({ mode: 'create', name: '', desc: '', isPublic: false, initialIsPublic: false, error: null, busy: false }, e.currentTarget)}
         >
           <Plus className="w-5 h-5" /> Create
         </button>
@@ -1035,8 +1377,8 @@ export function CommunitiesPanel({
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search communities and groups"
-            aria-label="Search communities and groups"
+            placeholder={filter === 'discover' ? 'Search public communities' : 'Search communities and groups'}
+            aria-label={filter === 'discover' ? 'Search public communities' : 'Search communities and groups'}
           />
           {query && (
             <button type="button" onClick={() => setQuery('')} aria-label="Clear search">
@@ -1044,12 +1386,13 @@ export function CommunitiesPanel({
             </button>
           )}
         </div>
-        <div className="communities-segmented" role="group" aria-label="Filter communities" {...swipeTabHandlers(['all', 'owned', 'joined'].indexOf(filter), 3, (i) => setFilter((['all', 'owned', 'joined'] as CommunityFilter[])[i]))}>
+        <div className="communities-segmented" role="group" aria-label="Filter communities" {...swipeTabHandlers(['all', 'owned', 'joined', 'discover'].indexOf(filter), 4, (i) => setFilter((['all', 'owned', 'joined', 'discover'] as (CommunityFilter | 'discover')[])[i]))}>
           {([
             ['all', 'All', lists.length],
             ['owned', 'Owned by you', ownedCount],
             ['joined', 'You’re in', joinedCount],
-          ] as [CommunityFilter, string, number][]).map(([id, label, count]) => (
+            ['discover', 'Discover', 0],
+          ] as [CommunityFilter | 'discover', string, number][]).map(([id, label, count]) => (
             <button
               key={id}
               type="button"
@@ -1071,8 +1414,10 @@ export function CommunitiesPanel({
         </p>
       )}
 
-      <div className="communities-scroll" aria-busy={loading && lists.length === 0}>
-        {loading && lists.length === 0 ? (
+      <div className="communities-scroll" aria-busy={(loading && lists.length === 0) || (filter === 'discover' && discoverLoading)}>
+        {filter === 'discover' ? (
+          discoverBody
+        ) : loading && lists.length === 0 ? (
           <div className="communities-skeleton" role="status" aria-label="Loading communities">
             {[0, 1, 2].map((i) => (
               <div key={i}><span /><p><i /><i /></p></div>
@@ -1089,11 +1434,11 @@ export function CommunitiesPanel({
           <div className="communities-empty">
             <Users className="w-7 h-7" />
             <h2>No communities yet</h2>
-            <p>Create one and link your groups, or you’ll see a community here when you belong to one of its groups.</p>
+            <p>Create one and link your groups, join a public community from Discover, or you’ll see a community here when you belong to one of its groups.</p>
             <button
               type="button"
               className="communities-primary-btn"
-              onClick={(e) => openForm({ mode: 'create', name: '', desc: '', error: null, busy: false }, e.currentTarget)}
+              onClick={(e) => openForm({ mode: 'create', name: '', desc: '', isPublic: false, initialIsPublic: false, error: null, busy: false }, e.currentTarget)}
             >
               Create a community
             </button>
@@ -1113,12 +1458,12 @@ export function CommunitiesPanel({
                 ? 'Try a different search, or create this community yourself.'
                 : filter === 'owned'
                   ? 'Communities you create will live here.'
-                  : 'Communities appear here when you belong to one of their linked groups.'}
+                  : 'Communities appear here when you join one from Discover or belong to one of their linked groups.'}
             </p>
             <button
               type="button"
               className="communities-primary-btn"
-              onClick={(e) => openForm({ mode: 'create', name: query.trim().slice(0, 100), desc: '', error: null, busy: false }, e.currentTarget)}
+              onClick={(e) => openForm({ mode: 'create', name: query.trim().slice(0, 100), desc: '', isPublic: false, initialIsPublic: false, error: null, busy: false }, e.currentTarget)}
             >
               {query.trim() ? `Create “${query.trim().slice(0, 24)}”` : 'Create a community'}
             </button>
@@ -1130,8 +1475,8 @@ export function CommunitiesPanel({
                 {plural(sections.total, 'community', 'communities')} matching “{query.trim()}”
               </p>
             )}
-            {section('Owned by you', sections.owned)}
-            {section('You’re in', sections.joined)}
+            {section('Owned by you', sections.owned as CommunityEx[])}
+            {section('You’re in', sections.joined as CommunityEx[])}
           </div>
         )}
       </div>

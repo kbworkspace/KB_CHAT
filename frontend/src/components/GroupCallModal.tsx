@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { PhoneOff, Mic, MicOff, Video, VideoOff, Captions, SwitchCamera } from 'lucide-react'
+import { PhoneOff, Mic, MicOff, Video, VideoOff, Captions, SwitchCamera, MessageSquare, UserPlus } from 'lucide-react'
 import wsService from '../services/websocket'
 import { callsApi, groupCallsApi } from '../services/api'
 import { captionsSupported, createCaptionRecognizer, fitCaption, shouldSendCaption } from '../utils/captions'
@@ -7,7 +7,11 @@ import { useAuthStore } from '../store/auth'
 import { useChatStore } from '../store/chat'
 import { useGroupCallStore } from '../store/groupCall'
 import { useFocusTrap } from '../hooks/useDismiss'
-import { formatElapsed, groupGridClass } from '../utils/calls'
+import {
+  appendCallChat, formatElapsed, groupGridClass, makeCallChatMessage,
+  sanitizeCallChatText, type CallChatMessage, type CallPerson,
+} from '../utils/calls'
+import { CallChatPanel, CallInvitePicker } from './CallModal'
 import { mediaPermissionError, requestMediaStream } from '../utils/permissions'
 
 type PeerConn = {
@@ -59,6 +63,14 @@ export function GroupCallModal() {
   const lastCapSentRef = useRef(0)
   const [, setTick] = useState(0)
   const [confirmEndAll, setConfirmEndAll] = useState(false)
+  // Phase 18: ephemeral in-call chat + invite a group member.
+  const [chatOpen, setChatOpen] = useState(false)
+  const [chatMsgs, setChatMsgs] = useState<CallChatMessage[]>([])
+  const [chatUnread, setChatUnread] = useState(0)
+  const chatOpenRef = useRef(false)
+  const [inviteOpen, setInviteOpen] = useState(false)
+  const [inviteBusyId, setInviteBusyId] = useState<number | null>(null)
+  const [invitedIds, setInvitedIds] = useState<Set<number>>(new Set())
   const [joinedMedia, setJoinedMedia] = useState(false)
   const [setupAttempt, setSetupAttempt] = useState(0)
   const [mediaError, setMediaError] = useState<string | null>(null)
@@ -87,6 +99,60 @@ export function GroupCallModal() {
     return m?.display_name || m?.username || `User ${uid}`
   }
   const avatarOf = (uid: number) => members.find((m: any) => m.user_id === uid)?.avatar_url || null
+
+  useEffect(() => { chatOpenRef.current = chatOpen; if (chatOpen) setChatUnread(0) }, [chatOpen])
+  // Fresh room, fresh ephemeral chat: nothing carries between calls.
+  useEffect(() => {
+    setChatMsgs([]); setChatUnread(0); setChatOpen(false)
+    setInviteOpen(false); setInvitedIds(new Set()); setInviteBusyId(null)
+  }, [sessionId])
+  useEffect(() => {
+    if (sessionId == null || convId == null) return
+    const onGroupChat = (payload: any) => {
+      if (!payload || payload.session_id !== sessionId || payload.conversation_id !== convId) return
+      const from = payload.from_user_id
+      if (from == null || from === myIdRef.current) return
+      const text = sanitizeCallChatText(payload.text)
+      if (!text) return
+      const msg = makeCallChatMessage(from, payload.from_name || nameOf(from), text, false)
+      setChatMsgs((list) => appendCallChat(list, msg))
+      if (!chatOpenRef.current) setChatUnread((n) => n + 1)
+    }
+    const off = wsService.on('group_call.chat', onGroupChat)
+    return () => { off() }
+    // nameOf reads current members; the server also sends from_name.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionId, convId])
+
+  const sendCallChat = (text: string): boolean => {
+    if (sessionId == null || convId == null) return false
+    if (!wsService.isConnected()) { setNotice('You are offline — call chat needs a connection.'); return false }
+    wsService.send({ type: 'group_call.chat', payload: { conversation_id: convId, session_id: sessionId, text } })
+    if (myId != null) {
+      setChatMsgs((list) => appendCallChat(list, makeCallChatMessage(myId, 'You', text, true)))
+    }
+    return true
+  }
+
+  // Phase 18 add participant: re-ring a group member who is not in the
+  // room yet. Only conversation members can join a mesh room, so the
+  // picker lists members only; the server enforces the same rule.
+  const inviteMember = async (person: CallPerson) => {
+    if (sessionId == null || inviteBusyId != null) return
+    setInviteBusyId(person.id)
+    try {
+      const r = await groupCallsApi.invite(sessionId, person.id)
+      if (!r?.success) throw new Error('invite failed')
+      setInvitedIds((prev) => new Set(prev).add(person.id))
+      setNotice(r.data?.online
+        ? `Invite sent to ${person.name} — they can join from the group chat.`
+        : `${person.name} is offline — they’ll see Join when they open the group chat.`)
+    } catch (err: any) {
+      setNotice(err?.response?.data?.detail || `Could not invite ${person.name}. Try again.`)
+    } finally {
+      setInviteBusyId(null)
+    }
+  }
 
   const closeAll = () => {
     try { capCtlRef.current?.stop() } catch {}
@@ -619,6 +685,33 @@ export function GroupCallModal() {
         </div>
       )}
 
+      {chatOpen && (
+        <CallChatPanel messages={chatMsgs} onSend={sendCallChat} onClose={() => setChatOpen(false)} />
+      )}
+      {inviteOpen && (
+        <CallInvitePicker
+          title="Add someone"
+          hint="Only members of this group can join this call. They get an invite and choose whether to join."
+          people={members
+            .filter((m: any) => m.user_id !== myId)
+            .map((m: any) => {
+              const inCall = m.user_id in remotes
+              const invited = invitedIds.has(m.user_id)
+              return {
+                id: m.user_id,
+                name: m.display_name || m.username || `User ${m.user_id}`,
+                avatar: m.avatar_url || null,
+                note: inCall ? 'In this call' : invited ? 'Invite sent — tap to send again' : 'Not in this call yet',
+                disabled: inCall,
+              }
+            })}
+          busyId={inviteBusyId}
+          emptyText="No other group members to invite."
+          onPick={(person) => void inviteMember(person)}
+          onClose={() => setInviteOpen(false)}
+        />
+      )}
+
       <footer className="call-dock-wrap">
         {confirmEndAll ? (
           <div className="call-confirm" role="alertdialog" aria-labelledby="end-all-title" aria-describedby="end-all-text">
@@ -662,6 +755,24 @@ export function GroupCallModal() {
               <span className="call-control-icon"><Captions className="w-6 h-6" /></span>
               <span className="call-control-label">Captions</span>
             </button>
+            <button type="button" onClick={() => { setInviteOpen(false); setChatOpen((v) => !v) }} aria-pressed={chatOpen} aria-label={chatUnread ? `Call chat — ${chatUnread} unread` : 'Call chat'} title="Call chat" className={`call-control${chatOpen ? ' call-control-active' : ''}`}>
+              <span className="call-control-icon" style={{ position: 'relative' }}>
+                <MessageSquare className="w-6 h-6" />
+                {chatUnread > 0 && (
+                  <span aria-hidden="true" style={{
+                    position: 'absolute', top: -6, insetInlineEnd: -10, minWidth: 20, height: 20,
+                    padding: '0 5px', borderRadius: 999, background: '#e5484d', color: '#fff',
+                    fontSize: 11, fontWeight: 700, display: 'inline-flex', alignItems: 'center',
+                    justifyContent: 'center', boxSizing: 'border-box',
+                  }}>{chatUnread > 9 ? '9+' : chatUnread}</span>
+                )}
+              </span>
+              <span className="call-control-label">Chat</span>
+            </button>
+            <button type="button" onClick={() => { setChatOpen(false); setInviteOpen((v) => !v) }} aria-pressed={inviteOpen} aria-label="Add someone to this call" title="Invite a group member" className={`call-control${inviteOpen ? ' call-control-active' : ''}`}>
+              <span className="call-control-icon"><UserPlus className="w-6 h-6" /></span>
+              <span className="call-control-label">Add</span>
+            </button>
             <button type="button" onClick={() => setConfirmEndAll(true)} aria-label="End call for everyone" title="End the call for everyone" className="call-control">
               <span className="call-control-icon"><PhoneOff className="w-6 h-6" /></span>
               <span className="call-control-label">End all</span>
@@ -672,7 +783,7 @@ export function GroupCallModal() {
             </button>
           </div>
         )}
-        <p className="call-privacy-note">Leave removes only you · End all disconnects everyone</p>
+        <p className="call-privacy-note">Leave removes only you · End all disconnects everyone · call chat disappears when the call ends</p>
       </footer>
     </div>
   )

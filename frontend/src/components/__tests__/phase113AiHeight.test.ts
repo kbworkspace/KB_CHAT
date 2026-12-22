@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 const css = readFileSync(resolve(process.cwd(), 'src/index.css'), 'utf8')
-const block = css.slice(css.indexOf('Phase 11.3'))
+const block = css.slice(css.indexOf('Phase 11.3'), css.indexOf('Phase 18'))
 const page = readFileSync(resolve(process.cwd(), 'src/pages/KBAIPage.tsx'), 'utf8')
 const panel = readFileSync(resolve(process.cwd(), 'src/components/AgentPanel.tsx'), 'utf8')
 

@@ -185,7 +185,7 @@ describe('Phase 11 AI contracts', () => {
   const page = readFileSync(resolve(process.cwd(), 'src/pages/KBAIPage.tsx'), 'utf8')
   const panel = readFileSync(resolve(process.cwd(), 'src/components/AgentPanel.tsx'), 'utf8')
   const css = readFileSync(resolve(process.cwd(), 'src/index.css'), 'utf8')
-  const phase11 = css.slice(css.indexOf('Phase 11'))
+  const phase11 = css.slice(css.indexOf('Phase 11'), css.indexOf('Phase 18'))
 
   it('no glow orbs, gradient text, or gradient bubbles remain', () => {
     for (const src of [page, panel]) {

@@ -8,6 +8,7 @@ import { UserSearch } from './UserSearch'
 import { AiArtDialog } from './AiArtDialog'
 import { useNicknameStore } from '../utils/nicknames'
 import { useToastStore } from '../store/toast'
+import { ConfirmDialog } from './ConfirmDialog'
 
 export function GroupPanel({ conversation, onClose, onUpdated }: { conversation:Conversation, onClose:()=>void, onUpdated:()=>void }) {
   const { user } = useAuthStore()
@@ -61,6 +62,17 @@ export function GroupPanel({ conversation, onClose, onUpdated }: { conversation:
   const [santa, setSanta] = useState<any | null>(null)
   const [santaBusy, setSantaBusy] = useState(false)
   const [budget, setBudget] = useState('')
+  // Phase 18: every destructive/irreversible action goes through the
+  // shared ConfirmDialog (named item, Cancel focused first, Escape
+  // closes only it) instead of the native browser confirm.
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    title: string
+    body: string
+    confirmLabel: string
+    run: () => Promise<void>
+  } | null>(null)
+  const [confirmBusy, setConfirmBusy] = useState(false)
+  const groupName = conversation.title || (conversation.is_group ? 'this group' : 'this chat')
 
   const loadSanta = async () => {
     if (!conversation.is_group) return
@@ -71,9 +83,16 @@ export function GroupPanel({ conversation, onClose, onUpdated }: { conversation:
   }
   useEffect(() => { void loadSanta() }, [conversation.id])
 
-  const handleDraw = async () => {
+  const handleDraw = () => {
     if (!canManage) return
-    if (!confirm('Shuffle Secret Santa for everyone? Each person gets a secret DM.')) return
+    setPendingConfirm({
+      title: 'Shuffle Secret Santa?',
+      body: `Everyone in ${groupName} gets a secret DM with their match. Shuffling again replaces the current matches.`,
+      confirmLabel: 'Shuffle matches',
+      run: doDraw,
+    })
+  }
+  const doDraw = async () => {
     setSantaBusy(true)
     try {
       const r = await santaApi.draw(conversation.id, budget.trim() || undefined)
@@ -86,9 +105,16 @@ export function GroupPanel({ conversation, onClose, onUpdated }: { conversation:
     finally { setSantaBusy(false) }
   }
 
-  const handleReveal = async () => {
+  const handleReveal = () => {
     if (!canManage) return
-    if (!confirm('Reveal all matches to the group?')) return
+    setPendingConfirm({
+      title: 'Reveal all matches?',
+      body: `Every Secret Santa match in ${groupName} becomes visible to the whole group. This cannot be undone.`,
+      confirmLabel: 'Reveal matches',
+      run: doReveal,
+    })
+  }
+  const doReveal = async () => {
     setSantaBusy(true)
     try {
       const r = await santaApi.reveal(conversation.id)
@@ -145,8 +171,18 @@ export function GroupPanel({ conversation, onClose, onUpdated }: { conversation:
   }, [conversation.id])
 
   const inviteLink = inviteToken ? `${window.location.origin}/join/${inviteToken}` : null
-  const handleInviteNew=async ()=>{
-    if (!canManage || !confirm('Create a new invite link? The old one stops working.')) return
+  const handleInviteNew=()=>{
+    if (!canManage) return
+    setPendingConfirm({
+      title: inviteLink ? 'Create a new invite link?' : 'Create an invite link?',
+      body: inviteLink
+        ? `The current invite link for ${groupName} stops working immediately. Anyone with the new link can join.`
+        : `Anyone with the link can join ${groupName} instantly.`,
+      confirmLabel: inviteLink ? 'Create new link' : 'Create link',
+      run: doInviteNew,
+    })
+  }
+  const doInviteNew=async ()=>{
     setInviteBusy(true)
     try {
       const res = await groupInviteApi.create(conversation.id)
@@ -169,8 +205,16 @@ export function GroupPanel({ conversation, onClose, onUpdated }: { conversation:
     else if (r === 'copied') { setCopied(true); setTimeout(()=>setCopied(false), 2000) }
     else setMsg('Sharing not supported here — copy the link instead')
   }
-  const handleInviteDisable=async ()=>{
-    if (!canManage || !confirm('Disable the invite link?')) return
+  const handleInviteDisable=()=>{
+    if (!canManage) return
+    setPendingConfirm({
+      title: 'Disable the invite link?',
+      body: `The invite link for ${groupName} stops working. People who already joined stay in the group.`,
+      confirmLabel: 'Disable link',
+      run: doInviteDisable,
+    })
+  }
+  const doInviteDisable=async ()=>{
     setInviteBusy(true)
     try {
       const res = await groupInviteApi.disable(conversation.id)
@@ -243,26 +287,49 @@ export function GroupPanel({ conversation, onClose, onUpdated }: { conversation:
     finally { setPetBusy(false) }
   }
 
-  const handleTransfer=async (uid:number, name:string)=>{
+  const handleTransfer=(uid:number, name:string)=>{
     if (!isOwner) return setMsg('Only the owner can transfer ownership')
-    if (!confirm(`Transfer ownership to ${name}? You become admin.`)) return
+    setPendingConfirm({
+      title: `Transfer ownership to ${name}?`,
+      body: `${name} becomes the owner of ${groupName} and you become an admin. Only ${name} can transfer it back.`,
+      confirmLabel: 'Transfer ownership',
+      run: () => doTransfer(uid),
+    })
+  }
+  const doTransfer=async (uid:number)=>{
     try {
       const res = await convApi.transferOwnership(conversation.id, uid)
       if (res.success) { setMsg('Ownership transferred'); onUpdated() }
     } catch (e:any) { setMsg(e.response?.data?.message||e.response?.data?.detail||'Failed') }
   }
 
-  const handleRemove=async (uid:number)=>{
+  const handleRemove=(uid:number, name:string)=>{
     if (!canManage) return setMsg('Only admins can remove')
-    if (!confirm('Remove member?')) return
+    setPendingConfirm({
+      title: `Remove ${name}?`,
+      body: `${name} will be removed from ${groupName} and will stop receiving its messages.`,
+      confirmLabel: 'Remove member',
+      run: () => doRemove(uid),
+    })
+  }
+  const doRemove=async (uid:number)=>{
     try {
       await convApi.removeMember(conversation.id, uid)
       onUpdated()
     } catch (e:any) { setMsg(e.response?.data?.message||'Failed') }
   }
 
-  const handleLeave=async ()=>{
-    if (!confirm('Leave this group?')) return
+  const handleLeave=()=>{
+    setPendingConfirm({
+      title: conversation.is_group ? `Leave ${groupName}?` : `Leave this chat with ${groupName}?`,
+      body: conversation.is_group
+        ? `You will stop receiving messages from ${groupName}. An admin would need to add you back.`
+        : `This chat with ${groupName} will be removed from your list.`,
+      confirmLabel: conversation.is_group ? 'Leave group' : 'Leave chat',
+      run: doLeave,
+    })
+  }
+  const doLeave=async ()=>{
     try {
       await convApi.delete(conversation.id)
       onClose()
@@ -296,8 +363,15 @@ export function GroupPanel({ conversation, onClose, onUpdated }: { conversation:
     } catch { setMsg('Export failed') }
   }
 
-  const handleClear=async ()=>{
-    if (!confirm('Clear this chat for yourself? Messages disappear from your view only.')) return
+  const handleClear=()=>{
+    setPendingConfirm({
+      title: `Clear chat with ${groupName}?`,
+      body: 'Messages disappear from your view only. Other people keep their copies.',
+      confirmLabel: 'Clear chat',
+      run: doClear,
+    })
+  }
+  const doClear=async ()=>{
     try {
       await extendedApi.clear(conversation.id)
       setMsg('Chat cleared for you')
@@ -305,10 +379,23 @@ export function GroupPanel({ conversation, onClose, onUpdated }: { conversation:
     } catch (e:any) { setMsg('Clear failed') }
   }
 
-  const handleBlockToggle=async ()=>{
+  const handleBlockToggle=()=>{
+    if (!otherMember) return
+    if (!blocked) {
+      const name = otherMember.display_name || otherMember.username
+      setPendingConfirm({
+        title: `Block ${name}?`,
+        body: `You and ${name} won't exchange messages until you unblock them.`,
+        confirmLabel: `Block ${name}`,
+        run: doBlockToggle,
+      })
+      return
+    }
+    void doBlockToggle()
+  }
+  const doBlockToggle=async ()=>{
     if (!otherMember) return
     const verb = blocked ? 'unblock' : 'block'
-    if (!blocked && !confirm(`Block ${otherMember.display_name || otherMember.username}? You won't exchange messages until unblocked.`)) return
     try {
       if (blocked) await blockApi.unblock(otherMember.user_id)
       else await blockApi.block(otherMember.user_id)
@@ -543,12 +630,26 @@ export function GroupPanel({ conversation, onClose, onUpdated }: { conversation:
                     </button>
                   </>
                 )}
-                {canManage && m.role!=='owner' && m.user_id!==user?.id && <button onClick={()=>handleRemove(m.user_id)} className="p-1.5 hover:bg-background rounded-full text-destructive"><Trash2 className="w-4 h-4"/></button>}
+                {canManage && m.role!=='owner' && m.user_id!==user?.id && <button onClick={()=>handleRemove(m.user_id, m.display_name)} className="p-1.5 hover:bg-background rounded-full text-destructive"><Trash2 className="w-4 h-4"/></button>}
               </div>
             ))}
           </div>
         </div>
       </div>
+      {pendingConfirm && (
+        <ConfirmDialog
+          title={pendingConfirm.title}
+          body={pendingConfirm.body}
+          confirmLabel={pendingConfirm.confirmLabel}
+          busy={confirmBusy}
+          onCancel={() => { if (!confirmBusy) setPendingConfirm(null) }}
+          onConfirm={async () => {
+            setConfirmBusy(true)
+            try { await pendingConfirm.run() }
+            finally { setConfirmBusy(false); setPendingConfirm(null) }
+          }}
+        />
+      )}
       {showArt && (
         <AiArtDialog cta="Set icon" onClose={() => setShowArt(false)} onPick={handleArtPick} />
       )}

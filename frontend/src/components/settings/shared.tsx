@@ -122,7 +122,8 @@ export function ThemePicker() {
   const theme = useSettingsStore((s) => s.theme)
   const update = useSettingsStore((s) => s.update)
   return (
-    <div className="grid grid-cols-3 gap-2">
+    <div>
+    <div className="grid grid-cols-3 gap-2" role="group" aria-label="App theme">
       {THEMES.map((opt) => (
         <button
           key={opt.id}
@@ -137,6 +138,14 @@ export function ThemePicker() {
           <span className="text-xs font-medium">{opt.label}</span>
         </button>
       ))}
+    </div>
+    <p className="mt-1.5 text-xs text-muted-foreground" aria-live="polite">
+      {theme === 'system'
+        ? 'System follows your device appearance and updates live when it changes.'
+        : theme === 'light'
+          ? 'Light theme across chats, panels and settings. Status viewer and calls stay dark over media.'
+          : 'Dark is the default Kronizen look.'}
+    </p>
     </div>
   )
 }
@@ -501,7 +510,7 @@ export function AppearanceSettings() {
     <div className="space-y-3">
       <p className="text-xs text-muted-foreground">
         Theme, accent and wallpaper save to your account. Font size, spacing and bubble style are saved on this device only.
-        Light mode is not finished yet — most screens stay dark for now. Dark is the complete Kronizen look today.
+        Light, Dark and System are all complete; new accounts start in Dark until you choose otherwise.
       </p>
       <MagicThemes />
       <div>

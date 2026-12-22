@@ -76,7 +76,7 @@ describe('Phase 13 honest saves', () => {
 
   it('appearance and device-only settings are labelled honestly', () => {
     expect(shared).toContain('saved on this device only')
-    expect(shared).toContain('Light mode is not finished yet')
+    expect(shared).not.toContain('Light mode is not finished yet') // Phase 18 finished it
     expect(shared).toContain('Kronizen asks only when you tap')
   })
 })
