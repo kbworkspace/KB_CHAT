@@ -1,11 +1,53 @@
-import { Lightbox } from './Lightbox'
-import { CallModal } from './CallModal'
-import { StatusViewer } from './StatusViewer'
-import { CommandPalette, buildCommands } from './CommandPalette'
+import { lazy, Suspense } from 'react'
 import { X } from 'lucide-react'
 import { useToastStore } from '../store/toast'
 import { useEscapeKey, useFocusTrap } from '../hooks/useDismiss'
 import { useEffect, useRef } from 'react'
+
+// Phase 19 (track A): heavy overlays load on first open, not with the
+// ChatPage bundle. Each renders only while open (as before), so lazy()
+// downloads nothing until the user actually opens it. Escape/back still
+// dismiss through ChatPage's closeTopMost, which keys off the same open
+// flags and therefore works even while a chunk is still loading.
+const Lightbox = lazy(() => import('./Lightbox').then(m => ({ default: m.Lightbox })))
+const CallModal = lazy(() => import('./CallModal').then(m => ({ default: m.CallModal })))
+const StatusViewer = lazy(() => import('./StatusViewer').then(m => ({ default: m.StatusViewer })))
+// buildCommands lives in the CommandPalette module; importing it statically
+// would pin the whole palette in the ChatPage chunk. Instead the lazy
+// wrapper receives the raw actions and builds the command list inside the
+// split chunk, so nothing from CommandPalette is static here. The palette
+// now mounts only while open (it previously mounted closed and returned
+// null; its query/selection state already reset on every open).
+const CommandPalette = lazy(() =>
+  import('./CommandPalette').then(m => ({
+    default: ({ onClose, actions }: { onClose: () => void; actions: any }) => (
+      <m.CommandPalette open onClose={onClose} commands={m.buildCommands(actions)} />
+    ),
+  })),
+)
+
+/**
+ * Accessible loading overlay for a modal chunk. Keeps a working Close
+ * control so a slow chunk never traps the user — except for calls, where
+ * `onClose` is deliberately omitted: a ringing call must not become
+ * dismissible just because its UI is still loading (ChatPage likewise
+ * excludes CallModal from Escape/back dismissal).
+ */
+function ModalFallback({ label, onClose }: { label: string; onClose?: () => void }) {
+  return (
+    <div role="status" aria-live="polite" aria-busy="true" aria-label={label} className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="flex flex-col items-center gap-4">
+        <div className="skeleton h-24 w-56 rounded-2xl" aria-hidden="true" />
+        <p className="text-sm font-medium text-white">{label}</p>
+        {onClose && (
+          <button onClick={onClose} aria-label="Close" className="min-w-[44px] min-h-[44px] px-4 py-2 rounded-xl bg-white/10 text-white text-sm font-medium hover:bg-white/20 transition-colors flex items-center justify-center gap-2">
+            <X className="w-4 h-4" /> Close
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
 
 export function ChatModals({
   lightbox, setLightbox,
@@ -40,53 +82,64 @@ export function ChatModals({
 
   return (
     <>
-      {lightbox && <Lightbox images={lightbox.images} startIndex={lightbox.idx} onClose={() => setLightbox(null)} />}
+      {lightbox && (
+        <Suspense fallback={<ModalFallback label="Loading image…" onClose={() => setLightbox(null)} />}>
+          <Lightbox images={lightbox.images} startIndex={lightbox.idx} onClose={() => setLightbox(null)} />
+        </Suspense>
+      )}
       {callModal?.open && (
-        <CallModal
-          open={callModal.open}
-          type={callModal.type}
-          peerName={callModal.peerName}
-          peerAvatar={callModal.peerAvatar}
-          isIncoming={callModal.incoming}
-          callId={callModal.callId}
-          peerId={callModal.peerId}
-          conversationId={callModal.conversationId}
-          onAccept={onCallAccept}
-          onReject={onCallRejectOrEnd}
-          onEnd={onCallRejectOrEnd}
-          onMissed={onCallMissed}
-        />
+        <Suspense fallback={<ModalFallback label={callModal.peerName ? `Loading call with ${callModal.peerName}…` : 'Loading call…'} />}>
+          <CallModal
+            open={callModal.open}
+            type={callModal.type}
+            peerName={callModal.peerName}
+            peerAvatar={callModal.peerAvatar}
+            isIncoming={callModal.incoming}
+            callId={callModal.callId}
+            peerId={callModal.peerId}
+            conversationId={callModal.conversationId}
+            onAccept={onCallAccept}
+            onReject={onCallRejectOrEnd}
+            onEnd={onCallRejectOrEnd}
+            onMissed={onCallMissed}
+          />
+        </Suspense>
       )}
       {statusViewer && (
-        <StatusViewer
-          statuses={statusViewer.statuses}
-          startIndex={statusViewer.idx}
-          onClose={() => setStatusViewer(null)}
-        />
+        <Suspense fallback={<ModalFallback label="Loading status…" onClose={() => setStatusViewer(null)} />}>
+          <StatusViewer
+            statuses={statusViewer.statuses}
+            startIndex={statusViewer.idx}
+            onClose={() => setStatusViewer(null)}
+          />
+        </Suspense>
       )}
-      <CommandPalette
-        open={showCommandPalette}
-        onClose={() => setShowCommandPalette(false)}
-        commands={buildCommands({
-          onNewChat,
-          onNewGroup,
-          onNewStatus,
-          onSettings,
-          onSaved,
-          onCalls: () => (onOpenNav ? openNav('calls') : onCalls()),
-          onNotifications,
-          onToggleTheme,
-          onLogout,
-          // Navigation commands use the exact nav handler, then land focus
-          // on the matching nav item once the palette has closed (the focus
-          // trap restores the opener first; this runs after it).
-          onOpenChats: () => openNav('chats'),
-          onOpenStatus: () => openNav('status'),
-          onOpenCommunities: () => openNav('communities'),
-          onOpenChannels: () => openNav('channels'),
-          onOpenAI: () => openNav('ai'),
-        })}
-      />
+      {showCommandPalette && (
+        <Suspense fallback={<ModalFallback label="Loading commands…" onClose={() => setShowCommandPalette(false)} />}>
+          <CommandPalette
+            onClose={() => setShowCommandPalette(false)}
+            actions={{
+              onNewChat,
+              onNewGroup,
+              onNewStatus,
+              onSettings,
+              onSaved,
+              onCalls: () => (onOpenNav ? openNav('calls') : onCalls()),
+              onNotifications,
+              onToggleTheme,
+              onLogout,
+              // Navigation commands use the exact nav handler, then land focus
+              // on the matching nav item once the palette has closed (the focus
+              // trap restores the opener first; this runs after it).
+              onOpenChats: () => openNav('chats'),
+              onOpenStatus: () => openNav('status'),
+              onOpenCommunities: () => openNav('communities'),
+              onOpenChannels: () => openNav('channels'),
+              onOpenAI: () => openNav('ai'),
+            }}
+          />
+        </Suspense>
+      )}
       {forwardMsg && (
         <div ref={forwardRef} tabIndex={-1} className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 modal-entrance" onClick={closeForward} role="dialog" aria-modal="true" aria-labelledby="forward-message-title">
           <div className="bg-card rounded-2xl w-full max-w-md max-h-[80vh] flex flex-col border border-border kryzen-glass-strong modal-entrance" onClick={(e) => e.stopPropagation()}>

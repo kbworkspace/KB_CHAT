@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, useCallback } from 'react'
+import { useEffect, useState, useRef, useCallback, lazy, Suspense } from 'react'
 import { useAuthStore } from '../store/auth'
 import { useChatStore, initChatWS } from '../store/chat'
 import { useSettingsStore, resolveTheme } from '../store/settings'
@@ -15,7 +15,8 @@ import { hideMessage } from '../utils/hidden'
 import { msgPinApi, aiApi, agentApi } from '../services/api'
 import { convApi, extendedApi, savedApi, callsApi, groupCallsApi, isNativeApp } from '../services/api'
 import { useGroupCallStore } from '../store/groupCall'
-import { GroupCallModal } from '../components/GroupCallModal'
+// Phase 19: group-call UI (and its CallModal dep) loads only when a room is joined.
+const GroupCallModal = lazy(() => import('../components/GroupCallModal').then(m => ({ default: m.GroupCallModal })))
 import { useToastStore } from '../store/toast'
 import { ErrorBoundary } from '../components/ErrorBoundary'
 import { Message } from '../types'
@@ -35,6 +36,7 @@ const EMPTY_PAGE_MSGS: any[] = []
 export default function ChatPage() {
   const { user, logout } = useAuthStore()
   const toast = useToastStore(s => s.push)
+  const groupCallJoined = useGroupCallStore((s: any) => s.joined)
   const settings = useSettingsStore()
   const nav = useNavigate()
   // Selective subscriptions (see ChatView): whole-store subs re-render the
@@ -695,6 +697,7 @@ export default function ChatPage() {
                 onMobileViewChange={(view: 'list' | 'chat') => setMobileView(view)}
                 onCall={handleCall}
                 onProfile={() => { closeAllPanels(); setShowProfile(true) }}
+                onOpenStatus={() => { closeAllPanels(); setShowStatus(true) }}
                 onGroupInfo={() => setShowGroupInfo(!showGroupInfo)}
                 replyTo={replyTo}
                 setReplyTo={setReplyTo}
@@ -814,6 +817,7 @@ export default function ChatPage() {
         {/* First-run onboarding (PE-1C) */}
         {showOnboarding && (
           <OnboardingPanel
+            onOpenStatus={() => { closeAllPanels(); setShowStatus(true) }}
             onDone={() => setShowOnboarding(false)}
             onMobileViewChange={(view: 'list' | 'chat') => setMobileView(view)}
           />
@@ -856,7 +860,7 @@ export default function ChatPage() {
         />
 
         {/* Mesh group call room (own modal; store-driven) */}
-        <GroupCallModal />
+        {groupCallJoined && (<Suspense fallback={null}><GroupCallModal /></Suspense>)}
 
         {/* Mobile action sheet (own game cards: Delete only; media slim; text full) */}
         <BottomSheet open={mobileActionSheet.open} onClose={() => setMobileActionSheet({ open: false })} title="Message Actions" snapPoints>

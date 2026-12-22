@@ -1,5 +1,7 @@
+import { useEffect } from 'react'
 import { MessageSquare, Radio, Phone, Network, Megaphone, Sparkles } from 'lucide-react'
 import { swipeTabHandlers } from '../utils/motion'
+import { prefetchNavTab, scheduleIdlePanelPrefetch } from '../utils/prefetchPanels'
 import { BrandLogo } from './BrandLogo'
 
 export type NavTab = 'chats' | 'status' | 'calls' | 'communities' | 'channels' | 'ai'
@@ -23,12 +25,27 @@ export const NAV_TABS: { id: NavTab; icon: typeof MessageSquare; label: string }
   { id: 'ai', icon: Sparkles, label: 'AI' },
 ]
 
+// Phase 19: panels are code-split chunks now. Warm the destination chunk
+// on intent (hover/focus/touch precede the click) and warm the nav panels
+// once on idle after mount, so first tap doesn't wait on a download.
+// Prefetch is fire-and-forget and deduped in utils/prefetchPanels; it
+// never blocks or changes the click itself.
+function useIdlePanelPrefetch() {
+  useEffect(() => scheduleIdlePanelPrefetch(), [])
+}
+
+function prefetchHandlers(tab: NavTab) {
+  const warm = () => prefetchNavTab(tab)
+  return { onMouseEnter: warm, onFocus: warm, onTouchStart: warm }
+}
+
 function badgeFor(tab: NavTab, unreadCounts?: Record<string, number>) {
   const badge = unreadCounts?.[tab]
   return badge && badge > 0 ? badge : null
 }
 
 export function MobileNav({ active, onTabChange, unreadCounts }: NavProps) {
+  useIdlePanelPrefetch()
   const activeIndex = Math.max(0, NAV_TABS.findIndex((t) => t.id === active))
   // Phase 15: swipe the bar left/right to move between sections.
   // Tapping a tab remains the primary control; swipe never wraps.
@@ -46,6 +63,7 @@ export function MobileNav({ active, onTabChange, unreadCounts }: NavProps) {
               type="button"
               data-nav-tab={tab.id}
               onClick={() => onTabChange(tab.id)}
+              {...prefetchHandlers(tab.id)}
               className={`bottom-nav-item ${isActive ? 'active' : ''}`}
               aria-label={badge ? `${tab.label}, ${badge} unread` : tab.label}
               aria-current={isActive ? 'page' : undefined}
@@ -71,6 +89,7 @@ export function MobileNav({ active, onTabChange, unreadCounts }: NavProps) {
 // Labels are always visible (never tooltip-only); the title is a bonus.
 // Rendered only at >= 1024px by ChatPage, with CSS as a second guard.
 export function DesktopNav({ active, onTabChange, unreadCounts }: NavProps) {
+  useIdlePanelPrefetch()
   return (
     <nav className="desktop-nav" aria-label="Main navigation">
       <div className="desktop-nav-brand" aria-hidden="true"><BrandLogo size={40} /></div>
@@ -85,6 +104,7 @@ export function DesktopNav({ active, onTabChange, unreadCounts }: NavProps) {
               type="button"
               data-nav-tab={tab.id}
               onClick={() => onTabChange(tab.id)}
+              {...prefetchHandlers(tab.id)}
               className={`desktop-nav-item ${isActive ? 'active' : ''}`}
               title={tab.label}
               aria-label={badge ? `${tab.label}, ${badge} unread` : tab.label}

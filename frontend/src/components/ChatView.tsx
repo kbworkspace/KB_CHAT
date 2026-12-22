@@ -24,6 +24,7 @@ import { computeWeather } from '../utils/chatWeather'
 import { petMood } from '../utils/pet'
 import { collapseDeletedRuns } from '../utils/deletedRuns'
 import { PassportModal } from './PassportModal'
+import { OnboardingChecklist } from './OnboardingPanel'
 import { sqName } from './ChessGame'
 import { parseSlashCommand } from '../utils/slashCommands'
 import { EffectOverlay } from './EffectOverlay'
@@ -75,6 +76,7 @@ export function ChatView({
   showMessageSearch, messageSearch, setMessageSearch, onCloseSearch,
   onAgent,
   onTheme,
+  onOpenStatus,
   // Language selector (from ChatPage)
   showLanguageSelector, languages, languagesLoading, handleLanguageSelect, handleTranslateClick, onCloseLanguageSelector
 }: any) {
@@ -806,7 +808,7 @@ export function ChatView({
             </button>
             <button onClick={onProfile} className="ml-1 cursor-pointer w-11 h-11 flex items-center justify-center rounded-full" aria-label="Profile" title="Profile">
               {user?.avatar_url ? (
-                <img src={user.avatar_url} alt="" className="w-9 h-9 rounded-full object-cover" />
+                <img src={user.avatar_url} alt="" loading="lazy" decoding="async" className="w-9 h-9 rounded-full object-cover" />
               ) : (
                 <div className="w-9 h-9 rounded-full gradient-primary flex items-center justify-center text-white font-bold text-xs">
                   {user?.display_name?.[0] || user?.username?.[0] || 'U'}
@@ -831,6 +833,18 @@ export function ChatView({
             <button onClick={onNewChat} className="btn-gradient px-8 py-3 rounded-2xl text-sm font-semibold text-white mb-8">
               Start New Chat +
             </button>
+            {/* Phase 19: getting-started checklist, empty accounts only —
+                requireEmpty hides it once any conversation exists (and
+                while the list loads), so existing users keep the approved
+                welcome home exactly as before. */}
+            <div className="mb-8 empty:hidden">
+              <OnboardingChecklist
+                requireEmpty
+                onOpenProfile={onProfile}
+                onOpenStatus={onOpenStatus}
+                onMobileViewChange={onMobileViewChange}
+              />
+            </div>
             <div className="flex items-center gap-4 mb-6">
               <div className="flex-1 h-px" style={{ background: 'linear-gradient(90deg, transparent, rgba(var(--accent-rgb), 0.3), transparent)' }} />
               <span className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Features</span>

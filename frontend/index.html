@@ -120,6 +120,41 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // Phase 19 cold start, pre-React half: if the cached shell painted
+      // but the JS bundle is still waiting on a waking free server, #root
+      // stays empty and the page is a blank dark screen. After ~4s say so
+      // honestly; after ~15s offer Retry. The notice lives OUTSIDE #root
+      // (React owns that subtree) and removes itself the moment the app
+      // renders — BootSplash then carries the same message in-app. The
+      // stale-chunk recovery above fills #root itself, which also clears
+      // this notice, so the two never stack.
+      (function () {
+        var root = document.getElementById('root');
+        var notice = null;
+        var poll = setInterval(function () {
+          if (root && root.childElementCount) {
+            clearInterval(poll);
+            if (notice) notice.remove();
+          }
+        }, 500);
+        function show(withRetry) {
+          if (!root || root.childElementCount) return;
+          if (!notice) {
+            notice = document.createElement('div');
+            notice.setAttribute('role', 'status');
+            notice.style.cssText = 'position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;font-family:Inter,system-ui,sans-serif;background:#040406;color:#b8b8c7;font-size:14px;line-height:1.55';
+            document.body.appendChild(notice);
+          }
+          notice.innerHTML = '<div style="max-width:320px">Waking Kronizen… the free server can take up to a minute on first visit.</div>' +
+            (withRetry ? '<button type="button" id="kryzen-cold-retry" style="min-height:44px;padding:0 22px;border:0;border-radius:12px;background:#fff;color:#111;font-weight:650;cursor:pointer">Retry</button><div style="font-size:12.5px">Still waiting is fine too — it will open on its own.</div>' : '');
+          var button = document.getElementById('kryzen-cold-retry');
+          if (button) button.addEventListener('click', function () { window.location.reload(); });
+        }
+        setTimeout(function () { show(false); }, 4000);
+        setTimeout(function () { show(true); }, 15000);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

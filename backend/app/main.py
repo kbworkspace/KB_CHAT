@@ -22,49 +22,59 @@ async def lifespan(app):
     from app.websocket.manager import manager as _ws_manager
 
     _ws_manager.set_loop(asyncio.get_running_loop())
-    # Warm the DB pool with a single ping: the first user after a cold start
-    # otherwise pays TLS + auth handshakes inside their own request. One ping
-    # is enough to establish the connection; extra rounds only delay readiness
-    # (lifespan blocks serving until done) on slow/cold networks.
-    try:
-        from app.database.connection import engine as _engine
 
-        with _engine.connect() as _conn:
-            _conn.exec_driver_sql("SELECT 1")
-    except Exception as e:
-        print(f"[db] pool warmup skipped: {e}")
+    # Phase 19 cold start: pool warmup + email status run in a background
+    # thread, not inline. Lifespan blocks ALL serving (shell, /api/health)
+    # until it returns, and the sync DB ping also blocked the event loop —
+    # on a waking free instance that added the full DB TLS+auth handshake
+    # to time-to-first-byte. Now serving starts immediately and the pool
+    # warms in parallel; a request that races the ping simply opens its
+    # own pooled connection, exactly as it would have anyway.
+    def _warmup():
+        # Warm the DB pool with a single ping: the first user after a cold
+        # start otherwise pays TLS + auth handshakes inside their own
+        # request. One ping is enough to establish the connection.
+        try:
+            from app.database.connection import engine as _engine
 
-    # Outbound-email status at boot. Without this, a missing sender only shows
-    # up as verification_sent=false on signup (and login silently skipping the
-    # code step) — painful to diagnose from the client side.
-    try:
-        from app.utils.email import (
-            brevo_configured,
-            email_configured,
-            gmail_configured,
-            resend_configured,
-            smtp_configured,
-        )
+            with _engine.connect() as _conn:
+                _conn.exec_driver_sql("SELECT 1")
+        except Exception as e:
+            print(f"[db] pool warmup skipped: {e}")
 
-        active = [
-            label
-            for label, ok in (
-                ("gmail-api", gmail_configured()),
-                ("smtp", smtp_configured()),
-                ("resend", resend_configured()),
-                ("brevo", brevo_configured()),
+        # Outbound-email status at boot. Without this, a missing sender
+        # only shows up as verification_sent=false on signup (and login
+        # silently skipping the code step) — painful to diagnose.
+        try:
+            from app.utils.email import (
+                brevo_configured,
+                email_configured,
+                gmail_configured,
+                resend_configured,
+                smtp_configured,
             )
-            if ok
-        ]
-        if email_configured():
-            print(f"[email] senders configured: {', '.join(active)}")
-        else:
-            print(
-                "[email] NO sender configured — verification/login codes "
-                "cannot be delivered"
-            )
-    except Exception as e:
-        print(f"[email] status check skipped: {e}")
+
+            active = [
+                label
+                for label, ok in (
+                    ("gmail-api", gmail_configured()),
+                    ("smtp", smtp_configured()),
+                    ("resend", resend_configured()),
+                    ("brevo", brevo_configured()),
+                )
+                if ok
+            ]
+            if email_configured():
+                print(f"[email] senders configured: {', '.join(active)}")
+            else:
+                print(
+                    "[email] NO sender configured — verification/login codes "
+                    "cannot be delivered"
+                )
+        except Exception as e:
+            print(f"[email] status check skipped: {e}")
+
+    warmup_task = asyncio.create_task(asyncio.to_thread(_warmup))
 
     # Startup: background task to check scheduled messages every 30 seconds
     async def _check():
@@ -131,6 +141,7 @@ async def lifespan(app):
     try:
         yield
     finally:
+        warmup_task.cancel()
         task.cancel()
         sweep_task.cancel()
         reindex_task.cancel()
@@ -295,8 +306,6 @@ app.include_router(ws_router)
 
 @app.api_route("/api/health", methods=["GET", "HEAD"])
 def health():
-    import os
-
     commit_sha = os.environ.get("RENDER_GIT_COMMIT", "unknown")[:7]
     return {
         "success": True,

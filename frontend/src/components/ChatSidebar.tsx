@@ -283,6 +283,8 @@ export function ChatSidebar({
             <img
               src={user.avatar_url}
               alt=""
+              loading="lazy"
+              decoding="async"
               className="w-7 h-7 rounded-full object-cover"
             />
           ) : (

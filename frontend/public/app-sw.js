@@ -90,16 +90,28 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/ws')) return;
 
   if (request.mode === 'navigate') {
+    // Phase 19 cold start: a waking free-tier server can hang the
+    // navigation for ~a minute while a cached shell sits unused. Race the
+    // network against 3.5s; on timeout serve the cached shell (the in-app
+    // waking notice covers the API wait) and keep refreshing the cache in
+    // the background. No cached shell -> wait for the network as before.
+    const network = fetch(request).then(async (response) => {
+      if (response && response.ok) {
+        const cache = await caches.open(VERSION);
+        await cache.put('/index.html', response.clone());
+      }
+      return response;
+    });
+    event.waitUntil(network.catch(() => {}));
     event.respondWith(
-      fetch(request)
-        .then(async (response) => {
-          if (response && response.ok) {
-            const cache = await caches.open(VERSION);
-            await cache.put('/index.html', response.clone());
-          }
-          return response;
-        })
-        .catch(() => caches.match('/index.html')),
+      Promise.race([
+        network,
+        new Promise((resolve) => setTimeout(() => resolve(null), 3500)),
+      ]).then(async (response) => {
+        if (response) return response;
+        const cached = await caches.match('/index.html');
+        return cached || network;
+      }).catch(() => caches.match('/index.html')),
     );
     return;
   }

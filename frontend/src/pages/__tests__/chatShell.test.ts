@@ -186,6 +186,7 @@ describe('ChatPage dismissal order', () => {
     )!
     expect(item).not.toBeUndefined()
     click(item)
+    await act(async () => {}) // Phase 19: panels are lazy chunks
     expect(host.querySelector('[role="dialog"][aria-label="Saved messages"]')).not.toBeNull()
     esc()
     expect(host.querySelector('[role="dialog"][aria-label="Saved messages"]')).toBeNull()
@@ -198,6 +199,7 @@ describe('ChatPage dismissal order', () => {
     const img = host.querySelector('button[aria-label="Open image pic.jpg"]') as HTMLElement
     expect(img).not.toBeNull()
     click(img)
+    await vi.waitFor(() => expect(host.querySelector('button[aria-label="Close viewer"]')).not.toBeNull()) // Phase 19 lazy chunk
     expect(host.querySelector('button[aria-label="Close viewer"]')).not.toBeNull()
     openSearch()
     expect(host.querySelector('#global-search-input')).not.toBeNull()

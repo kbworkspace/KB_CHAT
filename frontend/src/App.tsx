@@ -60,6 +60,7 @@ function PublicOnly({ children }: { children: React.ReactNode }) {
 
 export default function App() {
   const init = useAuthStore(s=> s.init)
+  const initialized = useAuthStore(s=> s.initialized)
   const [boot, setBoot] = useState(true)
   const endBoot = useCallback(() => setBoot(false), [])
   // Preset engine first so the settings accent (init) wins deterministically on boot.
@@ -146,7 +147,7 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-      {boot && <BootSplash onDone={endBoot} />}
+      {boot && <BootSplash onDone={endBoot} ready={initialized} />}
       <BrowserRouter>
         <Suspense fallback={<div className="h-screen flex items-center justify-center"><LoadingState text="Loading..." /></div>}>
           <Routes>
