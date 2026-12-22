@@ -21,6 +21,7 @@ const SignupPage = lazy(() => import('./pages/SignupPage'))
 const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'))
 const ChatPage = lazy(() => import('./pages/ChatPage'))
 const JoinPage = lazy(() => import('./pages/JoinPage'))
+const CommunityInvitePage = lazy(() => import('./pages/CommunityInvitePage'))
 const UserPage = lazy(() => import('./pages/UserPage'))
 const SettingsPage = lazy(() => import('./pages/SettingsPage'))
 const KBAIPage = lazy(() => import('./pages/KBAIPage'))
@@ -51,6 +52,11 @@ function PublicOnly({ children }: { children: React.ReactNode }) {
       if (pending) {
         localStorage.removeItem('kb_pending_invite')
         return <Navigate to={`/join/${pending}`} replace />
+      }
+      const pendingCommunity = localStorage.getItem('kb_pending_community_invite')
+      if (pendingCommunity) {
+        localStorage.removeItem('kb_pending_community_invite')
+        return <Navigate to={`/community-invite/${pendingCommunity}`} replace />
       }
     } catch {}
     return <Navigate to="/chat" replace />
@@ -159,6 +165,7 @@ export default function App() {
             <Route path="/signup" element={<PublicOnly><SignupPage /></PublicOnly>} />
             <Route path="/forgot-password" element={<PublicOnly><ForgotPasswordPage /></PublicOnly>} />
             <Route path="/join/:token" element={<JoinPage />} />
+            <Route path="/community-invite/:code" element={<CommunityInvitePage />} />
           <Route path="/u/:username" element={<UserPage />} />
             <Route path="/settings" element={<Protected><SettingsPage /></Protected>} />
             <Route path="/chat" element={<Protected><ChatPage /></Protected>} />

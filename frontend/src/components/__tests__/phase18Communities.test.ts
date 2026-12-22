@@ -135,9 +135,9 @@ describe('Phase 18 Communities discover/join/leave', () => {
     api.create.mockResolvedValue({ success: true, data: { ...mine, id: 9, name: 'Open Club', is_public: true } })
     render(); await settle()
     click(buttonWith('Create')); await settle()
-    expect(host.textContent).toContain('Private: only you and people in its linked groups')
+    expect(host.textContent).toContain('Private: only invited people')
     click(buttonWith('Public')); await settle()
-    expect(host.textContent).toContain('anyone signed in can find this community in Discover and join')
+    expect(host.textContent).toContain('anyone signed in can find this community in Discover')
     expect(host.textContent).toContain('Announcements and linked groups open only after they join')
     const name = host.querySelector('input[placeholder^="Community name"]') as HTMLInputElement
     setValue(name, 'Open Club')

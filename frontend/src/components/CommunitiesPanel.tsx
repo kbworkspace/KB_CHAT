@@ -3,54 +3,78 @@ import { handleMenuKeyDown } from '../utils/menuKeyboard'
 import { swipeTabHandlers } from '../utils/motion'
 import { LongPressable } from './LongPressable'
 import {
+  Bell,
+  BellOff,
+  Check,
   ChevronRight,
+  Copy,
+  Flag,
+  ImagePlus,
+  Link2,
   Megaphone,
   MoreVertical,
   Pencil,
+  Pin,
   Plus,
   Search,
   Send,
+  Share2,
+  Shield,
   Trash2,
   Unlink,
   UserPlus,
   Users,
   X,
 } from 'lucide-react'
-import api, { communityApi } from '../services/api'
+import api, { blockApi, communityApi, uploadApi } from '../services/api'
 import { PanelHeader, BackButton, CloseButton, DialogHeader } from './PanelHeader'
 import { useAuthStore } from '../store/auth'
 import { useFocusTrap } from '../hooks/useDismiss'
 import { formatTime, plural } from '../utils/format'
 import { prettyPreview } from '../utils/messageEffects'
 import {
+  COMMUNITY_CATEGORIES,
+  COMMUNITY_THEMES,
+  COMMUNITY_THEME_GRADIENTS,
+  communityInitials,
   communityRole,
   communityStats,
+  communityTheme,
   groupCommunities,
   normalizeCommunity,
+  parseTags,
   peopleLabel,
   validateCommunityForm,
+  validateTags,
   type Community,
   type CommunityFilter,
 } from '../utils/communities'
 
 /**
- * Communities — Phase 9 premium redesign + Phase 18 public discovery.
+ * Communities — Phase 9 redesign + Phase 18 discovery + Phase 21 section
+ * improvement (categories/tags/rules/avatar, invite links with QR,
+ * owner/admin/member roles, join approval, complete roster, mute,
+ * report, announcement pin/edit/delete/reactions/media).
  *
- * Your list holds communities you own, explicitly joined, or reach through
- * a linked group. Discover lists public communities (newest first, no
- * trending ranking); anyone signed in can join one, and announcements and
- * linked groups open only after joining. Private communities never appear
- * in Discover. Owners choose Public/Private; owners cannot leave (they
- * delete instead), and linked-group access has no join to undo.
+ * Private communities never appear in Discover and are invite-only.
+ * Pending join requests grant no access. Counts are real deduplicated
+ * member totals; sort is newest or most members, never "trending".
  */
 
 /** Community plus the Phase 18 fields the shared normalizer strips. */
+type CommunityRoleEx = 'owner' | 'admin' | 'member' | 'pending' | 'linked' | null
 type CommunityEx = Community & {
   is_public: boolean
-  role: 'owner' | 'member' | 'linked' | null
+  role: CommunityRoleEx
   joined: boolean
   member_count: number | null
   group_count: number | null
+  muted: boolean
+  pending_count: number
+  invite_code: string | null
+  invite_expires_at: string | null
+  invite_max_uses: number | null
+  invite_uses: number | null
 }
 
 const finiteOrNull = (v: unknown): number | null => {
@@ -61,14 +85,20 @@ const finiteOrNull = (v: unknown): number | null => {
 function normalizeEx(raw: any): CommunityEx | null {
   const base = normalizeCommunity(raw)
   if (!base) return null
-  const role = ['owner', 'member', 'linked'].includes(raw?.role) ? raw.role : null
+  const role = ['owner', 'admin', 'member', 'pending', 'linked'].includes(raw?.role) ? raw.role : null
   return {
     ...base,
     is_public: raw?.is_public === true,
     role,
-    joined: raw?.joined === true || role === 'owner' || role === 'member',
+    joined: raw?.joined === true || role === 'owner' || role === 'admin' || role === 'member',
     member_count: finiteOrNull(raw?.member_count),
     group_count: finiteOrNull(raw?.group_count),
+    muted: raw?.muted === true,
+    pending_count: finiteOrNull(raw?.pending_count) ?? 0,
+    invite_code: typeof raw?.invite_code === 'string' ? raw.invite_code : null,
+    invite_expires_at: typeof raw?.invite_expires_at === 'string' ? raw.invite_expires_at : null,
+    invite_max_uses: finiteOrNull(raw?.invite_max_uses),
+    invite_uses: finiteOrNull(raw?.invite_uses),
   }
 }
 
@@ -88,10 +118,12 @@ function normalizeExList(raw: unknown): CommunityEx[] {
 /* Phase 18 endpoints. Prefer communityApi methods when present; fall back
    to the shared axios instance so this panel works before api.ts grows
    discover/join/leave helpers. */
-const discoverApi = (q: string) =>
+const discoverApi = (q: string, category = '', sort = 'newest') =>
   typeof (communityApi as any).discover === 'function'
-    ? (communityApi as any).discover(q)
-    : (api as any).get('/api/communities/discover', { params: { q } }).then((r: any) => r.data)
+    ? category || sort !== 'newest'
+      ? (communityApi as any).discover(q, { category: category || undefined, sort })
+      : (communityApi as any).discover(q)
+    : (api as any).get('/api/communities/discover', { params: { q, category, sort } }).then((r: any) => r.data)
 const joinApi = (id: number) =>
   typeof (communityApi as any).join === 'function'
     ? (communityApi as any).join(id)
@@ -104,11 +136,28 @@ const leaveApi = (id: number) =>
 const roleLabel = (c: CommunityEx, userId: number | null | undefined) =>
   c.role === 'owner' || communityRole(c, userId) === 'owner'
     ? 'Owner'
-    : c.role === 'member'
-      ? 'Joined'
-      : c.role === 'linked'
-        ? 'In via group'
-        : null
+    : c.role === 'admin'
+      ? 'Admin'
+      : c.role === 'member'
+        ? 'Joined'
+        : c.role === 'pending'
+          ? 'Requested'
+          : c.role === 'linked'
+            ? 'In via group'
+            : null
+
+const canManage = (c: CommunityEx, userId: number | null | undefined) =>
+  c.role === 'owner' || c.role === 'admin' || communityRole(c, userId) === 'owner'
+const hasAccessRole = (c: CommunityEx, userId: number | null | undefined) =>
+  communityRole(c, userId) === 'owner' ||
+  c.role === 'owner' || c.role === 'admin' || c.role === 'member' || c.role === 'linked'
+
+const REPORT_REASONS = [
+  ['spam', 'Spam'], ['harassment', 'Harassment'], ['hate', 'Hate'],
+  ['explicit', 'Explicit content'], ['scam', 'Scam'], ['violence', 'Violence'],
+  ['other', 'Other'],
+] as const
+const ANNOUNCE_REACTIONS = ['❤️', '👍', '🎉', '🙏', '🔥']
 
 /** Honest member label: backend member_count counts the owner, joined
     members and linked-group members once each. Without it (legacy rows)
@@ -133,14 +182,51 @@ interface FormState {
   desc: string
   isPublic: boolean
   initialIsPublic: boolean
+  category: string
+  tags: string
+  rules: string
+  avatarUrl: string | null
+  coverUrl: string | null
+  avatarTheme: string
+  joinMode: 'open' | 'approval'
   error: string | null
   busy: boolean
 }
 
+const blankForm = (mode: 'create' | 'edit', c?: CommunityEx): FormState => ({
+  mode,
+  id: c?.id,
+  name: c?.name || '',
+  desc: c?.description || '',
+  isPublic: c?.is_public ?? false,
+  initialIsPublic: c?.is_public ?? false,
+  category: c?.category || '',
+  tags: (c?.tags || []).join(', '),
+  rules: c?.rules || '',
+  avatarUrl: c?.avatar_url || null,
+  coverUrl: c?.cover_url || null,
+  avatarTheme: c?.avatar_theme || 'violet',
+  joinMode: c?.join_mode || 'open',
+  error: null,
+  busy: false,
+})
+
 interface ConfirmState {
-  kind: 'delete' | 'unlink'
+  kind: 'delete' | 'unlink' | 'removeMember' | 'transfer' | 'revokeInvite' | 'deleteAnnouncement' | 'leave'
   groupId?: number
   groupTitle?: string
+  userId?: number
+  userName?: string
+  announcementId?: number
+  error: string | null
+  busy: boolean
+}
+
+interface ReportState {
+  targetUserId?: number
+  targetName: string
+  reason: string
+  details: string
   error: string | null
   busy: boolean
 }
@@ -186,6 +272,24 @@ export function CommunitiesPanel({
   const [discoverError, setDiscoverError] = useState(false)
   const [discoverLoaded, setDiscoverLoaded] = useState(false)
   const [membershipBusyId, setMembershipBusyId] = useState<number | null>(null)
+  const [discoverCategory, setDiscoverCategory] = useState('')
+  const [discoverSort, setDiscoverSort] = useState<'newest' | 'members'>('newest')
+  const [inviteEntry, setInviteEntry] = useState('')
+  const [inviteEntryBusy, setInviteEntryBusy] = useState(false)
+  const [roster, setRoster] = useState<Record<number, { members: any[]; pending: any[]; total: number }>>({})
+  const [rosterLoading, setRosterLoading] = useState(false)
+  const [rosterError, setRosterError] = useState(false)
+  const [memberQuery, setMemberQuery] = useState('')
+  const [memberBusyId, setMemberBusyId] = useState<number | null>(null)
+  const [report, setReport] = useState<ReportState | null>(null)
+  const [inviteBusy, setInviteBusy] = useState(false)
+  const [inviteExpiry, setInviteExpiry] = useState('')
+  const [inviteMaxUses, setInviteMaxUses] = useState('')
+  const [inviteQr, setInviteQr] = useState<{ size: number; path: string } | null>(null)
+  const [announceMedia, setAnnounceMedia] = useState<Record<number, string>>({})
+  const [editingAnn, setEditingAnn] = useState<{ id: number; text: string } | null>(null)
+  const [annBusyId, setAnnBusyId] = useState<number | null>(null)
+  const [uploading, setUploading] = useState<string | null>(null)
 
   const loadSeq = useRef(0)
   const discoverSeq = useRef(0)
@@ -201,11 +305,14 @@ export function CommunitiesPanel({
   const formOpenerRef = useRef<HTMLElement | null>(null)
   const confirmOpenerRef = useRef<HTMLElement | null>(null)
   const pickerOpenerRef = useRef<HTMLElement | null>(null)
+  const reportRef = useRef<HTMLDivElement | null>(null)
+  const reportOpenerRef = useRef<HTMLElement | null>(null)
   const announceRefs = useRef<Record<number, HTMLTextAreaElement | null>>({})
 
   useFocusTrap(formRef, !!form)
   useFocusTrap(confirmRef, !!confirmState)
   useFocusTrap(pickerRef, pickerOpen)
+  useFocusTrap(reportRef, !!report)
 
   const restoreFocus = (opener: HTMLElement | null) => {
     requestAnimationFrame(() => {
@@ -264,10 +371,10 @@ export function CommunitiesPanel({
   }
   useEffect(load, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const loadDiscover = (q: string) => {
+  const loadDiscover = (q: string, category = discoverCategory, sort = discoverSort) => {
     const seq = ++discoverSeq.current
     setDiscoverLoading(true)
-    discoverApi(q.trim())
+    discoverApi(q.trim(), category, sort)
       .then((r: any) => {
         if (seq !== discoverSeq.current) return
         if (r?.success) {
@@ -288,10 +395,13 @@ export function CommunitiesPanel({
      the same search box filters your own list client-side elsewhere. */
   useEffect(() => {
     if (filter !== 'discover') return
-    const t = setTimeout(() => loadDiscover(query), discoverLoaded ? 300 : 0)
+    const t = setTimeout(
+      () => loadDiscover(query, discoverCategory, discoverSort),
+      discoverLoaded ? 300 : 0,
+    )
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filter, query])
+  }, [filter, query, discoverCategory, discoverSort])
 
   const applyMembership = (saved: CommunityEx) => {
     setDiscoverLists((l) => l.map((x) => (x.id === saved.id ? saved : x)))
@@ -311,8 +421,13 @@ export function CommunitiesPanel({
       const saved = normalizeEx(r?.data)
       if (!r?.success || !saved) throw new Error(r?.message || 'Failed')
       applyMembership(saved)
-      setNotice({ kind: 'status', text: `Joined “${saved.name}”. Its announcements are open to you now.` })
-      if (openId === saved.id) loadThread(saved.id)
+      setNotice({
+        kind: 'status',
+        text: saved.role === 'pending'
+          ? `Request sent to “${saved.name}”. You’ll get access when the owner or an admin approves.`
+          : `Joined “${saved.name}”. Its announcements are open to you now.`,
+      })
+      if (openId === saved.id && saved.role !== 'pending') loadThread(saved.id)
     } catch (e: any) {
       setNotice({ kind: 'alert', text: errorText(e, 'Could not join this community.') })
     } finally {
@@ -327,10 +442,16 @@ export function CommunitiesPanel({
       const r = await leaveApi(c.id)
       const saved = normalizeEx(r?.data)
       if (!r?.success || !saved) throw new Error(r?.message || 'Failed')
+      const wasPending = c.role === 'pending'
       applyMembership(saved)
       if (saved.role == null) {
         setThreads((t) => ({ ...t, [saved.id]: [] }))
-        setNotice({ kind: 'status', text: `Left “${saved.name}”. You can rejoin from Discover while it stays public.` })
+        setNotice({
+          kind: 'status',
+          text: wasPending
+            ? `Join request to “${saved.name}” cancelled.`
+            : `Left “${saved.name}”. You can rejoin from Discover while it stays public.`,
+        })
       } else {
         setNotice({ kind: 'status', text: `Left “${saved.name}”, but you still see it through a linked group.` })
       }
@@ -341,6 +462,201 @@ export function CommunitiesPanel({
     }
   }
 
+
+  const applySaved = (saved: CommunityEx) => {
+    setLists((l) =>
+      l.some((x) => x.id === saved.id)
+        ? l.map((x) => (x.id === saved.id ? saved : x))
+        : [saved, ...l],
+    )
+    setDiscoverLists((l) =>
+      saved.is_public
+        ? l.map((x) => (x.id === saved.id ? saved : x))
+        : l.filter((x) => x.id !== saved.id),
+    )
+  }
+
+  const loadRoster = (id: number, q = '') => {
+    if (typeof (communityApi as any).members !== 'function') return
+    setRosterLoading(true)
+    setRosterError(false)
+    ;(communityApi as any)
+      .members(id, q)
+      .then((r: any) => {
+        if (r?.success && r.data) {
+          setRoster((prev) => ({
+            ...prev,
+            [id]: {
+              members: Array.isArray(r.data.members) ? r.data.members : [],
+              pending: Array.isArray(r.data.pending) ? r.data.pending : [],
+              total: typeof r.data.total === 'number' ? r.data.total : 0,
+            },
+          }))
+        } else setRosterError(true)
+      })
+      .catch(() => setRosterError(true))
+      .finally(() => setRosterLoading(false))
+  }
+
+  const joinWithInvite = async () => {
+    const raw = inviteEntry.trim()
+    if (!raw || inviteEntryBusy) return
+    /* Accept a full invite link or a bare code. */
+    const code = raw.includes('/community-invite/')
+      ? decodeURIComponent(raw.split('/community-invite/')[1].split(/[/?#]/)[0])
+      : raw.includes('/invite/')
+        ? decodeURIComponent(raw.split('/invite/')[1].split(/[/?#]/)[0])
+        : raw
+    setInviteEntryBusy(true)
+    try {
+      const r = await (communityApi as any).joinInvite(code)
+      const saved = normalizeEx(r?.data)
+      if (!r?.success || !saved) throw new Error(r?.message || 'Failed')
+      applySaved(saved)
+      setInviteEntry('')
+      setNotice({ kind: 'status', text: `Joined “${saved.name}” with your invite.` })
+      openerRef.current = saved.id
+      setOpenId(saved.id)
+      setDetailTab('home')
+      loadThread(saved.id)
+    } catch (e: any) {
+      setNotice({ kind: 'alert', text: errorText(e, 'That invite code did not work.') })
+    } finally {
+      setInviteEntryBusy(false)
+    }
+  }
+
+  const toggleMute = async (c: CommunityEx) => {
+    try {
+      const r = await (communityApi as any).mute(c.id, !c.muted)
+      const saved = normalizeEx(r?.data)
+      if (!r?.success || !saved) throw new Error(r?.message || 'Failed')
+      applySaved(saved)
+      setNotice({
+        kind: 'status',
+        text: saved.muted
+          ? `Muted “${saved.name}”. Announcement notifications are off on all your devices.`
+          : `Unmuted “${saved.name}”.`,
+      })
+    } catch (e: any) {
+      setNotice({ kind: 'alert', text: errorText(e, 'Could not change mute.') })
+    }
+  }
+
+  const openReport = (next: ReportState, opener: HTMLElement | null) => {
+    reportOpenerRef.current = opener
+    setReport(next)
+  }
+  const closeReport = () => {
+    setReport(null)
+    restoreFocus(reportOpenerRef.current)
+  }
+  const submitReport = async () => {
+    if (!report || report.busy || !openData) return
+    setReport({ ...report, busy: true, error: null })
+    try {
+      const r = await (communityApi as any).report(openData.id, {
+        reason: report.reason,
+        details: report.details.trim() || undefined,
+        ...(report.targetUserId ? { target_user_id: report.targetUserId } : {}),
+      })
+      if (!r?.success) throw new Error(r?.message || 'Failed')
+      setReport(null)
+      restoreFocus(reportOpenerRef.current)
+      setNotice({ kind: 'status', text: 'Report submitted. Our team will review it.' })
+    } catch (e: any) {
+      setReport({ ...report, busy: false, error: errorText(e, 'Could not submit the report.') })
+    }
+  }
+
+  const memberAction = async (
+    c: CommunityEx,
+    userId: number,
+    run: () => Promise<any>,
+    doneText: string,
+  ) => {
+    if (memberBusyId != null) return
+    setMemberBusyId(userId)
+    try {
+      const r = await run()
+      const saved = normalizeEx(r?.data)
+      if (!r?.success || !saved) throw new Error(r?.message || 'Failed')
+      applySaved(saved)
+      loadRoster(c.id, memberQuery)
+      setNotice({ kind: 'status', text: doneText })
+    } catch (e: any) {
+      setNotice({ kind: 'alert', text: errorText(e, 'That did not work.') })
+    } finally {
+      setMemberBusyId(null)
+    }
+  }
+
+  const manageInvite = async (c: CommunityEx, mode: 'create' | 'revoke') => {
+    if (inviteBusy) return
+    setInviteBusy(true)
+    try {
+      const r = mode === 'create'
+        ? await (communityApi as any).createInvite(c.id, {
+            expires_days: inviteExpiry ? Number(inviteExpiry) : null,
+            max_uses: inviteMaxUses ? Number(inviteMaxUses) : null,
+          })
+        : await (communityApi as any).revokeInvite(c.id)
+      if (!r?.success) throw new Error(r?.message || 'Failed')
+      /* Refresh the community so invite fields are server truth. */
+      const fresh = await (communityApi as any).detail(c.id).catch(() => null)
+      const saved = normalizeEx(fresh?.data)
+      if (saved) applySaved(saved)
+      setNotice({
+        kind: 'status',
+        text: mode === 'create'
+          ? 'New invite link ready. The old link no longer works.'
+          : 'Invite link revoked. Nobody can join with it now.',
+      })
+    } catch (e: any) {
+      setNotice({ kind: 'alert', text: errorText(e, 'Could not update the invite link.') })
+    } finally {
+      setInviteBusy(false)
+    }
+  }
+
+  const announcementAction = async (
+    c: CommunityEx,
+    annId: number,
+    run: () => Promise<any>,
+    doneText?: string,
+  ) => {
+    if (annBusyId != null) return
+    setAnnBusyId(annId)
+    try {
+      const r = await run()
+      if (!r?.success) throw new Error(r?.message || 'Failed')
+      loadThread(c.id)
+      if (doneText) setNotice({ kind: 'status', text: doneText })
+    } catch (e: any) {
+      setNotice({ kind: 'alert', text: errorText(e, 'That did not work.') })
+    } finally {
+      setAnnBusyId(null)
+    }
+  }
+
+  const uploadImage = async (
+    file: File,
+    apply: (url: string) => void,
+    label: string,
+  ) => {
+    setUploading(label)
+    try {
+      const r: any = await uploadApi.upload(file)
+      const url = r?.data?.cloudinary_url || r?.data?.url
+      if (!url) throw new Error('Upload unavailable')
+      apply(url)
+    } catch (e: any) {
+      setNotice({ kind: 'alert', text: errorText(e, 'Upload failed. Try again.') })
+    } finally {
+      setUploading(null)
+    }
+  }
+
   const convById = useMemo(() => {
     const m = new Map<number, any>()
     for (const c of conversations || []) if (c?.id != null) m.set(c.id, c)
@@ -348,6 +664,30 @@ export function CommunitiesPanel({
   }, [conversations])
 
   const openData = lists.find((c) => c.id === openId) || discoverLists.find((c) => c.id === openId) || null
+  const inviteLink = openData?.invite_code
+    ? `${window.location.origin}/community-invite/${openData.invite_code}`
+    : null
+  /* Invite QR is generated locally with uqr; the link never leaves the
+     device to render the code. */
+  useEffect(() => {
+    let cancelled = false
+    setInviteQr(null)
+    if (!inviteLink) return
+    import('uqr')
+      .then(({ encode }) => {
+        if (cancelled) return
+        const result = encode(inviteLink, { ecc: 'M', border: 4 })
+        let path = ''
+        result.data.forEach((row, y) => {
+          row.forEach((dark, x) => {
+            if (dark) path += `M${x} ${y}h1v1h-1z`
+          })
+        })
+        if (path) setInviteQr({ size: result.size, path })
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [inviteLink])
   const sections = useMemo(
     () => groupCommunities(lists, user?.id, query, filter === 'discover' ? 'all' : filter, convById),
     [lists, user?.id, query, filter, convById],
@@ -375,7 +715,10 @@ export function CommunitiesPanel({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
-      if (confirmState) {
+      if (report) {
+        if (report.busy) return
+        e.preventDefault(); e.stopPropagation(); closeReport()
+      } else if (confirmState) {
         if (confirmState.busy) return
         e.preventDefault(); e.stopPropagation(); closeConfirm()
       } else if (form) {
@@ -416,14 +759,20 @@ export function CommunitiesPanel({
     setPickerOpen(false)
     setShowAllMembers(false)
     setAnnounceError(null)
-    /* Public non-members preview metadata only; announcements are gated
-       by the backend until they join, so don't fetch (or error) yet. */
-    if (c.role != null || communityRole(c, user?.id) === 'owner') loadThread(c.id)
+    /* Public non-members and pending requests preview metadata only;
+       announcements are gated by the backend, so don't fetch yet. */
+    setMemberQuery('')
+    setEditingAnn(null)
+    if (hasAccessRole(c, user?.id)) loadThread(c.id)
   }
 
   const submitForm = async () => {
     if (!form || form.busy) return
-    const invalid = validateCommunityForm(form.name, form.desc)
+    const tags = parseTags(form.tags)
+    const invalid =
+      validateCommunityForm(form.name, form.desc) ||
+      validateTags(tags) ||
+      (form.rules.trim().length > 2000 ? 'Rules must be 2000 characters or fewer.' : null)
     if (invalid) {
       setForm({ ...form, error: invalid })
       return
@@ -433,9 +782,19 @@ export function CommunitiesPanel({
       /* Only send is_public when it actually changes (create: when
          public), so a plain rename never touches visibility. */
       const visibilityChanged = form.isPublic !== form.initialIsPublic
+      const profile = {
+        category: form.category || null,
+        tags,
+        rules: form.rules.trim() || null,
+        avatar_url: form.avatarUrl,
+        cover_url: form.coverUrl,
+        avatar_theme: form.avatarTheme,
+        join_mode: form.joinMode,
+      }
       const payload = {
         name: form.name.trim(),
         description: form.desc.trim() || undefined,
+        ...profile,
         ...(visibilityChanged ? { is_public: form.isPublic } : {}),
       }
       const r = form.mode === 'create'
@@ -443,6 +802,7 @@ export function CommunitiesPanel({
         : await (communityApi as any).update(form.id!, {
             name: payload.name,
             description: form.desc.trim() || null,
+            ...profile,
             ...(visibilityChanged ? { is_public: form.isPublic } : {}),
           })
       const saved = normalizeEx(r?.data)
@@ -495,6 +855,39 @@ export function CommunitiesPanel({
         requestAnimationFrame(() => {
           document.querySelector<HTMLElement>('.communities-create-btn')?.focus({ preventScroll: true })
         })
+      } else if (confirmState.kind === 'removeMember') {
+        const r = await (communityApi as any).removeMember(openData.id, confirmState.userId!)
+        const saved = normalizeEx(r?.data)
+        if (!r?.success || !saved) throw new Error(r?.message || 'Failed')
+        applySaved(saved)
+        loadRoster(openData.id, memberQuery)
+        setConfirmState(null)
+        setNotice({ kind: 'status', text: `Removed ${confirmState.userName || 'member'} from “${openData.name}”.` })
+        restoreFocus(confirmOpenerRef.current)
+      } else if (confirmState.kind === 'transfer') {
+        const r = await (communityApi as any).transfer(openData.id, confirmState.userId!)
+        const saved = normalizeEx(r?.data)
+        if (!r?.success || !saved) throw new Error(r?.message || 'Failed')
+        applySaved(saved)
+        loadRoster(openData.id, memberQuery)
+        setConfirmState(null)
+        setNotice({ kind: 'status', text: `Ownership transferred to ${confirmState.userName || 'the new owner'}. You are now an admin.` })
+        restoreFocus(confirmOpenerRef.current)
+      } else if (confirmState.kind === 'revokeInvite') {
+        setConfirmState(null)
+        await manageInvite(openData, 'revoke')
+        restoreFocus(confirmOpenerRef.current)
+      } else if (confirmState.kind === 'deleteAnnouncement') {
+        const r = await (communityApi as any).deleteAnnouncement(openData.id, confirmState.announcementId!)
+        if (!r?.success) throw new Error(r?.message || 'Failed')
+        setConfirmState(null)
+        loadThread(openData.id)
+        setNotice({ kind: 'status', text: 'Announcement deleted.' })
+        restoreFocus(confirmOpenerRef.current)
+      } else if (confirmState.kind === 'leave') {
+        setConfirmState(null)
+        await leaveCommunity(openData)
+        restoreFocus(confirmOpenerRef.current)
       } else {
         const r = await communityApi.removeGroup(openData.id, confirmState.groupId!)
         const saved = normalizeEx(r?.data)
@@ -508,7 +901,7 @@ export function CommunitiesPanel({
       setConfirmState({
         ...confirmState,
         busy: false,
-        error: errorText(e, confirmState.kind === 'delete' ? 'Could not delete this community.' : 'Could not unlink this group.'),
+        error: errorText(e, confirmState.kind === 'delete' ? 'Could not delete this community.' : confirmState.kind === 'unlink' ? 'Could not unlink this group.' : 'That did not work.'),
       })
     }
   }
@@ -534,23 +927,31 @@ export function CommunitiesPanel({
 
   const announce = async (c: CommunityEx) => {
     const content = (drafts[c.id] || '').trim()
-    if (!content || sendingId != null || c.groups.length === 0) return
+    if (!content || sendingId != null) return
     setSendingId(c.id)
     setAnnounceError(null)
     try {
-      const r = await communityApi.announce(c.id, content)
+      const media = announceMedia[c.id]
+      const r = media
+        ? await (communityApi as any).announce(c.id, content, { media_url: media, media_type: 'image' })
+        : await communityApi.announce(c.id, content)
       if (!r?.success) throw new Error(r?.message || 'Failed')
       const reached = Array.isArray(r.data?.reached) ? r.data.reached.length : 0
+      const notified = typeof r.data?.notified_members === 'number' ? r.data.notified_members : 0
       setDrafts((d) => ({ ...d, [c.id]: '' }))
+      setAnnounceMedia((m) => ({ ...m, [c.id]: '' }))
       requestAnimationFrame(() => {
         const ta = announceRefs.current[c.id]
         if (ta) ta.style.height = 'auto'
       })
       setNotice({
         kind: 'status',
-        text: reached > 0
-          ? `Announcement sent to ${plural(reached, 'group')}.`
-          : 'No linked group received the announcement.',
+        text:
+          reached > 0
+            ? `Announcement sent to ${plural(reached, 'group')}${notified > 0 ? ` and ${plural(notified, 'joined member')}` : ''}.`
+            : notified > 0
+              ? `Announcement sent to ${plural(notified, 'joined member')}.`
+              : 'Announcement posted. Link a group or invite members so it reaches people.',
       })
       loadThread(c.id)
     } catch (e: any) {
@@ -578,6 +979,33 @@ export function CommunitiesPanel({
     </span>
   )
 
+  /* Community avatar: uploaded photo, else generated gradient + initials. */
+  const communityAvatar = (c: CommunityEx, size = 'md', vtName?: string) => {
+    const [from, to] = COMMUNITY_THEME_GRADIENTS[communityTheme(c)]
+    return (
+      <span
+        className={`communities-avatar communities-avatar-${size}`}
+        aria-hidden="true"
+        style={{
+          background: c.avatar_url ? undefined : `linear-gradient(135deg, ${from}, ${to})`,
+          color: c.avatar_url ? undefined : '#fff',
+          ...(vtName ? ({ viewTransitionName: vtName } as React.CSSProperties) : {}),
+        }}
+      >
+        {c.avatar_url ? <img src={c.avatar_url} alt="" loading="lazy" /> : communityInitials(c.name)}
+      </span>
+    )
+  }
+
+  const tagPills = (c: CommunityEx) => (
+    <>
+      {c.category && <span className="communities-pill communities-pill-quiet">{c.category}</span>}
+      {c.tags.slice(0, 3).map((t) => (
+        <span key={t} className="communities-pill communities-pill-tag">#{t}</span>
+      ))}
+    </>
+  )
+
   const memberCluster = (members: any[]) => (
     <span className="communities-cluster" aria-hidden="true">
       {members.slice(0, 4).map((m: any) => (
@@ -597,7 +1025,11 @@ export function CommunitiesPanel({
     </p>
   )
 
-  const formInvalid = form ? validateCommunityForm(form.name, form.desc) : null
+  const formInvalid = form
+    ? validateCommunityForm(form.name, form.desc) ||
+      validateTags(parseTags(form.tags)) ||
+      (form.rules.trim().length > 2000 ? 'Rules must be 2000 characters or fewer.' : null)
+    : null
   const formHint = !form || !formInvalid
     ? null
     : !form.name.trim()
@@ -649,6 +1081,113 @@ export function CommunitiesPanel({
           />
           <small>{form.desc.trim().length}/500</small>
         </label>
+
+        <div className="communities-form-row">
+          <label className="communities-field">
+            <span>Category <em>optional</em></span>
+            <select
+              value={form.category}
+              onChange={(e) => setForm({ ...form, category: e.target.value, error: null })}
+              aria-label="Community category"
+            >
+              <option value="">No category</option>
+              {COMMUNITY_CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>{cat}</option>
+              ))}
+              {form.category && !COMMUNITY_CATEGORIES.includes(form.category as any) && (
+                <option value={form.category}>{form.category}</option>
+              )}
+            </select>
+          </label>
+          <label className="communities-field">
+            <span>Tags <em>comma separated, max 8</em></span>
+            <input
+              value={form.tags}
+              onChange={(e) => setForm({ ...form, tags: e.target.value, error: null })}
+              placeholder="exams, notes, revision"
+              aria-label="Community tags"
+            />
+          </label>
+        </div>
+        <label className="communities-field">
+          <span>Rules <em>optional</em></span>
+          <textarea
+            value={form.rules}
+            maxLength={2000}
+            rows={3}
+            onChange={(e) => setForm({ ...form, rules: e.target.value, error: null })}
+            placeholder="Be kind. No spam. One rule per line works well."
+            aria-label="Community rules"
+          />
+          <small>{form.rules.trim().length}/2000</small>
+        </label>
+        <div className="communities-field">
+          <span>Look</span>
+          <div className="communities-look-row">
+            <span
+              className="communities-avatar communities-avatar-lg"
+              aria-hidden="true"
+              style={{
+                background: form.avatarUrl
+                  ? undefined
+                  : `linear-gradient(135deg, ${COMMUNITY_THEME_GRADIENTS[form.avatarTheme]?.[0]}, ${COMMUNITY_THEME_GRADIENTS[form.avatarTheme]?.[1]})`,
+                color: '#fff',
+              }}
+            >
+              {form.avatarUrl ? <img src={form.avatarUrl} alt="" /> : communityInitials(form.name || 'New community')}
+            </span>
+            <div className="communities-theme-row" role="group" aria-label="Avatar colour theme">
+              {COMMUNITY_THEMES.map((theme) => (
+                <button
+                  key={theme}
+                  type="button"
+                  aria-pressed={form.avatarTheme === theme}
+                  aria-label={`${theme} theme`}
+                  className={form.avatarTheme === theme ? 'communities-swatch communities-swatch-active' : 'communities-swatch'}
+                  style={{ background: `linear-gradient(135deg, ${COMMUNITY_THEME_GRADIENTS[theme][0]}, ${COMMUNITY_THEME_GRADIENTS[theme][1]})` }}
+                  onClick={() => setForm({ ...form, avatarTheme: theme, error: null })}
+                />
+              ))}
+            </div>
+          </div>
+          <div className="communities-upload-row">
+            <label className="communities-secondary-btn communities-upload-btn">
+              <ImagePlus className="w-4 h-4" />
+              {uploading === 'avatar' ? 'Uploading…' : form.avatarUrl ? 'Change photo' : 'Add photo'}
+              <input
+                type="file" accept="image/*" className="sr-only" aria-label="Upload community photo"
+                onChange={(e) => {
+                  const f = e.target.files?.[0]
+                  if (f) uploadImage(f, (url) => setForm((cur) => cur ? { ...cur, avatarUrl: url } : cur), 'avatar')
+                  e.target.value = ''
+                }}
+              />
+            </label>
+            {form.avatarUrl && (
+              <button type="button" className="communities-secondary-btn" onClick={() => setForm({ ...form, avatarUrl: null })}>
+                Remove photo
+              </button>
+            )}
+            <label className="communities-secondary-btn communities-upload-btn">
+              <ImagePlus className="w-4 h-4" />
+              {uploading === 'cover' ? 'Uploading…' : form.coverUrl ? 'Change cover' : 'Add cover'}
+              <input
+                type="file" accept="image/*" className="sr-only" aria-label="Upload community cover"
+                onChange={(e) => {
+                  const f = e.target.files?.[0]
+                  if (f) uploadImage(f, (url) => setForm((cur) => cur ? { ...cur, coverUrl: url } : cur), 'cover')
+                  e.target.value = ''
+                }}
+              />
+            </label>
+            {form.coverUrl && (
+              <button type="button" className="communities-secondary-btn" onClick={() => setForm({ ...form, coverUrl: null })}>
+                Remove cover
+              </button>
+            )}
+          </div>
+          {form.coverUrl && <img className="communities-cover-preview" src={form.coverUrl} alt="" />}
+        </div>
         <div className="communities-field">
           <span>Visibility</span>
           <div className="communities-segmented" role="group" aria-label="Community visibility">
@@ -671,10 +1210,36 @@ export function CommunitiesPanel({
           </div>
           <small>
             {form.isPublic
-              ? 'Public: anyone signed in can find this community in Discover and join it. Announcements and linked groups open only after they join.'
-              : 'Private: only you and people in its linked groups can see this community. It never appears in Discover.'}
+              ? 'Public: anyone signed in can find this community in Discover. Announcements and linked groups open only after they join.'
+              : 'Private: only invited people and linked-group members can see this community. It never appears in Discover; share the invite link from About.'}
           </small>
         </div>
+        {form.isPublic && (
+          <div className="communities-field">
+            <span>Who can join</span>
+            <div className="communities-segmented" role="group" aria-label="Join mode">
+              <button
+                type="button" aria-pressed={form.joinMode === 'open'}
+                className={form.joinMode === 'open' ? 'communities-segment communities-segment-active' : 'communities-segment'}
+                onClick={() => setForm({ ...form, joinMode: 'open', error: null })}
+              >
+                Anyone
+              </button>
+              <button
+                type="button" aria-pressed={form.joinMode === 'approval'}
+                className={form.joinMode === 'approval' ? 'communities-segment communities-segment-active' : 'communities-segment'}
+                onClick={() => setForm({ ...form, joinMode: 'approval', error: null })}
+              >
+                Approval needed
+              </button>
+            </div>
+            <small>
+              {form.joinMode === 'approval'
+                ? 'People request to join; you or an admin approves each request in Members.'
+                : 'Anyone signed in joins immediately.'}
+            </small>
+          </div>
+        )}
         {form.error ? (
           <p id="community-form-error" className="communities-inline-error" role="alert">{form.error}</p>
         ) : formHint ? (
@@ -690,22 +1255,103 @@ export function CommunitiesPanel({
     </div>
   )
 
-  const confirmDialog = confirmState && openData && (
+  const confirmCopy = confirmState && openData ? {
+    delete: {
+      title: `Delete “${openData.name}”?`,
+      body: 'The community, its group links, members and announcements will be removed. The groups and their messages stay untouched.',
+      action: 'Delete community',
+    },
+    unlink: {
+      title: `Unlink “${confirmState.groupTitle || 'Group'}”?`,
+      body: 'This group will no longer be part of the community and will stop receiving its announcements. The group itself stays untouched.',
+      action: 'Unlink group',
+    },
+    removeMember: {
+      title: `Remove ${confirmState.userName || 'this member'}?`,
+      body: `They will lose access to “${openData.name}” announcements and groups. They can rejoin later if the community is public or they get a new invite.`,
+      action: 'Remove member',
+    },
+    transfer: {
+      title: `Transfer ownership to ${confirmState.userName || 'this member'}?`,
+      body: 'They become the owner with full control, including deleting the community. You stay on as an admin.',
+      action: 'Transfer ownership',
+    },
+    revokeInvite: {
+      title: 'Revoke the invite link?',
+      body: 'Nobody can join with the current link or QR code after this. People who already joined stay members.',
+      action: 'Revoke link',
+    },
+    deleteAnnouncement: {
+      title: 'Delete this announcement?',
+      body: 'It will be removed here and from linked groups.',
+      action: 'Delete announcement',
+    },
+    leave: {
+      title: `Leave “${openData.name}”?`,
+      body: openData.role === 'pending'
+        ? 'Your join request will be cancelled.'
+        : 'You will lose access to its announcements and groups. You can rejoin later if it stays public or you get an invite.',
+      action: openData.role === 'pending' ? 'Cancel request' : 'Leave community',
+    },
+  }[confirmState.kind] : null
+
+  const confirmDialog = confirmState && openData && confirmCopy && (
     <div className="communities-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget && !confirmState.busy) closeConfirm() }}>
       <div ref={confirmRef} className="communities-dialog communities-dialog-small" role="alertdialog" aria-modal="true" aria-labelledby="community-confirm-title" aria-describedby="community-confirm-desc" tabIndex={-1}>
-        <h2 id="community-confirm-title">
-          {confirmState.kind === 'delete' ? `Delete “${openData.name}”?` : `Unlink “${confirmState.groupTitle || 'Group'}”?`}
-        </h2>
-        <p id="community-confirm-desc" className="communities-dialog-copy">
-          {confirmState.kind === 'delete'
-            ? 'The community and its group links will be removed. The groups and their messages stay untouched.'
-            : 'This group will no longer be part of the community and will stop receiving its announcements. The group itself stays untouched.'}
-        </p>
+        <h2 id="community-confirm-title">{confirmCopy.title}</h2>
+        <p id="community-confirm-desc" className="communities-dialog-copy">{confirmCopy.body}</p>
         {confirmState.error && <p className="communities-inline-error" role="alert">{confirmState.error}</p>}
         <div className="communities-dialog-actions">
-          <button type="button" className="communities-secondary-btn" disabled={confirmState.busy} onClick={closeConfirm}>Cancel</button>
+          <button type="button" className="communities-secondary-btn" disabled={confirmState.busy} onClick={closeConfirm} autoFocus>Cancel</button>
           <button type="button" className="communities-danger-btn" disabled={confirmState.busy} onClick={runConfirm}>
-            {confirmState.busy ? 'Working…' : confirmState.kind === 'delete' ? 'Delete community' : 'Unlink group'}
+            {confirmState.busy ? 'Working…' : confirmCopy.action}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+
+  const reportDialog = report && openData && (
+    <div className="communities-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget && !report.busy) closeReport() }}>
+      <div ref={reportRef} className="communities-dialog communities-dialog-small" role="dialog" aria-modal="true" aria-labelledby="community-report-title" tabIndex={-1}>
+        <DialogHeader
+          titleId="community-report-title"
+          title={`Report ${report.targetName}`}
+          closeLabel="Close report"
+          closeDisabled={report.busy}
+          onClose={closeReport}
+        />
+        <p className="communities-dialog-copy">
+          Reports go to the Kronizen team for review. The community will not be told who reported.
+        </p>
+        <label className="communities-field">
+          <span>Reason</span>
+          <select
+            value={report.reason}
+            onChange={(e) => setReport({ ...report, reason: e.target.value, error: null })}
+            aria-label="Report reason"
+          >
+            {REPORT_REASONS.map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
+        </label>
+        <label className="communities-field">
+          <span>Details <em>optional</em></span>
+          <textarea
+            value={report.details}
+            maxLength={1000}
+            rows={3}
+            onChange={(e) => setReport({ ...report, details: e.target.value, error: null })}
+            placeholder="What happened?"
+            aria-label="Report details"
+          />
+        </label>
+        {report.error && <p className="communities-inline-error" role="alert">{report.error}</p>}
+        <div className="communities-dialog-actions">
+          <button type="button" className="communities-secondary-btn" disabled={report.busy} onClick={closeReport}>Cancel</button>
+          <button type="button" className="communities-danger-btn" disabled={report.busy} onClick={submitReport}>
+            {report.busy ? 'Sending…' : 'Submit report'}
           </button>
         </div>
       </div>
@@ -716,11 +1362,13 @@ export function CommunitiesPanel({
   if (openData) {
     const c = openData
     const role = communityRole(c, user?.id)
-    const isOwner = role === 'owner'
-    /* Access = owner / joined / linked. Legacy rows without a role that
-       arrived via your own list keep access; a public Discover preview
-       (role null, not in your list) is metadata-only until you join. */
-    const hasAccess = isOwner || c.role != null || lists.some((x) => x.id === c.id)
+    const isOwner = role === 'owner' || c.role === 'owner'
+    const isAdmin = c.role === 'admin'
+    const manage = canManage(c, user?.id)
+    /* Access = owner / admin / joined / linked. Pending requests and
+       public previews are metadata-only until access is granted. */
+    const hasAccess = hasAccessRole(c, user?.id) ||
+      (c.role == null && lists.some((x) => x.id === c.id))
     const myRoleLabel = roleLabel(c, user?.id) || (hasAccess ? 'Member' : null)
     const groupTotal = c.group_count ?? c.groups.length
     const st = communityStats(c, convById)
@@ -765,7 +1413,7 @@ export function CommunitiesPanel({
             </span>
             <ChevronRight className="w-4 h-4 communities-chevron" aria-hidden="true" />
           </button>
-          {isOwner && (
+          {manage && (
             <button
               type="button"
               className="communities-icon-btn communities-unlink-btn"
@@ -779,22 +1427,91 @@ export function CommunitiesPanel({
       )
     }
 
-    const memberRow = (m: any) => (
-      <li key={m.user_id} className="communities-member-row">
-        <span className="communities-member-avatar-wrap">
-          {avatar(m.display_name || m.username || '?', m.avatar_url, 'sm')}
-          {m.is_online && <span className="communities-online-dot" aria-label="Online" />}
-        </span>
-        <span className="communities-row-text">
-          <span className="communities-member-name">{m.display_name || m.username || 'Member'}</span>
-          {m.username && m.display_name !== m.username && <span className="communities-row-meta">@{m.username}</span>}
-        </span>
-        {m.user_id === c.owner_id && <span className="communities-pill">Owner</span>}
-        {m.user_id === user?.id && <span className="communities-pill communities-pill-quiet">You</span>}
-        {m.is_online && <span className="communities-online-label">Online</span>}
-      </li>
-    )
+    const rosterData = roster[c.id]
+    const rosterMembers = rosterData?.members || null
+    const displayMembers = (rosterMembers || members).filter((m: any) => {
+      const q = memberQuery.trim().toLowerCase()
+      if (!q || rosterMembers) return true
+      return (m.display_name || '').toLowerCase().includes(q) ||
+        (m.username || '').toLowerCase().includes(q)
+    })
+    const displayOnline = displayMembers.filter((m: any) => m.is_online)
+    const memberRoleOf = (m: any): string =>
+      m.role || (m.user_id === c.owner_id ? 'owner' : 'linked')
 
+    const memberRow = (m: any) => {
+      const mRole = memberRoleOf(m)
+      const name = m.display_name || m.username || 'Member'
+      const busy = memberBusyId === m.user_id
+      return (
+        <li key={m.user_id} className="communities-member-row communities-member-row-actions">
+          <span className="communities-member-avatar-wrap">
+            {avatar(name, m.avatar_url, 'sm')}
+            {m.is_online && <span className="communities-online-dot" aria-label="Online" />}
+          </span>
+          <span className="communities-row-text">
+            <span className="communities-member-name">{name}</span>
+            {m.username && m.display_name !== m.username && <span className="communities-row-meta">@{m.username}</span>}
+            <span className="communities-member-actions">
+              {isOwner && mRole === 'member' && (
+                <button type="button" disabled={busy}
+                  onClick={() => memberAction(c, m.user_id,
+                    () => (communityApi as any).setMemberRole(c.id, m.user_id, 'admin'),
+                    `${name} is now an admin.`)}>
+                  <Shield className="w-3.5 h-3.5" /> Make admin
+                </button>
+              )}
+              {isOwner && mRole === 'admin' && (
+                <button type="button" disabled={busy}
+                  onClick={() => memberAction(c, m.user_id,
+                    () => (communityApi as any).setMemberRole(c.id, m.user_id, 'member'),
+                    `${name} is now a member.`)}>
+                  Remove admin
+                </button>
+              )}
+              {isOwner && (mRole === 'member' || mRole === 'admin') && (
+                <button type="button" disabled={busy}
+                  onClick={(e) => openConfirm({ kind: 'transfer', userId: m.user_id, userName: name, error: null, busy: false }, e.currentTarget)}>
+                  Transfer ownership
+                </button>
+              )}
+              {manage && mRole !== 'owner' && m.user_id !== user?.id &&
+                (isOwner || mRole === 'member') && (mRole === 'member' || mRole === 'admin') && (
+                <button type="button" disabled={busy}
+                  onClick={(e) => openConfirm({ kind: 'removeMember', userId: m.user_id, userName: name, error: null, busy: false }, e.currentTarget)}>
+                  Remove
+                </button>
+              )}
+              {m.user_id !== user?.id && (
+                <button type="button"
+                  onClick={(e) => openReport({ targetUserId: m.user_id, targetName: name, reason: 'spam', details: '', error: null, busy: false }, e.currentTarget)}>
+                  <Flag className="w-3.5 h-3.5" /> Report
+                </button>
+              )}
+              {m.user_id !== user?.id && typeof (blockApi as any)?.block === 'function' && (
+                <button type="button" disabled={busy}
+                  onClick={async () => {
+                    try {
+                      const r = await (blockApi as any).block(m.user_id)
+                      if (r && r.success === false) throw new Error(r.message || 'Failed')
+                      setNotice({ kind: 'status', text: `Blocked ${name}. They can no longer message you directly.` })
+                    } catch (e: any) {
+                      setNotice({ kind: 'alert', text: errorText(e, 'Could not block this person.') })
+                    }
+                  }}>
+                  Block
+                </button>
+              )}
+            </span>
+          </span>
+          {mRole === 'owner' && <span className="communities-pill">Owner</span>}
+          {mRole === 'admin' && <span className="communities-pill"><Shield className="w-3 h-3" /> Admin</span>}
+          {mRole === 'linked' && <span className="communities-pill communities-pill-quiet">Via group</span>}
+          {m.user_id === user?.id && <span className="communities-pill communities-pill-quiet">You</span>}
+          {m.is_online && <span className="communities-online-label">Online</span>}
+        </li>
+      )
+    }
     return (
       <section className="communities-panel" aria-label={`Community ${c.name}`}>
         <PanelHeader
@@ -802,7 +1519,6 @@ export function CommunitiesPanel({
           description="Community"
           leading={<BackButton label="Back to communities" onClick={closeDetail} />}
           actions={<>
-          {isOwner && (
             <div className="communities-menu-wrap">
               <button
                 ref={menuBtnRef}
@@ -819,37 +1535,94 @@ export function CommunitiesPanel({
                 <>
                   <div className="communities-menu-scrim" onClick={() => { setMenuOpen(false); menuBtnRef.current?.focus({ preventScroll: true, focusVisible: true } as FocusOptions) }} />
                   <div className="communities-menu kryzen-menu-popover" role="menu" aria-label="Community options" onKeyDown={handleMenuKeyDown}>
-                    <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); openForm({ mode: 'edit', id: c.id, name: c.name, desc: c.description || '', isPublic: c.is_public, initialIsPublic: c.is_public, error: null, busy: false }, menuBtnRef.current) }}>
-                      <Pencil className="w-4 h-4" /> Edit community
-                    </button>
-                    <button type="button" role="menuitem" className="communities-menu-danger" onClick={() => { setMenuOpen(false); openConfirm({ kind: 'delete', error: null, busy: false }, menuBtnRef.current) }}>
-                      <Trash2 className="w-4 h-4" /> Delete community
-                    </button>
+                    {manage && (
+                      <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); openForm(blankForm('edit', c), menuBtnRef.current) }}>
+                        <Pencil className="w-4 h-4" /> Edit community
+                      </button>
+                    )}
+                    {hasAccess && (
+                      <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); toggleMute(c) }}>
+                        {c.muted ? <Bell className="w-4 h-4" /> : <BellOff className="w-4 h-4" />}
+                        {c.muted ? 'Unmute notifications' : 'Mute notifications'}
+                      </button>
+                    )}
+                    {!isOwner && (
+                      <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); openReport({ targetName: `“${c.name}”`, reason: 'spam', details: '', error: null, busy: false }, menuBtnRef.current) }}>
+                        <Flag className="w-4 h-4" /> Report community
+                      </button>
+                    )}
+                    {(c.role === 'member' || c.role === 'admin' || c.role === 'pending') && (
+                      <button type="button" role="menuitem" className="communities-menu-danger" onClick={() => { setMenuOpen(false); openConfirm({ kind: 'leave', error: null, busy: false }, menuBtnRef.current) }}>
+                        <X className="w-4 h-4" /> {c.role === 'pending' ? 'Cancel join request' : 'Leave community'}
+                      </button>
+                    )}
+                    {isOwner && (
+                      <button type="button" role="menuitem" className="communities-menu-danger" onClick={() => { setMenuOpen(false); openConfirm({ kind: 'delete', error: null, busy: false }, menuBtnRef.current) }}>
+                        <Trash2 className="w-4 h-4" /> Delete community
+                      </button>
+                    )}
                   </div>
                 </>
               )}
             </div>
-          )}
           </>}
         />
 
         <div className="communities-scroll">
+          {(c.cover_url || true) && (
+            <div
+              className="communities-cover"
+              aria-hidden="true"
+              style={{
+                background: c.cover_url
+                  ? undefined
+                  : `linear-gradient(120deg, ${COMMUNITY_THEME_GRADIENTS[communityTheme(c)][0]}, ${COMMUNITY_THEME_GRADIENTS[communityTheme(c)][1]})`,
+              }}
+            >
+              {c.cover_url && <img src={c.cover_url} alt="" loading="lazy" />}
+            </div>
+          )}
           <div className="communities-hero communities-hero-compact">
-            {avatar(c.name, null, 'md', `community-avatar-${c.id}`)}
+            {communityAvatar(c, 'md', `community-avatar-${c.id}`)}
             <div className="communities-hero-text">
               <h1>{c.name}</h1>
               <p>{c.description || 'No description yet.'}</p>
               <div className="communities-hero-meta">
                 {myRoleLabel && <span className="communities-pill">{myRoleLabel}</span>}
                 <span className="communities-pill communities-pill-quiet">{c.is_public ? 'Public' : 'Private'}</span>
+                {c.is_public && c.join_mode === 'approval' && (
+                  <span className="communities-pill communities-pill-quiet">Approval to join</span>
+                )}
+                {c.muted && <span className="communities-pill communities-pill-quiet">Muted</span>}
+                {tagPills(c)}
                 <span>{plural(groupTotal, 'group')} · {membersLabel(c, peopleLabel(st))}</span>
                 {st.knownOnline > 0 && <span>{plural(st.knownOnline, 'member')} online</span>}
               </div>
-              {!hasAccess && c.is_public && (
+              {c.role === 'pending' && (
                 <div className="communities-callout">
-                  <p>Join to read announcements and see this community’s groups.</p>
+                  <p>Your join request is waiting for the owner or an admin to approve.</p>
+                  <button
+                    type="button"
+                    disabled={membershipBusyId === c.id}
+                    onClick={(e) => openConfirm({ kind: 'leave', error: null, busy: false }, e.currentTarget)}
+                  >
+                    Cancel request
+                  </button>
+                </div>
+              )}
+              {!hasAccess && c.role !== 'pending' && c.is_public && (
+                <div className="communities-callout">
+                  <p>
+                    {c.join_mode === 'approval'
+                      ? 'Request to join — announcements and groups open after approval.'
+                      : 'Join to read announcements and see this community’s groups.'}
+                  </p>
                   <button type="button" disabled={membershipBusyId === c.id} onClick={() => joinCommunity(c)}>
-                    {membershipBusyId === c.id ? 'Joining…' : 'Join community'}
+                    {membershipBusyId === c.id
+                      ? 'Working…'
+                      : c.join_mode === 'approval'
+                        ? 'Request to join'
+                        : 'Join community'}
                   </button>
                 </div>
               )}
@@ -868,7 +1641,10 @@ export function CommunitiesPanel({
                 aria-controls={`community-panel-${t.id}`}
                 tabIndex={detailTab === t.id ? 0 : -1}
                 className={detailTab === t.id ? 'communities-tab communities-tab-active' : 'communities-tab'}
-                onClick={() => setDetailTab(t.id)}
+                onClick={() => {
+                  setDetailTab(t.id)
+                  if (t.id === 'members' && hasAccess) loadRoster(c.id, memberQuery)
+                }}
                 onKeyDown={(e) => {
                   if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
                   e.preventDefault()
@@ -895,7 +1671,9 @@ export function CommunitiesPanel({
                 <div className="communities-thread" aria-label="Announcement thread" aria-live="polite" aria-busy={!!threadLoading[c.id]}>
                   {!hasAccess ? (
                     <p className="communities-quiet">
-                      Announcements open after you join this community.
+                      {c.role === 'pending'
+                        ? 'Announcements open after your join request is approved.'
+                        : 'Announcements open after you join this community.'}
                     </p>
                   ) : threadLoading[c.id] ? (
                     <div className="communities-thread-skeleton" role="status" aria-label="Loading announcements">
@@ -908,42 +1686,138 @@ export function CommunitiesPanel({
                     </div>
                   ) : (threads[c.id] || []).length === 0 ? (
                     <p className="communities-quiet">
-                      No announcements yet. {isOwner ? 'Your announcements appear here and in every linked group.' : 'Owner announcements will appear here.'}
+                      No announcements yet. {manage ? 'Your announcements appear here, in linked groups, and notify joined members.' : 'Owner and admin announcements will appear here.'}
                     </p>
                   ) : (
-                    (threads[c.id] || []).map((a: any) => {
+                    [...(threads[c.id] || [])]
+                      .sort((a: any, b: any) => Number(b.is_pinned || false) - Number(a.is_pinned || false))
+                      .map((a: any) => {
                       const mine = user && a.sender_id === user.id
-                      const meta = [(a.groups?.length ?? 0) > 1 ? plural(a.groups.length, 'group') : '', fmtDay(a.created_at)].filter(Boolean).join(' · ')
+                      const meta = [
+                        a.is_pinned ? 'Pinned' : '',
+                        (a.groups?.length ?? 0) > 1 ? plural(a.groups.length, 'group') : '',
+                        a.is_edited ? 'Edited' : '',
+                        fmtDay(a.created_at),
+                      ].filter(Boolean).join(' · ')
+                      const isAnn = a.kind === 'announcement' && a.announcement_id != null
+                      const editing = isAnn && editingAnn?.id === a.announcement_id
+                      const editText = editing ? editingAnn!.text : ''
                       return (
                         <div key={a.id} className={`communities-bubble-row ${mine ? 'communities-bubble-mine' : ''}`}>
                           <div className="communities-bubble">
                             {!mine && (a.sender_display_name || a.sender_username) && (
                               <p className="communities-bubble-sender">{a.sender_display_name || a.sender_username}</p>
                             )}
-                            <p>{a.text}</p>
+                            {a.is_pinned && (
+                              <p className="communities-pinned-label"><Pin className="w-3.5 h-3.5" /> Pinned announcement</p>
+                            )}
+                            {editing ? (
+                              <div className="communities-ann-edit">
+                                <textarea
+                                  value={editText}
+                                  maxLength={2000}
+                                  rows={3}
+                                  aria-label="Edit announcement"
+                                  onChange={(e) => setEditingAnn({ id: a.announcement_id, text: e.target.value })}
+                                />
+                                <div className="communities-ann-actions">
+                                  <button type="button" disabled={annBusyId === a.announcement_id || !editText.trim()}
+                                    onClick={() => announcementAction(c, a.announcement_id,
+                                      () => (communityApi as any).editAnnouncement(c.id, a.announcement_id, editText.trim()),
+                                      'Announcement updated.').then(() => setEditingAnn(null))}>
+                                    Save
+                                  </button>
+                                  <button type="button" onClick={() => setEditingAnn(null)}>Cancel</button>
+                                </div>
+                              </div>
+                            ) : (
+                              <p>{a.text}</p>
+                            )}
+                            {a.media_url && a.media_type === 'image' && (
+                              <img className="communities-ann-media" src={a.media_url} alt="" loading="lazy" />
+                            )}
+                            {a.media_url && a.media_type !== 'image' && (
+                              <a className="communities-ann-media-link" href={a.media_url} target="_blank" rel="noreferrer">
+                                Open attachment
+                              </a>
+                            )}
                             {meta && <time>{meta}</time>}
+                            {isAnn && (
+                              <div className="communities-ann-actions">
+                                {ANNOUNCE_REACTIONS.map((emoji) => {
+                                  const r = (a.reactions || []).find((x: any) => x.emoji === emoji)
+                                  return (
+                                    <button
+                                      key={emoji}
+                                      type="button"
+                                      aria-pressed={!!r?.mine}
+                                      aria-label={`React ${emoji}${r?.count ? `, ${r.count}` : ''}`}
+                                      className={r?.mine ? 'communities-react communities-react-mine' : 'communities-react'}
+                                      disabled={annBusyId === a.announcement_id}
+                                      onClick={() => announcementAction(c, a.announcement_id,
+                                        () => (communityApi as any).reactAnnouncement(c.id, a.announcement_id, emoji))}
+                                    >
+                                      {emoji}{r?.count ? ` ${r.count}` : ''}
+                                    </button>
+                                  )
+                                })}
+                                {manage && (
+                                  <button type="button" disabled={annBusyId === a.announcement_id}
+                                    onClick={() => announcementAction(c, a.announcement_id,
+                                      () => (communityApi as any).pinAnnouncement(c.id, a.announcement_id, !a.is_pinned),
+                                      a.is_pinned ? 'Announcement unpinned.' : 'Announcement pinned.')}>
+                                    <Pin className="w-3.5 h-3.5" /> {a.is_pinned ? 'Unpin' : 'Pin'}
+                                  </button>
+                                )}
+                                {mine && !editing && (
+                                  <button type="button" onClick={() => setEditingAnn({ id: a.announcement_id, text: a.text })}>
+                                    <Pencil className="w-3.5 h-3.5" /> Edit
+                                  </button>
+                                )}
+                                {(mine || manage) && (
+                                  <button type="button"
+                                    onClick={(e) => openConfirm({ kind: 'deleteAnnouncement', announcementId: a.announcement_id, error: null, busy: false }, e.currentTarget)}>
+                                    <Trash2 className="w-3.5 h-3.5" /> Delete
+                                  </button>
+                                )}
+                              </div>
+                            )}
                           </div>
                         </div>
                       )
                     })
                   )}
                 </div>
-                {isOwner ? (
-                  st.groups === 0 ? (
-                    <div className="communities-callout">
-                      <p>Add a group first — announcements are sent into linked groups.</p>
-                      <button type="button" onClick={() => setDetailTab('groups')}>Add a group</button>
-                    </div>
-                  ) : (
+                {manage ? (
                     <>
+                      {announceMedia[c.id] && (
+                        <div className="communities-ann-media-preview">
+                          <img src={announceMedia[c.id]} alt="" />
+                          <button type="button" aria-label="Remove announcement image"
+                            onClick={() => setAnnounceMedia((m) => ({ ...m, [c.id]: '' }))}>
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                      )}
                       <div className="communities-composer">
+                        <label className="communities-attach-btn" aria-label="Attach image to announcement">
+                          <ImagePlus className="w-5 h-5" />
+                          <input
+                            type="file" accept="image/*" className="sr-only" aria-label="Attach image to announcement"
+                            onChange={(e) => {
+                              const f = e.target.files?.[0]
+                              if (f) uploadImage(f, (url) => setAnnounceMedia((m) => ({ ...m, [c.id]: url })), 'announce')
+                              e.target.value = ''
+                            }}
+                          />
+                        </label>
                         <textarea
                           ref={(el) => { announceRefs.current[c.id] = el }}
                           value={drafts[c.id] || ''}
                           rows={1}
                           maxLength={2000}
                           aria-label="Write an announcement"
-                          placeholder={`Announce to ${plural(st.groups, 'group')}…`}
+                          placeholder="Write an announcement…"
                           onChange={(e) => {
                             setDrafts((d) => ({ ...d, [c.id]: e.target.value }))
                             setAnnounceError(null)
@@ -969,14 +1843,17 @@ export function CommunitiesPanel({
                         </button>
                       </div>
                       <p className="communities-composer-hint">
-                        Sends to {plural(st.groups, 'linked group')} · {(drafts[c.id] || '').trim().length}/2000
+                        {st.groups > 0
+                          ? `Sends to ${plural(st.groups, 'linked group')} and joined members`
+                          : 'Notifies joined members. Link a group in Groups to reach more people.'}
+                        {' · '}{(drafts[c.id] || '').trim().length}/2000
+                        {uploading === 'announce' ? ' · Uploading image…' : ''}
                       </p>
                       {announceError && <p className="communities-inline-error" role="alert">{announceError}</p>}
                     </>
-                  )
                 ) : hasAccess ? (
                   <p className="communities-readonly">
-                    <Megaphone className="w-4 h-4" /> Only the community owner can send announcements here.
+                    <Megaphone className="w-4 h-4" /> Only the community owner and admins can send announcements here.
                   </p>
                 ) : null}
               </section>
@@ -1028,21 +1905,23 @@ export function CommunitiesPanel({
                 <div className="communities-empty">
                   <Users className="w-7 h-7" />
                   <h2>{plural(groupTotal, 'linked group')}</h2>
-                  <p>Join this community to see its groups.</p>
-                  <button type="button" className="communities-primary-btn" disabled={membershipBusyId === c.id} onClick={() => joinCommunity(c)}>
-                    {membershipBusyId === c.id ? 'Joining…' : 'Join community'}
-                  </button>
+                  <p>{c.role === 'pending' ? 'Groups open after your join request is approved.' : 'Join this community to see its groups.'}</p>
+                  {c.role !== 'pending' && (
+                    <button type="button" className="communities-primary-btn" disabled={membershipBusyId === c.id} onClick={() => joinCommunity(c)}>
+                      {membershipBusyId === c.id ? 'Working…' : c.join_mode === 'approval' ? 'Request to join' : 'Join community'}
+                    </button>
+                  )}
                 </div>
               ) : c.groups.length === 0 ? (
                 <div className="communities-empty">
                   <Users className="w-7 h-7" />
                   <h2>No groups linked yet</h2>
-                  <p>{isOwner ? 'Link one of your groups so announcements reach its members.' : 'The owner has not linked any groups yet.'}</p>
+                  <p>{manage ? 'Link one of your groups so announcements reach its members.' : 'No groups have been linked yet.'}</p>
                 </div>
               ) : (
                 <ul className="communities-group-list">{c.groups.map(groupRow)}</ul>
               )}
-              {isOwner && (
+              {manage && (
                 <button
                   type="button"
                   className="communities-add-group-btn"
@@ -1051,56 +1930,121 @@ export function CommunitiesPanel({
                   <UserPlus className="w-5 h-5" /> Add one of your groups
                 </button>
               )}
-              {!isOwner && hasAccess && (
-                <p className="communities-quiet">Only the owner can link or unlink groups.</p>
+              {!manage && hasAccess && (
+                <p className="communities-quiet">Only the owner and admins can link or unlink groups.</p>
               )}
             </div>
           )}
 
           {detailTab === 'members' && (
             <div role="tabpanel" id="community-panel-members" aria-labelledby="community-tab-members" className="communities-detail-body">
-              <p className="communities-quiet">
-                {hasAccess
-                  ? <>People found in this community’s linked groups.
-                    {!st.rosterComplete && ' This list may be incomplete until those groups load in your chat list.'}</>
-                  : 'Join this community to see who is in it.'}
-                {c.member_count != null && <> Member count ({c.member_count}) counts the owner, joined members and linked-group members once each.</>}
-              </p>
               {!hasAccess ? (
                 <div className="communities-empty">
                   <Users className="w-7 h-7" />
                   <h2>{membersLabel(c, 'Members')}</h2>
-                  <p>Join to see the member list.</p>
-                </div>
-              ) : members.length === 0 ? (
-                <div className="communities-empty">
-                  <Users className="w-7 h-7" />
-                  <h2>No member info yet</h2>
-                  <p>Open a linked group to sync its roster, then come back.</p>
+                  <p>{c.role === 'pending' ? 'The member list opens after your join request is approved.' : 'Join to see the member list.'}</p>
                 </div>
               ) : (
                 <>
-                  {onlineMembers.length > 0 && (
-                    <section aria-labelledby="community-online-title">
-                      <div className="communities-section-head">
-                        <h2 id="community-online-title">Online now</h2>
-                        <span>{onlineMembers.length}</span>
-                      </div>
-                      <ul className="communities-list-card">{onlineMembers.slice(0, 10).map(memberRow)}</ul>
-                    </section>
-                  )}
-                  <section aria-labelledby="community-members-title">
-                    <div className="communities-section-head">
-                      <h2 id="community-members-title">All members</h2>
-                      <span>{members.length}</span>
-                    </div>
-                    <ul className="communities-list-card">{visibleMembers.map(memberRow)}</ul>
-                    {members.length > 50 && (
-                      <button type="button" className="communities-show-all" onClick={() => setShowAllMembers((v) => !v)}>
-                        {showAllMembers ? 'Show fewer members' : `Show all ${members.length} members`}
+                  <div className="communities-search">
+                    <Search className="w-5 h-5" aria-hidden="true" />
+                    <input
+                      value={memberQuery}
+                      onChange={(e) => {
+                        setMemberQuery(e.target.value)
+                        loadRoster(c.id, e.target.value.trim())
+                      }}
+                      placeholder="Search members"
+                      aria-label="Search members"
+                    />
+                    {memberQuery && (
+                      <button type="button" aria-label="Clear member search"
+                        onClick={() => { setMemberQuery(''); loadRoster(c.id, '') }}>
+                        <X className="w-4 h-4" />
                       </button>
                     )}
-                  </section>
+                  </div>
+                  <p className="communities-quiet">
+                    Everyone in this community — owner, joined members and linked-group
+                    members, each counted once. Online follows each person’s privacy setting.
+                  </p>
+                  {manage && (rosterData?.pending?.length ?? 0) > 0 && (
+                    <section aria-labelledby="community-pending-title">
+                      <div className="communities-section-head">
+                        <h2 id="community-pending-title">Join requests</h2>
+                        <span>{rosterData!.pending.length}</span>
+                      </div>
+                      <ul className="communities-list-card">
+                        {rosterData!.pending.map((m: any) => (
+                          <li key={m.user_id} className="communities-member-row communities-member-row-actions">
+                            {avatar(m.display_name || m.username || '?', m.avatar_url, 'sm')}
+                            <span className="communities-row-text">
+                              <span className="communities-member-name">{m.display_name || m.username}</span>
+                              {m.username && <span className="communities-row-meta">@{m.username}</span>}
+                            </span>
+                            <span className="communities-pending-actions">
+                              <button type="button" className="communities-primary-btn communities-btn-small"
+                                disabled={memberBusyId === m.user_id}
+                                onClick={() => memberAction(c, m.user_id,
+                                  () => (communityApi as any).approveMember(c.id, m.user_id),
+                                  `${m.display_name || m.username} approved.`)}>
+                                <Check className="w-4 h-4" /> Approve
+                              </button>
+                              <button type="button" className="communities-secondary-btn communities-btn-small"
+                                disabled={memberBusyId === m.user_id}
+                                onClick={() => memberAction(c, m.user_id,
+                                  () => (communityApi as any).rejectMember(c.id, m.user_id),
+                                  'Join request rejected.')}>
+                                Reject
+                              </button>
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  )}
+                  {rosterLoading && !rosterData ? (
+                    <div className="communities-thread-skeleton" role="status" aria-label="Loading members">
+                      <span /><span /><span />
+                    </div>
+                  ) : rosterError && !rosterData ? (
+                    <div className="communities-inline-state" role="alert">
+                      <p>Couldn’t load the member list.</p>
+                      <button type="button" onClick={() => loadRoster(c.id, memberQuery)}>Try again</button>
+                    </div>
+                  ) : displayMembers.length === 0 ? (
+                    <div className="communities-empty">
+                      <Users className="w-7 h-7" />
+                      <h2>{memberQuery.trim() ? `No member matches “${memberQuery.trim()}”` : 'No members yet'}</h2>
+                      <p>{memberQuery.trim() ? 'Try a different search.' : 'Invite people from About, or link a group.'}</p>
+                    </div>
+                  ) : (
+                    <>
+                      {displayOnline.length > 0 && !memberQuery.trim() && (
+                        <section aria-labelledby="community-online-title">
+                          <div className="communities-section-head">
+                            <h2 id="community-online-title">Online now</h2>
+                            <span>{displayOnline.length}</span>
+                          </div>
+                          <ul className="communities-list-card">{displayOnline.slice(0, 10).map(memberRow)}</ul>
+                        </section>
+                      )}
+                      <section aria-labelledby="community-members-title">
+                        <div className="communities-section-head">
+                          <h2 id="community-members-title">All members</h2>
+                          <span>{rosterData ? rosterData.total : displayMembers.length}</span>
+                        </div>
+                        <ul className="communities-list-card">
+                          {(showAllMembers ? displayMembers : displayMembers.slice(0, 50)).map(memberRow)}
+                        </ul>
+                        {displayMembers.length > 50 && (
+                          <button type="button" className="communities-show-all" onClick={() => setShowAllMembers((v) => !v)}>
+                            {showAllMembers ? 'Show fewer members' : `Show all ${displayMembers.length} members`}
+                          </button>
+                        )}
+                      </section>
+                    </>
+                  )}
                 </>
               )}
             </div>
@@ -1111,9 +2055,21 @@ export function CommunitiesPanel({
               <div className="communities-about-card">
                 <h2>About</h2>
                 <p>{c.description || 'No description yet.'}</p>
+                {(c.category || c.tags.length > 0) && (
+                  <div className="communities-hero-meta">{tagPills(c)}</div>
+                )}
+                {c.rules && (
+                  <section aria-labelledby="community-rules-title" className="communities-rules">
+                    <h3 id="community-rules-title">Community rules</h3>
+                    <p>{c.rules}</p>
+                  </section>
+                )}
                 <dl>
                   <div><dt>Your role</dt><dd>{myRoleLabel || 'Not joined'}</dd></div>
-                  <div><dt>Visibility</dt><dd>{c.is_public ? 'Public — anyone signed in can find it in Discover and join' : 'Private — only the owner and linked-group members can see it'}</dd></div>
+                  <div><dt>Visibility</dt><dd>{c.is_public ? 'Public — anyone signed in can find it in Discover' : 'Private — invite-only, never in Discover'}</dd></div>
+                  {c.is_public && (
+                    <div><dt>Joining</dt><dd>{c.join_mode === 'approval' ? 'Approval needed — owner or admin approves requests' : 'Anyone signed in can join'}</dd></div>
+                  )}
                   <div><dt>Groups</dt><dd>{groupTotal}</dd></div>
                   <div><dt>Members</dt><dd>{membersLabel(c, peopleLabel(st))}</dd></div>
                   {c.created_at && fmtDay(c.created_at) && (
@@ -1121,36 +2077,140 @@ export function CommunitiesPanel({
                   )}
                 </dl>
                 <p className="communities-quiet">
-                  {c.member_count != null
-                    ? 'The member count counts the owner, joined members and linked-group members once each — nobody is double-counted.'
-                    : 'People see this community when they own it, join it, or belong to a linked group.'}
-                  {isOwner && ' As the owner you cannot leave; delete the community instead.'}
+                  The member count counts the owner, joined members and linked-group
+                  members once each — nobody is double-counted.
+                  {isOwner && ' As the owner you cannot leave; transfer ownership in Members or delete the community.'}
                   {c.role === 'linked' && ' You see this through a linked group, so there is no join to undo — leaving that group ends this access.'}
                 </p>
-                {!hasAccess && c.is_public && (
-                  <div className="communities-about-actions">
-                    <button type="button" className="communities-primary-btn" disabled={membershipBusyId === c.id} onClick={() => joinCommunity(c)}>
-                      {membershipBusyId === c.id ? 'Joining…' : 'Join community'}
-                    </button>
-                  </div>
-                )}
-                {c.role === 'member' && (
-                  <div className="communities-about-actions">
-                    <button type="button" className="communities-danger-outline-btn" disabled={membershipBusyId === c.id} onClick={() => leaveCommunity(c)}>
-                      {membershipBusyId === c.id ? 'Leaving…' : 'Leave community'}
-                    </button>
-                  </div>
-                )}
+
                 {isOwner && (
-                  <div className="communities-about-actions">
-                    <button type="button" className="communities-secondary-btn" onClick={(e) => openForm({ mode: 'edit', id: c.id, name: c.name, desc: c.description || '', isPublic: c.is_public, initialIsPublic: c.is_public, error: null, busy: false }, e.currentTarget)}>
+                  <section aria-labelledby="community-invite-title" className="communities-invite">
+                    <h3 id="community-invite-title"><Link2 className="w-4 h-4" /> Invite link</h3>
+                    {inviteLink ? (
+                      <>
+                        <div className="communities-invite-main">
+                          {inviteQr && (
+                            <span className="communities-invite-qr">
+                              <svg viewBox={`0 0 ${inviteQr.size} ${inviteQr.size}`} role="img"
+                                aria-label={`QR code for the ${c.name} invite link`}>
+                                <rect width={inviteQr.size} height={inviteQr.size} fill="#ffffff" />
+                                <path d={inviteQr.path} fill="#000000" />
+                              </svg>
+                            </span>
+                          )}
+                          <div className="communities-invite-text">
+                            <p className="communities-invite-url">{inviteLink}</p>
+                            <p className="communities-quiet">
+                              Anyone with this link can join{c.is_public ? '' : ', even though the community is private'}.
+                              {c.invite_expires_at ? ` Expires ${fmtDay(c.invite_expires_at)}.` : ' No expiry.'}
+                              {c.invite_max_uses != null
+                                ? ` Used ${c.invite_uses ?? 0} of ${c.invite_max_uses} times.`
+                                : ' Unlimited uses.'}
+                              {' '}The QR code is made on this device.
+                            </p>
+                            <div className="communities-about-actions">
+                              <button type="button" className="communities-secondary-btn"
+                                onClick={async () => {
+                                  try {
+                                    await navigator.clipboard.writeText(inviteLink)
+                                    setNotice({ kind: 'status', text: 'Invite link copied.' })
+                                  } catch {
+                                    setNotice({ kind: 'alert', text: 'Copy failed — long-press the link to copy it.' })
+                                  }
+                                }}>
+                                <Copy className="w-4 h-4" /> Copy link
+                              </button>
+                              <button type="button" className="communities-secondary-btn"
+                                onClick={async () => {
+                                  if (navigator.share) {
+                                    try {
+                                      await navigator.share({ title: `Join ${c.name} on Kronizen`, url: inviteLink })
+                                    } catch {}
+                                  } else {
+                                    try {
+                                      await navigator.clipboard.writeText(inviteLink)
+                                      setNotice({ kind: 'status', text: 'Invite link copied.' })
+                                    } catch {}
+                                  }
+                                }}>
+                                <Share2 className="w-4 h-4" /> Share
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </>
+                    ) : (
+                      <p className="communities-quiet">
+                        No invite link yet. Create one to invite people{c.is_public ? '' : ' into this private community'}.
+                      </p>
+                    )}
+                    <div className="communities-invite-options">
+                      <label className="communities-field">
+                        <span>Expires in days <em>optional</em></span>
+                        <input type="number" min={1} max={365} inputMode="numeric"
+                          value={inviteExpiry} onChange={(e) => setInviteExpiry(e.target.value)}
+                          placeholder="Never" aria-label="Invite expiry in days" />
+                      </label>
+                      <label className="communities-field">
+                        <span>Max uses <em>optional</em></span>
+                        <input type="number" min={1} max={10000} inputMode="numeric"
+                          value={inviteMaxUses} onChange={(e) => setInviteMaxUses(e.target.value)}
+                          placeholder="Unlimited" aria-label="Invite maximum uses" />
+                      </label>
+                    </div>
+                    <div className="communities-about-actions">
+                      <button type="button" className="communities-primary-btn" disabled={inviteBusy}
+                        onClick={() => manageInvite(c, 'create')}>
+                        {inviteBusy ? 'Working…' : inviteLink ? 'Regenerate link' : 'Create invite link'}
+                      </button>
+                      {inviteLink && (
+                        <button type="button" className="communities-danger-outline-btn" disabled={inviteBusy}
+                          onClick={(e) => openConfirm({ kind: 'revokeInvite', error: null, busy: false }, e.currentTarget)}>
+                          Revoke link
+                        </button>
+                      )}
+                    </div>
+                    {inviteLink && (
+                      <p className="communities-quiet">Regenerating immediately stops the old link and QR code from working.</p>
+                    )}
+                  </section>
+                )}
+
+                <div className="communities-about-actions">
+                  {!hasAccess && c.role !== 'pending' && c.is_public && (
+                    <button type="button" className="communities-primary-btn" disabled={membershipBusyId === c.id} onClick={() => joinCommunity(c)}>
+                      {membershipBusyId === c.id ? 'Working…' : c.join_mode === 'approval' ? 'Request to join' : 'Join community'}
+                    </button>
+                  )}
+                  {hasAccess && (
+                    <button type="button" className="communities-secondary-btn" onClick={() => toggleMute(c)}>
+                      {c.muted ? <Bell className="w-4 h-4" /> : <BellOff className="w-4 h-4" />}
+                      {c.muted ? 'Unmute notifications' : 'Mute notifications'}
+                    </button>
+                  )}
+                  {manage && (
+                    <button type="button" className="communities-secondary-btn" onClick={(e) => openForm(blankForm('edit', c), e.currentTarget)}>
                       <Pencil className="w-4 h-4" /> Edit community
                     </button>
+                  )}
+                  {!isOwner && (
+                    <button type="button" className="communities-secondary-btn"
+                      onClick={(e) => openReport({ targetName: `“${c.name}”`, reason: 'spam', details: '', error: null, busy: false }, e.currentTarget)}>
+                      <Flag className="w-4 h-4" /> Report community
+                    </button>
+                  )}
+                  {(c.role === 'member' || c.role === 'admin' || c.role === 'pending') && (
+                    <button type="button" className="communities-danger-outline-btn" disabled={membershipBusyId === c.id}
+                      onClick={(e) => openConfirm({ kind: 'leave', error: null, busy: false }, e.currentTarget)}>
+                      {c.role === 'pending' ? 'Cancel join request' : 'Leave community'}
+                    </button>
+                  )}
+                  {isOwner && (
                     <button type="button" className="communities-danger-outline-btn" onClick={(e) => openConfirm({ kind: 'delete', error: null, busy: false }, e.currentTarget)}>
                       <Trash2 className="w-4 h-4" /> Delete community
                     </button>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
             </div>
           )}
@@ -1212,6 +2272,7 @@ export function CommunitiesPanel({
         )}
         {formDialog}
         {confirmDialog}
+        {reportDialog}
       </section>
     )
   }
@@ -1234,13 +2295,19 @@ export function CommunitiesPanel({
           aria-label={`Open ${c.name}`}
           onClick={() => openCommunity(c)}
         >
-          {avatar(c.name, null, 'lg', `community-avatar-${c.id}`)}
+          {communityAvatar(c, 'lg', `community-avatar-${c.id}`)}
           <span className="communities-card-text">
             <span className="communities-card-title">
               <span>{c.name}</span>
               <span className="communities-pill">{roleLabel(c, user?.id) || (role === 'owner' ? 'Owner' : 'Member')}</span>
               <span className="communities-pill communities-pill-quiet">{c.is_public ? 'Public' : 'Private'}</span>
+              {c.pending_count > 0 && (
+                <span className="communities-pill">{c.pending_count} request{c.pending_count === 1 ? '' : 's'}</span>
+              )}
             </span>
+            {(c.category || c.tags.length > 0) && (
+              <span className="communities-card-tags">{tagPills(c)}</span>
+            )}
             <span className="communities-card-desc">{c.description || 'No description yet.'}</span>
             <span className="communities-card-meta">
               {st.knownMembers.length > 0 && memberCluster(st.knownMembers)}
@@ -1281,13 +2348,17 @@ export function CommunitiesPanel({
           aria-label={`Open ${c.name}`}
           onClick={() => openCommunity(c)}
         >
-          {avatar(c.name, null, 'lg', `community-avatar-${c.id}`)}
+          {communityAvatar(c, 'lg', `community-avatar-${c.id}`)}
           <span className="communities-card-text">
             <span className="communities-card-title">
               <span>{c.name}</span>
               <span className="communities-pill communities-pill-quiet">Public</span>
+              {c.join_mode === 'approval' && <span className="communities-pill communities-pill-quiet">Approval</span>}
               {label && <span className="communities-pill">{label}</span>}
             </span>
+            {(c.category || c.tags.length > 0) && (
+              <span className="communities-card-tags">{tagPills(c)}</span>
+            )}
             <span className="communities-card-desc">{c.description || 'No description yet.'}</span>
             <span className="communities-card-meta">
               <span>
@@ -1298,18 +2369,25 @@ export function CommunitiesPanel({
           <ChevronRight className="w-5 h-5 communities-chevron" aria-hidden="true" />
         </button>
         <div className="communities-about-actions">
-          {c.role === 'member' ? (
+          {c.role === 'member' || c.role === 'admin' ? (
             <>
-              <span className="communities-pill" role="status">Joined</span>
+              <span className="communities-pill" role="status">{c.role === 'admin' ? 'Admin' : 'Joined'}</span>
               <button type="button" className="communities-secondary-btn" disabled={busy} onClick={() => leaveCommunity(c)}>
                 {busy ? 'Leaving…' : 'Leave'}
+              </button>
+            </>
+          ) : c.role === 'pending' ? (
+            <>
+              <span className="communities-pill" role="status">Request sent</span>
+              <button type="button" className="communities-secondary-btn" disabled={busy} onClick={() => leaveCommunity(c)}>
+                {busy ? 'Working…' : 'Cancel request'}
               </button>
             </>
           ) : c.role === 'owner' || communityRole(c, user?.id) === 'owner' ? (
             <span className="communities-quiet">You own this community.</span>
           ) : (
             <button type="button" className="communities-primary-btn" disabled={busy} onClick={() => joinCommunity(c)}>
-              {busy ? 'Joining…' : `Join ${c.name}`}
+              {busy ? 'Working…' : c.join_mode === 'approval' ? `Request to join ${c.name}` : `Join ${c.name}`}
             </button>
           )}
         </div>
@@ -1320,9 +2398,54 @@ export function CommunitiesPanel({
   const discoverBody = (
     <div className="communities-sections">
       <p className="communities-quiet">
-        Public communities anyone signed in can join, newest first. Private communities never appear here.
-        Announcements open after you join.
+        Public communities anyone signed in can find. Private communities never appear here —
+        they are invite-only. Announcements open after you join.
       </p>
+      <div className="communities-discover-controls">
+        <div className="communities-chip-row" role="group" aria-label="Filter by category">
+          <button type="button" aria-pressed={discoverCategory === ''}
+            className={discoverCategory === '' ? 'communities-chip communities-chip-active' : 'communities-chip'}
+            onClick={() => setDiscoverCategory('')}>
+            All
+          </button>
+          {COMMUNITY_CATEGORIES.map((cat) => (
+            <button key={cat} type="button" aria-pressed={discoverCategory === cat}
+              className={discoverCategory === cat ? 'communities-chip communities-chip-active' : 'communities-chip'}
+              onClick={() => setDiscoverCategory(discoverCategory === cat ? '' : cat)}>
+              {cat}
+            </button>
+          ))}
+        </div>
+        <div className="communities-segmented communities-sort" role="group" aria-label="Sort public communities">
+          <button type="button" aria-pressed={discoverSort === 'newest'}
+            className={discoverSort === 'newest' ? 'communities-segment communities-segment-active' : 'communities-segment'}
+            onClick={() => setDiscoverSort('newest')}>
+            Newest
+          </button>
+          <button type="button" aria-pressed={discoverSort === 'members'}
+            className={discoverSort === 'members' ? 'communities-segment communities-segment-active' : 'communities-segment'}
+            onClick={() => setDiscoverSort('members')}>
+            Most members
+          </button>
+        </div>
+      </div>
+      <div className="communities-invite-entry">
+        <label htmlFor="community-invite-code">Have an invite link or code?</label>
+        <div className="communities-invite-entry-row">
+          <input
+            id="community-invite-code"
+            value={inviteEntry}
+            onChange={(e) => setInviteEntry(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); joinWithInvite() } }}
+            placeholder="Paste invite link or code"
+            aria-label="Invite link or code"
+          />
+          <button type="button" className="communities-primary-btn"
+            disabled={inviteEntryBusy || !inviteEntry.trim()} onClick={joinWithInvite}>
+            {inviteEntryBusy ? 'Joining…' : 'Join with invite'}
+          </button>
+        </div>
+      </div>
       {discoverLoading && discoverLists.length === 0 ? (
         <div className="communities-skeleton" role="status" aria-label="Loading public communities">
           {[0, 1, 2].map((i) => (
@@ -1334,13 +2457,19 @@ export function CommunitiesPanel({
           <Search className="w-7 h-7" />
           <h2>Couldn’t load Discover</h2>
           <p>Check your connection and try again.</p>
-          <button type="button" className="communities-primary-btn" onClick={() => loadDiscover(query)}>Try again</button>
+          <button type="button" className="communities-primary-btn" onClick={() => loadDiscover(query, discoverCategory, discoverSort)}>Try again</button>
         </div>
       ) : discoverLists.length === 0 ? (
         <div className="communities-empty">
           <Users className="w-7 h-7" />
-          <h2>{query.trim() ? `No public community matches “${query.trim()}”` : 'No public communities yet'}</h2>
-          <p>{query.trim() ? 'Try a different search.' : 'When someone makes a community public, it will appear here for anyone to join.'}</p>
+          <h2>{query.trim() || discoverCategory ? 'No public community matches' : 'No public communities yet'}</h2>
+          <p>{query.trim() || discoverCategory ? 'Try a different search or category.' : 'When someone makes a community public, it will appear here. You can also create the first one, or join a private community with an invite above.'}</p>
+          {!query.trim() && !discoverCategory && (
+            <button type="button" className="communities-primary-btn"
+              onClick={(e) => openForm({ ...blankForm('create'), isPublic: true }, e.currentTarget)}>
+              Create a public community
+            </button>
+          )}
         </div>
       ) : (
         <section aria-label="Public communities">
@@ -1363,7 +2492,7 @@ export function CommunitiesPanel({
         <button
           type="button"
           className="communities-create-btn"
-          onClick={(e) => openForm({ mode: 'create', name: '', desc: '', isPublic: false, initialIsPublic: false, error: null, busy: false }, e.currentTarget)}
+          onClick={(e) => openForm(blankForm('create'), e.currentTarget)}
         >
           <Plus className="w-5 h-5" /> Create
         </button>
@@ -1438,7 +2567,7 @@ export function CommunitiesPanel({
             <button
               type="button"
               className="communities-primary-btn"
-              onClick={(e) => openForm({ mode: 'create', name: '', desc: '', isPublic: false, initialIsPublic: false, error: null, busy: false }, e.currentTarget)}
+              onClick={(e) => openForm(blankForm('create'), e.currentTarget)}
             >
               Create a community
             </button>
@@ -1463,7 +2592,7 @@ export function CommunitiesPanel({
             <button
               type="button"
               className="communities-primary-btn"
-              onClick={(e) => openForm({ mode: 'create', name: query.trim().slice(0, 100), desc: '', isPublic: false, initialIsPublic: false, error: null, busy: false }, e.currentTarget)}
+              onClick={(e) => openForm({ ...blankForm('create'), name: query.trim().slice(0, 100) }, e.currentTarget)}
             >
               {query.trim() ? `Create “${query.trim().slice(0, 24)}”` : 'Create a community'}
             </button>

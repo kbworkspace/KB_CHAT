@@ -1,13 +1,12 @@
 /**
- * Communities data helpers (Phase 9).
+ * Communities data helpers (Phase 9, extended Phase 18 + 21).
  *
- * Backend truth: GET /api/communities only returns communities the user
- * owns or can reach through a linked group they belong to. There is no
- * public discovery, join/leave, invite, category, privacy, or role API.
- * Member rosters are derived from conversations already loaded in the
- * chat list, so they can be incomplete; group member_count values sum
- * to *memberships* (one person in two groups counts twice), never to a
- * unique member total unless every roster is known complete.
+ * Backend truth: your list holds communities you own, joined (or have a
+ * pending request to), or reach through a linked group. Discover lists
+ * public communities with honest category/tag/search and newest or
+ * most-members sort. Private communities are invite-only. The complete
+ * roster comes from GET /api/communities/{id}/members; conversation-
+ * derived rosters below remain only as a card-cluster fallback.
  */
 
 export interface CommunityGroup {
@@ -24,6 +23,64 @@ export interface Community {
   owner_id: number | null
   created_at: string | null
   groups: CommunityGroup[]
+  category: string | null
+  tags: string[]
+  rules: string | null
+  avatar_url: string | null
+  cover_url: string | null
+  avatar_theme: string | null
+  join_mode: 'open' | 'approval'
+}
+
+export const COMMUNITY_CATEGORIES = [
+  'Study', 'Work', 'Gaming', 'Sports', 'Music',
+  'Tech', 'Local', 'Family', 'Faith', 'Other',
+] as const
+
+export const COMMUNITY_THEMES = [
+  'violet', 'ocean', 'sunset', 'forest', 'rose', 'gold', 'slate',
+] as const
+
+/** Gradient pair per avatar theme (generated initials avatar/cover). */
+export const COMMUNITY_THEME_GRADIENTS: Record<string, [string, string]> = {
+  violet: ['#7c5cfc', '#4c1d95'],
+  ocean: ['#0ea5e9', '#1e3a8a'],
+  sunset: ['#f97316', '#9a3412'],
+  forest: ['#22c55e', '#14532d'],
+  rose: ['#f43f5e', '#881337'],
+  gold: ['#eab308', '#854d0e'],
+  slate: ['#64748b', '#1e293b'],
+}
+
+/** Deterministic theme for legacy communities without one stored. */
+export function communityTheme(c: Pick<Community, 'avatar_theme' | 'name'>): string {
+  if (c.avatar_theme && COMMUNITY_THEME_GRADIENTS[c.avatar_theme]) return c.avatar_theme
+  let hash = 0
+  for (const ch of c.name || '?') hash = (hash * 31 + ch.charCodeAt(0)) >>> 0
+  return COMMUNITY_THEMES[hash % COMMUNITY_THEMES.length]
+}
+
+export function communityInitials(name: string): string {
+  const words = (name || '?').trim().split(/\s+/).filter(Boolean)
+  if (words.length === 0) return '?'
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase()
+  return (words[0][0] + words[1][0]).toUpperCase()
+}
+
+/** Parse a tags input ("exams, #notes") like the backend does. */
+export function parseTags(input: string): string[] {
+  const out: string[] = []
+  for (const part of (input || '').split(',')) {
+    const tag = part.trim().replace(/^#+/, '').trim().toLowerCase()
+    if (tag && !out.includes(tag)) out.push(tag)
+  }
+  return out
+}
+
+export function validateTags(tags: string[]): string | null {
+  if (tags.length > 8) return 'At most 8 tags allowed.'
+  if (tags.some((t) => t.length > 24)) return 'Each tag must be 24 characters or fewer.'
+  return null
 }
 
 export type CommunityFilter = 'all' | 'owned' | 'joined'
@@ -55,6 +112,8 @@ export function normalizeCommunity(raw: any): Community | null {
     })
   }
   const ownerId = Number(raw?.owner_id)
+  const url = (v: unknown) =>
+    typeof v === 'string' && /^(https?:\/\/|\/uploads\/)/.test(v) ? v : null
   return {
     id,
     name: cleanText(raw?.name) || 'Untitled community',
@@ -62,6 +121,15 @@ export function normalizeCommunity(raw: any): Community | null {
     owner_id: Number.isFinite(ownerId) ? ownerId : null,
     created_at: typeof raw?.created_at === 'string' && raw.created_at ? raw.created_at : null,
     groups,
+    category: cleanText(raw?.category) || null,
+    tags: Array.isArray(raw?.tags)
+      ? raw.tags.filter((t: unknown) => typeof t === 'string' && t.trim()).map((t: string) => t.trim().toLowerCase())
+      : [],
+    rules: cleanText(raw?.rules) || null,
+    avatar_url: url(raw?.avatar_url),
+    cover_url: url(raw?.cover_url),
+    avatar_theme: cleanText(raw?.avatar_theme) || null,
+    join_mode: raw?.join_mode === 'approval' ? 'approval' : 'open',
   }
 }
 
@@ -147,6 +215,8 @@ export function matchesCommunityQuery(c: Community, query: string): boolean {
   return (
     c.name.toLowerCase().includes(q) ||
     (c.description || '').toLowerCase().includes(q) ||
+    (c.category || '').toLowerCase().includes(q) ||
+    (c.tags || []).some((t) => t.toLowerCase().includes(q.replace(/^#/, ''))) ||
     c.groups.some((g) => g.title.toLowerCase().includes(q))
   )
 }

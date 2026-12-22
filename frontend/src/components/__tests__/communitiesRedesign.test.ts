@@ -136,7 +136,7 @@ describe('Phase 9 Communities', () => {
     setValue(name, 'Alpha Prime')
     api.update.mockResolvedValue({ success: true, data: { ...owned, name: 'Alpha Prime' } })
     await act(async () => { click(buttonWith('Save changes')) })
-    expect(api.update).toHaveBeenCalledWith(1, { name: 'Alpha Prime', description: 'Study circle' })
+    expect(api.update).toHaveBeenCalledWith(1, expect.objectContaining({ name: 'Alpha Prime', description: 'Study circle' }))
     expect(host.textContent).toContain('Alpha Prime')
     expect(host.textContent).toContain('Community updated.')
   })
@@ -170,13 +170,13 @@ describe('Phase 9 Communities', () => {
     expect(host.textContent).toContain('No announcements yet.')
   })
 
-  it('owner with no linked groups gets an add-group path, not a dead composer', async () => {
+  it('owner with no linked groups can still announce to joined members (Phase 21)', async () => {
     api.list.mockResolvedValue({ success: true, data: [{ ...owned, groups: [] }] })
     render(); await settle()
     click(host.querySelector('[aria-label="Open Alpha"]')!); await settle()
-    expect(host.querySelector('textarea[aria-label="Write an announcement"]')).toBeNull()
-    expect(host.textContent).toContain('Add a group first')
-    click(buttonWith('Add a group'))
+    expect(host.querySelector('textarea[aria-label="Write an announcement"]')).not.toBeNull()
+    expect(host.textContent).toContain('Notifies joined members')
+    click(buttonWith('Groups'))
     expect(host.textContent).toContain('No groups linked yet')
   })
 

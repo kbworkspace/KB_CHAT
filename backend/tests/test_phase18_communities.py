@@ -232,12 +232,16 @@ def test_owner_cannot_leave_and_owner_join_is_noop():
 
 def test_only_owner_can_set_public_and_bool_validated():
     cid, ho, hm, hx = _setup(_s())
-    # Linked member and outsider cannot flip visibility.
-    for headers in (hm, hx):
-        r = client.patch(
-            f"/api/communities/{cid}", json={"is_public": True}, headers=headers
-        )
-        assert r.status_code == 403, r.text
+    # Linked member cannot flip visibility (403); outsider gets 404 so
+    # a private community's existence is never confirmed (Phase 21).
+    r = client.patch(
+        f"/api/communities/{cid}", json={"is_public": True}, headers=hm
+    )
+    assert r.status_code == 403, r.text
+    r = client.patch(
+        f"/api/communities/{cid}", json={"is_public": True}, headers=hx
+    )
+    assert r.status_code == 404, r.text
     rows = client.get("/api/communities/discover", headers=hx).json()["data"]
     assert cid not in [c["id"] for c in rows]  # still private
     # Non-bool values rejected, nothing partially applies.

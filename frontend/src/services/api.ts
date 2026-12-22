@@ -293,13 +293,42 @@ export const broadcastApi = {
 
 export const communityApi = {
   list: () => api.get(`/api/communities`).then(r=>r.data),
-  create: (data:{name:string, description?:string}) => api.post(`/api/communities`, data).then(r=>r.data),
-  update: (id:number, data:{name?:string, description?:string|null}) => api.patch(`/api/communities/${id}`, data).then(r=>r.data),
+  discover: (q:string='', opts?:{category?:string, tag?:string, sort?:string}) =>
+    api.get(`/api/communities/discover`, { params: { q, ...(opts?.category ? {category:opts.category} : {}), ...(opts?.tag ? {tag:opts.tag} : {}), ...(opts?.sort ? {sort:opts.sort} : {}) } }).then(r=>r.data),
+  detail: (id:number) => api.get(`/api/communities/${id}`).then(r=>r.data),
+  join: (id:number) => api.post(`/api/communities/${id}/join`).then(r=>r.data),
+  leave: (id:number) => api.post(`/api/communities/${id}/leave`).then(r=>r.data),
+  create: (data:any) => api.post(`/api/communities`, data).then(r=>r.data),
+  update: (id:number, data:any) => api.patch(`/api/communities/${id}`, data).then(r=>r.data),
   remove: (id:number) => api.delete(`/api/communities/${id}`).then(r=>r.data),
   addGroup: (id:number, conversation_id:number) => api.post(`/api/communities/${id}/groups`, {conversation_id}).then(r=>r.data),
   removeGroup: (id:number, convId:number) => api.delete(`/api/communities/${id}/groups/${convId}`).then(r=>r.data),
-  announce: (id:number, content:string) => api.post(`/api/communities/${id}/announce`, {content}).then(r=>r.data),
+  announce: (id:number, content:string, media?:{media_url?:string, media_type?:string}) =>
+    api.post(`/api/communities/${id}/announce`, {content, ...(media||{})}).then(r=>r.data),
   announcements: (id:number, limit:number = 50) => api.get(`/api/communities/${id}/announcements`, { params: { limit } }).then(r=>r.data),
+  editAnnouncement: (id:number, annId:number, content:string) =>
+    api.patch(`/api/communities/${id}/announcements/${annId}`, {content}).then(r=>r.data),
+  deleteAnnouncement: (id:number, annId:number) =>
+    api.delete(`/api/communities/${id}/announcements/${annId}`).then(r=>r.data),
+  pinAnnouncement: (id:number, annId:number, pinned:boolean) =>
+    api.post(`/api/communities/${id}/announcements/${annId}/pin`, {pinned}).then(r=>r.data),
+  reactAnnouncement: (id:number, annId:number, emoji:string) =>
+    api.post(`/api/communities/${id}/announcements/${annId}/reactions`, {emoji}).then(r=>r.data),
+  members: (id:number, q:string='') => api.get(`/api/communities/${id}/members`, { params: q ? {q} : {} }).then(r=>r.data),
+  approveMember: (id:number, userId:number) => api.post(`/api/communities/${id}/members/${userId}/approve`).then(r=>r.data),
+  rejectMember: (id:number, userId:number) => api.post(`/api/communities/${id}/members/${userId}/reject`).then(r=>r.data),
+  setMemberRole: (id:number, userId:number, role:string) => api.patch(`/api/communities/${id}/members/${userId}`, {role}).then(r=>r.data),
+  removeMember: (id:number, userId:number) => api.delete(`/api/communities/${id}/members/${userId}`).then(r=>r.data),
+  transfer: (id:number, user_id:number) => api.post(`/api/communities/${id}/transfer`, {user_id}).then(r=>r.data),
+  getInvite: (id:number) => api.get(`/api/communities/${id}/invite`).then(r=>r.data),
+  createInvite: (id:number, data:{expires_days?:number|null, max_uses?:number|null}={}) =>
+    api.post(`/api/communities/${id}/invite`, data).then(r=>r.data),
+  revokeInvite: (id:number) => api.delete(`/api/communities/${id}/invite`).then(r=>r.data),
+  invitePreview: (code:string) => api.get(`/api/communities/invite/${encodeURIComponent(code)}`).then(r=>r.data),
+  joinInvite: (code:string) => api.post(`/api/communities/invite/${encodeURIComponent(code)}/join`).then(r=>r.data),
+  mute: (id:number, muted:boolean) => api.post(`/api/communities/${id}/mute`, {muted}).then(r=>r.data),
+  report: (id:number, data:{reason:string, details?:string, target_user_id?:number}) =>
+    api.post(`/api/communities/${id}/report`, data).then(r=>r.data),
 }
 
 export const channelApi = {

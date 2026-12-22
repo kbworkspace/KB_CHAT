@@ -86,6 +86,20 @@ def _target_summary(db: Session, target_type: str, target_id: int) -> dict:
             "display_name": u.display_name,
             "is_active": bool(u.is_active),
         }
+    if target_type == "community":
+        from app.models.community import Community
+
+        comm = db.query(Community).filter_by(id=target_id).first()
+        if not comm:
+            return {}
+        owner = db.query(User).filter_by(id=comm.owner_id).first()
+        return {
+            "community_id": comm.id,
+            "name": comm.name,
+            "is_public": bool(comm.is_public),
+            "owner_id": comm.owner_id,
+            "owner_username": owner.username if owner else None,
+        }
     conv = db.query(Conversation).filter_by(id=target_id).first()
     if not conv:
         return {}
@@ -252,7 +266,7 @@ def create_report(
     target_id = payload.get("target_id")
     reason = str(payload.get("reason") or "").strip().lower()
     details = payload.get("details")
-    if target_type not in ("message", "user", "conversation"):
+    if target_type not in ("message", "user", "conversation", "community"):
         raise HTTPException(status_code=400, detail="Invalid target type")
     if not isinstance(target_id, int):
         raise HTTPException(status_code=400, detail="Invalid target id")
@@ -417,7 +431,7 @@ async def analyze_report(
             )
     else:
         raise HTTPException(
-            status_code=400, detail="Conversation reports need human review"
+            status_code=400, detail="Conversation and community reports need human review"
         )
     try:
         descriptions = notes + await describe_images(provider, images)
