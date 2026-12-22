@@ -1,5 +1,6 @@
 import { MessageSquare, Radio, Phone, Network, Megaphone, Sparkles } from 'lucide-react'
 import { swipeTabHandlers } from '../utils/motion'
+import { BrandLogo } from './BrandLogo'
 
 export type NavTab = 'chats' | 'status' | 'calls' | 'communities' | 'channels' | 'ai'
 
@@ -72,7 +73,7 @@ export function MobileNav({ active, onTabChange, unreadCounts }: NavProps) {
 export function DesktopNav({ active, onTabChange, unreadCounts }: NavProps) {
   return (
     <nav className="desktop-nav" aria-label="Main navigation">
-      <div className="desktop-nav-brand" aria-hidden="true">K</div>
+      <div className="desktop-nav-brand" aria-hidden="true"><BrandLogo size={40} /></div>
       <div className="desktop-nav-list">
         {NAV_TABS.map(tab => {
           const Icon = tab.icon

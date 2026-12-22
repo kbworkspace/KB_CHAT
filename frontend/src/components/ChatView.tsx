@@ -10,6 +10,7 @@ import { hapticTick, pinchFontStep } from '../utils/motion'
 import { MessageBubble } from './MessageBubble'
 import { MessageComposer } from './MessageComposer'
 import { ChatHeader } from './ChatHeader'
+import { BrandLogo } from './BrandLogo'
 import { DragDropZone } from './DragDropZone'
 import { PollCard } from './PollPanel'
 import { EventCard } from './EventPanel'
@@ -730,8 +731,8 @@ export function ChatView({
     return (
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
         <div className="flex-1 flex flex-col items-center justify-center gap-3 p-6">
-          <div className="w-10 h-10 rounded-full gradient-primary flex items-center justify-center animate-pulse">
-            <span className="text-white font-bold text-sm">K</span>
+          <div className="animate-pulse" aria-hidden="true">
+            <BrandLogo size={40} />
           </div>
           <p className="text-sm text-muted-foreground">Loading conversation...</p>
         </div>
@@ -745,8 +746,8 @@ export function ChatView({
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
         <header className="chat-header shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full gradient-primary flex items-center justify-center text-white font-bold text-sm shrink-0">
-              K
+            <div className="shrink-0" aria-hidden="true">
+              <BrandLogo size={40} />
             </div>
             <div>
               <p className="font-bold text-lg gradient-text">Kronizen</p>
@@ -789,8 +790,8 @@ export function ChatView({
 
         <div className="flex-1 flex flex-col items-center justify-center p-6 min-h-0 overflow-y-auto" style={{ background: 'radial-gradient(ellipse at 50% 30%, rgba(var(--accent-rgb), 0.08) 0%, transparent 60%)' }}>
           <div className="max-w-lg w-full text-center">
-            <div className="mx-auto mb-5 animate-float" style={{ width: 88, height: 88, borderRadius: 24, background: 'linear-gradient(135deg, var(--accent-primary), var(--accent-secondary), var(--cyan))', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 8px 40px var(--accent-glow), 0 0 80px var(--accent-subtle), inset 0 1px 0 rgba(255,255,255,0.15)', position: 'relative' }}>
-              <span className="text-4xl font-bold text-white">K</span>
+            <div className="mx-auto mb-5 animate-float" style={{ width: 88, height: 88, borderRadius: 24, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 8px 40px var(--accent-glow), 0 0 80px var(--accent-subtle)', position: 'relative' }} aria-hidden="true">
+              <BrandLogo size={88} />
               <div style={{ position: 'absolute', inset: -3, borderRadius: 27, background: 'linear-gradient(135deg, var(--accent-primary), var(--pink), var(--cyan))', zIndex: -1, opacity: 0.5, filter: 'blur(16px)' }} />
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold mb-2">

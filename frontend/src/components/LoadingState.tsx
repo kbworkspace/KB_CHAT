@@ -1,8 +1,10 @@
+import { BrandLogo } from './BrandLogo'
+
 export function LoadingState({ text='Loading Kronizen…' }:{text?:string}) {
   return (
     <div role="status" aria-live="polite" aria-busy="true" aria-label={text} className="app-loading">
       <div className="app-loading-card" aria-hidden="true">
-        <span className="app-loading-mark">K</span>
+        <span className="app-loading-mark"><BrandLogo size={52} /></span>
         <span className="app-loading-line app-loading-line-wide" />
         <span className="app-loading-line" />
         <span className="app-loading-row"><i /><i /><i /></span>

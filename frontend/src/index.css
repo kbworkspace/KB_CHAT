@@ -2755,7 +2755,7 @@ body {
 
 .boot-logo {
   display: block;
-  width: min(80vw, 340px);
+  width: min(56vw, 220px);
   height: auto;
   animation: bootLogoIn 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
   filter: drop-shadow(0 0 44px rgba(212, 175, 55, 0.30));
@@ -2774,8 +2774,25 @@ body {
   pointer-events: none;
 }
 
+.boot-wordmark {
+  margin-top: 26px;
+  font-size: clamp(34px, 8vw, 46px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+  color: #f5f5f7;
+  animation: bootLogoIn 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.12s both;
+}
+.boot-tagline {
+  margin-top: 8px;
+  font-size: 15px;
+  font-weight: 550;
+  letter-spacing: 0.04em;
+  color: rgba(245, 245, 247, 0.72);
+  animation: bootLogoIn 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.22s both;
+}
 .boot-bar {
-  margin-top: 40px;
+  margin-top: 34px;
   width: min(52vw, 210px);
   height: 3px;
   border-radius: 2px;
@@ -5197,8 +5214,7 @@ button:disabled, input:disabled, select:disabled, textarea:disabled,
 }
 .app-loading-mark {
   width: 52px; height: 52px; border-radius: 16px; display: flex; align-items: center; justify-content: center;
-  font-size: 24px; font-weight: 800; color: #fff;
-  background: linear-gradient(145deg, color-mix(in srgb, var(--accent-primary, #7c5cfc) 52%, #23232f), #23232f);
+  overflow: hidden; background: transparent;
 }
 .app-loading-line { height: 14px; width: 58%; border-radius: 9999px; background: rgba(255,255,255,0.12); animation: statusPulse 1.4s ease-in-out infinite; }
 .app-loading-line-wide { width: 82%; height: 18px; }
@@ -5473,9 +5489,8 @@ button:disabled, input:disabled, select:disabled, textarea:disabled,
   .desktop-nav-brand {
     width: 40px; height: 40px; flex: 0 0 auto; margin-bottom: 14px;
     display: flex; align-items: center; justify-content: center;
-    border-radius: 13px; font-size: 17px; font-weight: 800; letter-spacing: -.02em;
-    color: var(--text-primary, #f5f5f7);
-    background: var(--material-control, rgba(255,255,255,.07));
+    border-radius: 13px; overflow: hidden;
+    background: transparent;
     border: 1px solid var(--hairline, rgba(255,255,255,.09));
   }
   .desktop-nav-list { display: flex; flex-direction: column; gap: 4px; width: 100%; }

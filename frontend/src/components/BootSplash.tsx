@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
 /**
- * Branded cold-start splash: the Kronizen mark with a light sweep
+ * Branded cold-start splash: the Kronizen bird, wordmark and tagline, light sweep
  * across it and a slim gold loading bar. Fades out on its own; App unmounts
  * it via onDone. Respects prefers-reduced-motion via the global CSS
  * kill-switch in index.css.
@@ -34,6 +34,8 @@ export function BootSplash({ onDone }: { onDone: () => void }) {
         <img src="/kronizen-logo.svg" alt="" className="boot-logo" draggable={false} />
         <div className="boot-shine" />
       </div>
+      <div className="boot-wordmark">Kronizen</div>
+      <div className="boot-tagline">Connect. Chat. Share.</div>
       <div className="boot-bar">
         <div className="boot-bar-fill" />
       </div>
