@@ -6,6 +6,7 @@ import {
   Bell,
   BellOff,
   Check,
+  ChevronDown,
   ChevronRight,
   Copy,
   Flag,
@@ -27,6 +28,11 @@ import {
   X,
 } from 'lucide-react'
 import api, { blockApi, communityApi, uploadApi } from '../services/api'
+import wsService from '../services/websocket'
+import {
+  buildAnnouncementEntries,
+  pinnedAnnouncements,
+} from '../utils/announcementChat'
 import { PanelHeader, BackButton, CloseButton, DialogHeader } from './PanelHeader'
 import { useAuthStore } from '../store/auth'
 import { useFocusTrap } from '../hooks/useDismiss'
@@ -218,6 +224,7 @@ interface ConfirmState {
   userId?: number
   userName?: string
   announcementId?: number
+  announcementText?: string
   error: string | null
   busy: boolean
 }
@@ -290,6 +297,16 @@ export function CommunitiesPanel({
   const [editingAnn, setEditingAnn] = useState<{ id: number; text: string } | null>(null)
   const [annBusyId, setAnnBusyId] = useState<number | null>(null)
   const [uploading, setUploading] = useState<string | null>(null)
+  /* Phase 22 announcement chat: per-bubble action menu, optimistic
+     sending/failed bubble, pinned-banner cycling, scroll state. */
+  const [annMenu, setAnnMenu] = useState<{ id: number; top: number; left: number } | null>(null)
+  const [pendingAnn, setPendingAnn] = useState<{
+    communityId: number; text: string; media: string; status: 'sending' | 'failed'
+  } | null>(null)
+  const [showJump, setShowJump] = useState(false)
+  const [hasNewBelow, setHasNewBelow] = useState(false)
+  const [pinnedIdx, setPinnedIdx] = useState(0)
+  const [highlightAnnId, setHighlightAnnId] = useState<number | string | null>(null)
 
   const loadSeq = useRef(0)
   const discoverSeq = useRef(0)
@@ -308,6 +325,17 @@ export function CommunitiesPanel({
   const reportRef = useRef<HTMLDivElement | null>(null)
   const reportOpenerRef = useRef<HTMLElement | null>(null)
   const announceRefs = useRef<Record<number, HTMLTextAreaElement | null>>({})
+  const annMenuOpenerRef = useRef<HTMLElement | null>(null)
+  const annMenuRef = useRef<HTMLDivElement | null>(null)
+  const threadRef = useRef<HTMLDivElement | null>(null)
+  const nearBottomRef = useRef(true)
+  const scrolledForRef = useRef<number | null>(null)
+  const threadLenRef = useRef(0)
+  const openIdRef = useRef<number | null>(null)
+  const linkedGroupIdsRef = useRef<Set<number>>(new Set())
+  const userIdRef = useRef<number | null | undefined>(null)
+  openIdRef.current = openId
+  userIdRef.current = user?.id
 
   useFocusTrap(formRef, !!form)
   useFocusTrap(confirmRef, !!confirmState)
@@ -630,7 +658,7 @@ export function CommunitiesPanel({
     try {
       const r = await run()
       if (!r?.success) throw new Error(r?.message || 'Failed')
-      loadThread(c.id)
+      loadThread(c.id, true)
       if (doneText) setNotice({ kind: 'status', text: doneText })
     } catch (e: any) {
       setNotice({ kind: 'alert', text: errorText(e, 'That did not work.') })
@@ -727,6 +755,8 @@ export function CommunitiesPanel({
       } else if (pickerOpen) {
         if (pickerBusyId != null) return
         e.preventDefault(); e.stopPropagation(); closePicker()
+      } else if (annMenu) {
+        e.preventDefault(); e.stopPropagation(); closeAnnMenu()
       } else if (menuOpen) {
         e.preventDefault(); e.stopPropagation(); setMenuOpen(false)
         menuBtnRef.current?.focus({ preventScroll: true, focusVisible: true } as FocusOptions)
@@ -738,18 +768,24 @@ export function CommunitiesPanel({
     return () => window.removeEventListener('keydown', onKey, true)
   })
 
-  const loadThread = (id: number) => {
-    setThreadLoading((t) => ({ ...t, [id]: true }))
-    setThreadError((t) => ({ ...t, [id]: false }))
+  const loadThread = (id: number, silent = false) => {
+    if (!silent) {
+      setThreadLoading((t) => ({ ...t, [id]: true }))
+      setThreadError((t) => ({ ...t, [id]: false }))
+    }
     communityApi
       .announcements(id)
       .then((r: any) => {
-        if (r?.success) setThreads((t) => ({ ...t, [id]: Array.isArray(r.data) ? r.data : [] }))
-        else setThreadError((t) => ({ ...t, [id]: true }))
+        if (r?.success) {
+          setThreads((t) => ({ ...t, [id]: Array.isArray(r.data) ? r.data : [] }))
+          setThreadError((t) => ({ ...t, [id]: false }))
+        } else if (!silent) setThreadError((t) => ({ ...t, [id]: true }))
       })
-      .catch(() => setThreadError((t) => ({ ...t, [id]: true })))
+      .catch(() => { if (!silent) setThreadError((t) => ({ ...t, [id]: true })) })
       .finally(() => setThreadLoading((t) => ({ ...t, [id]: false })))
   }
+  const loadThreadRef = useRef(loadThread)
+  loadThreadRef.current = loadThread
 
   const openCommunity = (c: CommunityEx) => {
     openerRef.current = c.id
@@ -765,6 +801,118 @@ export function CommunitiesPanel({
     setEditingAnn(null)
     if (hasAccessRole(c, user?.id)) loadThread(c.id)
   }
+
+  /* ── Phase 22 announcement chat ─────────────────────────────── */
+  const closeAnnMenu = () => {
+    setAnnMenu(null)
+    restoreFocus(annMenuOpenerRef.current)
+  }
+  const openAnnMenu = (annId: number, trigger: HTMLElement | null) => {
+    annMenuOpenerRef.current = trigger
+    const rect = trigger?.getBoundingClientRect()
+    const width = 264
+    const left = rect
+      ? Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8))
+      : 8
+    const top = rect
+      ? rect.bottom + 190 > window.innerHeight
+        ? Math.max(8, rect.top - 196)
+        : rect.bottom + 6
+      : 80
+    setAnnMenu({ id: annId, top, left })
+  }
+  useEffect(() => {
+    if (annMenu) annMenuRef.current?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true })
+  }, [annMenu?.id])
+
+  const scrollThreadToBottom = (smooth = true) => {
+    const el = threadRef.current
+    if (!el) return
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    requestAnimationFrame(() => {
+      if (typeof el.scrollTo === 'function') {
+        el.scrollTo({ top: el.scrollHeight, behavior: smooth && !reduced ? 'smooth' : 'auto' })
+      } else {
+        el.scrollTop = el.scrollHeight
+      }
+      nearBottomRef.current = true
+      setShowJump(false)
+      setHasNewBelow(false)
+    })
+  }
+  const onThreadScroll = () => {
+    const el = threadRef.current
+    if (!el) return
+    const distance = el.scrollHeight - el.scrollTop - el.clientHeight
+    nearBottomRef.current = distance < 160
+    setShowJump(distance > 320)
+    if (distance < 160) setHasNewBelow(false)
+  }
+
+  /* Auto-scroll: land at the latest on open; follow new messages only
+     when already near the bottom (or sending), else offer the jump
+     button with a new-message dot instead of yanking the reader. */
+  const openThreadLen = openId != null ? (threads[openId]?.length ?? 0) : 0
+  useEffect(() => {
+    if (openId == null) return
+    if (scrolledForRef.current !== openId) {
+      if (openThreadLen > 0 || pendingAnn?.communityId === openId) {
+        scrolledForRef.current = openId
+        threadLenRef.current = openThreadLen
+        scrollThreadToBottom(false)
+      }
+      return
+    }
+    if (openThreadLen > threadLenRef.current) {
+      if (nearBottomRef.current) scrollThreadToBottom(true)
+      else { setShowJump(true); setHasNewBelow(true) }
+    }
+    threadLenRef.current = openThreadLen
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openId, openThreadLen, pendingAnn?.status])
+  useEffect(() => {
+    if (openId == null) { scrolledForRef.current = null; setAnnMenu(null) }
+  }, [openId])
+
+  /* Live stream: the backend emits community.announcement to joined
+     members and message.new (📢 fan-out) to linked-group members.
+     Either one refreshes the open thread silently — no fake typing
+     or presence, just the real new announcement. */
+  useEffect(() => {
+    const onCommunityAnnouncement = (payload: any) => {
+      const id = openIdRef.current
+      if (id != null && payload?.community_id === id) loadThreadRef.current(id, true)
+    }
+    const onMessageNew = (payload: any) => {
+      const id = openIdRef.current
+      if (id == null || payload?.sender_id === userIdRef.current) return
+      if (
+        linkedGroupIdsRef.current.has(payload?.conversation_id) &&
+        typeof payload?.content === 'string' &&
+        payload.content.startsWith('📢 ')
+      ) {
+        loadThreadRef.current(id, true)
+      }
+    }
+    wsService.on('community.announcement', onCommunityAnnouncement)
+    wsService.on('message.new', onMessageNew)
+    return () => {
+      wsService.off('community.announcement', onCommunityAnnouncement)
+      wsService.off('message.new', onMessageNew)
+    }
+  }, [])
+
+  const jumpToAnnouncement = (annId: number | string) => {
+    const el = threadRef.current?.querySelector<HTMLElement>(`[data-announcement="${annId}"]`)
+    if (!el) return
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    if (typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' })
+    }
+    setHighlightAnnId(annId)
+    window.setTimeout(() => setHighlightAnnId((h) => (h === annId ? null : h)), 1800)
+  }
+
 
   const submitForm = async () => {
     if (!form || form.busy) return
@@ -881,7 +1029,7 @@ export function CommunitiesPanel({
         const r = await (communityApi as any).deleteAnnouncement(openData.id, confirmState.announcementId!)
         if (!r?.success) throw new Error(r?.message || 'Failed')
         setConfirmState(null)
-        loadThread(openData.id)
+        loadThread(openData.id, true)
         setNotice({ kind: 'status', text: 'Announcement deleted.' })
         restoreFocus(confirmOpenerRef.current)
       } else if (confirmState.kind === 'leave') {
@@ -925,25 +1073,20 @@ export function CommunitiesPanel({
     }
   }
 
-  const announce = async (c: CommunityEx) => {
-    const content = (drafts[c.id] || '').trim()
-    if (!content || sendingId != null) return
+  const sendAnnouncement = async (c: CommunityEx, content: string, media: string) => {
+    if (sendingId != null) return
     setSendingId(c.id)
     setAnnounceError(null)
+    setPendingAnn({ communityId: c.id, text: content, media, status: 'sending' })
+    nearBottomRef.current = true
     try {
-      const media = announceMedia[c.id]
       const r = media
         ? await (communityApi as any).announce(c.id, content, { media_url: media, media_type: 'image' })
         : await communityApi.announce(c.id, content)
       if (!r?.success) throw new Error(r?.message || 'Failed')
       const reached = Array.isArray(r.data?.reached) ? r.data.reached.length : 0
       const notified = typeof r.data?.notified_members === 'number' ? r.data.notified_members : 0
-      setDrafts((d) => ({ ...d, [c.id]: '' }))
-      setAnnounceMedia((m) => ({ ...m, [c.id]: '' }))
-      requestAnimationFrame(() => {
-        const ta = announceRefs.current[c.id]
-        if (ta) ta.style.height = 'auto'
-      })
+      setPendingAnn(null)
       setNotice({
         kind: 'status',
         text:
@@ -953,12 +1096,28 @@ export function CommunitiesPanel({
               ? `Announcement sent to ${plural(notified, 'joined member')}.`
               : 'Announcement posted. Link a group or invite members so it reaches people.',
       })
-      loadThread(c.id)
+      loadThread(c.id, true)
     } catch (e: any) {
-      setAnnounceError(errorText(e, 'Could not send the announcement. Your text is still here.'))
+      /* Keep the bubble in the stream as failed with retry/discard —
+         the text is never silently lost. */
+      setPendingAnn({ communityId: c.id, text: content, media, status: 'failed' })
+      setAnnounceError(errorText(e, 'Could not send the announcement.'))
     } finally {
       setSendingId(null)
     }
+  }
+
+  const announce = (c: CommunityEx) => {
+    const content = (drafts[c.id] || '').trim()
+    if (!content || sendingId != null) return
+    const media = announceMedia[c.id] || ''
+    setDrafts((d) => ({ ...d, [c.id]: '' }))
+    setAnnounceMedia((m) => ({ ...m, [c.id]: '' }))
+    requestAnimationFrame(() => {
+      const ta = announceRefs.current[c.id]
+      if (ta) ta.style.height = 'auto'
+    })
+    void sendAnnouncement(c, content, media)
   }
 
   const fmtDay = (iso?: string | null) => {
@@ -1283,7 +1442,9 @@ export function CommunitiesPanel({
     },
     deleteAnnouncement: {
       title: 'Delete this announcement?',
-      body: 'It will be removed here and from linked groups.',
+      body: confirmState.announcementText
+        ? `“${confirmState.announcementText.slice(0, 120)}${confirmState.announcementText.length > 120 ? '…' : ''}” will be removed here and from linked groups.`
+        : 'It will be removed here and from linked groups.',
       action: 'Delete announcement',
     },
     leave: {
@@ -1377,6 +1538,7 @@ export function CommunitiesPanel({
     )
     const onlineMembers = members.filter((m: any) => m.is_online)
     const linkedIds = new Set(c.groups.map((g) => g.id))
+    linkedGroupIdsRef.current = linkedIds
     const linkable = myGroups
       .filter((g: any) => !linkedIds.has(g.id))
       .filter((g: any) => (g.title || 'Group').toLowerCase().includes(pickerQuery.trim().toLowerCase()))
@@ -1386,6 +1548,10 @@ export function CommunitiesPanel({
       .sort((a, b) => String(b.conv.last_message.created_at || '').localeCompare(String(a.conv.last_message.created_at || '')))
       .slice(0, 5)
     const visibleMembers = showAllMembers ? members : members.slice(0, 50)
+    const annItems = threads[c.id] || []
+    const pinnedAnns = pinnedAnnouncements(annItems)
+    const pinnedCurrent = pinnedAnns.length ? pinnedAnns[pinnedIdx % pinnedAnns.length] : null
+    const annEntries = buildAnnouncementEntries(annItems, user?.id)
 
     const groupRow = (g: Community['groups'][number]) => {
       const conv = convById.get(g.id)
@@ -1666,130 +1832,292 @@ export function CommunitiesPanel({
               <section aria-labelledby="community-announcements-title">
                 <div className="communities-section-head">
                   <h2 id="community-announcements-title"><Megaphone className="w-4 h-4" /> Announcements</h2>
-                  {(threads[c.id]?.length ?? 0) > 0 && <span>{threads[c.id].length}</span>}
+                  {annItems.length > 0 && <span>{annItems.length}</span>}
                 </div>
-                <div className="communities-thread" aria-label="Announcement thread" aria-live="polite" aria-busy={!!threadLoading[c.id]}>
-                  {!hasAccess ? (
-                    <p className="communities-quiet">
-                      {c.role === 'pending'
-                        ? 'Announcements open after your join request is approved.'
-                        : 'Announcements open after you join this community.'}
-                    </p>
-                  ) : threadLoading[c.id] ? (
-                    <div className="communities-thread-skeleton" role="status" aria-label="Loading announcements">
-                      <span /><span /><span />
-                    </div>
-                  ) : threadError[c.id] ? (
-                    <div className="communities-inline-state" role="alert">
-                      <p>Couldn’t load announcements.</p>
-                      <button type="button" onClick={() => loadThread(c.id)}>Try again</button>
-                    </div>
-                  ) : (threads[c.id] || []).length === 0 ? (
-                    <p className="communities-quiet">
-                      No announcements yet. {manage ? 'Your announcements appear here, in linked groups, and notify joined members.' : 'Owner and admin announcements will appear here.'}
-                    </p>
-                  ) : (
-                    [...(threads[c.id] || [])]
-                      .sort((a: any, b: any) => Number(b.is_pinned || false) - Number(a.is_pinned || false))
-                      .map((a: any) => {
-                      const mine = user && a.sender_id === user.id
-                      const meta = [
-                        a.is_pinned ? 'Pinned' : '',
-                        (a.groups?.length ?? 0) > 1 ? plural(a.groups.length, 'group') : '',
-                        a.is_edited ? 'Edited' : '',
-                        fmtDay(a.created_at),
-                      ].filter(Boolean).join(' · ')
-                      const isAnn = a.kind === 'announcement' && a.announcement_id != null
-                      const editing = isAnn && editingAnn?.id === a.announcement_id
-                      const editText = editing ? editingAnn!.text : ''
-                      return (
-                        <div key={a.id} className={`communities-bubble-row ${mine ? 'communities-bubble-mine' : ''}`}>
-                          <div className="communities-bubble">
-                            {!mine && (a.sender_display_name || a.sender_username) && (
-                              <p className="communities-bubble-sender">{a.sender_display_name || a.sender_username}</p>
-                            )}
-                            {a.is_pinned && (
-                              <p className="communities-pinned-label"><Pin className="w-3.5 h-3.5" /> Pinned announcement</p>
-                            )}
-                            {editing ? (
-                              <div className="communities-ann-edit">
-                                <textarea
-                                  value={editText}
-                                  maxLength={2000}
-                                  rows={3}
-                                  aria-label="Edit announcement"
-                                  onChange={(e) => setEditingAnn({ id: a.announcement_id, text: e.target.value })}
-                                />
-                                <div className="communities-ann-actions">
-                                  <button type="button" disabled={annBusyId === a.announcement_id || !editText.trim()}
-                                    onClick={() => announcementAction(c, a.announcement_id,
-                                      () => (communityApi as any).editAnnouncement(c.id, a.announcement_id, editText.trim()),
-                                      'Announcement updated.').then(() => setEditingAnn(null))}>
-                                    Save
-                                  </button>
-                                  <button type="button" onClick={() => setEditingAnn(null)}>Cancel</button>
-                                </div>
-                              </div>
-                            ) : (
-                              <p>{a.text}</p>
-                            )}
-                            {a.media_url && a.media_type === 'image' && (
-                              <img className="communities-ann-media" src={a.media_url} alt="" loading="lazy" />
-                            )}
-                            {a.media_url && a.media_type !== 'image' && (
-                              <a className="communities-ann-media-link" href={a.media_url} target="_blank" rel="noreferrer">
-                                Open attachment
-                              </a>
-                            )}
-                            {meta && <time>{meta}</time>}
-                            {isAnn && (
-                              <div className="communities-ann-actions">
-                                {ANNOUNCE_REACTIONS.map((emoji) => {
-                                  const r = (a.reactions || []).find((x: any) => x.emoji === emoji)
-                                  return (
-                                    <button
-                                      key={emoji}
-                                      type="button"
-                                      aria-pressed={!!r?.mine}
-                                      aria-label={`React ${emoji}${r?.count ? `, ${r.count}` : ''}`}
-                                      className={r?.mine ? 'communities-react communities-react-mine' : 'communities-react'}
-                                      disabled={annBusyId === a.announcement_id}
-                                      onClick={() => announcementAction(c, a.announcement_id,
-                                        () => (communityApi as any).reactAnnouncement(c.id, a.announcement_id, emoji))}
-                                    >
-                                      {emoji}{r?.count ? ` ${r.count}` : ''}
-                                    </button>
-                                  )
-                                })}
-                                {manage && (
-                                  <button type="button" disabled={annBusyId === a.announcement_id}
-                                    onClick={() => announcementAction(c, a.announcement_id,
-                                      () => (communityApi as any).pinAnnouncement(c.id, a.announcement_id, !a.is_pinned),
-                                      a.is_pinned ? 'Announcement unpinned.' : 'Announcement pinned.')}>
-                                    <Pin className="w-3.5 h-3.5" /> {a.is_pinned ? 'Unpin' : 'Pin'}
-                                  </button>
-                                )}
-                                {mine && !editing && (
-                                  <button type="button" onClick={() => setEditingAnn({ id: a.announcement_id, text: a.text })}>
-                                    <Pencil className="w-3.5 h-3.5" /> Edit
-                                  </button>
-                                )}
-                                {(mine || manage) && (
-                                  <button type="button"
-                                    onClick={(e) => openConfirm({ kind: 'deleteAnnouncement', announcementId: a.announcement_id, error: null, busy: false }, e.currentTarget)}>
-                                    <Trash2 className="w-3.5 h-3.5" /> Delete
-                                  </button>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      )
-                    })
+                <div className="communities-annchat">
+                  {hasAccess && pinnedCurrent && (
+                    <button
+                      type="button"
+                      className="communities-pinned-banner"
+                      aria-label={`Pinned announcement${pinnedAnns.length > 1 ? ` ${pinnedIdx % pinnedAnns.length + 1} of ${pinnedAnns.length}` : ''}: ${pinnedCurrent.text || ''}. Tap to view.`}
+                      onClick={() => {
+                        jumpToAnnouncement(pinnedCurrent.announcement_id)
+                        if (pinnedAnns.length > 1) setPinnedIdx((i) => i + 1)
+                      }}
+                    >
+                      <Pin className="w-4 h-4" aria-hidden="true" />
+                      <span className="communities-pinned-banner-text">
+                        <strong>Pinned announcement{pinnedAnns.length > 1 ? ` · ${pinnedIdx % pinnedAnns.length + 1}/${pinnedAnns.length}` : ''}</strong>
+                        <span>{pinnedCurrent.text}</span>
+                      </span>
+                    </button>
                   )}
-                </div>
-                {manage ? (
-                    <>
+                  <div
+                    ref={threadRef}
+                    className="communities-thread communities-annchat-thread"
+                    aria-label="Announcement thread"
+                    aria-live="polite"
+                    aria-busy={!!threadLoading[c.id]}
+                    onScroll={onThreadScroll}
+                  >
+                    {!hasAccess ? (
+                      <div className="communities-annchat-notice" role="status">
+                        <Megaphone className="w-5 h-5" aria-hidden="true" />
+                        <p>
+                          {c.role === 'pending'
+                            ? 'Announcements open after your join request is approved.'
+                            : 'Announcements open after you join this community.'}
+                        </p>
+                      </div>
+                    ) : threadLoading[c.id] && annItems.length === 0 ? (
+                      <div className="communities-thread-skeleton" role="status" aria-label="Loading announcements">
+                        <span /><span /><span />
+                      </div>
+                    ) : threadError[c.id] && annItems.length === 0 ? (
+                      <div className="communities-inline-state" role="alert">
+                        <p>Couldn’t load announcements.</p>
+                        <button type="button" onClick={() => loadThread(c.id)}>Try again</button>
+                      </div>
+                    ) : (
+                      <>
+                        <p className="communities-annchat-system">
+                          Only admins can send announcements here · everyone can react
+                        </p>
+                        {annItems.length === 0 && !pendingAnn && (
+                          <div className="communities-annchat-notice" role="status">
+                            <Megaphone className="w-5 h-5" aria-hidden="true" />
+                            <p><strong>No announcements yet.</strong></p>
+                            <p>{manage
+                              ? 'Send the first one below — it appears here, in linked groups, and notifies joined members.'
+                              : 'Owner and admin announcements will appear here.'}</p>
+                          </div>
+                        )}
+                        {annEntries.map((entry) => {
+                          if (entry.type === 'date') {
+                            return (
+                              <p key={entry.key} className="communities-annchat-date">
+                                <span>{entry.label}</span>
+                              </p>
+                            )
+                          }
+                          const a = entry.item
+                          const mine = entry.mine
+                          const isAnn = a.kind === 'announcement' && a.announcement_id != null
+                          const editing = isAnn && editingAnn?.id === a.announcement_id
+                          const editText = editing ? editingAnn!.text : ''
+                          const senderName = a.sender_display_name || a.sender_username || 'Admin'
+                          const visibleReactions = (a.reactions || []).filter((r: any) => r.count > 0)
+                          const menuOpenHere = isAnn && annMenu?.id === a.announcement_id
+                          return (
+                            <div
+                              key={entry.key}
+                              data-announcement={a.announcement_id ?? a.id}
+                              className={[
+                                'communities-bubble-row',
+                                mine ? 'communities-bubble-mine' : '',
+                                entry.groupStart ? 'communities-bubble-group-start' : '',
+                                highlightAnnId === (a.announcement_id ?? a.id) ? 'communities-bubble-highlight' : '',
+                              ].filter(Boolean).join(' ')}
+                            >
+                              {!mine && (
+                                entry.groupEnd
+                                  ? avatar(senderName, a.sender_avatar, 'chat')
+                                  : <span className="communities-avatar-spacer" aria-hidden="true" />
+                              )}
+                              <LongPressable
+                                className="communities-bubble-wrap"
+                                onLongPress={isAnn ? () => openAnnMenu(
+                                  a.announcement_id,
+                                  document.querySelector<HTMLElement>(`[data-ann-menu-btn="${a.announcement_id}"]`),
+                                ) : undefined}
+                              >
+                                <div className={`communities-bubble${entry.groupStart ? ' communities-bubble-first' : ''}${entry.groupEnd ? ' communities-bubble-last' : ''}`}>
+                                  {!mine && entry.groupStart && (
+                                    <p className="communities-bubble-sender">{senderName}</p>
+                                  )}
+                                  {isAnn && (
+                                    <button
+                                      type="button"
+                                      data-ann-menu-btn={a.announcement_id}
+                                      className="communities-bubble-menu-btn"
+                                      aria-label={`Announcement options${mine ? ' for your announcement' : ` from ${senderName}`}`}
+                                      aria-haspopup="menu"
+                                      aria-expanded={menuOpenHere}
+                                      onClick={(e) => (menuOpenHere ? closeAnnMenu() : openAnnMenu(a.announcement_id, e.currentTarget))}
+                                    >
+                                      <ChevronDown className="w-4 h-4" aria-hidden="true" />
+                                    </button>
+                                  )}
+                                  {a.media_url && a.media_type === 'image' && (
+                                    <img className="communities-ann-media" src={a.media_url} alt="" loading="lazy" />
+                                  )}
+                                  {editing ? (
+                                    <div className="communities-ann-edit">
+                                      <textarea
+                                        value={editText}
+                                        maxLength={2000}
+                                        rows={3}
+                                        autoFocus
+                                        aria-label="Edit announcement"
+                                        onChange={(e) => setEditingAnn({ id: a.announcement_id, text: e.target.value })}
+                                      />
+                                      <div className="communities-ann-actions">
+                                        <button type="button" disabled={annBusyId === a.announcement_id || !editText.trim()}
+                                          onClick={() => announcementAction(c, a.announcement_id,
+                                            () => (communityApi as any).editAnnouncement(c.id, a.announcement_id, editText.trim()),
+                                            'Announcement updated.').then(() => setEditingAnn(null))}>
+                                          Save
+                                        </button>
+                                        <button type="button" onClick={() => setEditingAnn(null)}>Cancel</button>
+                                      </div>
+                                    </div>
+                                  ) : (
+                                    <p>{a.text}</p>
+                                  )}
+                                  {a.media_url && a.media_type !== 'image' && (
+                                    <a className="communities-ann-media-link" href={a.media_url} target="_blank" rel="noreferrer">
+                                      Open attachment
+                                    </a>
+                                  )}
+                                  <span className="communities-bubble-meta">
+                                    {a.is_pinned && <Pin className="w-3 h-3" aria-label="Pinned" />}
+                                    {(a.groups?.length ?? 0) > 1 && <span>{plural(a.groups.length, 'group')} · </span>}
+                                    {a.is_edited && <span>Edited · </span>}
+                                    <time>{entry.timeLabel}</time>
+                                  </span>
+                                  {visibleReactions.length > 0 && (
+                                    <span className="communities-bubble-reactions">
+                                      {visibleReactions.map((r: any) => (
+                                        <button
+                                          key={r.emoji}
+                                          type="button"
+                                          aria-pressed={!!r.mine}
+                                          aria-label={`React ${r.emoji}, ${r.count}`}
+                                          className={r.mine ? 'communities-react-chip communities-react-mine' : 'communities-react-chip'}
+                                          disabled={annBusyId === a.announcement_id}
+                                          onClick={() => announcementAction(c, a.announcement_id,
+                                            () => (communityApi as any).reactAnnouncement(c.id, a.announcement_id, r.emoji))}
+                                        >
+                                          {r.emoji} {r.count}
+                                        </button>
+                                      ))}
+                                    </span>
+                                  )}
+                                </div>
+                                {menuOpenHere && (
+                                  <>
+                                    <div className="communities-menu-scrim" onMouseDown={closeAnnMenu} />
+                                    <div
+                                      ref={annMenuRef}
+                                      className="communities-ann-menu"
+                                      role="menu"
+                                      aria-label="Announcement options"
+                                      style={{ top: annMenu!.top, left: annMenu!.left }}
+                                      onKeyDown={handleMenuKeyDown}
+                                    >
+                                      <div className="communities-ann-menu-reactions" role="group" aria-label="React">
+                                        {ANNOUNCE_REACTIONS.map((emoji) => {
+                                          const r = (a.reactions || []).find((x: any) => x.emoji === emoji)
+                                          return (
+                                            <button
+                                              key={emoji}
+                                              type="button"
+                                              role="menuitem"
+                                              aria-pressed={!!r?.mine}
+                                              aria-label={`React ${emoji}${r?.count ? `, ${r.count}` : ''}`}
+                                              className={r?.mine ? 'communities-ann-menu-react communities-react-mine' : 'communities-ann-menu-react'}
+                                              disabled={annBusyId === a.announcement_id}
+                                              onClick={() => {
+                                                setAnnMenu(null)
+                                                restoreFocus(annMenuOpenerRef.current)
+                                                announcementAction(c, a.announcement_id,
+                                                  () => (communityApi as any).reactAnnouncement(c.id, a.announcement_id, emoji))
+                                              }}
+                                            >
+                                              {emoji}
+                                            </button>
+                                          )
+                                        })}
+                                      </div>
+                                      {manage && (
+                                        <button type="button" role="menuitem" disabled={annBusyId === a.announcement_id}
+                                          onClick={() => {
+                                            setAnnMenu(null)
+                                            restoreFocus(annMenuOpenerRef.current)
+                                            announcementAction(c, a.announcement_id,
+                                              () => (communityApi as any).pinAnnouncement(c.id, a.announcement_id, !a.is_pinned),
+                                              a.is_pinned ? 'Announcement unpinned.' : 'Announcement pinned.')
+                                          }}>
+                                          <Pin className="w-4 h-4" /> {a.is_pinned ? 'Unpin' : 'Pin'}
+                                        </button>
+                                      )}
+                                      {mine && !editing && (
+                                        <button type="button" role="menuitem"
+                                          onClick={() => { setAnnMenu(null); setEditingAnn({ id: a.announcement_id, text: a.text }) }}>
+                                          <Pencil className="w-4 h-4" /> Edit
+                                        </button>
+                                      )}
+                                      {(mine || manage) && (
+                                        <button type="button" role="menuitem" className="communities-menu-danger"
+                                          onClick={() => {
+                                            setAnnMenu(null)
+                                            openConfirm(
+                                              { kind: 'deleteAnnouncement', announcementId: a.announcement_id, announcementText: a.text, error: null, busy: false },
+                                              annMenuOpenerRef.current,
+                                            )
+                                          }}>
+                                          <Trash2 className="w-4 h-4" /> Delete
+                                        </button>
+                                      )}
+                                    </div>
+                                  </>
+                                )}
+                              </LongPressable>
+                            </div>
+                          )
+                        })}
+                        {pendingAnn && pendingAnn.communityId === c.id && (
+                          <div className="communities-bubble-row communities-bubble-mine communities-bubble-group-start">
+                            <div className="communities-bubble-wrap">
+                              <div className={`communities-bubble communities-bubble-first communities-bubble-last${pendingAnn.status === 'failed' ? ' communities-bubble-failed' : ''}`}>
+                                {pendingAnn.media && (
+                                  <img className="communities-ann-media" src={pendingAnn.media} alt="" />
+                                )}
+                                <p>{pendingAnn.text}</p>
+                                <span className="communities-bubble-meta">
+                                  {pendingAnn.status === 'sending' ? 'Sending…' : 'Not sent'}
+                                </span>
+                                {pendingAnn.status === 'failed' && (
+                                  <span className="communities-bubble-retry">
+                                    <button type="button" disabled={sendingId === c.id}
+                                      onClick={() => void sendAnnouncement(c, pendingAnn.text, pendingAnn.media)}>
+                                      Retry
+                                    </button>
+                                    <button type="button" onClick={() => { setPendingAnn(null); setAnnounceError(null) }}>
+                                      Discard
+                                    </button>
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                  {showJump && hasAccess && (
+                    <button
+                      type="button"
+                      className="communities-annchat-jump"
+                      aria-label={hasNewBelow ? 'New announcement below — jump to latest' : 'Jump to latest announcement'}
+                      onClick={() => scrollThreadToBottom(true)}
+                    >
+                      <ChevronDown className="w-5 h-5" aria-hidden="true" />
+                      {hasNewBelow && <span className="communities-annchat-jump-dot" aria-hidden="true" />}
+                    </button>
+                  )}
+                  {manage ? (
+                    <div className="communities-annchat-footer">
                       {announceMedia[c.id] && (
                         <div className="communities-ann-media-preview">
                           <img src={announceMedia[c.id]} alt="" />
@@ -1849,13 +2177,14 @@ export function CommunitiesPanel({
                         {' · '}{(drafts[c.id] || '').trim().length}/2000
                         {uploading === 'announce' ? ' · Uploading image…' : ''}
                       </p>
-                      {announceError && <p className="communities-inline-error" role="alert">{announceError}</p>}
-                    </>
-                ) : hasAccess ? (
-                  <p className="communities-readonly">
-                    <Megaphone className="w-4 h-4" /> Only the community owner and admins can send announcements here.
-                  </p>
-                ) : null}
+                      {announceError && !pendingAnn && <p className="communities-inline-error" role="alert">{announceError}</p>}
+                    </div>
+                  ) : hasAccess ? (
+                    <p className="communities-readonly communities-annchat-readonly">
+                      <Megaphone className="w-4 h-4" aria-hidden="true" /> Only admins can send messages
+                    </p>
+                  ) : null}
+                </div>
               </section>
 
               <section aria-labelledby="community-activity-title">

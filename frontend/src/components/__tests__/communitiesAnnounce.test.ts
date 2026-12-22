@@ -167,7 +167,7 @@ describe('Community announcement thread', () => {
     await openCommunity()
     expect(host.querySelector('[aria-label="Announcement thread"]')).not.toBeNull()
     expect(host.querySelector('[aria-label="Send announcement"]')).toBeNull()
-    expect(host.textContent).toContain('Only the community owner and admins can send announcements here.')
+    expect(host.textContent).toContain('Only admins can send messages')
   })
 
   it('sending an announcement refreshes the thread', async () => {
