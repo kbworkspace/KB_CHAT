@@ -6,7 +6,7 @@ import { Link2, Share2, Copy, Check } from 'lucide-react'
  *
  * Phase 13: the old card sent the profile URL to a third-party QR service
  * to render a QR image — a third-party leak of the user's handle/URL.
- * There is no local QR library or backend QR endpoint in Kryzen yet,
+ * There is no local QR library or backend QR endpoint in Kronizen yet,
  * so this shares the real profile link only and says so plainly
  * instead of faking a code or leaking the URL.
  */
@@ -26,7 +26,7 @@ export default function QRProfile({ username, displayName }: { username: string;
   const share = async () => {
     if (navigator.share) {
       try {
-        await navigator.share({ title: `${displayName || username} on Kryzen`, url: profileUrl })
+        await navigator.share({ title: `${displayName || username} on Kronizen`, url: profileUrl })
         setMsg(null)
       } catch {
         // User cancelled the share sheet; not an error.

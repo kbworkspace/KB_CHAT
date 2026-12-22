@@ -37,7 +37,7 @@ def _prepare_provider_messages(state: AgentState) -> List[Dict[str, Any]]:
 
 
 class ServiceAgent:
-    """Simple conversational service agent for Kryzen users."""
+    """Simple conversational service agent for Kronizen users."""
 
     def __init__(self):
         self.provider = get_ai_provider()

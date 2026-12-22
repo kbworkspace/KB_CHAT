@@ -140,7 +140,7 @@ export function AgentPanel({
       }, signal)
       if (!full.trim() && !signal.aborted) {
         dropSlot()
-        setError('Kryzen AI returned an empty reply. Please try again.')
+        setError('Kronizen AI returned an empty reply. Please try again.')
       }
     } catch (streamError: any) {
       if (!signal.aborted) {
@@ -153,7 +153,7 @@ export function AgentPanel({
             fillSlot(res.data.response)
           } else {
             dropSlot()
-            setError('Kryzen AI returned an empty reply. Please try again.')
+            setError('Kronizen AI returned an empty reply. Please try again.')
           }
         } catch (e: any) {
           dropSlot()
@@ -245,12 +245,12 @@ export function AgentPanel({
       <div className="ai-panel-header shrink-0 px-2 py-1 border-b border-border flex items-center justify-between">
         <div className="flex items-center gap-2 min-w-0 pl-1">
           <span
-            title={live ? 'Connected to a live AI model' : 'Answering from the built-in Kryzen help guide'}
+            title={live ? 'Connected to a live AI model' : 'Answering from the built-in Kronizen help guide'}
             className={`inline-block w-2 h-2 shrink-0 rounded-full ${live ? 'bg-emerald-400' : 'bg-amber-400'}`}
           />
-          <h2 className="text-sm font-semibold whitespace-nowrap">Kryzen Assistant</h2>
+          <h2 className="text-sm font-semibold whitespace-nowrap">Kronizen Assistant</h2>
           <span className="sr-only" role="status">
-            {loading ? 'Working…' : provider ? (live ? 'Live AI' : 'Help-guide mode') : 'Ask about Kryzen'}
+            {loading ? 'Working…' : provider ? (live ? 'Live AI' : 'Help-guide mode') : 'Ask about Kronizen'}
           </span>
         </div>
         <div className="flex items-center gap-1">
@@ -279,7 +279,7 @@ export function AgentPanel({
           <div className="ai-panel-empty">
             <AiFace size={40} state="idle" />
             <div>
-              <p className="text-sm font-semibold">How can I help with Kryzen?</p>
+              <p className="text-sm font-semibold">How can I help with Kronizen?</p>
               <p className="text-xs text-muted-foreground mt-1">Features, settings, or troubleshooting.</p>
             </div>
             <AiSuggestions disabled={loading} onSelect={q => void send(q)} />
@@ -288,7 +288,7 @@ export function AgentPanel({
         )}
         {messages.map((m, i) => (
           <article key={i} className={`ai-message is-${m.role === 'user' ? 'user' : 'assistant'}`}>
-            <p className="ai-message-role">{m.role === 'user' ? 'You' : 'Kryzen AI'}</p>
+            <p className="ai-message-role">{m.role === 'user' ? 'You' : 'Kronizen AI'}</p>
             <div className="ai-message-body">
               {m.role === 'user' ? (
                 <span className="ai-user-text">{m.content}</span>
@@ -355,7 +355,7 @@ export function AgentPanel({
               value={codeQuery}
               onChange={e => setCodeQuery(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter') void searchCode() }}
-              placeholder="Search Kryzen code…"
+              placeholder="Search Kronizen code…"
               className="ai-panel-input flex-1 min-w-0 px-3 py-2 rounded-xl bg-secondary text-sm min-h-[44px]"
             />
             <button
@@ -415,9 +415,9 @@ export function AgentPanel({
                 void send()
               }
             }}
-            aria-label="Ask Kryzen assistant"
+            aria-label="Ask Kronizen assistant"
             aria-describedby="agent-composer-hint"
-            placeholder="Ask me anything about Kryzen..."
+            placeholder="Ask me anything about Kronizen..."
             rows={1}
             maxLength={AI_LIMITS.chat}
             className="ai-panel-textarea flex-1 min-w-0 resize-none px-3 py-2.5 rounded-xl bg-secondary text-base max-h-24"

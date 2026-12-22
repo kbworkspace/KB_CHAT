@@ -82,7 +82,7 @@ export function MemeMaker({
             resolve(null)
             return
           }
-          resolve(new File([blob], 'kryzen-meme.jpg', { type: 'image/jpeg' }))
+          resolve(new File([blob], 'kronizen-meme.jpg', { type: 'image/jpeg' }))
         },
         'image/jpeg',
         0.9,
@@ -106,7 +106,7 @@ export function MemeMaker({
     try {
       const file = await bakeMeme()
       if (!file) return
-      const r = await shareFile(file, 'Kryzen meme', 'Made with Kryzen Chat 😂')
+      const r = await shareFile(file, 'Kronizen meme', 'Made with Kronizen Chat 😂')
       setMsg(
         r === 'shared'
           ? 'Shared!'

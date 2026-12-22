@@ -89,7 +89,7 @@ function ConversationItemInner({ conv, active, onClick, isTyping, currentUserId,
         </div>
         <div className="conv-bottom-row">
           <span className={`conv-preview ${typing ? 'conv-typing' : ''}`}>
-            {typing ? 'typing...' : last ? (isGroup && !isOwnLast && last.sender_username ? `${last.sender_username}: ` : '') + ((prettyPreview(last.content) || '').replace('help with KB-CHAT', 'help with Kryzen').slice(0, 45) || '📎 Attachment') : isGroup ? `${(conv.members || []).length} members` : 'Start conversation'}
+            {typing ? 'typing...' : last ? (isGroup && !isOwnLast && last.sender_username ? `${last.sender_username}: ` : '') + ((prettyPreview(last.content) || '').replace('help with KB-CHAT', 'help with Kronizen').replace('help with Kryzen', 'help with Kronizen').slice(0, 45) || '📎 Attachment') : isGroup ? `${(conv.members || []).length} members` : 'Start conversation'}
           </span>
           {hasUnread && (
             <span key={conv.unread_count} className={`conv-unread phase15-badge-pop ${isMuted ? 'opacity-60' : ''}`}>

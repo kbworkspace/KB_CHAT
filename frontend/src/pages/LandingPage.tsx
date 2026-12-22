@@ -199,9 +199,9 @@ export default function LandingPage() {
       <header className="lp-header sticky top-0 z-10">
         <nav aria-label="Primary" className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-2.5 min-w-0">
-            <Link to="/" className="flex items-center gap-2.5 rounded-lg" aria-label="Kryzen home">
+            <Link to="/" className="flex items-center gap-2.5 rounded-lg" aria-label="Kronizen home">
               <BrandLogo size={36} />
-              <span className="font-bold text-lg tracking-tight lp-brand">Kryzen</span>
+              <span className="font-bold text-lg tracking-tight lp-brand">Kronizen</span>
             </Link>
             <span className="hidden sm:inline text-xs px-2 py-1 rounded-full bg-primary/10 text-primary font-medium">V1.2.4</span>
             {RIVE_SRC ? (
@@ -281,12 +281,12 @@ export default function LandingPage() {
             </div>
             <div className="lp-hero-el lp-preview relative">
               <div className="absolute -inset-4 bg-gradient-to-br from-primary/15 to-accent/10 rounded-[2rem] blur-2xl" aria-hidden="true" />
-              <div className="lp-preview-float lp-preview-card overflow-hidden relative z-10" role="img" aria-label="Preview of a Kryzen conversation with text and image messages">
+              <div className="lp-preview-float lp-preview-card overflow-hidden relative z-10" role="img" aria-label="Preview of a Kronizen conversation with text and image messages">
                 <div className="h-12 flex items-center gap-2 px-4 border-b border-border/50 bg-card/80">
                   <span className="w-3 h-3 rounded-full bg-red-400" aria-hidden="true" />
                   <span className="w-3 h-3 rounded-full bg-yellow-400" aria-hidden="true" />
                   <span className="w-3 h-3 rounded-full bg-green-400" aria-hidden="true" />
-                  <span className="ml-3 text-xs font-medium text-muted-foreground">Kryzen — Preview</span>
+                  <span className="ml-3 text-xs font-medium text-muted-foreground">Kronizen — Preview</span>
                   <span className="ml-auto flex items-center gap-1" aria-hidden="true">
                     <span className="lp-typing-dot" />
                     <span className="lp-typing-dot" />
@@ -396,7 +396,7 @@ export default function LandingPage() {
       </main>
 
       <footer className="border-t border-border/40 py-8 text-center text-xs text-muted-foreground relative z-10 px-4">
-        <p>© 2026 Kryzen • Connect. Chat. Share. • Built with FastAPI + React • Not affiliated with WhatsApp.</p>
+        <p>© 2026 Kronizen • Connect. Chat. Share. • Built with FastAPI + React • Not affiliated with WhatsApp.</p>
         <p className="mt-2">
           <Link to="/login" className="underline underline-offset-4 rounded px-2 py-1 inline-flex min-h-[44px] items-center">Sign In</Link>
           {' • '}

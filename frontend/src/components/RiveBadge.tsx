@@ -14,7 +14,7 @@ export default function RiveBadge({ src }: { src: string }) {
   const { RiveComponent } = useRive(params)
   if (failed) return null
   return (
-    <div className="h-8 w-8 overflow-hidden rounded-lg border border-primary/20 bg-primary/5" title="Kryzen motion badge">
+    <div className="h-8 w-8 overflow-hidden rounded-lg border border-primary/20 bg-primary/5" title="Kronizen motion badge">
       <RiveComponent />
     </div>
   )

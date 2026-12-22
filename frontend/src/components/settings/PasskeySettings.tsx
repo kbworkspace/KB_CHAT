@@ -130,7 +130,7 @@ export function PasskeySettings() {
       {removeId !== null && (
         <ConfirmDialog
           title="Remove this passkey?"
-          body="This device or security key will no longer sign you in to Kryzen. Your password still works."
+          body="This device or security key will no longer sign you in to Kronizen. Your password still works."
           confirmLabel="Remove passkey"
           onCancel={() => setRemoveId(null)}
           onConfirm={() => remove(removeId)}

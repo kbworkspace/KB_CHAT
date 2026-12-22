@@ -662,7 +662,7 @@ export function initChatWS() {
           const body = prefs.notification_previews && text
             ? `${name}: ${text.slice(0, 120)}`
             : 'New message'
-          new Notification('Kryzen', { body })
+          new Notification('Kronizen', { body })
         }
       } catch {}
     }

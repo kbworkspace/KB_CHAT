@@ -142,13 +142,13 @@ export function TicTacToeGame({
         {over && !settingUp && (
           <span className="flex items-center gap-1.5 shrink-0">
             <ShareWinButton
-              title="Kryzen Tic-Tac-Toe"
+              title="Kronizen Tic-Tac-Toe"
               text={
                 winner && moves.some((m) => m.symbol === winner && m.senderId === meId)
-                  ? `🏆 I just won Tic-Tac-Toe in ${moves.length} moves on Kryzen Chat! Think you can beat me?`
+                  ? `🏆 I just won Tic-Tac-Toe in ${moves.length} moves on Kronizen Chat! Think you can beat me?`
                   : draw
-                    ? `🤝 We drew a ${moves.length}-move Tic-Tac-Toe battle on Kryzen Chat!`
-                    : `😅 ${moves.find((m) => winner && m.symbol === winner)?.senderName || 'Someone'} beat me at Tic-Tac-Toe on Kryzen Chat — I want a rematch!`
+                    ? `🤝 We drew a ${moves.length}-move Tic-Tac-Toe battle on Kronizen Chat!`
+                    : `😅 ${moves.find((m) => winner && m.symbol === winner)?.senderName || 'Someone'} beat me at Tic-Tac-Toe on Kronizen Chat — I want a rematch!`
               }
             />
             <button

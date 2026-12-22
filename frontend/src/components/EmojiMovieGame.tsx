@@ -144,8 +144,8 @@ export function EmojiMovieGame({
               </p>
               <div className="flex items-center gap-1.5">
                 <ShareWinButton
-                  title="Kryzen Emoji Movies"
-                  text={`🏆 ${winner.senderName} guessed the movie from ${puzzle.emoji} on Kryzen Chat! Can you beat them?`}
+                  title="Kronizen Emoji Movies"
+                  text={`🏆 ${winner.senderName} guessed the movie from ${puzzle.emoji} on Kronizen Chat! Can you beat them?`}
                 />
                 <button
                   onClick={(e) => { e.stopPropagation(); onRematch() }}

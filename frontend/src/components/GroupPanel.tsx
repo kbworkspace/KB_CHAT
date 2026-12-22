@@ -160,8 +160,8 @@ export function GroupPanel({ conversation, onClose, onUpdated }: { conversation:
   const handleInviteShare=async ()=>{
     if (!inviteLink) return
     const r = await shareText(
-      `Join ${conversation.title || 'my group'} on Kryzen`,
-      `Come hang out with us on Kryzen Chat — one tap to join:\n${inviteLink}`,
+      `Join ${conversation.title || 'my group'} on Kronizen`,
+      `Come hang out with us on Kronizen Chat — one tap to join:\n${inviteLink}`,
     )
     if (r === 'shared') setMsg('Invite shared!')
     else if (r === 'copied') { setCopied(true); setTimeout(()=>setCopied(false), 2000) }

@@ -1,5 +1,5 @@
 /**
- * Viral loops: carry Kryzen content into other apps (Instagram, WhatsApp…).
+ * Viral loops: carry Kronizen content into other apps (Instagram, WhatsApp…).
  * Prefers the native share sheet, falls back to clipboard, then download.
  */
 

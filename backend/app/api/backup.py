@@ -192,7 +192,7 @@ def export_backup(
         {
             "version": BACKUP_VERSION,
             "exported_at": datetime.now(timezone.utc).isoformat(),
-            "app": "kryzen",
+            "app": "kronizen",
             "user": {
                 "username": current_user.username,
                 "display_name": current_user.display_name,
@@ -226,8 +226,8 @@ def restore_backup(
         raise HTTPException(status_code=400, detail="Invalid backup file")
     data = payload.get("backup") if isinstance(payload.get("backup"), dict) else payload
     if not isinstance(data, dict) or "conversations" not in data:
-        raise HTTPException(status_code=400, detail="Not a Kryzen backup file")
-    if data.get("app") not in (None, "kryzen", "kb-chat", "KB-CHAT"):
+        raise HTTPException(status_code=400, detail="Not a Kronizen backup file")
+    if data.get("app") not in (None, "kronizen", "kryzen", "kb-chat", "KB-CHAT"):
         raise HTTPException(status_code=400, detail="Unknown backup format")
 
     restored_profile = False

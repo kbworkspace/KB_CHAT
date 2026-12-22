@@ -105,8 +105,8 @@ export function WordChainGame({
         </button>
       )}
       <ShareWinButton
-        title="Kryzen Word Chain"
-        text={`🔗 We built a ${state.valid.length}-word chain on Kryzen Chat! Can you keep up?`}
+        title="Kronizen Word Chain"
+        text={`🔗 We built a ${state.valid.length}-word chain on Kronizen Chat! Can you keep up?`}
       />
     </div>
   )

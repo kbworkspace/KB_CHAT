@@ -1,4 +1,4 @@
-export function LoadingState({ text='Loading Kryzen…' }:{text?:string}) {
+export function LoadingState({ text='Loading Kronizen…' }:{text?:string}) {
   return (
     <div role="status" aria-live="polite" aria-busy="true" aria-label={text} className="app-loading">
       <div className="app-loading-card" aria-hidden="true">

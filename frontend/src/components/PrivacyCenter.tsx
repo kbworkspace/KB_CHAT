@@ -78,7 +78,7 @@ export default function PrivacyCenter() {
         {saving && <span role="status" className="text-xs text-muted-foreground">Saving…</span>}
       </div>
       {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
-      <p className="text-xs text-muted-foreground">Everyone means any Kryzen user. Contacts means people you chat with. Nobody hides it from everyone.</p>
+      <p className="text-xs text-muted-foreground">Everyone means any Kronizen user. Contacts means people you chat with. Nobody hides it from everyone.</p>
       <div className="space-y-1 divide-y divide-[var(--border)]">
         <Select label="Last seen" value={settings.last_seen_visible} options={visOpts} onChange={v => update('last_seen_visible', v)} />
         <Select label="Online status" value={settings.online_status_visible} options={visOpts} onChange={v => update('online_status_visible', v)} />

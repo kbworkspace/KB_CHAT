@@ -1,4 +1,4 @@
-/* Kryzen background-push handler (Firebase compat, static file).
+/* Kronizen background-push handler (Firebase compat, static file).
  * Config is fetched at runtime from /api/config so no keys are baked in.
  * Only registered by the web app when push is configured; never in the APK.
  */
@@ -9,10 +9,10 @@ importScripts(
 
 (function () {
   function show(title, body, url) {
-    return self.registration.showNotification(title || 'Kryzen', {
+    return self.registration.showNotification(title || 'Kronizen', {
       body: body || 'New message',
-      icon: '/kryzen-logo.svg',
-      badge: '/kryzen-logo.svg',
+      icon: '/kronizen-logo.svg',
+      badge: '/kronizen-logo.svg',
       data: { url: url || '/chat' },
     });
   }

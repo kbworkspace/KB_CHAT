@@ -91,7 +91,7 @@ export function firstUnseenIndex(group: StatusGroup): number {
 }
 
 /* ── Text-status backgrounds ─────────────────────────────────────────────
- * Calm, named, original Kryzen colours. The stored value is the class
+ * Calm, named, original Kronizen colours. The stored value is the class
  * name (same opaque-string contract as before); legacy saturated
  * Tailwind gradient classes map onto the nearest calm colour so old
  * statuses stop shouting too. */

@@ -176,7 +176,7 @@ export function ChatSidebar({
     <aside className="conv-panel col-12 col-lg-4 col-xl-3" aria-label="Conversations">
       {/* Mobile Header */}
       <header className="mobile-header">
-        <h1 className="mobile-header-title" style={{ fontWeight: 800 }}>Kryzen</h1>
+        <h1 className="mobile-header-title" style={{ fontWeight: 800 }}>Kronizen</h1>
         <button
           onClick={onLeaderboard}
           className="btn-icon"

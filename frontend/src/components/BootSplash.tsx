@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
 /**
- * Branded cold-start splash: the gold KRIZEN artwork with a light sweep
+ * Branded cold-start splash: the Kronizen mark with a light sweep
  * across it and a slim gold loading bar. Fades out on its own; App unmounts
  * it via onDone. Respects prefers-reduced-motion via the global CSS
  * kill-switch in index.css.
@@ -31,7 +31,7 @@ export function BootSplash({ onDone }: { onDone: () => void }) {
   return (
     <div className={`boot-overlay ${leaving ? 'boot-leaving' : ''}`} aria-hidden="true">
       <div className="boot-logo-wrap">
-        <img src="/krizen-logo.png" alt="" className="boot-logo" draggable={false} />
+        <img src="/kronizen-logo.svg" alt="" className="boot-logo" draggable={false} />
         <div className="boot-shine" />
       </div>
       <div className="boot-bar">

@@ -65,7 +65,7 @@ class Settings(BaseSettings):
     # Outbound email via Resend (verification codes, password resets).
     # Unset locally/tests: sends are skipped with a log line (fail-soft).
     RESEND_API_KEY: str = ""
-    RESEND_FROM: str = "Kryzen <onboarding@resend.dev>"
+    RESEND_FROM: str = "Kronizen <onboarding@resend.dev>"
     # Brevo transactional API (free 300/day). No domain needed: verify any
     # sender address once in the Brevo dashboard (Senders), then set the key.
     BREVO_API_KEY: str = ""

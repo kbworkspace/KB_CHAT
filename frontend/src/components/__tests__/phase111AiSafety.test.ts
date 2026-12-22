@@ -249,7 +249,7 @@ describe('Phase 11.1 mobile AI header layout', () => {
     for (const cls of ['ai-header-back', 'ai-header-history', 'ai-header-new', 'ai-header-clear']) {
       expect(page).toContain(cls)
     }
-    expect(page).toContain('<h1 className="ai-title">Kryzen AI</h1>')
+    expect(page).toContain('<h1 className="ai-title">Kronizen AI</h1>')
     expect(page).toContain('status.detail')
     expect(page).toContain('status.pill')
   })

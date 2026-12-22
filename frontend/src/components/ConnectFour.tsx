@@ -166,13 +166,13 @@ export function ConnectFourGame({
         {over && !settingUp && (
           <span className="flex items-center gap-1.5 shrink-0">
             <ShareWinButton
-              title="Kryzen Connect Four"
+              title="Kronizen Connect Four"
               text={
                 result && iWon
-                  ? `🏆 I just won Connect Four in ${moves.length} discs on Kryzen Chat! Think you can beat me?`
+                  ? `🏆 I just won Connect Four in ${moves.length} discs on Kronizen Chat! Think you can beat me?`
                   : draw
-                    ? `🤝 We filled the whole Connect Four board on Kryzen Chat — draw!`
-                    : `😅 ${moves.find((m) => result && m.disc === result.winner)?.senderName || 'Someone'} beat me at Connect Four on Kryzen Chat — I want a rematch!`
+                    ? `🤝 We filled the whole Connect Four board on Kronizen Chat — draw!`
+                    : `😅 ${moves.find((m) => result && m.disc === result.winner)?.senderName || 'Someone'} beat me at Connect Four on Kronizen Chat — I want a rematch!`
               }
             />
             <button

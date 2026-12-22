@@ -426,7 +426,7 @@ export default function KBAIPage() {
         onFinal: pushReply,
       }, signal)
       if (!full.trim()) {
-        setError('Kryzen AI returned an empty reply. Please try again.')
+        setError('Kronizen AI returned an empty reply. Please try again.')
       }
     } catch (streamError: any) {
       if (!signal.aborted) {
@@ -440,7 +440,7 @@ export default function KBAIPage() {
           if (typeof res.data?.response === 'string' && res.data.response.trim()) {
             pushReply(res.data.response)
           } else {
-            setError('Kryzen AI returned an empty reply. Please try again.')
+            setError('Kronizen AI returned an empty reply. Please try again.')
           }
         } catch (e: any) {
           setError(aiErrorMessage(e ?? streamError))
@@ -576,7 +576,7 @@ export default function KBAIPage() {
             <ArrowLeft className="w-5 h-5" aria-hidden="true" />
           </button>
           <div className="ai-header-text">
-            <h1 className="ai-title">Kryzen AI</h1>
+            <h1 className="ai-title">Kronizen AI</h1>
           </div>
           <span
             className={`ai-status-pill ${aiStatus?.live ? 'is-live' : ''}`}
@@ -622,14 +622,14 @@ export default function KBAIPage() {
 
       <div className="ai-scroll-wrap">
       <div ref={scrollRef} className="ai-scroll" onScroll={onScrollMessages}>
-        <div className="ai-column ai-messages" role="log" aria-label="Kryzen AI conversation">
+        <div className="ai-column ai-messages" role="log" aria-label="Kronizen AI conversation">
           {messages.length === 0 && (
             <div className="ai-empty">
               <AiFace size={48} state="idle" />
               <p className="ai-empty-greeting">Hi {user?.display_name || 'there'}</p>
               <h2 className="ai-empty-title">How can I help?</h2>
               <p className="ai-empty-note">
-                Ask about Kryzen, search your chats, analyze a file, or create an image.
+                Ask about Kronizen, search your chats, analyze a file, or create an image.
               </p>
               <AiSuggestions disabled={busy} onSelect={q => { setMode('chat'); void send(q) }} />
               <p className="ai-empty-privacy" aria-live="polite">
@@ -640,7 +640,7 @@ export default function KBAIPage() {
 
           {messages.map((m, i) => (
             <article key={i} className={`ai-message is-${m.role}`}>
-              <p className="ai-message-role">{m.role === 'user' ? 'You' : 'Kryzen AI'}</p>
+              <p className="ai-message-role">{m.role === 'user' ? 'You' : 'Kronizen AI'}</p>
               <div className="ai-message-body">
                 {m.imageUrl ? (
                   m.imageUrl === 'pending' ? (
@@ -722,7 +722,7 @@ export default function KBAIPage() {
           ))}
 
           {loading && (
-            <div className="ai-thinking" role="status" aria-label="Kryzen AI is thinking">
+            <div className="ai-thinking" role="status" aria-label="Kronizen AI is thinking">
               <AiFace size={24} state="thinking" />
               <span>Thinking…</span>
             </div>
@@ -854,7 +854,7 @@ export default function KBAIPage() {
               <Paperclip className="w-5 h-5" aria-hidden />
             </button>
             <label htmlFor="kbai-input" className="sr-only">
-              {mode === 'search' ? 'Search your chats' : mode === 'image' ? 'Describe the image' : 'Ask Kryzen AI'}
+              {mode === 'search' ? 'Search your chats' : mode === 'image' ? 'Describe the image' : 'Ask Kronizen AI'}
             </label>
             <textarea
               id="kbai-input"
@@ -868,7 +868,7 @@ export default function KBAIPage() {
                   submit()
                 }
               }}
-              placeholder={mode === 'search' ? 'Search your chats…' : mode === 'image' ? 'Describe the image…' : attachFile ? 'Ask about this file (optional)…' : 'Ask Kryzen AI anything…'}
+              placeholder={mode === 'search' ? 'Search your chats…' : mode === 'image' ? 'Describe the image…' : attachFile ? 'Ask about this file (optional)…' : 'Ask Kronizen AI anything…'}
               rows={1}
               aria-describedby="kbai-composer-hint"
               className="ai-textarea"
@@ -981,7 +981,7 @@ export default function KBAIPage() {
                 <button type="button" onClick={() => void openHistory()} className="ai-action-button">Try again</button>
               </div>
             ) : conversations.length === 0 ? (
-              <p className="ai-note">No saved AI chats yet. Your chats with Kryzen AI will appear here.</p>
+              <p className="ai-note">No saved AI chats yet. Your chats with Kronizen AI will appear here.</p>
             ) : visibleConversations.length === 0 ? (
               <p className="ai-note">No saved chats match “{historyQuery.trim()}”. Try a different search.</p>
             ) : (

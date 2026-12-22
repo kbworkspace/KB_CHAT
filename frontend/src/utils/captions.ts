@@ -79,7 +79,7 @@ export function createCaptionRecognizer(onText: CaptionSender, onError?: (messag
       const error = e?.error || ''
       if (error === 'not-allowed' || error === 'service-not-allowed') {
         stopped = true
-        onError?.('Microphone access for captions was blocked. Allow microphone for Kryzen in browser/app settings, then turn captions on again.')
+        onError?.('Microphone access for captions was blocked. Allow microphone for Kronizen in browser/app settings, then turn captions on again.')
       } else if (error === 'audio-capture') {
         stopped = true
         onError?.('No microphone was found for captions.')

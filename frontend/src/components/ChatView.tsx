@@ -424,12 +424,12 @@ export function ChatView({
       })
     const title = (currentConv as any)?.title || (currentConv as any)?.name || 'chat'
     const blob = new Blob(
-      [`Kryzen export — ${title}\nExported ${new Date().toLocaleString()}\n\n${lines.join('\n')}`],
+      [`Kronizen export — ${title}\nExported ${new Date().toLocaleString()}\n\n${lines.join('\n')}`],
       { type: 'text/plain;charset=utf-8' }
     )
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
-    a.download = `kryzen-${String(title).replace(/[^\w-]+/g, '_')}.txt`
+    a.download = `kronizen-${String(title).replace(/[^\w-]+/g, '_')}.txt`
     a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 4000)
   }
@@ -749,7 +749,7 @@ export function ChatView({
               K
             </div>
             <div>
-              <p className="font-bold text-lg gradient-text">Kryzen</p>
+              <p className="font-bold text-lg gradient-text">Kronizen</p>
               <p className="text-[11px] text-muted-foreground">Connect. Chat. Share.</p>
             </div>
           </div>
@@ -794,7 +794,7 @@ export function ChatView({
               <div style={{ position: 'absolute', inset: -3, borderRadius: 27, background: 'linear-gradient(135deg, var(--accent-primary), var(--pink), var(--cyan))', zIndex: -1, opacity: 0.5, filter: 'blur(16px)' }} />
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold mb-2">
-              Welcome to <span className="gradient-text">Kryzen</span>
+              Welcome to <span className="gradient-text">Kronizen</span>
             </h1>
             <p className="text-muted-foreground mb-6 text-sm">
               Start a conversation, share ideas, and stay connected.
@@ -1229,7 +1229,7 @@ export function ChatView({
             <div className="shrink-0 w-8 h-8 rounded-lg gradient-primary flex items-center justify-center"><Bot className="w-4 h-4 text-white" /></div>
             <div className="flex-1 min-w-0">
               <p className="text-[11px] gradient-text font-semibold mb-1 uppercase tracking-wide">
-                Kryzen AI · {aiResult.action}
+                Kronizen AI · {aiResult.action}
                 {aiResult.provider === 'mock' && (
                   <span className="ml-1.5 normal-case font-medium text-amber-400/90" title="Answering from built-in tips. Set a live AI model on the server for real answers.">• offline tips</span>
                 )}
@@ -1251,9 +1251,9 @@ export function ChatView({
               <div className="flex items-center justify-between">
                 <h4 className="font-semibold text-sm flex items-center gap-2">
                   <span className="w-7 h-7 rounded-lg gradient-primary flex items-center justify-center text-white"><Sparkles className="w-3.5 h-3.5" /></span>
-                  Kryzen AI
+                  Kronizen AI
                 </h4>
-                <button onClick={() => setAiPanelOpen(false)} className="icon-btn" aria-label="Close Kryzen AI panel"><X className="w-4 h-4" /></button>
+                <button onClick={() => setAiPanelOpen(false)} className="icon-btn" aria-label="Close Kronizen AI panel"><X className="w-4 h-4" /></button>
               </div>
               <p className="text-xs text-muted-foreground">Choose a contextual action.</p>
               <div className="grid grid-cols-1 gap-2 overflow-y-auto pr-1 overscroll-contain">

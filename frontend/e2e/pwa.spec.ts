@@ -7,7 +7,7 @@ test.describe('pwa surface', () => {
     const res = await request.get(`${FRONTEND_URL}/manifest.webmanifest`);
     expect(res.ok()).toBeTruthy();
     const manifest = await res.json();
-    expect(manifest.short_name).toBe('Kryzen');
+    expect(manifest.short_name).toBe('Kronizen');
     expect(manifest.display).toBe('standalone');
     expect(manifest.icons?.length).toBeGreaterThanOrEqual(2);
   });

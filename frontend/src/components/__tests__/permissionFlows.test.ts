@@ -6,7 +6,7 @@ const root = resolve(__dirname, '../../../..')
 const read = (path: string) => readFileSync(resolve(root, path), 'utf8')
 
 describe('permission root-cause contracts', () => {
-  it('allows only Kryzen itself to prompt for camera, microphone and location', () => {
+  it('allows only Kronizen itself to prompt for camera, microphone and location', () => {
     const backend = read('backend/app/main.py')
     expect(backend).toContain('camera=(self), microphone=(self), geolocation=(self)')
     expect(backend).not.toContain('camera=()')
@@ -39,7 +39,7 @@ describe('permission root-cause contracts', () => {
   it('does not request incoming-call media before Accept', () => {
     const call = read('frontend/src/components/CallModal.tsx')
     expect(call).toContain('if (!open || !hasAccepted || setupDoneRef.current) return')
-    expect(call).toContain('Accept to join — Kryzen will then ask for')
+    expect(call).toContain('Accept to join — Kronizen will then ask for')
   })
 
   it('does not prompt for native notifications on chat load unless opted in', () => {

@@ -21,7 +21,7 @@ describe('Phase 11.5 compact AI header', () => {
   it('header is one slim row: no face, no detail second line', () => {
     expect(header).not.toContain('ai-header-face')
     expect(header).not.toContain('ai-subtitle')
-    expect(header).toContain('<h1 className="ai-title">Kryzen AI</h1>')
+    expect(header).toContain('<h1 className="ai-title">Kronizen AI</h1>')
     expect(block).toContain('.ai-header .ai-header-inner {')
     expect(block).toContain('display: flex;')
     expect(block).toContain('min-height: 54px;')
@@ -69,7 +69,7 @@ describe('Phase 11.5 compact AI header', () => {
   it('AgentPanel header compact single row, status kept for AT', () => {
     expect(panel).toContain('ai-panel-header shrink-0 px-2 py-1')
     expect(panel).not.toContain('<AiFace size={32}')
-    expect(panel).toContain('Kryzen Assistant')
+    expect(panel).toContain('Kronizen Assistant')
     expect(panel).toContain('className="sr-only" role="status"')
     expect(block).toContain('.ai-panel-header { min-height: 52px; }')
   })

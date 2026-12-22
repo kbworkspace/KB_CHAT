@@ -88,7 +88,7 @@ describe('Phase 11.2 empty state + suggestions', () => {
     expect(host.querySelector('.ai-empty-greeting')?.textContent).toBe('Hi Me')
     expect(host.querySelector('.ai-empty-title')?.textContent).toBe('How can I help?')
     expect(host.querySelector('.ai-empty-note')?.textContent)
-      .toContain('Ask about Kryzen, search your chats, analyze a file, or create an image.')
+      .toContain('Ask about Kronizen, search your chats, analyze a file, or create an image.')
     expect(host.querySelector('.ai-empty-privacy')?.textContent)
       .toContain("AI can make mistakes")
     expect(host.querySelector('.ai-empty-privacy')?.textContent)

@@ -1,6 +1,6 @@
 {
-  "name": "Kryzen — Connect. Chat. Share.",
-  "short_name": "Kryzen",
+  "name": "Kronizen — Connect. Chat. Share.",
+  "short_name": "Kronizen",
   "description": "Fast, modern messaging: real-time 1-1 and group chat.",
   "start_url": "/",
   "scope": "/",
@@ -9,6 +9,12 @@
   "background_color": "#06060e",
   "theme_color": "#06060e",
   "icons": [
+    {
+      "src": "/kronizen-logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
     {
       "src": "/icon-192.png",
       "sizes": "192x192",

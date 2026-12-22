@@ -54,7 +54,7 @@ export function DeactivatedAppeal({ email }: { email: string }) {
       </p>
       {contact && (
         <a
-          href={`mailto:${contact}?subject=${encodeURIComponent('Kryzen account reactivation')}&body=${encodeURIComponent(`Account email: ${appealEmail}`)}`}
+          href={`mailto:${contact}?subject=${encodeURIComponent('Kronizen account reactivation')}&body=${encodeURIComponent(`Account email: ${appealEmail}`)}`}
           className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
         >
           <Mail className="w-3.5 h-3.5" /> {contact}

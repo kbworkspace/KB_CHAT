@@ -40,11 +40,11 @@ export default function UserPage() {
       .then((r: any) => {
         if (!live) return
         if (r?.success) setProfile(r.data)
-        else setError(r?.message || `No Kryzen user named "@${name}".`)
+        else setError(r?.message || `No Kronizen user named "@${name}".`)
       })
       .catch((e: any) => {
         if (!live) return
-        if (e?.response?.status === 404) setError(`No Kryzen user named "@${name}".`)
+        if (e?.response?.status === 404) setError(`No Kronizen user named "@${name}".`)
         else setError('Could not load this profile. Try again.')
       })
     return () => {
@@ -81,7 +81,7 @@ export default function UserPage() {
             </div>
             <h1 className="text-2xl font-bold mb-2">@{name || '…'}</h1>
             <p className="text-muted-foreground mb-6 text-sm">
-              Log in or create a Kryzen account to view this profile and start chatting.
+              Log in or create a Kronizen account to view this profile and start chatting.
             </p>
             <div className="flex gap-2">
               <button onClick={() => nav('/login')} className="flex-1 py-3 rounded-2xl btn-primary font-bold text-[15px] min-h-[44px]">

@@ -330,9 +330,9 @@ function InviteSection() {
   const link = `${window.location.origin}/signup`
 
   const shareLink = async () => {
-    const text = `Join me on Kryzen: ${link}`
+    const text = `Join me on Kronizen: ${link}`
     try {
-      if (navigator.share) await navigator.share({ title: 'Kryzen', text })
+      if (navigator.share) await navigator.share({ title: 'Kronizen', text })
       else {
         await navigator.clipboard.writeText(text)
         setMsg('Invite link copied')
@@ -341,9 +341,9 @@ function InviteSection() {
   }
 
   const invitePerson = async (u: any) => {
-    const text = `Join me on Kryzen, ${u.display_name || u.username}: ${link}`
+    const text = `Join me on Kronizen, ${u.display_name || u.username}: ${link}`
     try {
-      if (navigator.share) await navigator.share({ title: 'Kryzen invite', text })
+      if (navigator.share) await navigator.share({ title: 'Kronizen invite', text })
       else {
         await navigator.clipboard.writeText(text)
         setMsg(`Invite for ${u.display_name || u.username} copied`)
@@ -405,7 +405,7 @@ function BackupManager() {
       const blob = new Blob([JSON.stringify(r.data, null, 2)], { type: 'application/json' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
-      a.href = url; a.download = `kryzen-backup-${stamp}.json`; a.click()
+      a.href = url; a.download = `kronizen-backup-${stamp}.json`; a.click()
       setTimeout(() => URL.revokeObjectURL(url), 4000)
       const c = r.data?.counts
       setMsg(c ? `Downloaded ${c.conversations} chats, ${c.messages} messages` : 'Backup downloaded')
@@ -717,7 +717,7 @@ export function WhatsAppSettings({
   }
 
   const copyFeedbackInfo = async () => {
-    const info = `Kryzen feedback\nService: ${buildInfo.service || '?'}\nVersion: ${buildInfo.version || '?'}\nBuild: ${buildInfo.commit || '?'}\nAccount: @${user?.username || '?'}\n\nDescribe the issue:\n`
+    const info = `Kronizen feedback\nService: ${buildInfo.service || '?'}\nVersion: ${buildInfo.version || '?'}\nBuild: ${buildInfo.commit || '?'}\nAccount: @${user?.username || '?'}\n\nDescribe the issue:\n`
     try {
       await navigator.clipboard.writeText(info)
       setFeedbackMsg('Template copied — paste it anywhere to reach us')
@@ -769,7 +769,7 @@ export function WhatsAppSettings({
       id: 'linked',
       icon: MonitorSmartphone,
       title: 'Linked devices',
-      subtitle: 'Use Kryzen on other devices',
+      subtitle: 'Use Kronizen on other devices',
       body: (
         <div className="space-y-2">
           <SectionLabel>Device status</SectionLabel>
@@ -844,7 +844,7 @@ export function WhatsAppSettings({
                 <div className="mt-1">
                   <AppLockSettings />
                 </div>
-                <p className="text-xs text-muted-foreground mt-1">Your app PIN is Kryzen&apos;s second factor — it gates the app and locked chats.</p>
+                <p className="text-xs text-muted-foreground mt-1">Your app PIN is Kronizen&apos;s second factor — it gates the app and locked chats.</p>
               </div>
               <div className="py-1">
                 <SectionLabel>Security notifications</SectionLabel>
@@ -861,8 +861,8 @@ export function WhatsAppSettings({
                   <p className="text-xs text-muted-foreground mt-0.5">@{user?.username}</p>
                 </div>
               </div>
-              <InfoRow title="Change phone number" sub="Kryzen identities are usernames, not phone numbers — there's no number to change." />
-              <InfoRow title="Ad preferences in Accounts Centre" sub="Kryzen shows no ads — there's nothing to prefer." />
+              <InfoRow title="Change phone number" sub="Kronizen identities are usernames, not phone numbers — there's no number to change." />
+              <InfoRow title="Ad preferences in Accounts Centre" sub="Kronizen shows no ads — there's nothing to prefer." />
             </div>
           </div>
           <button type="button" onClick={() => setConfirm('logout')} className="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 rounded-xl font-medium text-red-500 hover:bg-red-500/10 transition-colors text-sm">
@@ -1236,7 +1236,7 @@ export function WhatsAppSettings({
           </div>
           <div>
             <SectionLabel>Terms and privacy policy</SectionLabel>
-            <p className="text-xs text-muted-foreground mt-1">Kryzen keeps your messages between you and the people you send them to. No ads, no message selling, no phone-number directory.</p>
+            <p className="text-xs text-muted-foreground mt-1">Kronizen keeps your messages between you and the people you send them to. No ads, no message selling, no phone-number directory.</p>
           </div>
           <div>
             <SectionLabel>Channel reports</SectionLabel>
@@ -1310,7 +1310,7 @@ export function WhatsAppSettings({
       id: 'accounts',
       icon: InfinityIcon,
       title: 'Accounts Centre',
-      subtitle: 'Control your experience across Kryzen and more',
+      subtitle: 'Control your experience across Kronizen and more',
       body: (
         <div className="space-y-3">
           <div>
@@ -1347,7 +1347,7 @@ export function WhatsAppSettings({
               <button type="button" onClick={() => setConfirm('logout')} className="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 rounded-xl font-medium bg-destructive/10 text-destructive border border-destructive/20 hover:bg-destructive/25 transition-colors text-sm">
                 <LogOut className="w-4 h-4" /> Log out
               </button>
-              <InfoRow title="Delete account" sub="Account deletion isn't available in Kryzen yet — logging out or clearing local data does not delete your account." />
+              <InfoRow title="Delete account" sub="Account deletion isn't available in Kronizen yet — logging out or clearing local data does not delete your account." />
               <p className="text-xs text-muted-foreground text-center">One account per device — log out to switch accounts.</p>
             </div>
           </div>
@@ -1534,7 +1534,7 @@ export function WhatsAppSettings({
 
       {confirm === 'logout' && (
         <ConfirmDialog
-          title="Log out of Kryzen?"
+          title="Log out of Kronizen?"
           body="You will need to sign in again on this device. Your chats and account stay saved."
           confirmLabel="Log out"
           onCancel={() => setConfirm(null)}
@@ -1553,7 +1553,7 @@ export function WhatsAppSettings({
       {confirm === 'clear-local' && (
         <ConfirmDialog
           title="Clear local data?"
-          body="This signs you out and removes your app-lock PIN and local settings on this device. Your Kryzen account and chats on the server are not deleted."
+          body="This signs you out and removes your app-lock PIN and local settings on this device. Your Kronizen account and chats on the server are not deleted."
           confirmLabel="Clear local data"
           onCancel={() => setConfirm(null)}
           onConfirm={() => { localStorage.clear(); window.location.reload() }}

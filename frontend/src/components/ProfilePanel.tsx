@@ -185,7 +185,7 @@ export function ProfilePanel({ onClose }: { onClose:()=>void }) {
               </button>
             )}
           </div>
-          <p className="mt-2 text-[11px] text-muted-foreground">Your photo is saved to your Kryzen account.</p>
+          <p className="mt-2 text-[11px] text-muted-foreground">Your photo is saved to your Kronizen account.</p>
           {(() => {
             const xp = totalXp()
             const { level, into, need } = levelFor(xp)
@@ -222,7 +222,7 @@ export function ProfilePanel({ onClose }: { onClose:()=>void }) {
                 <label htmlFor="profile-about" className="text-xs font-medium text-muted-foreground">About</label>
                 <span className="text-[11px] text-muted-foreground">{about.length}/{ABOUT_MAX}</span>
               </div>
-              <textarea id="profile-about" value={about} onChange={e=>setAbout(e.target.value.slice(0, ABOUT_MAX))} rows={3} className="profile-field resize-none" placeholder="Hey there! I'm using Kryzen." />
+              <textarea id="profile-about" value={about} onChange={e=>setAbout(e.target.value.slice(0, ABOUT_MAX))} rows={3} className="profile-field resize-none" placeholder="Hey there! I'm using Kronizen." />
             </div>
             <div>
               <label htmlFor="profile-email" className="text-xs font-medium text-muted-foreground">Email</label>
@@ -270,7 +270,7 @@ export function ProfilePanel({ onClose }: { onClose:()=>void }) {
       {confirm === 'remove-photo' && (
         <ConfirmDialog
           title="Remove profile photo?"
-          body="Your photo will be removed from your Kryzen account. Your initials will show instead."
+          body="Your photo will be removed from your Kronizen account. Your initials will show instead."
           confirmLabel="Remove photo"
           busy={removing}
           onCancel={() => setConfirm(null)}
@@ -279,7 +279,7 @@ export function ProfilePanel({ onClose }: { onClose:()=>void }) {
       )}
       {confirm === 'logout' && (
         <ConfirmDialog
-          title="Log out of Kryzen?"
+          title="Log out of Kronizen?"
           body="You will need to sign in again on this device. Your chats and account stay saved."
           confirmLabel="Log out"
           busy={loggingOut}

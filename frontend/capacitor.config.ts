@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.kryzen.chat',
-  appName: 'Kryzen',
+  appName: 'Kronizen',
   webDir: 'dist',
   plugins: {
     // No providers are loaded by default — Google native sign-in needs

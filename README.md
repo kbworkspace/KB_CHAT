@@ -1,8 +1,8 @@
-# Kryzen — Connect. Chat. Share.
+# Kronizen — Connect. Chat. Share.
 
-A fast, modern real-time messaging platform built with **FastAPI + React**. Kryzen provides secure 1-to-1 and group conversations, instant WebSocket messaging, typing indicators, presence, file sharing, voice/video calls, stories, polls, and a polished responsive UI.
+A fast, modern real-time messaging platform built with **FastAPI + React**. Kronizen provides secure 1-to-1 and group conversations, instant WebSocket messaging, typing indicators, presence, file sharing, voice/video calls, stories, polls, and a polished responsive UI.
 
-![Kryzen](https://img.shields.io/badge/Kryzen-v1.2.4-violet?style=for-the-badge)
+![Kronizen](https://img.shields.io/badge/Kronizen-v1.2.4-violet?style=for-the-badge)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi)
 ![React](https://img.shields.io/badge/React-61DAFB?style=flat-square&logo=react)
 ![WebSockets](https://img.shields.io/badge/WebSockets-Real--Time-blue?style=flat-square)
@@ -66,7 +66,7 @@ KB-CHAT/
 │   └── package.json    # kryzen-frontend v1.1.0
 ├── backend/
 │   ├── app/
-│   │   ├── main.py     # Kryzen API (API schema v3.0.0)
+│   │   ├── main.py     # Kronizen API (API schema v3.0.0)
 │   │   ├── api/        # auth, users, conversations, messages, uploads, calls, polls, etc.
 │   │   ├── auth/       # security, dependencies
 │   │   ├── database/   # config, connection
@@ -285,4 +285,4 @@ All REST responses: `{ success: bool, data: ..., message: str|null }`.
 
 ## License
 
-MIT — Kryzen is original work, not affiliated with WhatsApp. Do not use WhatsApp branding/assets.
+MIT — Kronizen is original work, not affiliated with WhatsApp. Do not use WhatsApp branding/assets.

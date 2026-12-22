@@ -20,14 +20,14 @@ class AIProvider(ABC):
 
 
 class ServiceProvider(AIProvider):
-    """Service AI agent for Kryzen users. Provides help, how-to guides, troubleshooting, and proactive tips."""
+    """Service AI agent for Kronizen users. Provides help, how-to guides, troubleshooting, and proactive tips."""
 
     # Knowledge base: user-facing how-to guides and troubleshooting
     HELP_TOPICS = {
         "getting_started": {
             "keywords": ["start", "begin", "new", "first time", "setup", "onboard"],
             "response": (
-                "Welcome to Kryzen! 🎉 Here's how to get started:\n\n"
+                "Welcome to Kronizen! 🎉 Here's how to get started:\n\n"
                 "1. **Create an account** — Sign up with your email and password\n"
                 "2. **Add contacts** — Search for people by username or email\n"
                 "3. **Start a chat** — Click the + button or select a contact\n"
@@ -362,7 +362,7 @@ class ServiceProvider(AIProvider):
         "saved_messages_search": {
             "keywords": ["search", "find", "look for", "where is", "locate"],
             "response": (
-                "**Finding Things in Kryzen**\n\n"
+                "**Finding Things in Kronizen**\n\n"
                 "🔍 **Global Search** (top of sidebar):\n"
                 "• Search messages across all chats\n"
                 "• Filter by: text, images, files, links\n"
@@ -541,15 +541,16 @@ class ServiceProvider(AIProvider):
                 "who are you",
                 "what are you",
                 "what can you do",
+                "kronizen ai",
                 "kryzen ai",
                 "your abilities",
                 "help me with ai",
                 "smart",
             ],
             "response": (
-                "**I'm Kryzen AI** 🤖 — right inside your chat app!\n\n"
+                "**I'm Kronizen AI** 🤖 — right inside your chat app!\n\n"
                 "**I can:**\n"
-                "• Answer how-to questions about every Kryzen feature\n"
+                "• Answer how-to questions about every Kronizen feature\n"
                 "• **Summarize** long messages (hover → Summarize)\n"
                 "• **Translate** messages (hover → Translate)\n"
                 "• **Generate images** — AI tab → image button, describe anything\n\n"
@@ -589,9 +590,9 @@ class ServiceProvider(AIProvider):
         import random
 
         greetings = [
-            "Hey there! 👋 How can I help you with Kryzen today?",
-            "Hi! 😊 What would you like to know about Kryzen?",
-            "Hello! I'm your Kryzen assistant. Ask me anything!",
+            "Hey there! 👋 How can I help you with Kronizen today?",
+            "Hi! 😊 What would you like to know about Kronizen?",
+            "Hello! I'm your Kronizen assistant. Ask me anything!",
             "Welcome! Need help with a feature or having an issue?",
         ]
         return random.choice(greetings)
@@ -667,7 +668,7 @@ class ServiceProvider(AIProvider):
         # Proactive tip request
         if self._is_proactive_request(user_msg):
             tips = "\n\n".join(self.PROACTIVE_TIPS[:3])
-            return f"Here are some Kryzen tips you might not know:\n\n{tips}"
+            return f"Here are some Kronizen tips you might not know:\n\n{tips}"
 
         # Topic matching
         topic = self._match_topic(user_msg)
@@ -678,7 +679,7 @@ class ServiceProvider(AIProvider):
 
         # General help
         return (
-            "I'm here to help with Kryzen! 😊 You can ask me things like:\n\n"
+            "I'm here to help with Kronizen! 😊 You can ask me things like:\n\n"
             "• **'How do I create a group?'**\n"
             "• **'How do video calls work?'**\n"
             "• **'How do I mute notifications?'**\n"
@@ -876,10 +877,10 @@ class OpenAICompatibleProvider(AIProvider):
             return await ServiceProvider().chat(messages, context)
         try:
             system = (
-                "You are Kryzen AI, a friendly general-purpose conversational "
-                "assistant living inside the Kryzen chat app. Chat naturally "
+                "You are Kronizen AI, a friendly general-purpose conversational "
+                "assistant living inside the Kronizen chat app. Chat naturally "
                 "about anything — questions, ideas, writing, jokes, advice, "
-                "explanations, stories. You also know the Kryzen app well, so "
+                "explanations, stories. You also know the Kronizen app well, so "
                 "help with how-to questions, troubleshooting, and feature "
                 "suggestions when asked. Be warm and concise (a few sentences "
                 "unless the user asks for more). Use the conversation history "

@@ -60,7 +60,7 @@ export function LockScreen() {
         <div className="w-16 h-16 rounded-3xl kryzen-accent-gradient flex items-center justify-center text-white font-bold text-2xl shadow-lg kryzen-accent-glow">
           K
         </div>
-        <h1 className="mt-4 text-lg font-bold tracking-tight">Kryzen is locked</h1>
+        <h1 className="mt-4 text-lg font-bold tracking-tight">Kronizen is locked</h1>
         <p className="text-xs text-muted-foreground mt-1">Enter your PIN to continue</p>
 
         <div key={shake} className={`flex gap-3 mt-6 ${shake ? 'animate-[kryzen-fx-shake_0.4s_ease-in-out]' : ''}`} aria-label="PIN dots">

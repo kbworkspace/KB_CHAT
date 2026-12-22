@@ -76,7 +76,7 @@ export function OnboardingPanel({ onDone, onMobileViewChange }: {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-6" role="dialog" aria-modal="true" aria-label="Welcome to Kryzen">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-6" role="dialog" aria-modal="true" aria-label="Welcome to Kronizen">
       <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-card border border-border p-6 max-h-[92vh] overflow-y-auto">
         <div className="flex items-center gap-1.5 mb-5" aria-hidden="true">
           {[0, 1, 2].map((i) => (
@@ -86,7 +86,7 @@ export function OnboardingPanel({ onDone, onMobileViewChange }: {
 
         {step === 0 && (
           <div>
-            <h2 className="text-2xl font-extrabold tracking-tight">Welcome to Kryzen 🎉</h2>
+            <h2 className="text-2xl font-extrabold tracking-tight">Welcome to Kronizen 🎉</h2>
             <p className="text-muted-foreground mt-2 text-sm leading-relaxed">
               Groups, channels and an AI assistant in one place. Start a group,
               follow a channel, or ask the AI — everything lives here.
@@ -133,7 +133,7 @@ export function OnboardingPanel({ onDone, onMobileViewChange }: {
           <div>
             <h2 className="text-2xl font-extrabold tracking-tight">You're all set ✨</h2>
             <p className="text-muted-foreground mt-2 text-sm">
-              Two fast ways to make Kryzen yours:
+              Two fast ways to make Kronizen yours:
             </p>
             <div className="grid gap-2.5 mt-4">
               <button onClick={newGroup} className="flex items-center gap-3 p-4 rounded-2xl bg-muted hover:bg-accent transition text-left min-h-[44px]">

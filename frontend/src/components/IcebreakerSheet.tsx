@@ -63,7 +63,7 @@ export function IcebreakerSheet({
       const text = String(res?.data?.response || '').trim().slice(0, 200)
       if (!text) throw new Error('empty')
       setCurrent({
-        category: { id: 'ai', label: 'Kryzen AI', questions: [] },
+        category: { id: 'ai', label: 'Kronizen AI', questions: [] },
         question: text,
       })
     } catch {

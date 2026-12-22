@@ -1,11 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="Kryzen">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Kronizen">
   <defs>
-    <linearGradient id="kryzen-mark" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#f6d27a"/>
-      <stop offset="1" stop-color="#f5f5f7"/>
+    <linearGradient id="kronizen-k" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9a8cf2"/>
+      <stop offset="1" stop-color="#6fc3cf"/>
     </linearGradient>
   </defs>
-  <rect width="24" height="24" rx="5.5" fill="#101014"/>
-  <path fill="url(#kryzen-mark)" d="M12 2L2 7h5v10h4v-5h5v5h4v-10h-5v5h-4v-10h-5v5H5v-5H2z"/>
-  <path fill="url(#kryzen-mark)" d="M2 17l5.5 3v3h2v-3L2 23v-3z"/>
+  <rect width="512" height="512" rx="116" fill="#101016"/>
+  <circle cx="256" cy="256" r="164" fill="none" stroke="#f5f5f7" stroke-width="36" stroke-linecap="round" stroke-dasharray="898 132" transform="rotate(78 256 256)"/>
+  <path d="M216 158 V354 M322 158 L232 256 L332 354" fill="none" stroke="url(#kronizen-k)" stroke-width="42" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="350" cy="390" r="22" fill="#e8c476"/>
 </svg>

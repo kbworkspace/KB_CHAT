@@ -77,7 +77,7 @@ describe('Phase 13 honest saves', () => {
   it('appearance and device-only settings are labelled honestly', () => {
     expect(shared).toContain('saved on this device only')
     expect(shared).toContain('a few screens are still dark')
-    expect(shared).toContain('Kryzen asks only when you tap')
+    expect(shared).toContain('Kronizen asks only when you tap')
   })
 })
 
@@ -112,7 +112,7 @@ describe('Phase 13 destructive confirmations', () => {
     expect(settings).toContain('title="Clear local data?"')
     expect(settings).toContain('title="Log out other sessions?"')
     expect(profile).toContain('title="Remove profile photo?"')
-    expect(profile).toContain('title="Log out of Kryzen?"')
+    expect(profile).toContain('title="Log out of Kronizen?"')
     for (const src of [settings, profile, shared, privacy]) {
       expect(src).not.toContain('confirm(')
       expect(src).not.toContain('window.confirm')

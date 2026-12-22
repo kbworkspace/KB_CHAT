@@ -137,9 +137,9 @@ async def lifespan(app):
 
 
 app = FastAPI(
-    title="Kryzen API",
+    title="Kronizen API",
     version="3.0.0",
-    description="Kryzen - Connect. Chat. Share. AI-Powered.",
+    description="Kronizen - Connect. Chat. Share. AI-Powered.",
     lifespan=lifespan,
 )
 
@@ -302,7 +302,7 @@ def health():
         "success": True,
         "data": {
             "status": "ok",
-            "service": "Kryzen API",
+            "service": "Kronizen API",
             "version": settings.APP_VERSION,
             "commit": commit_sha,
         },
@@ -352,7 +352,7 @@ def api_root():
     return {
         "success": True,
         "data": {
-            "name": "Kryzen API",
+            "name": "Kronizen API",
             "tagline": "Connect. Chat. Share.",
             "version": "3.0.0",
             "commit": commit_sha,
@@ -448,7 +448,7 @@ else:
         return {
             "success": True,
             "data": {
-                "name": "Kryzen API",
+                "name": "Kronizen API",
                 "tagline": "Connect. Chat. Share.",
                 "version": "3.0.0",
                 "frontend": "not built",

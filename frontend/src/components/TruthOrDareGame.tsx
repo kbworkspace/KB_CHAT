@@ -135,8 +135,8 @@ export function TruthOrDareGame({
         </button>
       )}
       <ShareWinButton
-        title="Kryzen Truth or Dare"
-        text={`🎡 We played Truth or Dare on Kryzen Chat — ${dones.length} dare${dones.length === 1 ? '' : 's'} conquered! Spin with us?`}
+        title="Kronizen Truth or Dare"
+        text={`🎡 We played Truth or Dare on Kronizen Chat — ${dones.length} dare${dones.length === 1 ? '' : 's'} conquered! Spin with us?`}
       />
     </div>
   )

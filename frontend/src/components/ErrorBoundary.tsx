@@ -44,7 +44,7 @@ export class ErrorBoundary extends Component<Props, State> {
               <AlertTriangle aria-hidden="true" className="w-8 h-8 text-destructive" />
             </div>
             <h2 className="text-lg font-semibold">
-              {isStaleChunkError(this.state.error) ? 'Kryzen was updated' : 'Something went wrong'}
+              {isStaleChunkError(this.state.error) ? 'Kronizen was updated' : 'Something went wrong'}
             </h2>
             <p className="text-sm text-muted-foreground">
               {isStaleChunkError(this.state.error)

@@ -276,12 +276,12 @@ export function NotificationPermissionRow() {
     typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'
   const guidance =
     permission === 'granted'
-      ? 'Notifications are allowed for Kryzen.'
+      ? 'Notifications are allowed for Kronizen.'
       : permission === 'denied'
-        ? 'Blocked in browser/app settings. Allow notifications for Kryzen there, then return here.'
+        ? 'Blocked in browser/app settings. Allow notifications for Kronizen there, then return here.'
         : permission === 'unsupported'
           ? 'Notifications are not supported in this browser.'
-          : 'Kryzen asks only when you tap this row or turn on Desktop notifications.'
+          : 'Kronizen asks only when you tap this row or turn on Desktop notifications.'
   return (
     <button
       type="button"
@@ -490,7 +490,7 @@ export function LanguagePicker() {
         )
       })}
       <p className="text-xs text-muted-foreground mt-1">
-        Kryzen currently ships in English. More languages are coming soon.
+        Kronizen currently ships in English. More languages are coming soon.
       </p>
     </div>
   )
@@ -501,7 +501,7 @@ export function AppearanceSettings() {
     <div className="space-y-3">
       <p className="text-xs text-muted-foreground">
         Theme, accent and wallpaper save to your account. Font size, spacing and bubble style are saved on this device only.
-        Light mode changes surfaces that support it; a few screens are still dark while Kryzen finishes its light theme.
+        Light mode changes surfaces that support it; a few screens are still dark while Kronizen finishes its light theme.
       </p>
       <MagicThemes />
       <div>
@@ -676,7 +676,7 @@ export function AppLockSettings() {
       {confirmRemove && (
         <ConfirmDialog
           title="Remove app lock PIN?"
-          body="The PIN will be removed from this device only. Anyone with this device could open Kryzen and locked chats."
+          body="The PIN will be removed from this device only. Anyone with this device could open Kronizen and locked chats."
           confirmLabel="Remove PIN"
           onCancel={() => setConfirmRemove(false)}
           onConfirm={() => { clearPin(); setConfirmRemove(false); setMsg('App lock PIN removed from this device') }}

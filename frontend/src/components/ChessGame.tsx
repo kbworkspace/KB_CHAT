@@ -384,11 +384,11 @@ export function ChessGame({
         {over && !settingUp && (
           <span className="flex items-center gap-1.5 shrink-0">
             <ShareWinButton
-              title="Kryzen Chess"
+              title="Kronizen Chess"
               text={
                 (ctx.turn === 'b' && isChallenger) || (ctx.turn === 'w' && !isChallenger)
-                  ? `🏆 I just won Chess in ${plies.length} plies on Kryzen Chat! Think you can beat me?`
-                  : `🤝 We finished a ${plies.length}-ply Chess battle on Kryzen Chat!`
+                  ? `🏆 I just won Chess in ${plies.length} plies on Kronizen Chat! Think you can beat me?`
+                  : `🤝 We finished a ${plies.length}-ply Chess battle on Kronizen Chat!`
               }
             />
             <button onClick={onRematch} className="text-[11px] px-2.5 py-1.5 rounded-lg bg-muted hover:bg-accent font-semibold min-h-[36px]">

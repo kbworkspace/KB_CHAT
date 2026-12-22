@@ -92,10 +92,10 @@ export default function SignupPage() {
       <div className="flex-1 min-w-0 w-full flex flex-col justify-center px-6 sm:px-12 lg:px-16 max-w-xl mx-auto py-8 relative z-10">
         <Link to="/" className="flex items-center gap-2 mb-6 auth-form-entrance">
           <BrandLogo size={32} />
-          <span className="font-bold landing-hero-title">Kryzen</span>
+          <span className="font-bold landing-hero-title">Kronizen</span>
         </Link>
         <h1 className="text-3xl font-bold tracking-tight auth-form-entrance">Create account</h1>
-        <p className="text-muted-foreground mt-1 auth-form-entrance">Join Kryzen in seconds.</p>
+        <p className="text-muted-foreground mt-1 auth-form-entrance">Join Kronizen in seconds.</p>
 
         <form onSubmit={handle} className="mt-6 space-y-3.5 auth-form-entrance">
           {error && <div role="alert" className="p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-sm">{error}</div>}

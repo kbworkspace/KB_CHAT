@@ -159,13 +159,13 @@ export function RpsGame({
         {revealed && !settingUp && (
           <span className="flex items-center gap-1.5 shrink-0">
             <ShareWinButton
-              title="Kryzen Rock-Paper-Scissors"
+              title="Kronizen Rock-Paper-Scissors"
               text={
                 iWon && myThrow
-                  ? `🏆 I just won Rock-Paper-Scissors on Kryzen Chat with ${EMOJI[myThrow.choice]}! Think you can beat me?`
+                  ? `🏆 I just won Rock-Paper-Scissors on Kronizen Chat with ${EMOJI[myThrow.choice]}! Think you can beat me?`
                   : result === 'draw'
-                    ? `🤝 Rock-Paper-Scissors draw on Kryzen Chat — ${EMOJI[throws[0].choice]} vs ${EMOJI[throws[1].choice]}!`
-                    : `😅 ${(result === 'a' ? throws[0] : throws[1]).senderName} beat me at Rock-Paper-Scissors on Kryzen Chat — I want a rematch!`
+                    ? `🤝 Rock-Paper-Scissors draw on Kronizen Chat — ${EMOJI[throws[0].choice]} vs ${EMOJI[throws[1].choice]}!`
+                    : `😅 ${(result === 'a' ? throws[0] : throws[1]).senderName} beat me at Rock-Paper-Scissors on Kronizen Chat — I want a rematch!`
               }
             />
             <button

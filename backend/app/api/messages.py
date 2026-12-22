@@ -38,8 +38,8 @@ from app.utils.receipts import (
 router = APIRouter(prefix="/api", tags=["messages"])
 
 # Group @AI mentions: "@ai ...", "@kryzen ...", "@kb ..." (case-insensitive).
-MENTION_RE = re.compile(r"^@(ai|kryzen|kb)\b[\s,:-]*", re.IGNORECASE)
-AI_SENDER_NAME = "Kryzen AI"
+MENTION_RE = re.compile(r"^@(ai|kronizen|kryzen|kb)\b[\s,:-]*", re.IGNORECASE)
+AI_SENDER_NAME = "Kronizen AI"
 AI_CONTEXT_MESSAGES = 12
 AI_MAX_QUESTION = 1000
 AI_MAX_REPLY = 2000
@@ -105,7 +105,7 @@ def _answer_group_mention(conv_id: int, question: str, asker_name: str) -> None:
             {
                 "role": "system",
                 "content": (
-                    "You are Kryzen AI, a helpful assistant answering inside a "
+                    "You are Kronizen AI, a helpful assistant answering inside a "
                     "group chat. Address the asker by name when natural. Keep "
                     "replies under 120 words, plain text, no markdown headers."
                 ),
@@ -305,7 +305,7 @@ def _message_to_dict(msg: Message, receipts: dict = None, viewer_id: int = None)
         else ("kryzen-ai" if msg.message_type == "ai" else None),
         "sender_display_name": sender.display_name
         if sender
-        else ("Kryzen AI" if msg.message_type == "ai" else None),
+        else ("Kronizen AI" if msg.message_type == "ai" else None),
         "sender_avatar": sender.avatar_url if sender else None,
         "content": content,
         "message_type": msg.message_type,

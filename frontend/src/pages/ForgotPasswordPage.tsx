@@ -109,7 +109,7 @@ export default function ForgotPasswordPage() {
 
         <Link to="/" className="flex items-center gap-2 mb-8">
           <BrandLogo size={32} />
-          <span className="font-bold landing-hero-title">Kryzen</span>
+          <span className="font-bold landing-hero-title">Kronizen</span>
         </Link>
 
         {step === 'email' ? (

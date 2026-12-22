@@ -56,7 +56,7 @@ def signup(
             email=payload.email.lower(),
             display_name=payload.display_name,
             hashed_password=hashed,
-            about="Hey there! I'm using Kryzen.",
+            about="Hey there! I'm using Kronizen.",
         )
         db.add(user)
         db.commit()
@@ -362,7 +362,7 @@ def _get_or_create_oauth_user(
     if user:
         if not user.avatar_url and picture:
             user.avatar_url = picture
-        if user.display_name == "Hey there! I'm using Kryzen." and name:
+        if user.display_name in ("Hey there! I'm using Kronizen.", "Hey there! I'm using Kryzen.", "Hey there! I'm using KB Chat.") and name:
             user.display_name = name
         # OAuth emails arrive pre-verified by the provider — record it so
         # the account never falls into the native verification gate.

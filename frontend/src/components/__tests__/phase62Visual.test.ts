@@ -31,11 +31,11 @@ describe('Phase 6.2 channels + mood rows', () => {
 })
 
 describe('Phase 6.2 logo + accent restraint', () => {
-  it('brand logo paints an inline SVG before the PNG loads', () => {
+  it('brand logo is a pure inline SVG (Phase 16 Kronizen mark, no PNG)', () => {
     const logo = read('src/components/BrandLogo.tsx')
     expect(logo).toContain('<svg')
-    expect(logo).toContain('brand-logo-img')
-    expect(logo).toContain('onLoad')
+    expect(logo).toContain('brand-logo-mark')
+    expect(logo).not.toContain('.png')
     for (const page of ['LandingPage', 'SignupPage', 'ForgotPasswordPage']) {
       expect(read(`src/pages/${page}.tsx`)).toContain('<BrandLogo')
     }

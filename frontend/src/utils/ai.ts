@@ -1,5 +1,5 @@
 /**
- * Phase 11 — Kryzen AI shared helpers.
+ * Phase 11 — Kronizen AI shared helpers.
  *
  * Pure, testable logic for the /ai page and the in-chat assistant panel:
  * per-user conversation storage, history normalization/grouping, composer
@@ -200,7 +200,7 @@ export function aiStatusLabel(
   }
   return {
     pill: 'Help-guide mode',
-    detail: 'No cloud model is configured, so answers come from the built-in Kryzen help guide. Chats are saved to your account.',
+    detail: 'No cloud model is configured, so answers come from the built-in Kronizen help guide. Chats are saved to your account.',
   }
 }
 

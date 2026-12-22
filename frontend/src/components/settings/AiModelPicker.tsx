@@ -157,7 +157,7 @@ export function AiModelPicker() {
             <p className="text-[11px] text-muted-foreground">
               Using <span className="font-semibold text-foreground">{sel.model}</span> via{' '}
               {providers.find((p) => p.name === sel.provider)?.label || sel.provider} for
-              in-chat AI actions, summaries and translations. The Kryzen AI
+              in-chat AI actions, summaries and translations. The Kronizen AI
               assistant uses the server default.
             </p>
           )}

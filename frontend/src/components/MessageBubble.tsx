@@ -839,7 +839,7 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
         {isGroup && !isOwn && showAvatar && (
           <span className="text-[11px] font-semibold text-primary mb-1 ml-1 flex items-center gap-1.5">
             {(msg as any).sender_avatar ? <img src={(msg as any).sender_avatar} alt="" className="w-5 h-5 rounded-full object-cover kryzen-avatar-tiny" /> : null}
-            {isAi ? `🤖 ${msg.sender_display_name || 'Kryzen AI'}` : msg.sender_display_name}
+            {isAi ? `🤖 ${msg.sender_display_name || 'Kronizen AI'}` : msg.sender_display_name}
           </span>
         )}
         {msg.reply_to_content && (

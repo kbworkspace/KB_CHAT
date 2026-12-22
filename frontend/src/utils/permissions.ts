@@ -1,7 +1,7 @@
 /**
  * Contextual browser permissions.
  *
- * Kryzen must ask only for the capability the user just chose:
+ * Kronizen must ask only for the capability the user just chose:
  * microphone for voice, camera for a photo, camera + microphone for a
  * video note/video call, and location only for a location action.
  * Nothing here runs on chat load.
@@ -49,13 +49,13 @@ export function mediaPermissionError(error: unknown, kind: MediaPermissionKind):
   if (!isSecureContext() || name === 'SecurityError') {
     return new PermissionFlowError(
       'insecure',
-      `${label} needs a secure HTTPS connection. Open Kryzen over HTTPS, then try again.`,
+      `${label} needs a secure HTTPS connection. Open Kronizen over HTTPS, then try again.`,
     )
   }
   if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
     return new PermissionFlowError(
       'denied',
-      `${label} access was blocked. Allow ${kind === 'camera-microphone' ? 'camera and microphone' : kind} for Kryzen in your browser or app settings, then tap Try again.`,
+      `${label} access was blocked. Allow ${kind === 'camera-microphone' ? 'camera and microphone' : kind} for Kronizen in your browser or app settings, then tap Try again.`,
     )
   }
   if (name === 'NotFoundError' || name === 'DevicesNotFoundError' || name === 'OverconstrainedError') {
@@ -89,7 +89,7 @@ export async function requestMediaStream(
   if (!mediaDevices?.getUserMedia) {
     throw new PermissionFlowError(
       'unsupported',
-      `${mediaLabel(kind)} is not supported in this browser. Try a current browser or the Kryzen app.`,
+      `${mediaLabel(kind)} is not supported in this browser. Try a current browser or the Kronizen app.`,
     )
   }
   try {
@@ -115,13 +115,13 @@ export function geolocationPermissionError(error: unknown, purpose = 'share your
   if (!isSecureContext()) {
     return new PermissionFlowError(
       'insecure',
-      'Location needs a secure HTTPS connection. Open Kryzen over HTTPS, then try again.',
+      'Location needs a secure HTTPS connection. Open Kronizen over HTTPS, then try again.',
     )
   }
   if (code === 1) {
     return new PermissionFlowError(
       'denied',
-      `Location access was blocked. Allow location for Kryzen in your browser or app settings to ${purpose}, then tap Try again.`,
+      `Location access was blocked. Allow location for Kronizen in your browser or app settings to ${purpose}, then tap Try again.`,
     )
   }
   if (code === 2) {
@@ -150,7 +150,7 @@ export function requestCurrentPosition(
     return Promise.reject(
       new PermissionFlowError(
         'unsupported',
-        'Location is not supported in this browser. Try a current browser or the Kryzen app.',
+        'Location is not supported in this browser. Try a current browser or the Kronizen app.',
       ),
     )
   }

@@ -2,28 +2,29 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/png" href="/krizen-logo.png" />
+    <link rel="icon" type="image/svg+xml" href="/kronizen-logo.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Kryzen — fast, modern messaging. Real-time 1-1 and group chat with voice notes, polls, statuses, stories, calls, and end-to-end encrypted direct messages." />
+    <meta name="description" content="Kronizen — fast, modern messaging. Real-time 1-1 and group chat with voice notes, polls, statuses, stories, calls, and end-to-end encrypted direct messages." />
     <meta name="theme-color" content="#06060e" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Kryzen" />
+    <meta name="apple-mobile-web-app-title" content="Kronizen" />
     <link rel="canonical" href="https://kb-chat-1.onrender.com/" />
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Kryzen" />
-    <meta property="og:title" content="Kryzen — Connect. Chat. Share." />
+    <meta property="og:site_name" content="Kronizen" />
+    <meta property="og:title" content="Kronizen — Connect. Chat. Share." />
     <meta property="og:description" content="Fast, modern messaging: real-time chat, voice notes, polls, statuses, calls, and end-to-end encrypted direct messages." />
     <meta property="og:url" content="https://kb-chat-1.onrender.com/" />
     <meta property="og:image" content="https://kb-chat-1.onrender.com/krizen-logo.png" />
     <meta name="twitter:card" content="summary" />
-    <meta name="twitter:title" content="Kryzen — Connect. Chat. Share." />
+    <meta name="twitter:title" content="Kronizen — Connect. Chat. Share." />
     <meta name="twitter:description" content="Fast, modern messaging: real-time chat, voice notes, polls, statuses, calls, and end-to-end encrypted direct messages." />
     <meta name="twitter:image" content="https://kb-chat-1.onrender.com/krizen-logo.png" />
-    <title>Kryzen — Connect. Chat. Share.</title>
+    <title>Kronizen — Connect. Chat. Share.</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -42,7 +43,7 @@
         function showRecovery() {
           var root = document.getElementById('root');
           if (!root || root.childElementCount) return;
-          root.innerHTML = '<main role="alert" style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;font-family:Inter,system-ui,sans-serif;background:#06060e;color:#f5f5f7;text-align:center"><div style="max-width:360px"><h1 style="font-size:20px;margin:0 0 10px">Kryzen was updated</h1><p style="font-size:14px;line-height:1.55;color:#b8b8c7;margin:0 0 18px">Your saved copy is out of date. Reload once to get the latest version.</p><button id="kryzen-recovery-reload" type="button" style="min-height:44px;padding:0 20px;border:0;border-radius:12px;background:#fff;color:#111;font-weight:650;cursor:pointer">Reload Kryzen</button></div></main>';
+          root.innerHTML = '<main role="alert" style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;font-family:Inter,system-ui,sans-serif;background:#06060e;color:#f5f5f7;text-align:center"><div style="max-width:360px"><h1 style="font-size:20px;margin:0 0 10px">Kronizen was updated</h1><p style="font-size:14px;line-height:1.55;color:#b8b8c7;margin:0 0 18px">Your saved copy is out of date. Reload once to get the latest version.</p><button id="kryzen-recovery-reload" type="button" style="min-height:44px;padding:0 20px;border:0;border-radius:12px;background:#fff;color:#111;font-weight:650;cursor:pointer">Reload Kronizen</button></div></main>';
           var button = document.getElementById('kryzen-recovery-reload');
           if (button) button.addEventListener('click', function () {
             try { sessionStorage.removeItem(KEY); } catch (e) {}

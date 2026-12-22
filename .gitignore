@@ -41,6 +41,7 @@ reference-frames/
 *.png
 # Brand + launcher artwork stays tracked despite *.png above
 !frontend/public/krizen-logo.png
+!frontend/public/kronizen-logo.png
 !frontend/public/icon-192.png
 !frontend/public/icon-512.png
 !frontend/public/icon-maskable-512.png

@@ -41,7 +41,7 @@ export function startLiveTracking(
 ): boolean {
   if (tracks.has(sessionId)) return true
   if (!('geolocation' in navigator) || !navigator.geolocation) {
-    onError?.('Location is not supported in this browser. Try a current browser or the Kryzen app.')
+    onError?.('Location is not supported in this browser. Try a current browser or the Kronizen app.')
     return false
   }
   const send = async (lat: number, lon: number, acc: number | null) => {

@@ -134,6 +134,6 @@ describe('Phase 13.1 privacy timer and search keywords', () => {
     expect(settings).toContain('logout log out sign out')
     // No fake delete action: honest in-place label in Accounts Centre.
     expect(settings).toContain('title="Delete account"')
-    expect(settings).toContain("Account deletion isn't available in Kryzen yet")
+    expect(settings).toContain("Account deletion isn't available in Kronizen yet")
   })
 })

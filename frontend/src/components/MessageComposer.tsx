@@ -416,7 +416,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
                 <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" /> {o.label}
               </button>
             ))}
-            <p className="px-3 py-1.5 text-[11px] opacity-60">Kryzen will ask for location only. Members see you move in real time; stop anytime from the map card.</p>
+            <p className="px-3 py-1.5 text-[11px] opacity-60">Kronizen will ask for location only. Members see you move in real time; stop anytime from the map card.</p>
           </div>
         )}
       </div>

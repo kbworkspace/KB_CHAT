@@ -121,11 +121,11 @@ async function runWebPush(opts?: { desktop?: boolean }): Promise<void> {
     onMessage(messaging, (payload: any) => {
       try {
         if (!document.hidden || Notification.permission !== 'granted') return
-        const title = payload?.notification?.title || 'Kryzen'
+        const title = payload?.notification?.title || 'Kronizen'
         const body = payload?.notification?.body || 'New message'
         const n = new Notification(title, {
           body,
-          icon: '/kryzen-logo.svg',
+          icon: '/kronizen-logo.svg',
           data: payload?.data,
         })
         n.onclick = () => {

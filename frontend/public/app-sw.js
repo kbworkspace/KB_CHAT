@@ -1,4 +1,4 @@
-/* Kryzen app shell service worker (no build step, static file).
+/* Kronizen app shell service worker (no build step, static file).
  *
  * Strategy (offline-first shell, network-first data):
  * - Precache the app shell on install: document, manifest, icons.

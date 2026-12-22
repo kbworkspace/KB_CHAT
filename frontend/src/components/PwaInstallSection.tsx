@@ -39,7 +39,7 @@ export function PwaInstallSection() {
     }
     return (
       <div className="space-y-2">
-        <p className="text-xs text-muted-foreground">Add Kryzen to your home screen for full-screen chat and faster launches.</p>
+        <p className="text-xs text-muted-foreground">Add Kronizen to your home screen for full-screen chat and faster launches.</p>
         <button
           onClick={run}
           disabled={busy}
@@ -56,7 +56,7 @@ export function PwaInstallSection() {
     return (
       <p className="text-xs text-muted-foreground flex items-start gap-1.5">
         <Share className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden="true" />
-        On iPhone: tap Share, then &ldquo;Add to Home Screen&rdquo; to install Kryzen.
+        On iPhone: tap Share, then &ldquo;Add to Home Screen&rdquo; to install Kronizen.
       </p>
     )
   }

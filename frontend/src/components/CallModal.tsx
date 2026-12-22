@@ -787,9 +787,9 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
             </div>
             <p className="call-stage-name">{peerName}</p>
             <p className="call-stage-phase">{phaseText}</p>
-            {phase === 'incoming' && <p className="call-stage-hint">Accept to join — Kryzen will then ask for {type === 'video' ? 'camera and microphone' : 'microphone'} access. Decline to let them know you can’t talk.</p>}
+            {phase === 'incoming' && <p className="call-stage-hint">Accept to join — Kronizen will then ask for {type === 'video' ? 'camera and microphone' : 'microphone'} access. Decline to let them know you can’t talk.</p>}
             {phase === 'calling' && <p className="call-stage-hint">Ringing… you can mute or turn your camera off before they answer.</p>}
-            {phase === 'reconnecting' && <p className="call-stage-hint">Stay on this screen — Kryzen will keep trying. You can end the call at any time.</p>}
+            {phase === 'reconnecting' && <p className="call-stage-hint">Stay on this screen — Kronizen will keep trying. You can end the call at any time.</p>}
           </>
         )}
         {permissionError && (

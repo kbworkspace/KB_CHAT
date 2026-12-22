@@ -55,7 +55,7 @@ export default function JoinPage() {
             <h1 className="text-2xl font-bold mb-2">Can't join group</h1>
             <p className="text-muted-foreground mb-6">{error}</p>
             <Link to="/" className="text-primary hover:underline font-medium">
-              Back to Kryzen
+              Back to Kronizen
             </Link>
           </>
         ) : (

@@ -1,30 +1,47 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Kronizen">
+  <!-- Kronizen origami bird: faceted violet/cyan wings, gold beak + spark.
+       Messages flying free; calm (zen) in motion through time (kron). -->
   <defs>
-    <linearGradient id="kz-bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#8b5cf6"/>
-      <stop offset="0.55" stop-color="#7c5cfc"/>
-      <stop offset="1" stop-color="#a855f7"/>
-    </linearGradient>
-    <radialGradient id="kz-sheen" cx="0.3" cy="0.2" r="0.9">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.35"/>
-      <stop offset="0.45" stop-color="#ffffff" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="kz-cyan" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#67e8f9"/>
-      <stop offset="1" stop-color="#22d3ee"/>
-    </linearGradient>
+    <linearGradient id="kb-g0" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9a7cf0"/><stop offset="1" stop-color="#5b3ec4"/></linearGradient>
+    <linearGradient id="kb-g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f2d38a"/><stop offset="1" stop-color="#d9a94e"/></linearGradient>
+    <linearGradient id="kb-g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8a6fe8"/><stop offset="1" stop-color="#5438b8"/></linearGradient>
+    <linearGradient id="kb-g3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6d4bd8"/><stop offset="1" stop-color="#3d2f96"/></linearGradient>
+    <linearGradient id="kb-g4" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5b48c4"/><stop offset="1" stop-color="#33267e"/></linearGradient>
+    <linearGradient id="kb-g5" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a3aa8"/><stop offset="1" stop-color="#2c2070"/></linearGradient>
+    <linearGradient id="kb-g6" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9be8f2"/><stop offset="1" stop-color="#45b8d4"/></linearGradient>
+    <linearGradient id="kb-g7" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a68ef2"/><stop offset="1" stop-color="#6d4bd8"/></linearGradient>
+    <linearGradient id="kb-g8" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6fd3e7"/><stop offset="1" stop-color="#2e8fc4"/></linearGradient>
+    <linearGradient id="kb-g9" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#45b8d4"/><stop offset="1" stop-color="#1f6fa8"/></linearGradient>
+    <linearGradient id="kb-g10" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8fe0ee"/><stop offset="1" stop-color="#3aa7c9"/></linearGradient>
+    <linearGradient id="kb-g11" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f2d38a"/><stop offset="1" stop-color="#d9a94e"/></linearGradient>
+    <linearGradient id="kb-g12" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8a6fe8"/><stop offset="1" stop-color="#5438b8"/></linearGradient>
+    <linearGradient id="kb-g13" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9be8f2"/><stop offset="1" stop-color="#45b8d4"/></linearGradient>
+    <linearGradient id="kb-g14" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f2d38a"/><stop offset="1" stop-color="#d9a94e"/></linearGradient>
+    <linearGradient id="kb-g15" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f2d38a"/><stop offset="1" stop-color="#c48f35"/></linearGradient>
+    <linearGradient id="kb-g16" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6d4bd8"/><stop offset="1" stop-color="#3d2f96"/></linearGradient>
+    <linearGradient id="kb-g17" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8a6fe8"/><stop offset="1" stop-color="#5438b8"/></linearGradient>
+    <linearGradient id="kb-g18" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6fd3e7"/><stop offset="1" stop-color="#2e8fc4"/></linearGradient>
   </defs>
-
-  <circle cx="256" cy="256" r="256" fill="url(#kz-bg)"/>
-  <circle cx="256" cy="256" r="256" fill="url(#kz-sheen)"/>
-
-  <g>
-    <rect x="122" y="150" width="268" height="196" rx="58" fill="#ffffff"/>
-    <path d="M168 336 L148 398 L224 342 Z" fill="#ffffff"/>
-    <path d="M256 186 c3.4 27.6 13.8 38 41.4 41.4 -27.6 3.4 -38 13.8 -41.4 41.4 -3.4 -27.6 -13.8 -38 -41.4 -41.4 27.6 -3.4 38 -13.8 41.4 -41.4 z" fill="url(#kz-bg)"/>
-    <circle cx="168" cy="252" r="13" fill="#7c5cfc"/>
-    <circle cx="344" cy="252" r="13" fill="url(#kz-cyan)"/>
-  </g>
-
-  <circle cx="398" cy="132" r="17" fill="url(#kz-cyan)"/>
+  <circle cx="256" cy="256" r="256" fill="#07070d"/>
+  <polygon points="212,80 288,278 232,220" fill="url(#kb-g0)"/>
+  <polygon points="212,80 246,182 232,220" fill="url(#kb-g1)"/>
+  <polygon points="64,140 232,220 132,302" fill="url(#kb-g2)"/>
+  <polygon points="64,140 180,196 132,302" fill="url(#kb-g3)"/>
+  <polygon points="232,220 262,322 132,302" fill="url(#kb-g4)"/>
+  <polygon points="132,302 262,322 208,376" fill="url(#kb-g5)"/>
+  <polygon points="232,220 288,278 262,322" fill="url(#kb-g6)"/>
+  <polygon points="288,278 332,232 262,322" fill="url(#kb-g7)"/>
+  <polygon points="262,322 332,232 404,292" fill="url(#kb-g8)"/>
+  <polygon points="262,322 404,292 340,394" fill="url(#kb-g9)"/>
+  <polygon points="262,322 340,394 208,376" fill="url(#kb-g10)"/>
+  <polygon points="208,376 340,394 320,408 198,390" fill="url(#kb-g11)"/>
+  <polygon points="332,232 398,188 374,254" fill="url(#kb-g12)"/>
+  <polygon points="398,188 418,222 374,254" fill="url(#kb-g13)"/>
+  <polygon points="332,232 374,254 404,292" fill="url(#kb-g14)"/>
+  <polygon points="416,220 466,234 408,256" fill="url(#kb-g15)"/>
+  <polygon points="190,348 208,376 88,394" fill="url(#kb-g16)"/>
+  <polygon points="208,376 88,394 152,454" fill="url(#kb-g17)"/>
+  <polygon points="208,376 152,454 190,348" fill="url(#kb-g18)"/>
+  <polygon points="474,165 478.18,179.82 493,184 478.18,188.18 474,203 469.82,188.18 455,184 469.82,179.82" fill="#f2d38a"/>
+  <circle cx="444" cy="158" r="5" fill="#f2d38a"/>
 </svg>

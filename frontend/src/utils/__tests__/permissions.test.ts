@@ -58,7 +58,7 @@ describe('permission error mapping', () => {
   it('explains blocked camera without blaming microphone/location', () => {
     const error = mediaPermissionError({ name: 'NotAllowedError' }, 'camera')
     expect(error.code).toBe('denied')
-    expect(error.message).toContain('Allow camera for Kryzen')
+    expect(error.message).toContain('Allow camera for Kronizen')
     expect(error.message).not.toContain('location')
   })
 
@@ -72,7 +72,7 @@ describe('permission error mapping', () => {
     expect(geolocationPermissionError({ code: 2 }).code).toBe('unavailable')
     expect(geolocationPermissionError({ code: 3 }).code).toBe('timeout')
     expect(geolocationPermissionError({ code: 1 }, 'share live location').message).toContain(
-      'Allow location for Kryzen',
+      'Allow location for Kronizen',
     )
   })
 

@@ -161,7 +161,7 @@ def send_email(to: str, subject: str, html: str, text: str | None = None) -> boo
 def _send_via_resend(to: str, subject: str, html: str, text: str | None) -> bool:
     """Send via the Resend API. Returns True on accept (2xx)."""
     api_key = (settings.RESEND_API_KEY or "").strip()
-    sender = (settings.RESEND_FROM or "").strip() or "Kryzen <onboarding@resend.dev>"
+    sender = (settings.RESEND_FROM or "").strip() or "Kronizen <onboarding@resend.dev>"
     if not api_key:
         return False
     payload: dict = {"from": sender, "to": [to], "subject": subject, "html": html}
@@ -192,7 +192,7 @@ def _send_via_resend(to: str, subject: str, html: str, text: str | None) -> bool
         return False
 
 
-def _split_sender(raw: str, default_name: str = "Kryzen") -> tuple:
+def _split_sender(raw: str, default_name: str = "Kronizen") -> tuple:
     """'Name <addr@x>' -> ('Name', 'addr@x'); bare addresses keep default."""
     raw = (raw or "").strip()
     name, addr = default_name, raw
@@ -278,22 +278,22 @@ def _shell(title: str, body_html: str) -> str:
 <table width="480" cellpadding="0" cellspacing="0" border="0" style="background:#0c0c18;border:1px solid rgba(255,255,255,0.08);border-radius:16px;padding:32px;text-align:center;">
 <tr><td style="font-size:22px;font-weight:bold;color:#f0f0ff;">{title}</td></tr>
 <tr><td style="padding-top:16px;">{body_html}</td></tr>
-<tr><td style="padding-top:24px;font-size:11px;color:#5c5c80;">Kryzen — Connect. Chat. Share.</td></tr>
+<tr><td style="padding-top:24px;font-size:11px;color:#5c5c80;">Kronizen — Connect. Chat. Share.</td></tr>
 </table></td></tr></table></body></html>"""
 
 
 def send_verification_code(to: str, code: str) -> bool:
     html = _shell(
         "Verify your email",
-        f"""<p style="color:#9898b8;font-size:14px;">Enter this code in Kryzen to verify your address. It expires in 30 minutes. Only the newest code works — older ones stop working when a new one is sent.</p>
+        f"""<p style="color:#9898b8;font-size:14px;">Enter this code in Kronizen to verify your address. It expires in 30 minutes. Only the newest code works — older ones stop working when a new one is sent.</p>
 <p style="font-size:34px;font-weight:bold;letter-spacing:10px;color:#7c5cfc;margin:16px 0;">{code}</p>
 <p style="color:#5c5c80;font-size:12px;">Didn't ask for this? Ignore the email.</p>""",
     )
     return send_email(
         to,
-        "Your Kryzen verification code",
+        "Your Kronizen verification code",
         html,
-        text=f"Your Kryzen verification code is {code}. It expires in 30 minutes. Only the newest code works.",
+        text=f"Your Kronizen verification code is {code}. It expires in 30 minutes. Only the newest code works.",
     )
 
 
@@ -306,7 +306,7 @@ def send_password_reset(to: str, link: str) -> bool:
     )
     return send_email(
         to,
-        "Reset your Kryzen password",
+        "Reset your Kronizen password",
         html,
-        text=f"Reset your Kryzen password (expires in 1 hour): {link}",
+        text=f"Reset your Kronizen password (expires in 1 hour): {link}",
     )

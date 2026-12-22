@@ -315,7 +315,7 @@ export default function LoginPage() {
               <MessageCircle className="w-5 h-5" />
             </span>
             <span className="leading-tight">
-              <span className="block font-extrabold text-lg tracking-tight landing-hero-title">Kryzen</span>
+              <span className="block font-extrabold text-lg tracking-tight landing-hero-title">Kronizen</span>
               <span className="block text-[11px] text-muted-foreground tracking-widest uppercase">Connect • Chat • Share</span>
             </span>
           </Link>
@@ -480,7 +480,7 @@ export default function LoginPage() {
           </div>
 
           <p className="auth-form-entrance text-sm text-center text-muted-foreground mt-5">
-            New to Kryzen? <Link to="/signup" className="inline-flex min-h-[44px] items-center px-1 text-primary font-bold hover:underline">Create an account</Link>
+            New to Kronizen? <Link to="/signup" className="inline-flex min-h-[44px] items-center px-1 text-primary font-bold hover:underline">Create an account</Link>
           </p>
           <div className="auth-form-entrance mt-4 flex items-center justify-center gap-4 text-[11px] text-muted-foreground">
             <span className="flex items-center gap-1"><ShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> Encrypted</span>
@@ -491,7 +491,7 @@ export default function LoginPage() {
       </div>
 
       {/* ── Right: animated showcase (desktop) ─────── */}
-      <section aria-label="Kryzen preview" className="hidden lg:flex flex-1 items-center justify-center p-10 relative overflow-hidden">
+      <section aria-label="Kronizen preview" className="hidden lg:flex flex-1 items-center justify-center p-10 relative overflow-hidden">
         <div className="absolute inset-0 kryzen-accent-cover opacity-55" aria-hidden="true" />
         <div className="auth-mesh-bg" aria-hidden="true" />
         <div className="auth-marquee-ring absolute w-[560px] h-[560px] rounded-full opacity-10 blur-sm" aria-hidden="true" />
