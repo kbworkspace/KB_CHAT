@@ -191,13 +191,15 @@ export function AnchoredMenu({
 
   return createPortal(
     <>
-      <div className="fixed inset-0 z-[84]" aria-hidden="true" onClick={() => onClose()} />
+      {/* Above the boot splash (z-9999, Phase 15.3): a menu opened during
+          the splash window must be visible, never hidden underneath it. */}
+      <div className="fixed inset-0 z-[10000]" aria-hidden="true" onClick={() => onClose()} />
       <div
         ref={menuRef}
         role="menu"
         data-placement={pos?.placement}
         aria-label={ariaLabel}
-        className={`anchored-menu fixed z-[85] rounded-xl border border-border kryzen-menu-popover py-1 text-sm shadow-2xl ${className}`}
+        className={`anchored-menu fixed z-[10001] rounded-xl border border-border kryzen-menu-popover py-1 text-sm shadow-2xl ${className}`}
         style={
           pos
             ? {

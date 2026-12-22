@@ -12,7 +12,20 @@ export function BootSplash({ onDone }: { onDone: () => void }) {
   useEffect(() => {
     const t1 = setTimeout(() => setLeaving(true), 1950)
     const t2 = setTimeout(onDone, 2450)
-    return () => { clearTimeout(t1); clearTimeout(t2) }
+    // Phase 15.3: the splash is opaque (z-9999) but pointer-events-none,
+    // so a first press right after load reached the app and opened e.g.
+    // the row Actions menu UNDER the splash (menu z-85) — invisible, and
+    // a retry press then closed it, reading as "first click did nothing".
+    // Any real interaction dismisses the splash immediately, before the
+    // press's click lands, so the result is visible deterministically.
+    const dismiss = () => onDone()
+    window.addEventListener('pointerdown', dismiss, true)
+    window.addEventListener('keydown', dismiss, true)
+    return () => {
+      clearTimeout(t1); clearTimeout(t2)
+      window.removeEventListener('pointerdown', dismiss, true)
+      window.removeEventListener('keydown', dismiss, true)
+    }
   }, [onDone])
 
   return (
