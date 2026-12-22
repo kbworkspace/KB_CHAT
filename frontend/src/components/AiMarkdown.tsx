@@ -23,7 +23,7 @@ function CodeBlock({ code, lang }: { code: string; lang: string }) {
     }
   }
   return (
-    <div className="my-2 min-w-0 max-w-full rounded-xl border border-border/60 bg-black/40 overflow-hidden">
+    <div className="ai-code-block my-2 min-w-0 max-w-full rounded-xl border border-border/60 overflow-hidden">
       <div className="flex items-center justify-between px-3 py-1.5 border-b border-border/40">
         <span className="text-[11px] font-medium text-muted-foreground">{lang || 'code'}</span>
         <button

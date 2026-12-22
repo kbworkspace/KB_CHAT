@@ -55,10 +55,21 @@ describe('speech', () => {
     expect(synth.utterances[0].text).toBe('hello world')
   })
 
-  it('caps long texts at 500 chars', () => {
-    speakText('x'.repeat(900))
+  it('chunks long texts instead of truncating them (Phase 20)', () => {
+    speakText('word '.repeat(300).trim())
     const synth: any = (window as any).speechSynthesis
-    expect(synth.utterances[0].text).toHaveLength(500)
+    expect(synth.utterances.length).toBeGreaterThan(1)
+    const spoken = synth.utterances.map((u: any) => u.text).join(' ')
+    expect(spoken.replace(/\s+/g, ' ').length).toBeGreaterThan(1400)
+    for (const u of synth.utterances) expect(u.text.length).toBeLessThanOrEqual(220)
+  })
+
+  it('strips markdown and picks Tamil voice for Tamil script', () => {
+    speakText('## வணக்கம் நண்பரே, இது ஒரு **சோதனை** செய்தி.')
+    const synth: any = (window as any).speechSynthesis
+    expect(synth.utterances[0].text).not.toContain('#')
+    expect(synth.utterances[0].text).not.toContain('*')
+    expect(synth.utterances[0].lang).toBe('ta-IN')
   })
 
   it('refuses empty text and stops on demand', () => {

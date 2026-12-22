@@ -242,7 +242,7 @@ describe('KBAI shared assistant thread', () => {
       host.querySelector('button[aria-label="Send"]')!
         .dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
-    expect(agentApi.chat).toHaveBeenCalledWith('fallback me', null)
+    expect(agentApi.chat).toHaveBeenCalledWith('fallback me', null, 'normal')
     expect(host.textContent).toContain('fallback reply')
     expect(localStorage.getItem('kb_agent_conv_id_42')).toBe('12')
   })

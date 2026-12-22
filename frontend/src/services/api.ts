@@ -678,8 +678,8 @@ export const aiApi = {
     api.get('/api/ai/languages').then(r=>r.data),
   status: () =>
     api.get('/api/ai/status').then(r=>r.data),
-  generateImage: (prompt: string, model?: string) =>
-    api.post('/api/ai/image', model ? { prompt, model } : { prompt }).then(r=>r.data),
+  generateImage: (prompt: string, model?: string, size?: { width: number; height: number }) =>
+    api.post('/api/ai/image', { prompt, ...(model ? { model } : {}), ...(size ?? {}) }).then(r=>r.data),
   imageModels: () =>
     api.get('/api/ai/image/models').then(r=>r.data),
   analyzeFile: (file: File, question?: string) => {
@@ -720,26 +720,35 @@ export const pushApi = {
   status: () => api.get('/api/push/status').then(r=>r.data),
 }
 
+export type AgentChatMode = 'normal' | 'regenerate' | 'edit'
+
 export const agentApi = {
-  chat: (message: string, conversationId?: number | null) =>
-    api.post('/api/ai/agent/chat', { message, conversation_id: conversationId ?? null }).then(r=>r.data),
+  chat: (message: string, conversationId?: number | null, mode: AgentChatMode = 'normal') =>
+    api.post('/api/ai/agent/chat', { message, conversation_id: conversationId ?? null, mode, ...getAiSelection() }).then(r=>r.data),
   conversations: () =>
     api.get('/api/ai/agent/conversations').then(r=>r.data),
   history: (conversationId: number) =>
     api.get(`/api/ai/agent/conversations/${conversationId}/messages`).then(r=>r.data),
   removeConversation: (conversationId: number) =>
     api.delete(`/api/ai/agent/conversations/${conversationId}`).then(r=>r.data),
+  patchConversation: (conversationId: number, patch: { title?: string; pinned?: boolean }) =>
+    api.patch(`/api/ai/agent/conversations/${conversationId}`, patch).then(r=>r.data),
   retrieve: (query: string, k: number = 10, signal?: AbortSignal) =>
     api.post('/api/ai/agent/retrieve', { query, k }, { signal }).then(r=>r.data),
-  // Shared-brain streaming chat (PE-2K unification): the agent SSE protocol
-  // emits `conversation` (persisted thread id + provider) then one `final`
-  // event — no per-token deltas. Resolves with the full reply text.
+  // Shared-brain streaming chat: SSE `conversation`, then real `token`
+  // deltas from live providers (help guide arrives as one token), then
+  // `final` with the complete text. Resolves with the full reply; an
+  // `error` event after partial output resolves with the partial text
+  // and flags it via onError so the UI can label it honestly.
   chatStream: async (
     message: string,
     conversationId: number | null | undefined,
     handlers: {
       onConversation?: (id: number, provider?: string) => void,
+      onToken?: (delta: string) => void,
       onFinal?: (text: string) => void,
+      onError?: (partial: string) => void,
+      mode?: AgentChatMode,
     },
     signal?: AbortSignal,
   ): Promise<string> => {
@@ -752,9 +761,13 @@ export const agentApi = {
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: JSON.stringify({ message, conversation_id: conversationId ?? null }),
+      body: JSON.stringify({ message, conversation_id: conversationId ?? null, mode: handlers.mode ?? 'normal', ...getAiSelection() }),
     })
-    if (!res.ok || !res.body) throw new Error('Stream failed')
+    if (!res.ok || !res.body) {
+      const err: any = new Error(res.status === 429 ? 'Too many requests right now — wait a moment and try again.' : 'Stream failed')
+      err.response = { status: res.status }
+      throw err
+    }
     const reader = res.body.getReader()
     const decoder = new TextDecoder()
     let buffer = ''
@@ -767,9 +780,23 @@ export const agentApi = {
         const ev = JSON.parse(data)
         if (ev.type === 'conversation' && typeof ev.conversation_id === 'number') {
           handlers.onConversation?.(ev.conversation_id, ev.provider)
-        } else if ((ev.type === 'final' || (ev.type === 'error' && !full)) && typeof ev.content === 'string') {
+        } else if (ev.type === 'token' && typeof ev.content === 'string') {
+          full += ev.content
+          handlers.onToken?.(ev.content)
+        } else if (ev.type === 'final' && typeof ev.content === 'string') {
           full = ev.content
           handlers.onFinal?.(ev.content)
+        } else if (ev.type === 'error' && typeof ev.content === 'string') {
+          // Partial output is kept and labelled; a bare error with no
+          // partial text surfaces as the reply only when nothing streamed.
+          if (ev.partial || full) {
+            full = ev.content || full
+            handlers.onError?.(full)
+            handlers.onFinal?.(full)
+          } else {
+            full = ev.content
+            handlers.onFinal?.(ev.content)
+          }
         }
       } catch { /* partial line; next chunk completes it */ }
     }

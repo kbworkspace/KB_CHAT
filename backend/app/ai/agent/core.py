@@ -39,8 +39,10 @@ def _prepare_provider_messages(state: AgentState) -> List[Dict[str, Any]]:
 class ServiceAgent:
     """Simple conversational service agent for Kronizen users."""
 
-    def __init__(self):
-        self.provider = get_ai_provider()
+    def __init__(self, provider=None):
+        # Optional per-request provider (model-picker selection); the
+        # server default answers otherwise.
+        self.provider = provider or get_ai_provider()
 
     async def run(self, user_message: str, state: AgentState = None) -> AgentResponse:
         if state is None:
@@ -63,24 +65,43 @@ class ServiceAgent:
     async def stream(
         self, user_message: str, state: AgentState = None
     ) -> AsyncGenerator[Dict[str, Any], None]:
-        """Stream agent response for real-time UI updates"""
+        """Stream agent response token-by-token (Phase 20).
+
+        Live providers yield real deltas; the help guide yields its full
+        reply as one token. Events: `token` per delta, then `final`
+        with the complete text. A provider error after partial output
+        emits `error` carrying the partial text so the UI keeps what
+        arrived instead of losing the turn.
+        """
         if state is None:
             state = AgentState()
 
         state.messages.append(AgentMessage(role="user", content=user_message))
+        payload = _prepare_provider_messages(state)
 
+        full = ""
         try:
-            response = await self.provider.chat(_prepare_provider_messages(state))
+            async for delta in self.provider.chat_stream(payload):
+                if not delta:
+                    continue
+                full += delta
+                yield {"type": "token", "content": delta}
         except Exception as e:
-            yield {"type": "error", "content": f"Sorry, I'm having trouble: {e}"}
+            if full:
+                state.messages.append(
+                    AgentMessage(role="assistant", content=full)
+                )
+                yield {"type": "error", "content": full, "partial": True}
+            else:
+                yield {
+                    "type": "error",
+                    "content": "Sorry, I'm having trouble right now. Please try again!",
+                }
             return
 
-        state.messages.append(AgentMessage(role="assistant", content=response))
-
-        # Simulate streaming by yielding the response in chunks
-        # For a real LLM, this would be actual token streaming
-        yield {"type": "final", "content": response}
+        state.messages.append(AgentMessage(role="assistant", content=full))
+        yield {"type": "final", "content": full}
 
 
-def get_agent() -> ServiceAgent:
-    return ServiceAgent()
+def get_agent(provider=None) -> ServiceAgent:
+    return ServiceAgent(provider=provider)

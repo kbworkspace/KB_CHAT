@@ -187,7 +187,7 @@ describe('AgentPanel shared thread', () => {
       host.querySelector('button[aria-label="Send message"]')!
         .dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
-    expect(agentApi.chat).toHaveBeenCalledWith('retry me', null)
+    expect(agentApi.chat).toHaveBeenCalledWith('retry me', null, 'normal')
     expect(host.textContent).toContain('fallback says hi')
     expect(localStorage.getItem('kb_agent_conv_id_7')).toBe('22')
   })

@@ -1,13 +1,14 @@
 import { useState, useRef, useEffect, lazy, Suspense } from 'react'
-import { Send, Plus, FileSearch, Database, X, Square, Copy, Check, RotateCcw } from 'lucide-react'
+import { Send, Plus, FileSearch, Database, X, Square, Copy, Check, RotateCcw, Volume2, Share2 } from 'lucide-react'
 import { AiFace } from './AiFace'
 import { AiSuggestions } from './AiSuggestions'
 import { agentApi } from '../services/api'
 import { useAuthStore } from '../store/auth'
 import {
   AI_LIMITS, agentConvKey, readAgentConvId,
-  normalizeAiMessages, aiErrorMessage,
+  normalizeAiMessages, aiErrorMessage, aiFollowUps,
 } from '../utils/ai'
+import { speechSupported, speakText, stopSpeak } from '../utils/speech'
 
 const AiMarkdown = lazy(() => import('./AiMarkdown'))
 
@@ -33,6 +34,7 @@ export function AgentPanel({
   const [error, setError] = useState<string | null>(null)
   const [lastPrompt, setLastPrompt] = useState<string | null>(null)
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null)
+  const [speakingIdx, setSpeakingIdx] = useState<number | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const [conversationId, setConversationId] = useState<number | null>(() =>
     readAgentConvId(localStorage, useAuthStore.getState().user?.id),
@@ -95,7 +97,7 @@ export function AgentPanel({
     inputRef.current?.focus()
   }
 
-  const send = async (promptText?: string, opts?: { appendUser?: boolean }) => {
+  const send = async (promptText?: string, opts?: { appendUser?: boolean; regenerate?: boolean }) => {
     const currentInput = (promptText ?? input).trim()
     if (!currentInput || loading) return
     setError(null)
@@ -108,15 +110,24 @@ export function AgentPanel({
     // Append the user's message and an assistant placeholder immediately
     // (Phase 11 fix: previously neither was added, so the user's own
     // message only appeared after a reload).
+    stopSpeak()
+    setSpeakingIdx(null)
     const base = messages.length
-    const slotIdx = base + (opts?.appendUser === false ? 0 : 1)
-    setMessages(prev => [
-      ...prev,
-      ...(opts?.appendUser === false
-        ? []
-        : [{ role: 'user' as const, content: currentInput, timestamp: new Date() }]),
-      { role: 'assistant' as const, content: '', timestamp: new Date() },
-    ])
+    const slotIdx = opts?.regenerate ? base - 1 : base + (opts?.appendUser === false ? 0 : 1)
+    setMessages(prev => {
+      if (opts?.regenerate) {
+        const next = [...prev]
+        if (next[slotIdx]?.role === 'assistant') next[slotIdx] = { role: 'assistant', content: '', timestamp: new Date() }
+        return next
+      }
+      return [
+        ...prev,
+        ...(opts?.appendUser === false
+          ? []
+          : [{ role: 'user' as const, content: currentInput, timestamp: new Date() }]),
+        { role: 'assistant' as const, content: '', timestamp: new Date() },
+      ]
+    })
     const fillSlot = (text: string) => {
       setMessages(prev => {
         const next = [...prev]
@@ -129,24 +140,33 @@ export function AgentPanel({
     }
     const dropSlot = () => setMessages(prev => prev.filter((_, i) => i !== slotIdx))
 
+    let streamed = ''
+    let partialError = false
     try {
       // Shared-brain streaming chat (same helper KBAI uses).
       const full = await agentApi.chatStream(currentInput, conversationId, {
+        mode: opts?.regenerate && conversationId != null ? 'regenerate' : 'normal',
         onConversation: (id, provider) => {
           persistConversation(id)
           if (provider) setProvider(provider)
         },
+        onToken: (delta) => { streamed += delta; fillSlot(streamed) },
+        onError: () => { partialError = true },
         onFinal: fillSlot,
       }, signal)
+      if (partialError && full.trim()) setError('Reply was cut short — partial answer shown.')
       if (!full.trim() && !signal.aborted) {
         dropSlot()
         setError('Kronizen AI returned an empty reply. Please try again.')
       }
     } catch (streamError: any) {
-      if (!signal.aborted) {
+      if (streamed.trim()) {
+        fillSlot(streamed)
+        setError(signal.aborted ? 'Stopped — partial answer shown.' : 'Reply was cut short — partial answer shown.')
+      } else if (!signal.aborted) {
         // Fallback to non-streaming (fills the placeholder, never duplicates)
         try {
-          const res = await agentApi.chat(currentInput, conversationId)
+          const res = await agentApi.chat(currentInput, conversationId, opts?.regenerate && conversationId != null ? 'regenerate' : 'normal')
           persistConversation(res.data?.conversation_id)
           if (res.data?.provider) setProvider(res.data.provider)
           if (typeof res.data?.response === 'string' && res.data.response.trim()) {
@@ -311,18 +331,37 @@ export function AgentPanel({
                   {copiedIdx === i ? <Check className="w-4 h-4" aria-hidden /> : <Copy className="w-4 h-4" aria-hidden />}
                   {copiedIdx === i ? 'Copied' : 'Copy'}
                 </button>
+                <button type="button" onClick={() => { if (navigator.share) void navigator.share({ title: 'Kronizen AI', text: m.content }).catch(() => {}); else void copyMessage(m.content, i) }} aria-label="Share reply" className="ai-action-button">
+                  <Share2 className="w-4 h-4" aria-hidden /> Share
+                </button>
+                {speechSupported() && (
+                  <button type="button" onClick={() => {
+                    if (speakingIdx === i) { stopSpeak(); setSpeakingIdx(null) }
+                    else if (speakText(m.content, () => setSpeakingIdx(null))) setSpeakingIdx(i)
+                  }} aria-label={speakingIdx === i ? 'Stop reading aloud' : 'Listen to reply'} aria-pressed={speakingIdx === i} className="ai-action-button">
+                    {speakingIdx === i ? <Square className="w-4 h-4" aria-hidden /> : <Volume2 className="w-4 h-4" aria-hidden />}
+                    {speakingIdx === i ? 'Stop' : 'Listen'}
+                  </button>
+                )}
                 {i === messages.length - 1 && lastPrompt && (
                   <button
                     type="button"
-                    onClick={() => void send(lastPrompt, { appendUser: false })}
+                    onClick={() => void send(lastPrompt, { appendUser: false, regenerate: true })}
                     disabled={loading}
-                    aria-label="Ask again"
+                    aria-label="Regenerate answer"
                     className="ai-action-button"
                   >
                     <RotateCcw className="w-4 h-4" aria-hidden />
-                    Ask again
+                    Regenerate
                   </button>
                 )}
+              </div>
+            )}
+            {i === messages.length - 1 && m.role === 'assistant' && m.content && !loading && (
+              <div className="ai-chip-row ai-followups" aria-label="Follow-up ideas">
+                {aiFollowUps(m.content).map(f => (
+                  <button key={f} type="button" className="ai-chip" onClick={() => void send(f)}>{f}</button>
+                ))}
               </div>
             )}
           </article>

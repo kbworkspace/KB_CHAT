@@ -1,19 +1,26 @@
-import { useState, useRef, useEffect, lazy, Suspense } from 'react'
+import { useState, useRef, useEffect, lazy, Suspense, Fragment } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   ArrowLeft, Send, Trash2, Copy, Check, Square, Image as ImageIcon,
   Download, Paperclip, X, Search, MessageCircle, History, Plus, RotateCcw, ChevronDown,
+  Mic, Volume2, Share2, Pin, Pencil,
 } from 'lucide-react'
 import { aiApi, agentApi } from '../services/api'
 import { IMAGE_MODELS, type ImageModelId } from '../components/AiArtDialog'
 import { useAuthStore } from '../store/auth'
 import { useFocusTrap } from '../hooks/useDismiss'
 import {
-  AI_LIMITS, agentConvKey, readAgentConvId,
+  AI_LIMITS, AI_PROMPT_LIBRARY, agentConvKey, readAgentConvId,
   normalizeAiMessages, normalizeAiConversations, groupAiConversations, filterAiConversations,
   validateAiAttachment, isAudioFile, aiStatusLabel, aiErrorMessage,
+  aiFollowUps, aiChatToMarkdown, sortAiConversations,
   type AiMode, type AiConversationSummary,
 } from '../utils/ai'
+import {
+  voiceInputSupported, startVoiceInput, readVoiceLang, saveVoiceLang,
+  type VoiceLang, type VoiceSession,
+} from '../utils/voiceInput'
+import { speechSupported, speakText, stopSpeak } from '../utils/speech'
 
 // Split the markdown renderer out of the route chunk; plain text shows first.
 const AiMarkdown = lazy(() => import('../components/AiMarkdown'))
@@ -52,6 +59,41 @@ function loadHistory(userId: string | number | undefined): Message[] {
 function GeneratedImage({ url, prompt }: { url: string; prompt: string }) {
   const [failed, setFailed] = useState(false)
   const [retry, setRetry] = useState(0)
+  const [shareNote, setShareNote] = useState<string | null>(null)
+  const download = async () => {
+    try {
+      const res = await fetch(url)
+      if (!res.ok) throw new Error('fetch failed')
+      const blob = await res.blob()
+      const ext = blob.type.includes('png') ? 'png' : blob.type.includes('webp') ? 'webp' : 'jpg'
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(blob)
+      a.download = `kronizen-image.${ext}`
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000)
+    } catch {
+      window.open(url, '_blank', 'noreferrer')
+    }
+  }
+  const share = async () => {
+    try {
+      const res = await fetch(url)
+      const blob = await res.blob()
+      const file = new File([blob], 'kronizen-image.jpg', { type: blob.type || 'image/jpeg' })
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: 'Kronizen AI image', text: prompt })
+        return
+      }
+      throw new Error('file share unavailable')
+    } catch {
+      try {
+        await navigator.clipboard.writeText(url.startsWith('data:') ? prompt : url)
+        setShareNote(url.startsWith('data:') ? 'Prompt copied — use Download to save the image.' : 'Image link copied.')
+      } catch {
+        setShareNote('Sharing is not available in this browser — use Download.')
+      }
+    }
+  }
   if (failed) {
     return (
       <div className="ai-generated-image">
@@ -81,9 +123,18 @@ function GeneratedImage({ url, prompt }: { url: string; prompt: string }) {
         />
       </a>
       <p className="ai-note ai-clamp-2">{prompt}</p>
-      <a href={url} target="_blank" rel="noreferrer" className="ai-text-button">
-        <Download className="w-4 h-4" aria-hidden /> Open full size
-      </a>
+      <div className="ai-inline-actions">
+        <button type="button" onClick={() => void download()} className="ai-text-button" aria-label="Download image">
+          <Download className="w-4 h-4" aria-hidden /> Download
+        </button>
+        <button type="button" onClick={() => void share()} className="ai-text-button" aria-label="Share image">
+          <Share2 className="w-4 h-4" aria-hidden /> Share
+        </button>
+        <a href={url} target="_blank" rel="noreferrer" className="ai-text-button">
+          Open full size
+        </a>
+      </div>
+      {shareNote && <p className="ai-note" role="status">{shareNote}</p>}
     </div>
   )
 }
@@ -110,6 +161,18 @@ export default function KBAIPage() {
   const [historyError, setHistoryError] = useState<string | null>(null)
   const [historyQuery, setHistoryQuery] = useState('')
   const [showScrollBottom, setShowScrollBottom] = useState(false)
+  const [imageAspect, setImageAspect] = useState<'square' | 'portrait' | 'wide'>('square')
+  const [speakingIdx, setSpeakingIdx] = useState<number | null>(null)
+  const [listening, setListening] = useState(false)
+  const [voiceLang, setVoiceLang] = useState<VoiceLang>(() => readVoiceLang())
+  const voiceRef = useRef<VoiceSession | null>(null)
+  const voiceBaseRef = useRef('')
+  const [editingIdx, setEditingIdx] = useState<number | null>(null)
+  const [editText, setEditText] = useState('')
+  const [expanded, setExpanded] = useState<Set<number>>(new Set())
+  const [renamingId, setRenamingId] = useState<number | null>(null)
+  const [renameText, setRenameText] = useState('')
+  const [historyNote, setHistoryNote] = useState<string | null>(null)
   const [confirmClear, setConfirmClear] = useState(false)
   const [clearing, setClearing] = useState(false)
   // Phase 11.1: history trash never deletes directly. Backend delete is
@@ -173,6 +236,8 @@ export default function KBAIPage() {
   useEffect(() => () => {
     abortRef.current?.abort()
     searchAbortRef.current?.abort()
+    voiceRef.current?.stop()
+    stopSpeak()
   }, [])
 
   // Memory: persist the conversation per user so refreshes keep context.
@@ -379,7 +444,10 @@ export default function KBAIPage() {
       return next
     })
     try {
-      const r: any = await aiApi.generateImage(prompt, imageModel)
+      const size = imageAspect === 'portrait' ? { width: 768, height: 1024 }
+        : imageAspect === 'wide' ? { width: 1024, height: 768 }
+        : { width: 1024, height: 1024 }
+      const r: any = await aiApi.generateImage(prompt, imageModel, size)
       const url = r?.data?.image_url ?? r?.image_url
       if (!url) throw new Error('no image url')
       const note = r?.data?.fallback
@@ -400,49 +468,95 @@ export default function KBAIPage() {
     inputRef.current?.focus()
   }
 
-  const send = async (promptText?: string, opts?: { appendUser?: boolean }) => {
+  const send = async (
+    promptText?: string,
+    opts?: { appendUser?: boolean; chatMode?: 'normal' | 'regenerate' | 'edit'; replaceLastAssistant?: boolean },
+  ) => {
     const text = (promptText ?? input).trim()
     if (!text || loading) return
     setError(null)
     setLastPrompt(text)
-    if (opts?.appendUser !== false) {
-      setMessages(prev => [...prev, { role: 'user', content: text, timestamp: new Date() }])
-    }
+    stopSpeak()
+    setSpeakingIdx(null)
+    const chatMode = opts?.chatMode ?? 'normal'
+    // Placeholder assistant slot fills token-by-token (Phase 20 real
+    // streaming); regenerate/edit reuse the last answer's slot.
+    const base = messages.length
+    const slotIdx = opts?.replaceLastAssistant
+      ? base - 1
+      : base + (opts?.appendUser === false ? 0 : 1)
+    setMessages(prev => {
+      const next = [...prev]
+      if (opts?.appendUser !== false && !opts?.replaceLastAssistant) {
+        next.push({ role: 'user', content: text, timestamp: new Date() })
+      }
+      if (opts?.replaceLastAssistant && next[slotIdx]?.role === 'assistant') {
+        next[slotIdx] = { role: 'assistant', content: '', timestamp: new Date() }
+      } else if (!opts?.replaceLastAssistant) {
+        next.push({ role: 'assistant', content: '', timestamp: new Date() })
+      }
+      return next
+    })
     setInput('')
     abortRef.current = new AbortController()
     const signal = abortRef.current.signal
     setLoading(true)
-    const pushReply = (reply: string) => {
-      setMessages(prev => [...prev, { role: 'assistant' as const, content: reply, timestamp: new Date() }])
+    let streamed = ''
+    let partialError = false
+    const fillSlot = (content: string, note?: string) => {
+      setMessages(prev => {
+        const next = [...prev]
+        if (next[slotIdx] && next[slotIdx].role === 'assistant') {
+          next[slotIdx] = { ...next[slotIdx], content, ...(note ? { note } : {}) }
+          return next
+        }
+        return prev
+      })
     }
+    const dropSlot = () => setMessages(prev => prev.filter((_, i) => i !== slotIdx))
     try {
       const full = await agentApi.chatStream(text, agentConvId, {
+        mode: chatMode,
         onConversation: (id, provider) => {
           persistAgentConv(id)
           if (provider) {
-            setAiStatus(s => ({ live: provider.toLowerCase() !== 'mock', provider, model: s?.model }))
+            setAiStatus(s => ({ live: provider.toLowerCase() !== 'mock' && provider.toLowerCase() !== 'help-guide', provider, model: s?.model }))
           }
         },
-        onFinal: pushReply,
+        onToken: (delta) => {
+          streamed += delta
+          fillSlot(streamed)
+        },
+        onError: () => { partialError = true },
+        onFinal: (reply) => fillSlot(reply, partialError ? 'Reply was cut short — this is the partial answer.' : undefined),
       }, signal)
       if (!full.trim()) {
+        dropSlot()
         setError('Kronizen AI returned an empty reply. Please try again.')
       }
     } catch (streamError: any) {
-      if (!signal.aborted) {
-        // Stream failed: fall back to the non-streaming turn.
+      if (signal.aborted) {
+        // Stop keeps whatever already streamed, labelled honestly.
+        if (streamed.trim()) fillSlot(streamed, 'Stopped — partial answer.')
+        else dropSlot()
+      } else if (streamed.trim()) {
+        fillSlot(streamed, 'Reply was cut short — this is the partial answer.')
+      } else {
+        // Stream failed before any token: fall back to the plain turn.
         try {
-          const res: any = await agentApi.chat(text, agentConvId)
+          const res: any = await agentApi.chat(text, agentConvId, chatMode)
           persistAgentConv(res.data?.conversation_id)
           if (res.data?.provider) {
             setAiStatus(s => ({ live: String(res.data.provider).toLowerCase() !== 'mock', provider: res.data.provider, model: s?.model }))
           }
           if (typeof res.data?.response === 'string' && res.data.response.trim()) {
-            pushReply(res.data.response)
+            fillSlot(res.data.response)
           } else {
+            dropSlot()
             setError('Kronizen AI returned an empty reply. Please try again.')
           }
         } catch (e: any) {
+          dropSlot()
           setError(aiErrorMessage(e ?? streamError))
         }
       }
@@ -450,6 +564,116 @@ export default function KBAIPage() {
     abortRef.current = null
     setLoading(false)
     inputRef.current?.focus()
+  }
+
+  const lastUserText = [...messages].reverse().find(m => m.role === 'user')?.content ?? null
+
+  const regenerate = () => {
+    if (busy || !lastUserText) return
+    if (agentConvId == null) {
+      // No server thread yet (local-only history): plain resend.
+      void send(lastUserText, { appendUser: false })
+      return
+    }
+    void send(lastUserText, { appendUser: false, chatMode: 'regenerate', replaceLastAssistant: true })
+  }
+
+  const submitEdit = (idx: number) => {
+    const text = editText.trim()
+    if (!text || busy) return
+    setEditingIdx(null)
+    setMessages(prev => prev.map((m, i) => (i === idx ? { ...m, content: text } : m)))
+    if (agentConvId == null) {
+      void send(text, { appendUser: false, replaceLastAssistant: true })
+    } else {
+      void send(text, { appendUser: false, chatMode: 'edit', replaceLastAssistant: true })
+    }
+  }
+
+  const toggleSpeak = (content: string, idx: number) => {
+    if (speakingIdx === idx) {
+      stopSpeak()
+      setSpeakingIdx(null)
+      return
+    }
+    if (speakText(content, () => setSpeakingIdx(null))) setSpeakingIdx(idx)
+    else setError('Read-aloud is not supported in this browser.')
+  }
+
+  const shareText = async (text: string, title = 'Kronizen AI') => {
+    try {
+      if (navigator.share) {
+        await navigator.share({ title, text })
+        return
+      }
+      throw new Error('no share')
+    } catch (e: any) {
+      if (e?.name === 'AbortError') return
+      try {
+        await navigator.clipboard.writeText(text)
+        setError(null)
+        setHistoryNote('Copied — paste it anywhere to share.')
+      } catch {
+        setError('Sharing is not available in this browser.')
+      }
+    }
+  }
+
+  const exportChat = () => {
+    const md = aiChatToMarkdown(currentChatTitle, messages)
+    const blob = new Blob([md], { type: 'text/markdown' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = 'kronizen-ai-chat.md'
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000)
+  }
+
+  const toggleVoice = () => {
+    if (listening) {
+      voiceRef.current?.stop()
+      return
+    }
+    voiceBaseRef.current = input ? `${input.trim()} ` : ''
+    const session = startVoiceInput({
+      lang: voiceLang,
+      onText: (text) => setInput((voiceBaseRef.current + text).slice(0, limit)),
+      onError: (message) => setError(message),
+      onEnd: () => {
+        setListening(false)
+        voiceRef.current = null
+        inputRef.current?.focus()
+      },
+    })
+    if (session) {
+      voiceRef.current = session
+      setListening(true)
+      setError(null)
+    }
+  }
+
+  const togglePin = async (c: AiConversationSummary) => {
+    const next = !c.pinned
+    setConversations(prev => sortAiConversations(prev.map(x => (x.id === c.id ? { ...x, pinned: next } : x))))
+    try {
+      await agentApi.patchConversation(c.id, { pinned: next })
+    } catch (e: any) {
+      setConversations(prev => sortAiConversations(prev.map(x => (x.id === c.id ? { ...x, pinned: c.pinned } : x))))
+      setHistoryNote(aiErrorMessage(e, 'Could not update the pin.'))
+    }
+  }
+
+  const submitRename = async (c: AiConversationSummary) => {
+    const title = renameText.trim()
+    setRenamingId(null)
+    if (!title || title === c.title) return
+    setConversations(prev => prev.map(x => (x.id === c.id ? { ...x, title } : x)))
+    try {
+      await agentApi.patchConversation(c.id, { title })
+    } catch (e: any) {
+      setConversations(prev => prev.map(x => (x.id === c.id ? { ...x, title: c.title } : x)))
+      setHistoryNote(aiErrorMessage(e, 'Could not rename that chat.'))
+    }
   }
 
   const sendSearch = async (queryText?: string) => {
@@ -471,11 +695,15 @@ export default function KBAIPage() {
       const hits: SmartHit[] = Array.isArray(r?.data?.results ?? r?.results)
         ? (r.data?.results ?? r.results).filter((h: any) => h && typeof h.conversation_id === 'number')
         : []
+      const summaryKind = String(r?.data?.summary_kind ?? r?.summary_kind ?? '')
       setMessages(prev => [...prev, {
         role: 'assistant',
         content: summary || (hits.length ? `Found ${hits.length} match${hits.length === 1 ? '' : 'es'}.` : 'No matching messages found.'),
         timestamp: new Date(),
         hits,
+        ...(hits.length
+          ? { note: summaryKind === 'ai' ? 'AI summary of the matching messages below — open a source to verify.' : 'Keyword matches from chats you belong to.' }
+          : {}),
       }])
     } catch (e: any) {
       if (ctrl.signal.aborted || e?.code === 'ERR_CANCELED' || e?.name === 'CanceledError') return
@@ -498,6 +726,7 @@ export default function KBAIPage() {
     setError(null)
     if (mode === 'search') void sendSearch(lastPrompt)
     else if (mode === 'image') void sendImage(lastPrompt)
+    else if (agentConvId != null && messages[messages.length - 1]?.role === 'assistant') regenerate()
     else void send(lastPrompt, { appendUser: false })
   }
 
@@ -632,6 +861,26 @@ export default function KBAIPage() {
                 Ask about Kronizen, search your chats, analyze a file, or create an image.
               </p>
               <AiSuggestions disabled={busy} onSelect={q => { setMode('chat'); void send(q) }} />
+              <div className="ai-prompt-library">
+                {AI_PROMPT_LIBRARY.map(cat => (
+                  <div key={cat.label} className="ai-prompt-cat">
+                    <p className="ai-prompt-cat-label">{cat.label}</p>
+                    <div className="ai-chip-row">
+                      {cat.prompts.map(pr => (
+                        <button
+                          key={pr.text}
+                          type="button"
+                          className="ai-chip"
+                          disabled={busy}
+                          onClick={() => { setMode(pr.mode); if (pr.mode === 'chat') void send(pr.text); else setInput(pr.text) }}
+                        >
+                          {pr.text}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
               <p className="ai-empty-privacy" aria-live="polite">
                 {status.detail} AI can make mistakes — check important answers. Don&apos;t share passwords or secret keys.
               </p>
@@ -655,6 +904,27 @@ export default function KBAIPage() {
                     </>
                   )
                 ) : m.role === 'user' ? (
+                  editingIdx === i ? (
+                    <div className="ai-edit-box">
+                      <textarea
+                        value={editText}
+                        onChange={e => setEditText(e.target.value)}
+                        rows={3}
+                        maxLength={AI_LIMITS.chat}
+                        aria-label="Edit your message"
+                        autoFocus
+                      />
+                      <div className="ai-inline-actions">
+                        <button type="button" className="ai-action-button" onClick={() => submitEdit(i)} disabled={!editText.trim() || busy}>
+                          <Check className="w-4 h-4" aria-hidden /> Save &amp; resend
+                        </button>
+                        <button type="button" className="ai-action-button" onClick={() => setEditingIdx(null)}>
+                          <X className="w-4 h-4" aria-hidden /> Cancel
+                        </button>
+                      </div>
+                      <p className="ai-note">Editing replaces this message and its answer.</p>
+                    </div>
+                  ) : (
                   <>
                     {m.fileName && (
                       <span className="ai-file-chip">
@@ -664,16 +934,33 @@ export default function KBAIPage() {
                     )}
                     <span className="ai-user-text">{m.content}</span>
                   </>
+                  )
                 ) : m.content ? (
-                  <Suspense fallback={<span className="ai-user-text">{m.content}</span>}>
-                    <AiMarkdown text={m.content} />
-                  </Suspense>
+                  <>
+                    <div className={!expanded.has(i) && m.content.length > 1800 && !(loading && i === messages.length - 1) ? 'ai-long-collapsed' : undefined}>
+                      <Suspense fallback={<span className="ai-user-text">{m.content}</span>}>
+                        <AiMarkdown text={m.content} />
+                      </Suspense>
+                    </div>
+                    {m.note && <p className="ai-note ai-note-warn" role="status">{m.note}</p>}
+                    {m.content.length > 1800 && !(loading && i === messages.length - 1) && (
+                      <button
+                        type="button"
+                        className="ai-action-button"
+                        aria-expanded={expanded.has(i)}
+                        onClick={() => setExpanded(prev => { const n = new Set(prev); if (n.has(i)) n.delete(i); else n.add(i); return n })}
+                      >
+                        {expanded.has(i) ? 'Show less' : 'Show full answer'}
+                      </button>
+                    )}
+                  </>
                 ) : (
                   <span className="ai-note" role="status">Working…</span>
                 )}
 
                 {m.role === 'assistant' && m.hits && m.hits.length > 0 && (
-                  <div className="ai-hits">
+                  <div className="ai-hits" aria-label="Sources from your chats">
+                    <p className="ai-prompt-cat-label">Sources from your chats</p>
                     {m.hits.map(h => (
                       <button
                         key={h.id}
@@ -684,7 +971,7 @@ export default function KBAIPage() {
                       >
                         <MessageCircle className="w-4 h-4" aria-hidden />
                         <span className="ai-hit-text">
-                          <span className="ai-hit-title">{h.sender} <span className="ai-hit-in">in {h.conversation}</span></span>
+                          <span className="ai-hit-title">{h.sender} <span className="ai-hit-in">in {h.conversation}{h.created_at ? ` · ${new Date(h.created_at).toLocaleDateString()}` : ''}</span></span>
                           <span className="ai-hit-body">{h.content}</span>
                         </span>
                       </button>
@@ -693,6 +980,13 @@ export default function KBAIPage() {
                 )}
               </div>
 
+              {m.role === 'user' && i === messages.length - 2 && messages[messages.length - 1]?.role === 'assistant' && !busy && editingIdx !== i && (
+                <div className="ai-message-actions ai-msg-actions-user">
+                  <button type="button" onClick={() => { setEditingIdx(i); setEditText(m.content) }} aria-label="Edit message" className="ai-action-button">
+                    <Pencil className="w-4 h-4" aria-hidden /> Edit
+                  </button>
+                </div>
+              )}
               {m.role === 'assistant' && m.content && !m.imageUrl && (
                 <div className="ai-message-actions">
                   <button
@@ -704,18 +998,34 @@ export default function KBAIPage() {
                     {copiedIdx === i ? <Check className="w-4 h-4" aria-hidden /> : <Copy className="w-4 h-4" aria-hidden />}
                     {copiedIdx === i ? 'Copied' : 'Copy'}
                   </button>
+                  <button type="button" onClick={() => void shareText(m.content)} aria-label="Share reply" className="ai-action-button">
+                    <Share2 className="w-4 h-4" aria-hidden /> Share
+                  </button>
+                  {speechSupported() && (
+                    <button type="button" onClick={() => toggleSpeak(m.content, i)} aria-label={speakingIdx === i ? 'Stop reading aloud' : 'Listen to reply'} aria-pressed={speakingIdx === i} className="ai-action-button">
+                      {speakingIdx === i ? <Square className="w-4 h-4" aria-hidden /> : <Volume2 className="w-4 h-4" aria-hidden />}
+                      {speakingIdx === i ? 'Stop' : 'Listen'}
+                    </button>
+                  )}
                   {i === lastAssistantIdx && lastPrompt && mode === 'chat' && (
                     <button
                       type="button"
-                      onClick={retryLast}
+                      onClick={regenerate}
                       disabled={busy}
-                      aria-label="Ask again"
+                      aria-label="Regenerate answer"
                       className="ai-action-button"
                     >
                       <RotateCcw className="w-4 h-4" aria-hidden />
-                      Ask again
+                      Regenerate
                     </button>
                   )}
+                </div>
+              )}
+              {m.role === 'assistant' && i === lastAssistantIdx && mode === 'chat' && !busy && m.content && !m.imageUrl && (
+                <div className="ai-chip-row ai-followups" aria-label="Follow-up ideas">
+                  {aiFollowUps(m.content).map(f => (
+                    <button key={f} type="button" className="ai-chip" onClick={() => void send(f)}>{f}</button>
+                  ))}
                 </div>
               )}
             </article>
@@ -811,6 +1121,23 @@ export default function KBAIPage() {
             </div>
           )}
 
+          {mode === 'image' && (
+            <div className="ai-aspect" role="group" aria-label="Image shape">
+              {([['square', 'Square'], ['portrait', 'Portrait'], ['wide', 'Wide']] as const).map(([v, label]) => (
+                <button
+                  key={v}
+                  type="button"
+                  aria-pressed={imageAspect === v}
+                  className={`ai-chip${imageAspect === v ? ' ai-chip-active' : ''}`}
+                  onClick={() => setImageAspect(v)}
+                >
+                  {label}
+                </button>
+              ))}
+              <span className="ai-note">Some models may ignore the requested shape.</span>
+            </div>
+          )}
+
           {attachFile && (
             <div className="ai-attach-chip">
               <Paperclip className="w-4 h-4" aria-hidden />
@@ -822,6 +1149,11 @@ export default function KBAIPage() {
             </div>
           )}
 
+          {listening && (
+            <p className="ai-note ai-listening-note" role="status">
+              Listening in {voiceLang === 'ta-IN' ? 'Tamil' : 'English'}… tap the mic to stop. Voice is recognised by your browser.
+            </p>
+          )}
           <div className="ai-composer">
             <input
               ref={attachRef}
@@ -843,6 +1175,28 @@ export default function KBAIPage() {
                 e.target.value = ''
               }}
             />
+            {mode === 'chat' && voiceInputSupported() && (
+              <>
+                <button
+                  type="button"
+                  onClick={toggleVoice}
+                  disabled={busy && !listening}
+                  className={`ai-icon-button${listening ? ' ai-voice-listening' : ''}`}
+                  aria-label={listening ? 'Stop voice input' : 'Voice input'}
+                  aria-pressed={listening}
+                >
+                  <Mic className="w-5 h-5" aria-hidden />
+                </button>
+                <button
+                  type="button"
+                  className="ai-voice-lang"
+                  aria-label={`Voice language: ${voiceLang === 'ta-IN' ? 'Tamil' : 'English'}. Tap to switch.`}
+                  onClick={() => { const n = voiceLang === 'ta-IN' ? 'en-IN' : 'ta-IN'; setVoiceLang(n); saveVoiceLang(n) }}
+                >
+                  {voiceLang === 'ta-IN' ? 'தமிழ்' : 'EN'}
+                </button>
+              </>
+            )}
             <button
               type="button"
               onClick={() => attachRef.current?.click()}
@@ -944,6 +1298,17 @@ export default function KBAIPage() {
             <button type="button" onClick={newChat} disabled={busy} className="ai-new-chat-button">
               <Plus className="w-4 h-4" aria-hidden /> New chat
             </button>
+            {messages.length > 0 && (
+              <div className="ai-inline-actions">
+                <button type="button" className="ai-action-button" onClick={exportChat} aria-label="Export current chat">
+                  <Download className="w-4 h-4" aria-hidden /> Export current chat (.md)
+                </button>
+                <button type="button" className="ai-action-button" onClick={() => void shareText(aiChatToMarkdown(currentChatTitle, messages), currentChatTitle)} aria-label="Share current chat">
+                  <Share2 className="w-4 h-4" aria-hidden /> Share current chat
+                </button>
+              </div>
+            )}
+            {historyNote && <p className="ai-note" role="status">{historyNote}</p>}
             {!historyLoading && !historyError && conversations.length > 0 && (
               <div className="ai-history-search">
                 <Search className="w-4 h-4" aria-hidden />
@@ -990,19 +1355,37 @@ export default function KBAIPage() {
                   <h3 className="ai-history-group">{group.label} · {group.items.length}</h3>
                   <ul className="ai-history-list">
                     {group.items.map(c => (
-                      <li key={c.id} className="ai-history-row">
+                      <Fragment key={c.id}>
+                      <li className="ai-history-row">
                         <button
                           type="button"
                           onClick={() => void openConversation(c.id)}
                           aria-current={c.id === agentConvId ? 'true' : undefined}
                           className={`ai-history-main ${c.id === agentConvId ? 'is-active' : ''}`}
                         >
-                          <span className="ai-history-title">{c.title}</span>
+                          <span className="ai-history-title">{c.pinned ? '📌 ' : ''}{c.title}</span>
                           <span className="ai-note">
                             {c.messageCount} message{c.messageCount === 1 ? '' : 's'}
                             {c.updatedAt ? ` · ${c.updatedAt.toLocaleDateString()}` : ''}
                             {c.id === agentConvId ? ' · Current' : ''}
                           </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void togglePin(c)}
+                          aria-label={c.pinned ? `Unpin chat ${c.title}` : `Pin chat ${c.title}`}
+                          aria-pressed={!!c.pinned}
+                          className={`ai-icon-button${c.pinned ? ' ai-pin-active' : ''}`}
+                        >
+                          <Pin className="w-4 h-4" aria-hidden />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => { setRenamingId(c.id); setRenameText(c.title) }}
+                          aria-label={`Rename chat ${c.title}`}
+                          className="ai-icon-button"
+                        >
+                          <Pencil className="w-4 h-4" aria-hidden />
                         </button>
                         <button
                           type="button"
@@ -1013,6 +1396,25 @@ export default function KBAIPage() {
                           <Trash2 className="w-4 h-4" aria-hidden />
                         </button>
                       </li>
+                      {renamingId === c.id && (
+                        <li className="ai-rename-row">
+                          <input
+                            value={renameText}
+                            onChange={e => setRenameText(e.target.value)}
+                            maxLength={120}
+                            aria-label="New chat title"
+                            autoFocus
+                            onKeyDown={e => { if (e.key === 'Enter') void submitRename(c); if (e.key === 'Escape') setRenamingId(null) }}
+                          />
+                          <button type="button" className="ai-action-button" onClick={() => void submitRename(c)} aria-label="Save title">
+                            <Check className="w-4 h-4" aria-hidden /> Save
+                          </button>
+                          <button type="button" className="ai-action-button" onClick={() => setRenamingId(null)} aria-label="Cancel rename">
+                            <X className="w-4 h-4" aria-hidden /> Cancel
+                          </button>
+                        </li>
+                      )}
+                      </Fragment>
                     ))}
                   </ul>
                 </section>

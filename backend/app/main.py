@@ -483,6 +483,9 @@ _RATE_LIMITS = [
     ("/api/conversations", 60, 120),
     ("/api/messages", 60, 120),
     ("/api/uploads", 60, 60),
+    # AI calls cost provider quota; 30 writes/min/IP is far above human
+    # chat pace and stops scripted quota burn.
+    ("/api/ai", 60, 30),
 ]
 
 
@@ -551,6 +554,7 @@ async def rate_limit_middleware(
             if _rate_limit_hit(_client_ip(request), prefix, time.time(), window, limit):
                 return JSONResponse(
                     status_code=429,
+                    headers={"Retry-After": str(window)},
                     content={
                         "success": False,
                         "data": None,

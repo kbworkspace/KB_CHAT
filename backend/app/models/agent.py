@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, JSON
+from sqlalchemy import Column, Boolean, Integer, String, Text, DateTime, ForeignKey, JSON
 from sqlalchemy.orm import relationship
 from datetime import datetime
 from app.database.connection import Base
@@ -12,6 +12,9 @@ class AgentConversation(Base):
         Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
     title = Column(String(500), nullable=True)
+    # Phase 20: pinned chats sort first in history. Nullable so the
+    # additive ALTER TABLE migration works on existing rows; NULL = unpinned.
+    pinned = Column(Boolean, nullable=True, default=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(
         DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False

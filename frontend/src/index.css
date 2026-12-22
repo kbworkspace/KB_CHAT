@@ -6710,6 +6710,35 @@ html[data-reduce-motion="true"] .communities-hero { animation: none; }
   .ai-suggestion { min-height: 48px; }
 }
 
+/* Phase 20 AI section: chips, prompt library, voice, pin/rename,
+   aspect picker, long-answer collapse, light-theme surfaces. */
+.ai-chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.ai-chip { min-height: 44px; padding: 10px 14px; border-radius: 999px; border: 1px solid var(--material-control); background: var(--material-control); color: var(--text-primary); font-size: 13px; font-weight: 600; text-align: left; overflow-wrap: anywhere; }
+.ai-chip:hover { background: var(--material-control-hover); }
+.ai-chip-active { background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.ai-followups { margin-top: 8px; }
+.ai-prompt-library { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; text-align: left; }
+.ai-prompt-cat-label { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-tertiary); margin: 0 0 8px; }
+.ai-inline-actions { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.ai-msg-actions-user { justify-content: flex-end; }
+.ai-edit-box textarea { width: 100%; border-radius: 12px; border: 1px solid var(--material-control); background: var(--material-control); color: var(--text-primary); padding: 10px 12px; font-size: 14px; resize: vertical; }
+.ai-long-collapsed { max-height: 420px; overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, black 82%, transparent); mask-image: linear-gradient(to bottom, black 82%, transparent); }
+.ai-voice-listening { background: color-mix(in srgb, var(--accent) 28%, transparent); color: var(--text-primary); animation: ai-voice-pulse 1.2s ease-in-out infinite; }
+@keyframes ai-voice-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+@media (prefers-reduced-motion: reduce) { .ai-voice-listening { animation: none; } }
+.ai-voice-lang { min-width: 44px; min-height: 44px; padding: 6px 8px; border-radius: 12px; border: 1px solid var(--material-control); background: var(--material-control); color: var(--text-primary); font-size: 12px; font-weight: 700; }
+.ai-listening-note { padding: 0 4px; }
+.ai-aspect { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ai-history-action { flex: none; }
+.ai-pin-active { color: var(--accent); }
+.ai-rename-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 4px; }
+.ai-rename-row input { flex: 1 1 160px; min-height: 44px; border-radius: 12px; border: 1px solid var(--material-control); background: var(--material-control); color: var(--text-primary); padding: 8px 12px; font-size: 14px; }
+.ai-code-block { background: rgba(0, 0, 0, 0.4); }
+html[data-theme='light'] .ai-code-block { background: rgba(15, 23, 42, 0.06); }
+html[data-theme='light'] .ai-bubble-ai { background: rgba(15, 23, 42, 0.04); }
+html[data-theme='light'] .ai-chip, html[data-theme='light'] .ai-voice-lang { background: rgba(15, 23, 42, 0.05); }
+html[data-theme='light'] .ai-dialog { background: #ffffff; color: #0f172a; }
+
 /* Phase 11.4 — Kryzen AI suggestion wrapping + dock breathing room.
    Live 1295×809 passed the Phase 11.3 shell, but suggestion text
    broke mid-word ("notificati ons") because overflow-wrap:anywhere

@@ -5,6 +5,18 @@ import json
 from app.database.config import settings
 
 
+KRONIZEN_SYSTEM_PROMPT = (
+    "You are Kronizen AI, a friendly general-purpose conversational "
+    "assistant living inside the Kronizen chat app. Chat naturally "
+    "about anything — questions, ideas, writing, jokes, advice, "
+    "explanations, stories. You also know the Kronizen app well, so "
+    "help with how-to questions, troubleshooting, and feature "
+    "suggestions when asked. Be warm and concise (a few sentences "
+    "unless the user asks for more). Use the conversation history "
+    "for context. If you don't know something, say so honestly."
+)
+
+
 class AIProvider(ABC):
     @abstractmethod
     async def chat(
@@ -783,15 +795,40 @@ class OpenAICompatibleProvider(AIProvider):
         raise Exception(last_error)
 
     async def chat_stream(
-        self, messages: List[Dict[str, Any]], temperature: float = 0.6
+        self, messages: List[Dict[str, Any]], context: Dict[str, Any] = None
     ) -> AsyncIterator[str]:
-        """Yield reply deltas via OpenAI-compatible SSE as they arrive."""
+        """Yield reply deltas via OpenAI-compatible SSE as they arrive.
+
+        Same contract as chat(): the Kronizen system prompt is prepended,
+        a missing key degrades to the built-in help guide, and a provider
+        error before the first token falls back to the help guide instead
+        of surfacing raw upstream text. An error after partial output
+        re-raises so callers can keep the partial reply honestly.
+        """
+        if not self.api_key:
+            yield await ServiceProvider().chat(messages, context)
+            return
+        msgs = [{"role": "system", "content": KRONIZEN_SYSTEM_PROMPT}] + messages
         payload: Dict[str, Any] = {
             "model": self.model,
-            "messages": messages,
-            "temperature": temperature,
+            "messages": msgs,
+            "temperature": 0.6,
             "stream": True,
         }
+        yielded = False
+        try:
+            async for delta in self._stream_deltas(payload):
+                yielded = True
+                yield delta
+        except Exception as e:
+            if yielded:
+                raise
+            print(f"[ai] stream provider error, falling back to help guide: {e}")
+            yield await ServiceProvider().chat(messages, context)
+
+    async def _stream_deltas(
+        self, payload: Dict[str, Any]
+    ) -> AsyncIterator[str]:
         timeout = httpx.Timeout(connect=10.0, read=120.0, write=10.0, pool=10.0)
         async with httpx.AsyncClient(timeout=timeout) as client:
             urls = self._ordered_urls()
@@ -803,6 +840,7 @@ class OpenAICompatibleProvider(AIProvider):
                         if r.status_code == 404 and url != urls[-1]:
                             continue
                         if r.status_code != 200:
+                            await r.aread()
                             raise Exception(r.text)
                         self._working_url = url
                         async for line in r.aiter_lines():
@@ -876,17 +914,7 @@ class OpenAICompatibleProvider(AIProvider):
         if not self.api_key:
             return await ServiceProvider().chat(messages, context)
         try:
-            system = (
-                "You are Kronizen AI, a friendly general-purpose conversational "
-                "assistant living inside the Kronizen chat app. Chat naturally "
-                "about anything — questions, ideas, writing, jokes, advice, "
-                "explanations, stories. You also know the Kronizen app well, so "
-                "help with how-to questions, troubleshooting, and feature "
-                "suggestions when asked. Be warm and concise (a few sentences "
-                "unless the user asks for more). Use the conversation history "
-                "for context. If you don't know something, say so honestly."
-            )
-            msgs = [{"role": "system", "content": system}] + messages
+            msgs = [{"role": "system", "content": KRONIZEN_SYSTEM_PROMPT}] + messages
             return await self._chat_completion(msgs)
         except Exception as e:
             error_str = str(e).lower()
@@ -1002,3 +1030,81 @@ def get_ai_provider() -> AIProvider:
             extra_headers=extra,
         )
     return OpenAICompatibleProvider()
+
+
+def ai_status_info() -> Dict[str, Any]:
+    """Truthful provider status for GET /api/ai/status.
+
+    Live means the configured default provider actually has a key to
+    call with — a named preset (groq/openrouter/ollama) uses its own
+    key, not the generic AI_API_KEY. Checking only AI_API_KEY made a
+    Groq-configured server claim help-guide mode while answering live.
+    """
+    name = (settings.AI_PROVIDER or "mock").strip().lower()
+    if name in ("", "mock", "none", "off", "disabled"):
+        return {"live": False, "provider": "help-guide", "model": None}
+    preset = PROVIDER_PRESETS.get(name)
+    if preset:
+        if not preset["key"]():
+            return {"live": False, "provider": "help-guide", "model": None}
+        return {"live": True, "provider": name, "model": preset["default_model"]}
+    if not settings.AI_API_KEY:
+        return {"live": False, "provider": "help-guide", "model": None}
+    return {"live": True, "provider": name, "model": settings.AI_MODEL}
+
+
+# Speech-to-text models per preset. Only backends with a real
+# /audio/transcriptions route are listed; anything else must report
+# transcription as unavailable instead of inventing text.
+TRANSCRIBE_MODELS = {"groq": "whisper-large-v3-turbo"}
+
+
+def transcription_target() -> Optional[Dict[str, str]]:
+    """{base_url, api_key, model} for real transcription, or None."""
+    name = (settings.AI_PROVIDER or "mock").strip().lower()
+    if name in TRANSCRIBE_MODELS:
+        preset = PROVIDER_PRESETS[name]
+        key = preset["key"]()
+        if key:
+            base = preset["base_url"]
+            base = base() if callable(base) else base
+            return {"base_url": base.rstrip("/"), "api_key": key, "model": TRANSCRIBE_MODELS[name]}
+        return None
+    if name not in ("", "mock", "none", "off", "disabled") and settings.AI_API_KEY:
+        # Generic OpenAI-compatible endpoint: standard whisper-1 route.
+        return {
+            "base_url": settings.AI_BASE_URL.rstrip("/"),
+            "api_key": settings.AI_API_KEY,
+            "model": "whisper-1",
+        }
+    return None
+
+
+async def transcribe_audio(content: bytes, filename: str, content_type: str = "") -> str:
+    """Real speech-to-text via /audio/transcriptions. Raises on failure."""
+    target = transcription_target()
+    if not target:
+        raise RuntimeError("Transcription is not configured on this server")
+    urls = [f"{target['base_url']}/audio/transcriptions"]
+    if not target["base_url"].endswith("/v1"):
+        urls.append(f"{target['base_url']}/v1/audio/transcriptions")
+    timeout = httpx.Timeout(connect=10.0, read=120.0, write=30.0, pool=10.0)
+    last_error = "Transcription endpoint not found"
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        for url in urls:
+            r = await client.post(
+                url,
+                headers={"Authorization": f"Bearer {target['api_key']}"},
+                files={"file": (filename or "audio", content, content_type or "application/octet-stream")},
+                data={"model": target["model"]},
+            )
+            if r.status_code == 404 and url != urls[-1]:
+                last_error = r.text
+                continue
+            if r.status_code != 200:
+                raise RuntimeError(f"Transcription failed ({r.status_code})")
+            text = (r.json() or {}).get("text")
+            if not isinstance(text, str) or not text.strip():
+                raise RuntimeError("Transcription returned no text")
+            return text.strip()
+    raise RuntimeError(last_error)

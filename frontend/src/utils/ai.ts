@@ -96,6 +96,7 @@ export interface AiConversationSummary {
   title: string
   messageCount: number
   updatedAt: Date | null
+  pinned?: boolean
 }
 
 export function normalizeAiConversations(rows: unknown): AiConversationSummary[] {
@@ -113,9 +114,10 @@ export function normalizeAiConversations(rows: unknown): AiConversationSummary[]
       title: typeof r.title === 'string' && r.title.trim() ? r.title.trim() : 'Untitled chat',
       messageCount: typeof r.message_count === 'number' ? r.message_count : 0,
       updatedAt: d && !Number.isNaN(d.getTime()) ? d : null,
+      pinned: !!r.pinned,
     })
   }
-  return out.sort((a, b) => (b.updatedAt?.getTime() ?? 0) - (a.updatedAt?.getTime() ?? 0))
+  return sortAiConversations(out)
 }
 
 export type AiDayGroup = 'Today' | 'Yesterday' | 'Earlier'
@@ -215,4 +217,82 @@ export function aiErrorMessage(error: any, fallback = 'Something went wrong. Ple
   const detail = error?.response?.data?.detail
   if (typeof detail === 'string' && detail.trim() && detail.length <= 160) return detail.trim()
   return fallback
+}
+
+/** Phase 20 — prompt library categories for the empty state. Every
+ * prompt is answerable by the help guide or a live model; image/search
+ * prompts switch mode instead of pretending chat can do them. */
+export interface AiPromptCategory {
+  label: string
+  prompts: { text: string; mode: AiMode }[]
+}
+
+export const AI_PROMPT_LIBRARY: AiPromptCategory[] = [
+  {
+    label: 'Kronizen help',
+    prompts: [
+      { text: 'How do I create a group?', mode: 'chat' },
+      { text: 'How do video calls work?', mode: 'chat' },
+      { text: 'How do I mute notifications?', mode: 'chat' },
+      { text: 'Keyboard shortcuts', mode: 'chat' },
+    ],
+  },
+  {
+    label: 'Write & learn',
+    prompts: [
+      { text: 'Write a polite leave message for my manager', mode: 'chat' },
+      { text: 'Explain photosynthesis in simple words', mode: 'chat' },
+      { text: 'Give me 5 ideas for a small online business', mode: 'chat' },
+      { text: 'Translate "thank you, see you tomorrow" to Tamil', mode: 'chat' },
+    ],
+  },
+  {
+    label: 'Create & search',
+    prompts: [
+      { text: 'An origami bird flying over a calm sea at sunrise', mode: 'image' },
+      { text: 'A cozy reading corner with warm light, illustration', mode: 'image' },
+      { text: 'meeting', mode: 'search' },
+      { text: 'birthday', mode: 'search' },
+    ],
+  },
+]
+
+/**
+ * Follow-up chips derived from the last answer (client-side only — no
+ * extra model call, no invented context). Tamil chip only when the
+ * answer is not already mostly Tamil script.
+ */
+export function aiFollowUps(lastAnswer: string): string[] {
+  const text = (lastAnswer || '').trim()
+  if (!text) return []
+  const out = ['Explain that more simply', 'Give me an example']
+  if (text.length > 600) out.push('Summarize that in 3 lines')
+  else out.push('Tell me more')
+  const tamilChars = (text.match(/[\u0B80-\u0BFF]/g) || []).length
+  if (tamilChars < text.length * 0.2) out.push('Say that in Tamil')
+  return out.slice(0, 4)
+}
+
+/** Export a chat as portable Markdown (download/share). */
+export function aiChatToMarkdown(
+  title: string,
+  messages: { role: string; content: string; timestamp?: Date }[],
+): string {
+  const lines = [`# ${title || 'Kronizen AI chat'}`, '']
+  for (const m of messages) {
+    if (!m.content?.trim()) continue
+    lines.push(m.role === 'user' ? '## You' : '## Kronizen AI', '', m.content.trim(), '')
+  }
+  lines.push('---', 'Exported from Kronizen AI')
+  return lines.join('\n')
+}
+
+/** Pinned chats first, then newest — mirrors the server ordering so a
+ * pin toggle feels instant without a refetch. */
+export function sortAiConversations<T extends AiConversationSummary>(list: T[]): T[] {
+  return [...list].sort((a, b) => {
+    const pin = Number(!!b.pinned) - Number(!!a.pinned)
+    if (pin) return pin
+    return (b.updatedAt?.getTime() ?? 0) - (a.updatedAt?.getTime() ?? 0)
+  })
 }

@@ -73,24 +73,32 @@ def _pdf_text(content_bytes: bytes, max_chars: int = 12000) -> Optional[str]:
 
 @router.get("/status")
 async def ai_status():
-    """Provider transparency: what answers AI questions right now."""
-    live = bool(settings.AI_API_KEY)
+    """Provider transparency: what answers AI questions right now.
+
+    Live/model come from the actually-configured provider (a named
+    preset uses its own key). Capabilities never claim what the server
+    cannot do: transcription needs a real speech-to-text backend and
+    image understanding is not wired at all.
+    """
+    from app.ai.provider import ai_status_info, transcription_target
+
+    info = ai_status_info()
     return success_response(
         {
-            "provider": settings.AI_PROVIDER if live else "help-guide",
-            "live": live,
-            "model": settings.AI_MODEL if live else None,
+            "provider": info["provider"],
+            "live": info["live"],
+            "model": info["model"],
             "capabilities": {
                 "chat": True,
-                "streaming": True,
+                "streaming": info["live"],
                 "summarize": True,
                 "translate": True,
                 "smart_search": True,
                 "code_actions": True,
                 "pdf_text": True,
                 "image_generation": True,
-                "transcription": live,
-                "image_understanding": live,
+                "transcription": transcription_target() is not None,
+                "image_understanding": False,
             },
         }
     )
@@ -421,7 +429,9 @@ async def ai_analyze_file(
         text = f"[File: {file.filename} ({len(content_bytes)} bytes, type: {ext or 'unknown'})]"
 
     provider = get_ai_provider()
-    if not settings.AI_API_KEY:
+    from app.ai.provider import ai_status_info
+
+    if not ai_status_info()["live"]:
         # Offline mock: report what was actually extracted instead of
         # routing through the help-topic matcher (its keywords collide
         # with prompt scaffolding like "Question:").
@@ -457,24 +467,32 @@ async def ai_transcribe_audio(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    """Real speech-to-text, or an honest unavailable.
+
+    Previously this sent only the filename to a text model and returned
+    its reply as the "transcription" — invented text. Now it calls a
+    real /audio/transcriptions backend when configured and 503s with a
+    plain reason otherwise.
+    """
+    from app.ai.provider import transcribe_audio, transcription_target
+
     content_bytes = await file.read()
-    provider = get_ai_provider()
-    if not settings.AI_API_KEY:
-        minutes = max(1, len(content_bytes) // 16000)
-        return success_response(
-            {
-                "transcription": f"[Voice message - ~{minutes} min] (Transcription requires AI API key)",
-                "duration": minutes * 60,
-            }
+    if len(content_bytes) > 25 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Audio file is over 25 MB")
+    if transcription_target() is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Transcription is not configured on this server yet",
         )
-    messages = [
-        {
-            "role": "user",
-            "content": f"Transcribe this audio file: {file.filename} ({len(content_bytes)} bytes). Return only the transcription text.",
-        }
-    ]
-    reply = await provider.chat(messages)
-    return success_response({"transcription": reply})
+    try:
+        text = await transcribe_audio(
+            content_bytes, file.filename or "audio", file.content_type or ""
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=502, detail=f"Transcription failed — try again ({e})"[:200]
+        )
+    return success_response({"transcription": text})
 
 
 @router.post("/smart-search")
@@ -523,7 +541,10 @@ async def ai_smart_search(
         )
 
     provider = get_ai_provider()
-    if not settings.AI_API_KEY:
+    from app.ai.provider import ai_status_info
+
+    summary_kind = "keyword"
+    if not ai_status_info()["live"]:
         # Offline mock: deterministic summary (the help-topic matcher
         # would misroute on prompt scaffolding).
         summary = (
@@ -541,7 +562,13 @@ async def ai_smart_search(
         )
         prompt = f"User searched for: '{body.message}'. Found {len(results)} messages. Summarize what was found and suggest relevant results:\n{context}"
         summary = await provider.chat([{"role": "user", "content": prompt}])
+        summary_kind = "ai"
 
     return success_response(
-        {"results": results, "summary": summary, "count": len(results)}
+        {
+            "results": results,
+            "summary": summary,
+            "summary_kind": summary_kind,
+            "count": len(results),
+        }
     )
