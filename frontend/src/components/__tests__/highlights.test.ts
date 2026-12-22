@@ -178,15 +178,17 @@ describe('HighlightsPanel', () => {
   it('deletes a highlight with confirmation', async () => {
     hl.list.mockResolvedValue({ success: true, data: [highlight(1)] })
     hl.delete.mockResolvedValue({ success: true, data: null })
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
     renderPanel()
     await act(async () => {})
     const del = host.querySelector('button[aria-label="Delete highlight Trip 1"]')!
     await act(async () => {
       del.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
+    // Phase 17: in-app ConfirmDialog replaces native confirm().
+    await act(async () => {
+      host.querySelector('.confirm-danger')!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
     expect(hl.delete).toHaveBeenCalledWith(1)
-    confirmSpy.mockRestore()
   })
 
   it('adds an own status to a highlight', async () => {

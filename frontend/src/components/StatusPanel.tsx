@@ -9,6 +9,7 @@ import {
 import {
   Plus, Eye, Trash2, Image as ImageIcon, Video, Type, Send, Mic,
   Users, UserCheck, Lock, ChevronDown, RefreshCw, CircleDashed, Check, Search,
+  Bell, BellOff,
 } from 'lucide-react'
 import { VoiceRecorder } from './VoiceRecorder'
 import { PanelHeader, CloseButton } from './PanelHeader'
@@ -65,7 +66,11 @@ function Avatar({ url, name, size = 44 }: { url?: string | null; name?: string |
 }
 
 export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onViewer: (statuses: any[], idx: number) => void }) {
-  const [feed, setFeed] = useState<{ my_status: any[]; recent: any[]; viewed: any[] }>({ my_status: [], recent: [], viewed: [] })
+  // Phase 17: feed also carries a `muted` bucket (people whose
+  // statuses you muted server-side); older responses may omit it.
+  const [feed, setFeed] = useState<{ my_status: any[]; recent: any[]; viewed: any[]; muted: any[] }>({ my_status: [], recent: [], viewed: [], muted: [] })
+  const [mutedExpanded, setMutedExpanded] = useState(false)
+  const [busyMuteUserId, setBusyMuteUserId] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
   const [showComposer, setShowComposer] = useState(false)
@@ -81,7 +86,7 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
     setLoading(true); setLoadError(false)
     try {
       const r = await statusApi.feed()
-      if (r.success) setFeed(r.data); else setLoadError(true)
+      if (r.success) setFeed({ my_status: [], recent: [], viewed: [], muted: [], ...r.data }); else setLoadError(true)
     } catch { setLoadError(true) } finally { setLoading(false) }
     try {
       const m = await statusApi.my()
@@ -92,6 +97,48 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
   useEffect(() => { load() }, [])
 
   const { fresh, seen } = useMemo(() => groupStatuses(feed.recent, feed.viewed), [feed.recent, feed.viewed])
+  const mutedGroups = useMemo(() => {
+    const rows = feed.muted || []
+    const grouped = groupStatuses(rows.filter((r: any) => !r.viewed), rows.filter((r: any) => r.viewed))
+    return [...grouped.fresh, ...grouped.seen]
+  }, [feed.muted])
+
+  // Phase 17: mute/unmute a person server-side (syncs devices),
+  // moving their rows between buckets optimistically with rollback.
+  const toggleStatusMute = async (g: StatusGroup, mute: boolean) => {
+    if (g.userId <= 0 || busyMuteUserId != null) return
+    const previous = feed
+    setBusyMuteUserId(g.userId)
+    setFeed((f) => {
+      const mine = (rows: any[]) => rows.filter((r) => r.user_id === g.userId)
+      const rest = (rows: any[]) => rows.filter((r) => r.user_id !== g.userId)
+      if (mute) {
+        return {
+          ...f,
+          recent: rest(f.recent),
+          viewed: rest(f.viewed),
+          muted: [...mine(f.recent), ...mine(f.viewed), ...rest(f.muted || [])],
+        }
+      }
+      const rows = mine(f.muted || [])
+      return {
+        ...f,
+        muted: rest(f.muted || []),
+        recent: [...rows.filter((r) => !r.viewed), ...f.recent],
+        viewed: [...rows.filter((r) => r.viewed), ...f.viewed],
+      }
+    })
+    try {
+      const r: any = mute ? await statusApi.muteUser(g.userId) : await statusApi.unmuteUser(g.userId)
+      if (r && r.success === false) throw new Error(r.message || 'mute failed')
+      toast(mute ? `Muted ${g.displayName}'s statuses` : `Unmuted ${g.displayName}'s statuses`, 'success')
+    } catch {
+      setFeed(previous)
+      toast('Could not change mute. It has been put back.', 'error')
+    } finally {
+      setBusyMuteUserId(null)
+    }
+  }
   const myPlayable = useMemo(
     () => [...myList].sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || ''))),
     [myList],
@@ -137,8 +184,8 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showComposer])
 
-  const renderGroup = (g: StatusGroup, isFresh: boolean) => (
-    <li key={g.userId}>
+  const renderGroup = (g: StatusGroup, isFresh: boolean, isMuted = false) => (
+    <li key={g.userId} className="status-person-row17">
       <LongPressable onLongPress={() => openGroup(g)} onSwipeRight={() => openGroup(g)}>
       <button
         onClick={() => openGroup(g)}
@@ -164,6 +211,17 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
         </span>
       </button>
       </LongPressable>
+      <button
+        type="button"
+        className="status-mute-btn17"
+        disabled={busyMuteUserId === g.userId || g.userId <= 0}
+        aria-label={isMuted ? `Unmute ${g.displayName}'s statuses` : `Mute ${g.displayName}'s statuses`}
+        title={isMuted ? 'Unmute statuses' : 'Mute statuses'}
+        onClick={() => void toggleStatusMute(g, !isMuted)}
+      >
+        {isMuted ? <Bell className="w-4 h-4" aria-hidden="true" /> : <BellOff className="w-4 h-4" aria-hidden="true" />}
+        <span>{isMuted ? 'Unmute' : 'Mute'}</span>
+      </button>
     </li>
   )
 
@@ -309,7 +367,7 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
             <div className="status-skeleton" aria-busy="true" aria-label="Loading status updates">
               {[0, 1, 2].map((i) => <div key={i} className="status-skeleton-row" />)}
             </div>
-          ) : fresh.length === 0 && seen.length === 0 ? (
+          ) : fresh.length === 0 && seen.length === 0 && mutedGroups.length === 0 ? (
             <div className="status-empty">
               <CircleDashed className="w-9 h-9" aria-hidden="true" />
               <p className="status-empty-title">Nothing new yet</p>
@@ -332,6 +390,26 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
           <section aria-labelledby="status-viewed-heading">
             <h3 id="status-viewed-heading" className="status-section-label">Viewed</h3>
             <ul className="status-people">{seen.map((g) => renderGroup(g, false))}</ul>
+          </section>
+        )}
+
+        {/* ── Muted (Phase 17, collapsed by default) ────────────── */}
+        {!loading && mutedGroups.length > 0 && (
+          <section aria-labelledby="status-muted-heading">
+            <h3 id="status-muted-heading" className="status-section-label">
+              <button
+                type="button"
+                className="status-muted-toggle17"
+                aria-expanded={mutedExpanded}
+                onClick={() => setMutedExpanded((v) => !v)}
+              >
+                Muted · {mutedGroups.length}
+                <ChevronDown className={`w-4 h-4 status-chevron${mutedExpanded ? ' status-chevron-open' : ''}`} aria-hidden="true" />
+              </button>
+            </h3>
+            {mutedExpanded && (
+              <ul className="status-people">{mutedGroups.map((g) => renderGroup(g, false, true))}</ul>
+            )}
           </section>
         )}
       </div>

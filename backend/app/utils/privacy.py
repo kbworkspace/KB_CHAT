@@ -7,11 +7,20 @@ Rules (single source of truth):
 - read_receipts off => this user neither sends nor stores read cursors,
   so senders never see blue ticks from them. Delivery (grey ticks) is
   unaffected -- arrival acks still flow.
+- profile_visibility: everyone | contacts | nobody gates about/avatar on
+  the public profile endpoint (self always sees their own).
+- who_can_contact: everyone | contacts | nobody gates starting a NEW 1-1
+  conversation (see can_start_dm). Existing DMs are never taken away.
+- status_visibility is deliberately NOT a second global gate here: each
+  status carries its own privacy (contacts/selected/nobody) which the
+  status feed/view endpoints already enforce per row. The settings value
+  is a stored preference/default only; enforcing it on top would silently
+  override the audience the author picked for an individual status.
 """
 
 from sqlalchemy.orm import Session
 
-from app.models.conversation import ConversationMember
+from app.models.conversation import Conversation, ConversationMember
 from app.models.settings import UserSettings
 
 
@@ -134,3 +143,65 @@ def presence_for_viewers(db: Session, *, viewer_id: int, targets: list) -> dict:
 def receipts_allowed(db: Session, user_id: int) -> bool:
     """False only when the user explicitly opted out (None => default on)."""
     return get_settings(db, user_id).read_receipts is not False
+
+
+def shares_group(db: Session, a_id: int, b_id: int) -> bool:
+    """True when a and b are both members of at least one group chat."""
+    if a_id == b_id:
+        return True
+    group_ids = [
+        c[0]
+        for c in db.query(Conversation.id)
+        .join(
+            ConversationMember,
+            ConversationMember.conversation_id == Conversation.id,
+        )
+        .filter(Conversation.is_group == True, ConversationMember.user_id == a_id)  # noqa: E712
+        .all()
+    ]
+    if not group_ids:
+        return False
+    return (
+        db.query(ConversationMember)
+        .filter(
+            ConversationMember.conversation_id.in_(group_ids),
+            ConversationMember.user_id == b_id,
+        )
+        .first()
+        is not None
+    )
+
+
+def profile_fields_visible(db: Session, *, viewer_id: int, target) -> bool:
+    """May viewer see target's about/avatar under profile_visibility?
+
+    Self always may. "contacts" = shares any conversation (the module-wide
+    contact definition); "nobody" hides from every other user, contacts
+    included; unknown/empty falls back to "everyone" (historic default).
+    """
+    if viewer_id == target.id:
+        return True
+    scope = get_settings(db, target.id).profile_visibility
+    if (scope or "everyone").lower() == "everyone":
+        return True
+    return _scope_allows(scope, shares_conversation(db, viewer_id, target.id))
+
+
+def can_start_dm(db: Session, *, sender_id: int, target) -> bool:
+    """May sender start a NEW 1-1 conversation with target?
+
+    Callers must return an already-existing DM before consulting this, so
+    tightening who_can_contact never locks anyone out of a chat they
+    already have. Conservative "contacts" definition for a *new* DM: the
+    pair already shares a group conversation (an existing DM would have
+    been returned earlier). "nobody" refuses every new DM from others;
+    unknown/empty falls back to "everyone" (historic default).
+    """
+    if sender_id == target.id:
+        return True
+    scope = (get_settings(db, target.id).who_can_contact or "everyone").lower()
+    if scope == "nobody":
+        return False
+    if scope == "contacts":
+        return shares_group(db, sender_id, target.id)
+    return True

@@ -27,6 +27,7 @@ import { PollCard } from './PollPanel'
 import { PanelHeader, BackButton, CloseButton, DialogHeader } from './PanelHeader'
 import { channelApi, uploadApi } from '../services/api'
 import { useAuthStore } from '../store/auth'
+import { useToastStore } from '../store/toast'
 import { useFocusTrap } from '../hooks/useDismiss'
 import { compactPlural } from '../utils/format'
 import {
@@ -56,11 +57,14 @@ import {
  * Backend truth: public discovery list with real follower/post counts;
  * only the owner posts or creates polls; owner/followers read, react,
  * and vote. No views, comments, admins, verified badges, notifications,
- * or trending ranking exist, so none are presented. Mute is local to
- * this device and labelled that way.
+ * or trending ranking exist, so none are presented. Phase 17: mute is
+ * stored on the server (channel.muted) so it syncs across devices;
+ * channel notifications are not sent yet, and the copy says so.
  */
 
-const MUTE_KEY = 'kb_channel_muted'
+/** Channel row plus the server-side mute flag (Phase 17). */
+type ChannelWithMute = Channel & { muted: boolean }
+
 const REACT_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏']
 const CHANNEL_ICONS = ['📢', '🚀', '⭐', '🌿', '🎮', '💻', '🎨', '🤖', '🎵', '📚', '🎬', '💼']
 /* Calm identity swatches. Legacy avatar_theme (av-0..7) and cover_theme
@@ -116,16 +120,6 @@ interface ConfirmState {
 const errorText = (e: any, fallback: string) =>
   e?.response?.data?.message || e?.response?.data?.detail || fallback
 
-function readMuted(): Record<string, boolean> {
-  try {
-    const raw = localStorage.getItem(MUTE_KEY)
-    const m = raw ? JSON.parse(raw) : {}
-    return m && typeof m === 'object' ? m : {}
-  } catch {
-    return {}
-  }
-}
-
 const swatchColor = (theme: string | null, id: number): string => {
   const found = SWATCHES.find((s) => s.id === theme)
   if (found) return found.color
@@ -155,7 +149,7 @@ const fmtDay = (iso?: string | null) => {
 
 export function ChannelsPanel({ onClose }: { onClose: () => void }) {
   const { user } = useAuthStore()
-  const [channels, setChannels] = useState<Channel[]>([])
+  const [channels, setChannels] = useState<ChannelWithMute[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
   const [refreshError, setRefreshError] = useState(false)
@@ -174,7 +168,8 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
   const [uploading, setUploading] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [reactFor, setReactFor] = useState<number | null>(null)
-  const [mutedMap, setMutedMap] = useState<Record<string, boolean>>(readMuted)
+  const [busyMuteId, setBusyMuteId] = useState<number | null>(null)
+  const toast = useToastStore((st) => st.push)
   const [notice, setNotice] = useState<{ kind: 'status' | 'alert'; text: string } | null>(null)
   const [form, setForm] = useState<FormState | null>(null)
   const [pollForm, setPollForm] = useState<null | { question: string; options: string[]; error: string | null; busy: boolean }>(null)
@@ -213,7 +208,12 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
       const r = await channelApi.list()
       if (seq !== loadSeq.current) return
       if (r?.success) {
-        setChannels(normalizeChannels(r.data))
+        // channel.muted comes from the API (server-side, syncs devices);
+        // normalizeChannel does not carry it, so merge it back by id.
+        const mutedById = new Map<number, boolean>(
+          (Array.isArray(r.data) ? r.data : []).map((row: any) => [Number(row?.id), row?.muted === true]),
+        )
+        setChannels(normalizeChannels(r.data).map((c) => ({ ...c, muted: mutedById.get(c.id) === true })))
         setLoadError(false)
         setRefreshError(false)
       } else if (refresh) setRefreshError(true)
@@ -238,14 +238,19 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
   )
   const searching = query.trim().length > 0 || category !== null
 
-  const upsert = (raw: any) => {
-    const c = normalizeChannel(raw)
-    if (!c) return null
+  const upsert = (raw: any): ChannelWithMute | null => {
+    const base = normalizeChannel(raw)
+    if (!base) return null
+    const existing = channels.find((x) => x.id === base.id)
+    const c: ChannelWithMute = {
+      ...base,
+      muted: typeof raw?.muted === 'boolean' ? raw.muted : existing?.muted ?? false,
+    }
     setChannels((list) => {
       const i = list.findIndex((x) => x.id === c.id)
       if (i < 0) return [c, ...list]
       const next = [...list]
-      next[i] = c
+      next[i] = typeof raw?.muted === 'boolean' ? c : { ...c, muted: list[i].muted }
       return next
     })
     return c
@@ -332,23 +337,30 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [confirmState, form, pollForm, menuOpen, reactFor, openId])
 
-  const toggleMute = (id: number) => {
-    const nowMuted = !mutedMap[id]
-    setMutedMap((m) => {
-      const next = { ...m, [id]: !m[id] }
-      if (!next[id]) delete next[id]
-      try {
-        localStorage.setItem(MUTE_KEY, JSON.stringify(next))
-      } catch {}
-      return next
-    })
-    // Mute is localStorage-only; never imply server notifications changed.
-    setNotice({
-      kind: 'status',
-      text: nowMuted
-        ? 'Muted on this device only. Server notifications are not changed.'
-        : 'Unmuted on this device.',
-    })
+  const toggleMute = async (id: number) => {
+    const channel = channels.find((c) => c.id === id)
+    if (!channel || busyMuteId != null) return
+    const nowMuted = !channel.muted
+    setBusyMuteId(id)
+    // Optimistic: flip now, roll back if the server refuses.
+    setChannels((list) => list.map((c) => (c.id === id ? { ...c, muted: nowMuted } : c)))
+    try {
+      const r: any = await channelApi.mute(id, nowMuted)
+      if (r && r.success === false) throw new Error(r.message || 'mute failed')
+      const savedMuted = typeof r?.data?.muted === 'boolean' ? r.data.muted : nowMuted
+      setChannels((list) => list.map((c) => (c.id === id ? { ...c, muted: savedMuted } : c)))
+      toast(
+        savedMuted
+          ? 'Muted — syncs across your devices. Channel notifications are not sent yet.'
+          : 'Unmuted — syncs across your devices.',
+        'success',
+      )
+    } catch {
+      setChannels((list) => list.map((c) => (c.id === id ? { ...c, muted: !nowMuted } : c)))
+      toast('Could not change mute. It has been put back.', 'error')
+    } finally {
+      setBusyMuteId(null)
+    }
   }
 
   const follow = async (c: Channel) => {
@@ -613,25 +625,25 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
     return null
   }
 
-  const metaLine = (c: Channel) => {
+  const metaLine = (c: Channel & { muted?: boolean }) => {
     const bits = [
       compactPlural(c.follower_count, 'follower'),
       compactPlural(c.post_count, 'post'),
     ]
     const cat = categoryLabel(c.category)
     if (cat) bits.push(cat)
-    if (mutedMap[c.id]) bits.push('Muted on this device')
+    if (c.muted) bits.push('Muted')
     return bits.join(' · ')
   }
 
-  const channelCard = (c: Channel) => {
+  const channelCard = (c: Channel & { muted?: boolean }) => {
     const canOpen = c.is_owner || c.followed
     return (
       <li key={c.id}>
         <LongPressable
           onLongPress={() => { if (canOpen) { open(c); requestAnimationFrame(() => setMenuOpen(true)) } }}
           onSwipeRight={() => { if (!canOpen) void follow(c); else open(c) }}
-          onSwipeLeft={() => { if (c.followed && !c.is_owner) toggleMute(c.id) }}
+          onSwipeLeft={() => { if (c.followed && !c.is_owner) void toggleMute(c.id) }}
         >
         <article className="channels-card">
           {canOpen ? (
@@ -1022,11 +1034,12 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                     <button
                       type="button"
                       role="menuitem"
-                      onClick={() => { setMenuOpen(false); toggleMute(c.id) }}
-                      aria-pressed={!!mutedMap[c.id]}
+                      onClick={() => { setMenuOpen(false); void toggleMute(c.id) }}
+                      aria-pressed={c.muted}
+                      disabled={busyMuteId === c.id}
                     >
-                      {mutedMap[c.id] ? <Bell aria-hidden="true" /> : <BellOff aria-hidden="true" />}
-                      {mutedMap[c.id] ? 'Unmute on this device' : 'Mute on this device'}
+                      {c.muted ? <Bell aria-hidden="true" /> : <BellOff aria-hidden="true" />}
+                      {c.muted ? 'Unmute' : 'Mute'}
                     </button>
                   )}
                   {!c.is_owner && c.followed && (
@@ -1069,12 +1082,13 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                   <button
                     type="button"
                     className="channels-secondary-btn"
-                    aria-pressed={!!mutedMap[c.id]}
-                    aria-label={mutedMap[c.id] ? 'Unmute channel on this device' : 'Mute channel on this device'}
-                    onClick={() => toggleMute(c.id)}
+                    aria-pressed={c.muted}
+                    aria-label={c.muted ? 'Unmute channel' : 'Mute channel'}
+                    disabled={busyMuteId === c.id}
+                    onClick={() => void toggleMute(c.id)}
                   >
-                    {mutedMap[c.id] ? <BellOff aria-hidden="true" /> : <Bell aria-hidden="true" />}
-                    {mutedMap[c.id] ? 'Muted on this device' : 'Mute on this device'}
+                    {c.muted ? <BellOff aria-hidden="true" /> : <Bell aria-hidden="true" />}
+                    {c.muted ? 'Muted' : 'Mute'}
                   </button>
                   <button
                     type="button"
@@ -1137,7 +1151,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                   {c.created_at && <div><dt>Created</dt><dd>{fmtDate(c.created_at)}</dd></div>}
                   <div><dt>Visibility</dt><dd>Public — anyone can discover and follow. Posts are visible to the owner and followers.</dd></div>
                   {!c.is_owner && (
-                    <div><dt>On this device</dt><dd>{mutedMap[c.id] ? 'Muted on this device only' : 'Not muted'} — server notifications are not changed.</dd></div>
+                    <div><dt>Mute</dt><dd>{c.muted ? 'Muted' : 'Not muted'} — syncs across your devices. Channel notifications are not sent yet.</dd></div>
                   )}
                 </dl>
               </div>

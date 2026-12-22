@@ -23,10 +23,12 @@ router = APIRouter(prefix="/api/channels", tags=["channels"])
 def _channel_to_dict(db: Session, c: Channel, user_id: int):
     follower_count = db.query(ChannelFollow).filter_by(channel_id=c.id).count()
     post_count = db.query(ChannelPost).filter_by(channel_id=c.id).count()
-    followed = (
-        db.query(ChannelFollow).filter_by(channel_id=c.id, user_id=user_id).first()
-        is not None
+    follow = (
+        db.query(ChannelFollow)
+        .filter_by(channel_id=c.id, user_id=user_id)
+        .first()
     )
+    followed = follow is not None
     return {
         "id": c.id,
         "name": c.name,
@@ -34,6 +36,7 @@ def _channel_to_dict(db: Session, c: Channel, user_id: int):
         "owner_id": c.owner_id,
         "is_owner": c.owner_id == user_id,
         "followed": followed,
+        "muted": bool(follow.is_muted) if follow else False,
         "follower_count": follower_count,
         "post_count": post_count,
         "avatar_url": getattr(c, "avatar_url", None),
@@ -219,6 +222,29 @@ def unfollow_channel(
     )
     return success_response(
         _channel_to_dict(db, c, current_user.id), "Channel unfollowed"
+    )
+
+
+@router.post("/{channel_id}/mute")
+@service_route
+def mute_channel(
+    channel_id: int,
+    payload: dict,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Set my mute on a followed channel: {"muted": true|false}."""
+    muted = (payload or {}).get("muted")
+    if not isinstance(muted, bool):
+        from app.services.errors import bad_request
+
+        raise bad_request("muted must be a boolean")
+    c = channel_service.set_channel_muted(
+        db, channel_id=channel_id, user_id=current_user.id, muted=muted
+    )
+    return success_response(
+        _channel_to_dict(db, c, current_user.id),
+        "Channel muted" if muted else "Channel unmuted",
     )
 
 

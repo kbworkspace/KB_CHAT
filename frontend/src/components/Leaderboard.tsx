@@ -39,16 +39,24 @@ export function Leaderboard({ onClose }: { onClose: () => void }) {
   const [loading, setLoading] = useState(true)
   const [timeLeft, setTimeLeft] = useState({ days: 0, hours: 0, minutes: 0, seconds: 0, expired: true })
   const [showWinner, setShowWinner] = useState(false)
+  const [loadError, setLoadError] = useState(false)
 
   const loadData = useCallback(async () => {
     setLoading(true)
+    setLoadError(false)
     try {
       const res = await usersApi.leaderboard(scope)
       if (res.success) {
         setData(res.data)
         setTimeLeft(getTimeRemaining(res.data.week_end))
+      } else {
+        setData(null)
+        setLoadError(true)
       }
-    } catch {}
+    } catch {
+      setData(null)
+      setLoadError(true)
+    }
     setLoading(false)
   }, [scope])
 
@@ -233,6 +241,13 @@ export function Leaderboard({ onClose }: { onClose: () => void }) {
               <span className="w-2 h-2 bg-muted-foreground/40 rounded-full animate-bounce [animation-delay:150ms]" />
               <span className="w-2 h-2 bg-muted-foreground/40 rounded-full animate-bounce [animation-delay:300ms]" />
             </div>
+          </div>
+        ) : loadError ? (
+          <div className="flex flex-col items-center justify-center h-32 text-center" role="alert">
+            <Trophy className="w-8 h-8 text-muted-foreground mb-2" />
+            <p className="text-sm font-semibold">Could not load the leaderboard</p>
+            <p className="text-xs text-muted-foreground mt-1">Check your connection and try again.</p>
+            <button onClick={() => void loadData()} className="mt-3 px-4 min-h-[44px] rounded-lg bg-primary text-primary-foreground text-sm font-medium">Retry</button>
           </div>
         ) : !data?.users || data.users.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-32 text-center opacity-60">

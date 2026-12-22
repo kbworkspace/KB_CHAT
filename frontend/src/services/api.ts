@@ -243,6 +243,10 @@ export const usersApi = {
   search: (q:string, signal?:AbortSignal) => api.get(`/api/users/search?q=${encodeURIComponent(q)}`, { signal }).then(r=>r.data),
   getByUsername: (u:string) => api.get(`/api/users/${u}`).then(r=>r.data),
   updateMe: (data:any) => api.patch('/api/users/me', data).then(r=>r.data),
+  // Phase 17 account deletion: password for local accounts, typed
+  // username as confirmation (the server checks whichever applies).
+  deleteMe: (data:{password?:string|null, confirmation:string}) =>
+    api.delete('/api/users/me', { data }).then(r=>r.data),
   leaderboard: (scope: 'global' | 'friends' = 'global', period: 'weekly' | 'monthly' | 'all' = 'weekly') => api.get(`/api/users/leaderboard?scope=${scope}&period=${period}`).then(r=>r.data),
 }
 
@@ -304,6 +308,8 @@ export const channelApi = {
   update: (id:number, data:{name?:string, description?:string|null, avatar_url?:string|null, icon?:string|null, cover_theme?:string|null, cover_url?:string|null, category?:string|null, avatar_theme?:string|null}) => api.patch(`/api/channels/${id}`, data).then(r=>r.data),
   remove: (id:number) => api.delete(`/api/channels/${id}`).then(r=>r.data),
   follow: (id:number) => api.post(`/api/channels/${id}/follow`).then(r=>r.data),
+  // Phase 17: mute is stored server-side so it syncs across devices.
+  mute: (id:number, muted:boolean) => api.post(`/api/channels/${id}/mute`, { muted }).then(r=>r.data),
   unfollow: (id:number) => api.delete(`/api/channels/${id}/follow`).then(r=>r.data),
   posts: (id:number) => api.get(`/api/channels/${id}/posts`).then(r=>r.data),
   post: (id:number, content:string) => api.post(`/api/channels/${id}/posts`, {content}).then(r=>r.data),
@@ -431,6 +437,9 @@ export const statusApi = {
   create: (data:FormData) => api.post('/api/status', data, { headers: {'Content-Type':'multipart/form-data'}}).then(r=>r.data),
   createMedia: (data:FormData) => api.post('/api/status/with-media', data, { headers: {'Content-Type':'multipart/form-data'}}).then(r=>r.data),
   del: (id:number) => api.delete(`/api/status/${id}`).then(r=>r.data),
+  // Phase 17: mute a person's statuses (server-side, syncs devices).
+  muteUser: (userId:number) => api.post(`/api/status/mute/${userId}`).then(r=>r.data),
+  unmuteUser: (userId:number) => api.delete(`/api/status/mute/${userId}`).then(r=>r.data),
   view: (id:number) => api.post(`/api/status/${id}/view`).then(r=>r.data),
   viewers: (id:number) => api.get(`/api/status/${id}/viewers`).then(r=>r.data),
   highlights: {
@@ -495,11 +504,34 @@ export const notifSettingsApi = {
   delete: (id:number) => api.delete(`/api/notification-settings/${id}`).then(r=>r.data),
 }
 
+// Phase 17: sessions are the real auth sessions. Ids are opaque
+// strings (not numbers); there is no client-side "mark current" —
+// the server knows which session the request belongs to.
 export const sessionsApi = {
-  list: () => api.get('/api/sessions').then(r=>r.data),
-  markCurrent: (data:any) => api.post('/api/sessions/current', data).then(r=>r.data),
-  logoutOthers: () => api.post('/api/sessions/logout-others').then(r=>r.data),
-  remove: (id:number) => api.delete(`/api/sessions/${id}`).then(r=>r.data),
+  list: () => api.get('/api/auth/sessions').then(r=>r.data),
+  remove: (id:string|number) =>
+    api.delete(`/api/auth/sessions/${encodeURIComponent(String(id))}`).then(r=>r.data),
+  logoutOthers: async () => {
+    const r: any = await sessionsApi.list()
+    if (r && r.success === false) return r
+    const others = (Array.isArray(r?.data) ? r.data : []).filter((x: any) => !x?.is_current)
+    let removed = 0
+    let failed = 0
+    for (const other of others) {
+      try {
+        const res: any = await sessionsApi.remove(other.id)
+        if (res && res.success === false) failed += 1
+        else removed += 1
+      } catch {
+        failed += 1
+      }
+    }
+    return {
+      success: failed === 0,
+      data: { removed, failed },
+      message: failed > 0 ? 'Some other sessions could not be logged out' : undefined,
+    }
+  },
 }
 
 export const stickerApi = {

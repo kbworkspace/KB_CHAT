@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { X, Trophy, Plus, Check } from 'lucide-react'
 import { predictionsApi } from '../services/api'
 import { useChatStore } from '../store/chat'
+import { ConfirmDialog } from './ConfirmDialog'
 
 type Pred = {
   id: number
@@ -40,6 +41,9 @@ export function PredictionsPanel({ onClose }: { onClose: () => void }) {
   const [closes, setCloses] = useState('')
   const [creating, setCreating] = useState(false)
   const [resolving, setResolving] = useState<number | null>(null)
+  const [loadError, setLoadError] = useState(false)
+  const [standingsError, setStandingsError] = useState(false)
+  const [resolveTarget, setResolveTarget] = useState<{ p: Pred; idx: number } | null>(null)
 
   useEffect(() => {
     if (convId == null && convs.length > 0) setConvId(convs[0].id)
@@ -47,12 +51,19 @@ export function PredictionsPanel({ onClose }: { onClose: () => void }) {
 
   const load = async (cid: number) => {
     setLoading(true)
+    setLoadError(false)
+    setStandingsError(false)
     try {
       const r = await predictionsApi.list(cid)
       if (r?.success) setItems(r.data || [])
+      else { setItems([]); setLoadError(true) }
       const s = await predictionsApi.standings(cid).catch(() => null)
       if (s?.success) setStandings(s.data)
-    } catch {}
+      else { setStandings(null); setStandingsError(true) }
+    } catch {
+      setItems([])
+      setLoadError(true)
+    }
     finally { setLoading(false) }
   }
   useEffect(() => {
@@ -101,8 +112,9 @@ export function PredictionsPanel({ onClose }: { onClose: () => void }) {
     }
   }
 
-  const resolve = async (p: Pred, idx: number) => {
-    if (!confirm(`Lock in "${p.options[idx]}" as the answer?`)) return
+  const resolve = (p: Pred, idx: number) => setResolveTarget({ p, idx })
+
+  const doResolve = async (p: Pred, idx: number) => {
     setResolving(p.id)
     try {
       const r = await predictionsApi.resolve(p.id, idx)
@@ -203,8 +215,20 @@ export function PredictionsPanel({ onClose }: { onClose: () => void }) {
               {creating ? 'Posting…' : 'Post prediction 🔮'}
             </button>
           </div>
+        ) : loadError ? (
+          <div className="text-center py-8" role="alert">
+            <p className="text-sm font-semibold">Could not load predictions</p>
+            <p className="text-xs text-muted-foreground mt-1">Check your connection and try again.</p>
+            <button onClick={() => { if (convId != null) void load(convId) }} className="mt-3 px-4 min-h-[44px] rounded-lg bg-primary text-primary-foreground text-sm font-medium">Retry</button>
+          </div>
         ) : tab === 'standings' ? (
-          standings && standings.standings?.length > 0 ? (
+          standingsError ? (
+            <div className="text-center py-8" role="alert">
+              <p className="text-sm font-semibold">Could not load standings</p>
+              <p className="text-xs text-muted-foreground mt-1">Check your connection and try again.</p>
+              <button onClick={() => { if (convId != null) void load(convId) }} className="mt-3 px-4 min-h-[44px] rounded-lg bg-primary text-primary-foreground text-sm font-medium">Retry</button>
+            </div>
+          ) : standings && standings.standings?.length > 0 ? (
             <div className="space-y-1.5">
               {standings.standings.map((s: any, i: number) => (
                 <div key={s.user_id} className="flex items-center gap-2.5 p-2.5 rounded-xl border">
@@ -231,6 +255,15 @@ export function PredictionsPanel({ onClose }: { onClose: () => void }) {
           </>
         )}
       </div>
+      {resolveTarget && (
+        <ConfirmDialog
+          title="Lock in this answer?"
+          body={`"${resolveTarget.p.options[resolveTarget.idx]}" will be marked as the correct answer.`}
+          confirmLabel="Lock in"
+          onCancel={() => setResolveTarget(null)}
+          onConfirm={() => { const t = resolveTarget; setResolveTarget(null); void doResolve(t.p, t.idx) }}
+        />
+      )}
     </div>
   )
 }

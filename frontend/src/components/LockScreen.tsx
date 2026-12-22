@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Check, Delete, LogOut } from 'lucide-react'
 import { useLockStore, PIN_RE } from '../store/lock'
+import { ConfirmDialog } from './ConfirmDialog'
 
 /** Full-screen PIN gate shown instead of the app while locked. */
 export function LockScreen() {
@@ -9,6 +10,7 @@ export function LockScreen() {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [shake, setShake] = useState(0)
+  const [showResetConfirm, setShowResetConfirm] = useState(false)
 
   const press = (d: string) => {
     if (busy) return
@@ -41,7 +43,6 @@ export function LockScreen() {
   }
 
   const resetApp = () => {
-    if (!confirm('Forgot your PIN? This signs you out and removes the app lock from this device.')) return
     try {
       localStorage.removeItem('kb_token')
       localStorage.removeItem('kb_pin_hash')
@@ -115,12 +116,21 @@ export function LockScreen() {
         </div>
 
         <button
-          onClick={resetApp}
+          onClick={() => setShowResetConfirm(true)}
           className="mt-8 text-xs text-muted-foreground hover:text-destructive flex items-center gap-1.5 transition-colors"
         >
           <LogOut className="w-3.5 h-3.5" /> Forgot PIN? Reset app
         </button>
       </div>
+      {showResetConfirm && (
+        <ConfirmDialog
+          title="Forgot your PIN?"
+          body="This signs you out and removes the app lock from this device."
+          confirmLabel="Reset app"
+          onCancel={() => setShowResetConfirm(false)}
+          onConfirm={resetApp}
+        />
+      )}
     </div>
   )
 }

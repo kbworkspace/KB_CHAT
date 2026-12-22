@@ -8,6 +8,7 @@ from sqlalchemy import (
     Text,
     Index,
     JSON,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
@@ -58,4 +59,33 @@ class StatusViewer(Base):
 
     __table_args__ = (
         Index("ix_status_viewer_status_viewer", "status_id", "viewer_id"),
+    )
+
+
+class StatusMute(Base):
+    """Viewer-side mute: user_id has muted muted_user_id's statuses.
+
+    Muted authors' statuses move to the feed's "muted" bucket instead of
+    recent/viewed (WhatsApp-style); nothing is hidden from the author and
+    the author is not notified.
+    """
+
+    __tablename__ = "status_mutes"
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    muted_user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "muted_user_id", name="uq_status_mute"),
     )

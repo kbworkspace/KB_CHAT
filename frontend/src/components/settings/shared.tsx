@@ -501,7 +501,7 @@ export function AppearanceSettings() {
     <div className="space-y-3">
       <p className="text-xs text-muted-foreground">
         Theme, accent and wallpaper save to your account. Font size, spacing and bubble style are saved on this device only.
-        Light mode changes surfaces that support it; a few screens are still dark while Kronizen finishes its light theme.
+        Light mode is not finished yet — most screens stay dark for now. Dark is the complete Kronizen look today.
       </p>
       <MagicThemes />
       <div>

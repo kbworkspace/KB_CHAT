@@ -28,6 +28,7 @@ import { sqName } from './ChessGame'
 import { parseSlashCommand } from '../utils/slashCommands'
 import { EffectOverlay } from './EffectOverlay'
 import { DeleteDialog } from './DeleteDialog'
+import { ConfirmDialog } from './ConfirmDialog'
 import { AiArtDialog } from './AiArtDialog'
 import { IcebreakerSheet } from './IcebreakerSheet'
 import { LuckyDraw } from './LuckyDraw'
@@ -186,6 +187,12 @@ export function ChatView({
   const [convWpMsg, setConvWpMsg] = useState<string | null>(null)
   const [convAccent, setConvAccentState] = useState<string | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<any | null>(null)
+  const [confirmAction, setConfirmAction] = useState<
+    | { kind: 'poll-close'; pollId: number }
+    | { kind: 'poll-delete'; pollId: number }
+    | { kind: 'selected-delete'; count: number }
+    | null
+  >(null)
   const [showIce, setShowIce] = useState(false)
   const [showDraw, setShowDraw] = useState(false)
   const [showAutoReply, setShowAutoReply] = useState(false)
@@ -444,19 +451,32 @@ export function ChatView({
         if (quizHit(res.data, opts)) {
           toast('Correct!', 'success')
         }
+      } else {
+        toast('Vote failed — try again.', 'error')
       }
-    } catch {}
+    } catch {
+      toast('Vote failed — try again.', 'error')
+    }
   }
-  const handlePollClose = async (pollId: number) => {
-    if (!confirm('Close this poll? No more votes will be accepted.')) return
+  const handlePollClose = (pollId: number) => setConfirmAction({ kind: 'poll-close', pollId })
+  const doPollClose = async (pollId: number) => {
     try {
       const res = await pollApi.close(pollId)
       if (res?.success && res.data) setConvPolls(ps => ps.map(p => p.id === pollId ? res.data : p))
-    } catch {}
+      else toast('Could not close the poll — try again.', 'error')
+    } catch {
+      toast('Could not close the poll — try again.', 'error')
+    }
   }
-  const handlePollDelete = async (pollId: number) => {
-    if (!confirm('Delete this poll?')) return
-    try { await pollApi.delete(pollId); setConvPolls(ps => ps.filter(p => p.id !== pollId)) } catch {}
+  const handlePollDelete = (pollId: number) => setConfirmAction({ kind: 'poll-delete', pollId })
+  const doPollDelete = async (pollId: number) => {
+    try {
+      const res = await pollApi.delete(pollId)
+      if (res?.success === false) throw new Error('delete failed')
+      setConvPolls(ps => ps.filter(p => p.id !== pollId))
+    } catch {
+      toast('Could not delete the poll — try again.', 'error')
+    }
   }
   const handleEventRespond = async (eid: number, r: string) => {
     try {
@@ -469,7 +489,9 @@ export function ChatView({
         const list = Array.isArray(rl?.data) ? rl.data : (rl?.data?.events || [])
         setConvEvents(list)
       }
-    } catch {}
+    } catch {
+      toast('Could not save your response — try again.', 'error')
+    }
   }
 
   // Chronological flow: messages + polls + events interleaved so extras live
@@ -719,11 +741,17 @@ export function ChatView({
     setShowRefresh(false)
   }
 
-  const handleSelectDelete = async () => {
+  const handleSelectDelete = () => {
     if (selectedIds.size === 0) return
-    if (!confirm(`Delete ${selectedIds.size} selected messages?`)) return
-    for (const id of selectedIds) { const m = currentMsgs.find((x: any) => x.id === id); if (m && m.sender_id === user?.id) await deleteMessage(id) }
-    setSelectedIds(new Set())
+    setConfirmAction({ kind: 'selected-delete', count: selectedIds.size })
+  }
+  const doSelectDelete = async () => {
+    try {
+      for (const id of selectedIds) { const m = currentMsgs.find((x: any) => x.id === id); if (m && m.sender_id === user?.id) await deleteMessage(id) }
+      setSelectedIds(new Set())
+    } catch {
+      toast('Delete failed — some messages may not have been deleted.', 'error')
+    }
   }
 
   // ─── Loading: conversation selected but not yet found in store ───
@@ -1403,6 +1431,30 @@ export function ChatView({
           <PassportModal
             messageId={passportMid}
             onClose={() => setPassportMid(null)}
+          />
+        )}
+
+        {confirmAction && (
+          <ConfirmDialog
+            title={
+              confirmAction.kind === 'poll-close' ? 'Close this poll?'
+              : confirmAction.kind === 'poll-delete' ? 'Delete this poll?'
+              : `Delete ${confirmAction.count} selected message${confirmAction.count === 1 ? '' : 's'}?`
+            }
+            body={
+              confirmAction.kind === 'poll-close' ? 'No more votes will be accepted.'
+              : confirmAction.kind === 'poll-delete' ? 'This poll and its votes will be removed.'
+              : 'Only your own selected messages are deleted for everyone.'
+            }
+            confirmLabel={confirmAction.kind === 'poll-close' ? 'Close poll' : 'Delete'}
+            onCancel={() => setConfirmAction(null)}
+            onConfirm={() => {
+              const action = confirmAction
+              setConfirmAction(null)
+              if (action.kind === 'poll-close') void doPollClose(action.pollId)
+              else if (action.kind === 'poll-delete') void doPollDelete(action.pollId)
+              else void doSelectDelete()
+            }}
           />
         )}
 

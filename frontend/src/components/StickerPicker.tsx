@@ -8,18 +8,35 @@ export default function StickerPicker({ onSelect }: { onSelect: (url: string) =>
   const [packs, setPacks] = useState<StickerPack[]>([])
   const [recent, setRecent] = useState<Sticker[]>([])
   const [activeTab, setActiveTab] = useState<'recent' | number | 'make'>('recent')
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
 
   const loadPacks = () => {
-    stickerApi.packs().then(r => setPacks(r.data || r || []))
+    stickerApi.packs()
+      .then(r => { if (r?.success === false) throw new Error('load failed'); setPacks(r.data || r || []) })
+      .catch(() => setLoadError(true))
   }
 
-  useEffect(() => {
-    loadPacks()
-    stickerApi.recent().then(r => setRecent(r.data || r || []))
-  }, [])
+  const loadAll = async () => {
+    setLoading(true)
+    setLoadError(false)
+    const [packsRes, recentRes] = await Promise.allSettled([stickerApi.packs(), stickerApi.recent()])
+    let failed = false
+    if (packsRes.status === 'fulfilled' && packsRes.value?.success !== false) {
+      setPacks(packsRes.value.data || packsRes.value || [])
+    } else failed = true
+    if (recentRes.status === 'fulfilled' && recentRes.value?.success !== false) {
+      setRecent(recentRes.value.data || recentRes.value || [])
+    } else failed = true
+    setLoadError(failed)
+    setLoading(false)
+  }
+
+  useEffect(() => { void loadAll() }, [])
 
   const handleSelect = async (s: Sticker) => {
-    stickerApi.use(s.id)
+    // Recents tracking is best-effort; sending the sticker must not wait on it.
+    stickerApi.use(s.id).catch(() => {})
     onSelect(s.image_url)
   }
 
@@ -48,7 +65,20 @@ export default function StickerPicker({ onSelect }: { onSelect: (url: string) =>
         <StickerMaker packs={ownPacks} onSaved={(packId) => { loadPacks(); setActiveTab(packId) }} />
       ) : (
       <div className="grid grid-cols-4 gap-1 p-2 max-h-48 overflow-y-auto">
-        {activeStickers.length === 0 && <p className="col-span-4 text-xs text-gray-400 text-center py-4">No stickers</p>}
+        {loading ? (
+          <p className="col-span-4 text-xs text-gray-400 text-center py-4" aria-busy="true">Loading stickers…</p>
+        ) : loadError && activeStickers.length === 0 ? (
+          <div className="col-span-4 text-center py-4" role="alert">
+            <p className="text-xs text-destructive">Could not load stickers.</p>
+            <button onClick={() => void loadAll()} className="mt-2 px-4 min-h-[44px] rounded-lg bg-[var(--primary)] text-white text-xs font-medium">Retry</button>
+          </div>
+        ) : activeStickers.length === 0 && <p className="col-span-4 text-xs text-gray-400 text-center py-4">No stickers</p>}
+        {!loading && loadError && activeStickers.length > 0 && (
+          <div className="col-span-4 flex items-center justify-center gap-2 py-1" role="alert">
+            <p className="text-xs text-destructive">Some stickers could not load.</p>
+            <button onClick={() => void loadAll()} className="px-3 min-h-[44px] rounded-lg bg-muted text-xs font-medium">Retry</button>
+          </div>
+        )}
         {activeStickers.map(s => (
           <StickerButton key={s.id} s={s} onSelect={() => handleSelect(s)} />
         ))}

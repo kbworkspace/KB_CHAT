@@ -613,6 +613,41 @@ export function WhatsAppSettings({
   }
   useEscapeKey(closeShare, showQr)
   useFocusTrap(qrDialogRef, showQr)
+  // Phase 17 account deletion (Accounts Centre). ConfirmDialog has no
+  // field support, so this is a ConfirmDialog-style alertdialog with
+  // the same scrim/card/actions, Cancel focused first.
+  const [showDeleteAccount, setShowDeleteAccount] = useState(false)
+  const [deletePassword, setDeletePassword] = useState('')
+  const [deleteConfirmation, setDeleteConfirmation] = useState('')
+  const [deleteBusy, setDeleteBusy] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const deleteDialogRef = useRef<HTMLDivElement>(null)
+  const deleteBtnRef = useRef<HTMLButtonElement>(null)
+  const closeDeleteAccount = () => {
+    if (deleteBusy) return
+    setShowDeleteAccount(false)
+    setDeletePassword('')
+    setDeleteConfirmation('')
+    setDeleteError(null)
+    requestAnimationFrame(() => {
+      deleteBtnRef.current?.focus({ preventScroll: true, focusVisible: true } as FocusOptions)
+    })
+  }
+  useEscapeKey(closeDeleteAccount, showDeleteAccount)
+  useFocusTrap(deleteDialogRef, showDeleteAccount)
+  // Local accounts confirm with their password; Google/Firebase
+  // accounts have none, so they confirm by typing their username.
+  // When the provider is unknown we show the password field but do
+  // not require it — the server checks whichever applies.
+  const authProvider = String((user as any)?.auth_provider || (user as any)?.provider || '').toLowerCase()
+  const hasPasswordFlag = (user as any)?.has_password
+  const showDeletePassword = hasPasswordFlag !== false && !['google', 'firebase', 'oauth', 'apple'].includes(authProvider)
+  const deletePasswordRequired = hasPasswordFlag === true || ['local', 'password', 'email'].includes(authProvider)
+  const canDeleteAccount =
+    !deleteBusy &&
+    !!user?.username &&
+    deleteConfirmation === user.username &&
+    (!deletePasswordRequired || deletePassword.length > 0)
   const [notice, setNotice] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<'logout'|'logout-others'|'clear-local'|null>(null)
   const [sessionsState, setSessionsState] = useState<'loading'|'ready'|'error'>('loading')
@@ -646,11 +681,11 @@ export function WhatsAppSettings({
     onLogout()
   }
 
-  const handleDeleteSession = async (id: number)=>{
+  const handleDeleteSession = async (id: string | number)=>{
     try {
       const r: any = await sessionsApi.remove(id)
       if (r && r.success === false) { setActionMsg(r.message || 'That session could not be logged out'); return }
-      setSessions(s=> s.filter((x:any)=> x.id !== id))
+      setSessions(s=> s.filter((x:any)=> String(x.id) !== String(id)))
       setActionMsg('Session logged out')
     } catch (e:any) { setActionMsg(e.response?.data?.detail || e.response?.data?.message || 'That session could not be logged out') }
   }
@@ -662,6 +697,31 @@ export function WhatsAppSettings({
       setConfirm(null)
       setActionMsg('Other sessions logged out')
     } catch (e:any) { setActionMsg(e.response?.data?.detail || e.response?.data?.message || 'Other sessions could not be logged out') }
+  }
+
+  const handleDeleteAccount = async () => {
+    if (!canDeleteAccount) return
+    setDeleteBusy(true)
+    setDeleteError(null)
+    try {
+      const r: any = await usersApi.deleteMe({
+        password: showDeletePassword ? deletePassword || null : null,
+        confirmation: deleteConfirmation,
+      })
+      if (r && r.success === false) {
+        setDeleteError(r.message || 'Your account could not be deleted. Check your password and try again.')
+        return
+      }
+      setShowDeleteAccount(false)
+      setDeletePassword('')
+      setDeleteConfirmation('')
+      await logout()
+      onLogout()
+    } catch (e: any) {
+      setDeleteError(e.response?.data?.detail || e.response?.data?.message || 'Your account could not be deleted. Check your connection and try again.')
+    } finally {
+      setDeleteBusy(false)
+    }
   }
 
   const handleUnblock = async (userId: number)=>{
@@ -784,8 +844,8 @@ export function WhatsAppSettings({
           {sessions.map((s: any) => (
             <div key={s.id} className="flex justify-between items-center gap-2 py-1.5 border-b border-[var(--k-border)]/40 last:border-0">
               <div className="min-w-0">
-                <p className="text-xs font-medium truncate">{s.device_info || 'Unknown device'}</p>
-                <p className="text-xs text-muted-foreground truncate">{s.browser_info || ''}</p>
+                <p className="text-xs font-medium truncate">{s.device_info || s.device || 'Unknown device'}</p>
+                <p className="text-xs text-muted-foreground truncate">{s.browser_info || s.browser || s.user_agent || ''}</p>
               </div>
               {s.is_current
                 ? <span className="text-xs text-muted-foreground shrink-0">✓ Current</span>
@@ -1347,7 +1407,17 @@ export function WhatsAppSettings({
               <button type="button" onClick={() => setConfirm('logout')} className="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 rounded-xl font-medium bg-destructive/10 text-destructive border border-destructive/20 hover:bg-destructive/25 transition-colors text-sm">
                 <LogOut className="w-4 h-4" /> Log out
               </button>
-              <InfoRow title="Delete account" sub="Account deletion isn't available in Kronizen yet — logging out or clearing local data does not delete your account." />
+              <button
+                type="button"
+                ref={deleteBtnRef}
+                onClick={() => { setDeleteError(null); setShowDeleteAccount(true) }}
+                className="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 rounded-xl font-medium bg-destructive/10 text-destructive border border-destructive/20 hover:bg-destructive/25 transition-colors text-sm"
+              >
+                <Trash2 className="w-4 h-4" aria-hidden="true" /> Delete account
+              </button>
+              <p className="text-xs text-muted-foreground">
+                Deleting scrubs your profile and revokes every session. Messages you already sent remain, shown as from a deleted user. This cannot be undone.
+              </p>
               <p className="text-xs text-muted-foreground text-center">One account per device — log out to switch accounts.</p>
             </div>
           </div>
@@ -1558,6 +1628,62 @@ export function WhatsAppSettings({
           onCancel={() => setConfirm(null)}
           onConfirm={() => { localStorage.clear(); window.location.reload() }}
         />
+      )}
+
+      {showDeleteAccount && (
+        <div className="confirm-scrim" onClick={closeDeleteAccount}>
+          <div
+            ref={deleteDialogRef}
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-account-title"
+            aria-describedby="delete-account-body"
+            className="confirm-card"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 id="delete-account-title" className="confirm-title">Delete your account?</h2>
+            <p id="delete-account-body" className="confirm-body">
+              Your profile is scrubbed and every session is revoked, so you are signed out everywhere.
+              Messages you already sent remain in those chats, shown as from a deleted user.
+              This cannot be undone.
+            </p>
+            <div className="delete-account-fields17">
+              {showDeletePassword && (
+                <label className="delete-account-field17">
+                  <span>Password{deletePasswordRequired ? '' : ' (leave blank if you signed in with Google)'}</span>
+                  <input
+                    type="password"
+                    autoComplete="current-password"
+                    value={deletePassword}
+                    disabled={deleteBusy}
+                    onChange={(e) => setDeletePassword(e.target.value)}
+                  />
+                </label>
+              )}
+              <label className="delete-account-field17">
+                <span>Type your username (@{user?.username}) to confirm</span>
+                <input
+                  type="text"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  value={deleteConfirmation}
+                  disabled={deleteBusy}
+                  onChange={(e) => setDeleteConfirmation(e.target.value)}
+                />
+              </label>
+              {deleteError && <p role="alert" className="delete-account-error17">{deleteError}</p>}
+            </div>
+            <div className="confirm-actions">
+              <button type="button" autoFocus disabled={deleteBusy} onClick={closeDeleteAccount} className="confirm-cancel">
+                Cancel
+              </button>
+              <button type="button" disabled={!canDeleteAccount} onClick={() => void handleDeleteAccount()} className="confirm-danger">
+                {deleteBusy ? 'Deleting…' : 'Delete account'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {showQr && (

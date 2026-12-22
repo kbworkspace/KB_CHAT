@@ -151,6 +151,23 @@ def unfollow_channel(db: Session, *, channel_id: int, user_id: int) -> Channel:
     return c
 
 
+def set_channel_muted(
+    db: Session, *, channel_id: int, user_id: int, muted: bool
+) -> Channel:
+    """Mute/unmute a channel for one follower. Follower-only: the owner
+    (who need not follow their own channel) and non-followers get 403."""
+    c = get_channel(db, channel_id)
+    follow = (
+        db.query(ChannelFollow).filter_by(channel_id=c.id, user_id=user_id).first()
+    )
+    if not follow:
+        raise forbidden("Follow this channel first")
+    follow.is_muted = bool(muted)
+    db.commit()
+    db.refresh(c)
+    return c
+
+
 def list_posts(db: Session, *, channel_id: int, user_id: int) -> list:
     c = get_channel(db, channel_id)
     require_reader(db, c, user_id)

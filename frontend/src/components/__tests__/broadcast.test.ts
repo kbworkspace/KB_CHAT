@@ -146,30 +146,34 @@ describe('BroadcastPanel', () => {
   it('deletes a list with confirmation', async () => {
     bList.mockResolvedValue({ success: true, data: [blist(1)] })
     bRemove.mockResolvedValue({ success: true, data: null })
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
     renderPanel()
     await act(async () => {})
     await act(async () => {
       host.querySelector('button[aria-label="Delete broadcast list Family 1"]')!
         .dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
+    // Phase 17: in-app ConfirmDialog replaces native confirm().
+    await act(async () => {
+      host.querySelector('.confirm-danger')!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
     expect(bRemove).toHaveBeenCalledWith(1)
     expect(host.textContent).not.toContain('Family 1')
-    confirmSpy.mockRestore()
   })
 
   it('keeps the list when delete fails', async () => {
     bList.mockResolvedValue({ success: true, data: [blist(2)] })
     bRemove.mockRejectedValueOnce({ response: { data: { message: 'gone' } } })
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
     renderPanel()
     await act(async () => {})
     await act(async () => {
       host.querySelector('button[aria-label="Delete broadcast list Family 2"]')!
         .dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
+    // Phase 17: in-app ConfirmDialog replaces native confirm().
+    await act(async () => {
+      host.querySelector('.confirm-danger')!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
     expect(host.textContent).toContain('Family 2')
-    confirmSpy.mockRestore()
   })
 
   it('sends a broadcast, clears the draft, and reports reach', async () => {

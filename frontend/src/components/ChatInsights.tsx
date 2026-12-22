@@ -24,13 +24,31 @@ function formatBytes(bytes: number) {
 export default function ChatInsights({ convId }: { convId: number }) {
   const [data, setData] = useState<Insights | null>(null)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
+  const [retryTick, setRetryTick] = useState(0)
 
   useEffect(() => {
-    insightsApi.chat(convId).then(r => { setData(r.data); setLoading(false) }).catch(() => setLoading(false))
-  }, [convId])
+    let live = true
+    setLoading(true)
+    setError(false)
+    insightsApi.chat(convId).then(r => {
+      if (!live) return
+      if (r?.success === false) { setData(null); setError(true) }
+      else setData(r.data ?? null)
+    }).catch(() => { if (live) { setData(null); setError(true) } })
+      .finally(() => { if (live) setLoading(false) })
+    return () => { live = false }
+  }, [convId, retryTick])
 
   if (loading) return <div className="p-4 text-sm text-gray-400">Loading insights...</div>
-  if (!data) return <div className="p-4 text-sm text-gray-400">No data</div>
+  if (error) return (
+    <div className="p-4 text-center" role="alert">
+      <p className="text-sm font-semibold">Could not load insights</p>
+      <p className="text-xs text-muted-foreground mt-1">Check your connection and try again.</p>
+      <button onClick={() => setRetryTick(n => n + 1)} className="mt-3 px-4 min-h-[44px] rounded-lg bg-[var(--primary)] text-white text-sm font-medium">Retry</button>
+    </div>
+  )
+  if (!data) return <div className="p-4 text-sm text-gray-400">No insights yet for this chat.</div>
 
   const stats = [
     { label: 'Messages', value: data.total_messages, icon: '💬' },

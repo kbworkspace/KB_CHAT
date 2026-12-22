@@ -883,7 +883,7 @@ export default function ChatPage() {
               })); setMobileActionSheet({ open: false }) } }} />
               )}
               {!isMediaMsg(mobileActionSheet.msg) && (
-              <BottomSheetAction icon={<Copy className="w-5 h-5" />} label="Copy" onClick={() => { if (mobileActionSheet.msg?.content) { navigator.clipboard.writeText(mobileActionSheet.msg.content); toast('Copied', 'success') }; setMobileActionSheet({ open: false }) }} />
+              <BottomSheetAction icon={<Copy className="w-5 h-5" />} label="Copy" onClick={async () => { const text = mobileActionSheet.msg?.content; setMobileActionSheet({ open: false }); if (!text) return; try { await navigator.clipboard.writeText(text); toast('Copied', 'success') } catch { toast('Copy failed — long-press the message to copy it.', 'error') } }} />
               )}
               <BottomSheetAction icon={<Forward className="w-5 h-5" />} label="Forward" onClick={() => { if (mobileActionSheet.msg) { setForwardMsg(mobileActionSheet.msg); setMobileActionSheet({ open: false }) } }} />
               <BottomSheetAction icon={<Bookmark className="w-5 h-5" />}

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { scheduledApi } from '../services/api'
+import { useToastStore } from '../store/toast'
 
 interface ScheduledItem {
   id: number
@@ -14,12 +15,18 @@ export default function ScheduleMessage({ convId }: { convId: number }) {
   const [content, setContent] = useState('')
   const [scheduledAt, setScheduledAt] = useState('')
   const [editingId, setEditingId] = useState<number | null>(null)
+  const [loadError, setLoadError] = useState(false)
+  const toast = useToastStore((s) => s.push)
 
   const load = async () => {
+    setLoadError(false)
     try {
       const res = await scheduledApi.list(convId)
+      if (res?.success === false) throw new Error('load failed')
       setItems(res.data || [])
-    } catch {}
+    } catch {
+      setLoadError(true)
+    }
     setLoading(false)
   }
 
@@ -36,14 +43,18 @@ export default function ScheduleMessage({ convId }: { convId: number }) {
       }
       setContent(''); setScheduledAt('')
       load()
-    } catch {}
+    } catch {
+      toast(editingId ? 'Could not update the scheduled message — try again.' : 'Could not schedule the message — try again.', 'error')
+    }
   }
 
   const handleCancel = async (id: number) => {
     try {
       await scheduledApi.cancel(id)
       load()
-    } catch {}
+    } catch {
+      toast('Could not cancel the scheduled message — try again.', 'error')
+    }
   }
 
   const handleEdit = (item: ScheduledItem) => {
@@ -70,7 +81,13 @@ export default function ScheduleMessage({ convId }: { convId: number }) {
         </div>
       </div>
       <div className="flex-1 overflow-y-auto p-3 space-y-2">
-        {items.length === 0 && <p className="text-sm text-muted-foreground text-center py-8">No scheduled messages</p>}
+        {loadError ? (
+          <div className="text-center py-8" role="alert">
+            <p className="text-sm font-semibold">Could not load scheduled messages</p>
+            <p className="text-xs text-muted-foreground mt-1">Check your connection and try again.</p>
+            <button onClick={() => void load()} className="mt-3 px-4 min-h-[44px] rounded-lg bg-[var(--primary)] text-white text-sm font-medium">Retry</button>
+          </div>
+        ) : items.length === 0 && <p className="text-sm text-muted-foreground text-center py-8">No scheduled messages</p>}
         {items.map(item => (
           <div key={item.id} className="p-3 rounded-lg border border-[var(--border)] bg-[var(--bg-secondary)]">
             <p className="text-sm">{item.content}</p>
@@ -79,8 +96,8 @@ export default function ScheduleMessage({ convId }: { convId: number }) {
               <div className="flex gap-1">
                 {!item.sent && (
                   <>
-                    <button onClick={() => handleEdit(item)} className="text-xs px-2 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--bg-tertiary)]">Edit</button>
-                    <button onClick={() => handleCancel(item.id)} className="text-xs px-2 py-0.5 rounded border border-red-500/30 text-red-400 hover:bg-red-500/10">Cancel</button>
+                    <button onClick={() => handleEdit(item)} className="text-xs px-3 min-h-[44px] rounded border border-[var(--border)] hover:bg-[var(--bg-tertiary)]">Edit</button>
+                    <button onClick={() => handleCancel(item.id)} className="text-xs px-3 min-h-[44px] rounded border border-red-500/30 text-red-400 hover:bg-red-500/10">Cancel</button>
                   </>
                 )}
               </div>

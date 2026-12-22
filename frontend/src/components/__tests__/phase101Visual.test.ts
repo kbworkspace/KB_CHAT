@@ -73,17 +73,17 @@ describe('Phase 10.1 stable tab counts', () => {
   })
 })
 
-describe('Phase 10.1 honest mute wording', () => {
-  it('every channel mute label/notice is local-only', () => {
+describe('Phase 17 server channel mute wording', () => {
+  it('mute syncs across devices and notifications are honestly not sent yet', () => {
     expect(channels).not.toContain('Mute notifications')
     expect(channels).not.toContain('Unmute notifications')
-    expect(channels).toContain("'Unmute on this device' : 'Mute on this device'")
-    expect(channels).toContain("'Muted on this device' : 'Mute on this device'")
-    expect(channels).toContain("'Unmute channel on this device' : 'Mute channel on this device'")
-    expect(channels).toContain('Muted on this device only. Server notifications are not changed.')
-    expect(channels).toContain('Unmuted on this device.')
-    expect(channels).toContain('server notifications are not changed')
-    expect(channels).toContain("bits.push('Muted on this device')")
+    expect(channels).not.toContain('kb_channel_muted')
+    expect(channels).not.toContain('Mute on this device')
+    expect(channels).toContain("'Unmute' : 'Mute'")
+    expect(channels).toContain("'Muted' : 'Mute'")
+    expect(channels).toContain("'Unmute channel' : 'Mute channel'")
+    expect(channels).toContain('Muted — syncs across your devices. Channel notifications are not sent yet.')
+    expect(channels).toContain("bits.push('Muted')")
   })
 })
 

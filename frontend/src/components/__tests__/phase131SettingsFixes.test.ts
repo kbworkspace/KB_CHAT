@@ -132,8 +132,9 @@ describe('Phase 13.1 privacy timer and search keywords', () => {
     expect(settings).toContain("broadcasts: 'broadcast list send many delete remove'")
     expect(settings).toContain('clear local cache size delete erase wipe')
     expect(settings).toContain('logout log out sign out')
-    // No fake delete action: honest in-place label in Accounts Centre.
-    expect(settings).toContain('title="Delete account"')
-    expect(settings).toContain("Account deletion isn't available in Kronizen yet")
+    // Phase 17: real delete flow in Accounts Centre, honest scrub copy.
+    expect(settings).toContain('Delete account')
+    expect(settings).toContain('Delete your account?')
+    expect(settings).not.toContain("Account deletion isn't available in Kronizen yet")
   })
 })

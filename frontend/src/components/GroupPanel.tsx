@@ -7,9 +7,11 @@ import { shareText } from '../utils/share'
 import { UserSearch } from './UserSearch'
 import { AiArtDialog } from './AiArtDialog'
 import { useNicknameStore } from '../utils/nicknames'
+import { useToastStore } from '../store/toast'
 
 export function GroupPanel({ conversation, onClose, onUpdated }: { conversation:Conversation, onClose:()=>void, onUpdated:()=>void }) {
   const { user } = useAuthStore()
+  const toast = useToastStore((s) => s.push)
   const [title, setTitle]=useState(conversation.title||'')
   const [desc, setDesc]=useState(conversation.description||'')
   const [showAdd, setShowAdd]=useState(false)
@@ -273,7 +275,9 @@ export function GroupPanel({ conversation, onClose, onUpdated }: { conversation:
       await extendedApi.mute(conversation.id, !muted)
       setMuted(!muted)
       setMsg(muted ? 'Unmuted' : 'Muted')
-    } catch {}
+    } catch {
+      toast(muted ? 'Could not unmute — try again.' : 'Could not mute — try again.', 'error')
+    }
   }
 
   const handleExport=async (fmt:'json'|'txt')=>{
@@ -281,12 +285,12 @@ export function GroupPanel({ conversation, onClose, onUpdated }: { conversation:
       if (fmt==='txt') {
         const blob = await extendedApi.exportChat(conversation.id, 'txt') as Blob
         const url=URL.createObjectURL(blob)
-        const a=document.createElement('a'); a.href=url; a.download=`kbchat_${conversation.id}.txt`; a.click(); URL.revokeObjectURL(url)
+        const a=document.createElement('a'); a.href=url; a.download=`kronizen-${conversation.id}.txt`; a.click(); URL.revokeObjectURL(url)
       } else {
         const res=await extendedApi.exportChat(conversation.id, 'json')
         const blob=new Blob([JSON.stringify(res.data, null, 2)], {type:'application/json'})
         const url=URL.createObjectURL(blob)
-        const a=document.createElement('a'); a.href=url; a.download=`kbchat_${conversation.id}.json`; a.click(); URL.revokeObjectURL(url)
+        const a=document.createElement('a'); a.href=url; a.download=`kronizen-${conversation.id}.json`; a.click(); URL.revokeObjectURL(url)
       }
       setMsg(`Exported as ${fmt.toUpperCase()}`)
     } catch { setMsg('Export failed') }

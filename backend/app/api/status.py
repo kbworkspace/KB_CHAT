@@ -6,7 +6,7 @@ from typing import Optional
 from app.database.connection import get_db
 from app.auth.dependencies import get_current_user
 from app.models.user import User
-from app.models.status import Status, StatusViewer
+from app.models.status import Status, StatusMute, StatusViewer
 from app.schemas.common import success_response
 import os
 import uuid
@@ -340,19 +340,77 @@ def get_feed(
         kept.append(s)
     # One batched serialization (was per-row N+1); order preserved.
     shaped = statuses_to_dict(kept, db, my_id)
+    muted_user_ids = {
+        r[0]
+        for r in db.query(StatusMute.muted_user_id).filter_by(user_id=my_id).all()
+    }
     recent = []
     viewed = []
+    muted = []
     my_statuses = []
     for d in shaped:
         if d["user_id"] == my_id:
             my_statuses.append(d)
+        elif d["user_id"] in muted_user_ids:
+            # Muted authors never land in recent/viewed, viewed or not.
+            muted.append(d)
+        elif d["viewed"]:
+            viewed.append(d)
         else:
-            if d["viewed"]:
-                viewed.append(d)
-            else:
-                recent.append(d)
+            recent.append(d)
     return success_response(
-        {"my_status": my_statuses, "recent": recent, "viewed": viewed}
+        {
+            "my_status": my_statuses,
+            "recent": recent,
+            "viewed": viewed,
+            "muted": muted,
+            "muted_user_ids": sorted(muted_user_ids),
+        }
+    )
+
+
+def _mute_target(db: Session, user_id: int, current_user: User) -> User:
+    if user_id == current_user.id:
+        raise HTTPException(status_code=400, detail="Cannot mute yourself")
+    target = db.query(User).filter_by(id=user_id).first()
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found")
+    return target
+
+
+@router.post("/mute/{user_id}")
+def mute_status_user(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Mute an author's statuses (idempotent)."""
+    _mute_target(db, user_id, current_user)
+    existing = (
+        db.query(StatusMute)
+        .filter_by(user_id=current_user.id, muted_user_id=user_id)
+        .first()
+    )
+    if not existing:
+        db.add(StatusMute(user_id=current_user.id, muted_user_id=user_id))
+        db.commit()
+    return success_response({"muted_user_id": user_id, "muted": True}, "Statuses muted")
+
+
+@router.delete("/mute/{user_id}")
+def unmute_status_user(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Unmute an author's statuses (idempotent)."""
+    _mute_target(db, user_id, current_user)
+    db.query(StatusMute).filter_by(
+        user_id=current_user.id, muted_user_id=user_id
+    ).delete(synchronize_session=False)
+    db.commit()
+    return success_response(
+        {"muted_user_id": user_id, "muted": False}, "Statuses unmuted"
     )
 
 

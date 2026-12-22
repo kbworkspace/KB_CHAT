@@ -13,6 +13,7 @@ import { PredictionsPanel } from './PredictionsPanel'
 import { convApi } from '../services/api'
 import { Plus, Search, Settings, UserPlus, Users, Trophy, MoreVertical, Bell, Bookmark, Star, Lock, Megaphone, RotateCw } from 'lucide-react'
 import { useLockStore } from '../store/lock'
+import { useToastStore } from '../store/toast'
 
 type SidebarTab = 'chats' | 'groups' | 'calls' | 'contacts' | 'saved'
 
@@ -74,6 +75,7 @@ export function ChatSidebar({
   const [menuFromKeyboard, setMenuFromKeyboard] = useState(false)
   const [refreshingChats, setRefreshingChats] = useState(false)
   const menuBtnRef = useRef<HTMLButtonElement | null>(null)
+  const toast = useToastStore((s) => s.push)
   const lockEnabled = useLockStore((s) => s.enabled)
   const lockNow = useLockStore((s) => s.lock)
   const closeMenu = () => setShowMenu(false)
@@ -83,7 +85,7 @@ export function ChatSidebar({
   const handleRefreshChats = async () => {
     if (refreshingChats) return
     setRefreshingChats(true)
-    try { await fetchConversations() } catch {} finally { setRefreshingChats(false) }
+    try { await fetchConversations() } catch { toast('Could not refresh chats — try again.', 'error') } finally { setRefreshingChats(false) }
   }
   const menuFire = (fn?: () => void) => () => { closeMenu(); fn?.() }
 
@@ -137,9 +139,11 @@ export function ChatSidebar({
         setShowContacts(false)
         onTabChange('chats')
         onMobileViewChange('chat')
+      } else {
+        toast('Could not start the chat — try again.', 'error')
       }
-    } catch (e: any) {
-      console.error(e)
+    } catch {
+      toast('Could not start the chat — try again.', 'error')
     }
   }
 
@@ -158,18 +162,24 @@ export function ChatSidebar({
         setShowNewGroup(false)
         setGroupTitle('')
         setGroupMembers([])
+      } else {
+        toast('Could not create the group — try again.', 'error')
       }
-    } catch (e: any) {
-      console.error(e)
+    } catch {
+      toast('Could not create the group — try again.', 'error')
     }
   }
 
+  // Errors propagate on purpose: ConversationList's menu/swipe handlers
+  // show the failure (and only toast success after this resolves).
   const handlePin = async (id: number) => {
-    try { await convApi.pin(id); fetchConversations() } catch {}
+    await convApi.pin(id)
+    await fetchConversations()
   }
 
   const handleArchive = async (id: number) => {
-    try { await convApi.archive(id); fetchConversations() } catch {}
+    await convApi.archive(id)
+    await fetchConversations()
   }
 
   return (
@@ -463,9 +473,11 @@ export function ChatSidebar({
                   if (ids.length === 0 || !shareContact) return
                   const body = JSON.stringify({ contact: { user_id: shareContact.id, username: shareContact.username, display_name: shareContact.display_name, avatar_url: shareContact.avatar_url || null } })
                   const st = useChatStore.getState()
+                  let failures = 0
                   for (const cid of ids) {
-                    try { await st.sendMessage(cid, body, undefined, undefined, 'contact') } catch {}
+                    try { await st.sendMessage(cid, body, undefined, undefined, 'contact') } catch { failures++ }
                   }
+                  if (failures > 0) toast(`Contact could not be shared to ${failures} chat${failures === 1 ? '' : 's'} — try again.`, 'error')
                   setShareContact(null)
                 }} className="flex-1 min-h-[44px] py-2 rounded-xl bg-primary text-primary-foreground font-medium transition-colors hover:bg-primary/90">Share</button>
               </div>

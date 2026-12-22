@@ -142,27 +142,31 @@ describe('BroadcastPanel membership', () => {
   it('removes a member with confirmation and updates the count', async () => {
     await expandMembers()
     bRemoveMember.mockResolvedValue({ success: true, data: blist(1, { member_ids: [], member_count: 0 }), message: 'Removed from list' })
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
     await act(async () => {
       host.querySelector('button[aria-label="Remove @alice from Family 1"]')!
         .dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
+    // Phase 17: in-app ConfirmDialog replaces native confirm().
+    await act(async () => {
+      host.querySelector('.confirm-danger')!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
     expect(bRemoveMember).toHaveBeenCalledWith(1, 2)
     expect(host.textContent).not.toContain('@alice')
     expect(host.textContent).toContain('0 people')
-    confirmSpy.mockRestore()
   })
 
   it('keeps the member when removal fails', async () => {
     await expandMembers()
     bRemoveMember.mockRejectedValueOnce({ response: { data: { detail: 'gone' } } })
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
     await act(async () => {
       host.querySelector('button[aria-label="Remove @alice from Family 1"]')!
         .dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
+    // Phase 17: in-app ConfirmDialog replaces native confirm().
+    await act(async () => {
+      host.querySelector('.confirm-danger')!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
     expect(host.textContent).toContain('@alice')
     expect(host.textContent).toContain('gone')
-    confirmSpy.mockRestore()
   })
 })

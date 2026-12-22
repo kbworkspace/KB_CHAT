@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from 'react'
 import { pollApi, aiApi, uploadApi } from '../services/api'
 import { useAuthStore } from '../store/auth'
+import { useToastStore } from '../store/toast'
+import { ConfirmDialog } from './ConfirmDialog'
 import { BarChart3, Plus, X, Check, Sparkles, Dices, Image as ImageIcon, Loader2 } from 'lucide-react'
 import { randomDilemma, dilemmaToPoll } from '../utils/wouldYouRather'
 
@@ -95,14 +97,23 @@ export function PollPanel({ conversationId, onClose }: { conversationId: number,
   const suggestingRef = useRef(false)
   const [uploadingIdx, setUploadingIdx] = useState<number | null>(null)
   const [photoError, setPhotoError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState(false)
+  const [closeTarget, setCloseTarget] = useState<number | null>(null)
+  const toast = useToastStore((s) => s.push)
   const photoRef = useRef<HTMLInputElement | null>(null)
   const photoTarget = useRef(0)
 
   useEffect(() => { loadPolls() }, [conversationId])
 
   const loadPolls = async () => {
-    const res = await pollApi.list(conversationId)
-    if (res.success) setPolls(res.data)
+    setLoadError(false)
+    try {
+      const res = await pollApi.list(conversationId)
+      if (res.success) setPolls(res.data || [])
+      else setLoadError(true)
+    } catch {
+      setLoadError(true)
+    }
   }
 
   const handleCreate = async () => {
@@ -118,13 +129,17 @@ export function PollPanel({ conversationId, onClose }: { conversationId: number,
         ...(isQuiz ? { correct_position: safePos } : {}),
       })
       if (res.success) {
-        setPolls([res.data, ...polls])
+        setPolls(prev => [res.data, ...prev])
         setQuestion('')
         setOptions(['', ''])
         setIsQuiz(false)
         setCorrectPos(0)
         setShowCreate(false)
+      } else {
+        toast('Could not create the poll — try again.', 'error')
       }
+    } catch {
+      toast('Could not create the poll — try again.', 'error')
     } finally { setLoading(false) }
   }
 
@@ -196,23 +211,41 @@ export function PollPanel({ conversationId, onClose }: { conversationId: number,
   }
 
   const handleVote = async (pollId: number, optionIds: number[]) => {
-    const res = await pollApi.vote(pollId, optionIds)
-    if (res.success) {
-      setPolls(polls.map(p => p.id === pollId ? res.data : p))
+    try {
+      const res = await pollApi.vote(pollId, optionIds)
+      if (res.success) {
+        setPolls(prev => prev.map(p => p.id === pollId ? res.data : p))
+      } else {
+        toast('Vote failed — try again.', 'error')
+      }
+    } catch {
+      toast('Vote failed — try again.', 'error')
     }
   }
 
   const handleDelete = async (pollId: number) => {
-    const res = await pollApi.delete(pollId)
-    if (res.success) setPolls(polls.filter(p => p.id !== pollId))
+    try {
+      const res = await pollApi.delete(pollId)
+      if (res.success) setPolls(prev => prev.filter(p => p.id !== pollId))
+      else toast('Could not delete the poll — try again.', 'error')
+    } catch {
+      toast('Could not delete the poll — try again.', 'error')
+    }
   }
 
-  const handleClose = async (pollId: number) => {
-    if (!confirm('Close this poll? No more votes will be accepted.')) return
+  const handleClose = (pollId: number) => setCloseTarget(pollId)
+
+  const doClose = async () => {
+    if (closeTarget == null) return
+    const pollId = closeTarget
+    setCloseTarget(null)
     try {
       const res = await pollApi.close(pollId)
-      if (res.success) setPolls(polls.map(p => p.id === pollId ? res.data : p))
-    } catch {}
+      if (res.success) setPolls(prev => prev.map(p => p.id === pollId ? res.data : p))
+      else toast('Could not close the poll — try again.', 'error')
+    } catch {
+      toast('Could not close the poll — try again.', 'error')
+    }
   }
 
   return (
@@ -220,14 +253,14 @@ export function PollPanel({ conversationId, onClose }: { conversationId: number,
       <div className="flex items-center justify-between p-3 border-b">
         <h3 className="font-semibold flex items-center gap-2"><BarChart3 className="w-4 h-4" /> Polls</h3>
         <div className="flex gap-1">
-          <button onClick={() => setShowCreate(!showCreate)} className="p-1.5 rounded-lg hover:bg-muted"><Plus className="w-4 h-4" /></button>
-          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-muted"><X className="w-4 h-4" /></button>
+          <button onClick={() => setShowCreate(!showCreate)} aria-label="Create poll" aria-expanded={showCreate} className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg hover:bg-muted"><Plus className="w-4 h-4" aria-hidden="true" /></button>
+          <button onClick={onClose} aria-label="Close polls" className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg hover:bg-muted"><X className="w-4 h-4" aria-hidden="true" /></button>
         </div>
       </div>
       <div className="flex-1 overflow-y-auto p-3 space-y-3">
         {showCreate && (
           <div className="p-3 rounded-xl border bg-background space-y-3">
-            <input value={question} onChange={e => setQuestion(e.target.value)} placeholder="Ask a question... or a topic for AI ideas" className="w-full px-3 py-2 rounded-lg bg-muted text-sm outline-none focus:ring-1 focus:ring-primary" />
+            <input aria-label="Poll question" value={question} onChange={e => setQuestion(e.target.value)} placeholder="Ask a question... or a topic for AI ideas" className="w-full px-3 py-2 rounded-lg bg-muted text-sm outline-none focus:ring-1 focus:ring-primary" />
             <div className="flex items-center gap-2">
               <button
                 onClick={handleSuggest}
@@ -253,7 +286,7 @@ export function PollPanel({ conversationId, onClose }: { conversationId: number,
             </div>
             {options.map((opt, i) => (
               <div key={i} className="flex gap-2">
-                <input value={opt} onChange={e => { const n = [...options]; n[i] = e.target.value; setOptions(n) }} placeholder={`Option ${i + 1}`} className="flex-1 px-3 py-2 rounded-lg bg-muted text-sm outline-none min-w-0" />
+                <input aria-label={`Poll option ${i + 1}`} value={opt} onChange={e => { const n = [...options]; n[i] = e.target.value; setOptions(n) }} placeholder={`Option ${i + 1}`} className="flex-1 px-3 py-2 rounded-lg bg-muted text-sm outline-none min-w-0" />
                 <button
                   onClick={() => pickPhoto(i)}
                   disabled={uploadingIdx != null}
@@ -266,18 +299,18 @@ export function PollPanel({ conversationId, onClose }: { conversationId: number,
                 {options.length > 2 && <button onClick={() => setOptions(options.filter((_, j) => j !== i))} aria-label={`Remove option ${i + 1}`} className="text-muted-foreground hover:text-destructive px-1 min-h-[44px]"><X className="w-4 h-4" /></button>}
               </div>
             ))}
-            <input ref={photoRef} type="file" accept="image/*" className="hidden" onChange={(e) => handlePhoto(e.target.files?.[0])} />
+            <input ref={photoRef} type="file" accept="image/*" aria-label="Option photo" className="hidden" onChange={(e) => handlePhoto(e.target.files?.[0])} />
             {photoError && <p className="text-xs text-destructive" role="alert">{photoError}</p>}
             {options.length < 10 && <button onClick={() => setOptions([...options, ''])} className="text-xs text-primary hover:underline">+ Add option</button>}
             <div className="flex items-center gap-2">
               <label className="flex items-center gap-2 text-xs cursor-pointer">
-                <input type="checkbox" checked={isMultiple} onChange={e => setIsMultiple(e.target.checked)} className="rounded" />
+                <input type="checkbox" aria-label="Allow multiple choices" checked={isMultiple} onChange={e => setIsMultiple(e.target.checked)} className="rounded" />
                 Allow multiple choices
               </label>
             </div>
             <div className="flex items-center gap-2">
               <label className="flex items-center gap-2 text-xs cursor-pointer">
-                <input type="checkbox" checked={isQuiz} onChange={e => setIsQuiz(e.target.checked)} className="rounded" />
+                <input type="checkbox" aria-label="Quiz mode" checked={isQuiz} onChange={e => setIsQuiz(e.target.checked)} className="rounded" />
                 Quiz mode (one correct answer)
               </label>
             </div>
@@ -300,7 +333,14 @@ export function PollPanel({ conversationId, onClose }: { conversationId: number,
             <button onClick={handleCreate} disabled={!question.trim() || loading} className="w-full py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium disabled:opacity-50">Create Poll</button>
           </div>
         )}
-        {polls.length === 0 && !showCreate && (
+        {loadError && (
+          <div className="text-center py-8" role="alert">
+            <p className="text-sm font-semibold">Could not load polls</p>
+            <p className="text-xs text-muted-foreground mt-1">Check your connection and try again.</p>
+            <button onClick={() => void loadPolls()} className="mt-3 px-4 min-h-[44px] rounded-lg bg-primary text-primary-foreground text-sm font-medium">Retry</button>
+          </div>
+        )}
+        {!loadError && polls.length === 0 && !showCreate && (
           <div className="text-center py-8 text-sm text-muted-foreground">
             <BarChart3 className="w-8 h-8 mx-auto mb-2 opacity-30" />
             No polls yet. Create one to get started.
@@ -310,6 +350,15 @@ export function PollPanel({ conversationId, onClose }: { conversationId: number,
           <PollCard key={poll.id} poll={poll} userId={user?.id} onVote={handleVote} onDelete={handleDelete} onClosePoll={handleClose} />
         ))}
       </div>
+      {closeTarget != null && (
+        <ConfirmDialog
+          title="Close this poll?"
+          body="No more votes will be accepted."
+          confirmLabel="Close poll"
+          onCancel={() => setCloseTarget(null)}
+          onConfirm={() => void doClose()}
+        />
+      )}
     </div>
   )
 }

@@ -4,6 +4,7 @@ import { PanelHeader, CloseButton } from './PanelHeader'
 import { statusApi } from '../services/api'
 import { useAuthStore } from '../store/auth'
 import { useToastStore } from '../store/toast'
+import { ConfirmDialog } from './ConfirmDialog'
 
 function isCancel(err: any): boolean {
   return !!err && (err.code === 'ERR_CANCELED' || err.name === 'CanceledError' || err.name === 'AbortError')
@@ -33,6 +34,8 @@ export function HighlightsPanel({ onClose, onViewer }: {
   const [myStatuses, setMyStatuses] = useState<any[] | null>(null)
   const [addingTo, setAddingTo] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
+  const [adderError, setAdderError] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<any | null>(null)
   const toast = useToastStore((s) => s.push)
   const user = useAuthStore((s) => s.user)
 
@@ -59,9 +62,13 @@ export function HighlightsPanel({ onClose, onViewer }: {
       const res = await statusApi.highlights.list()
       if (res?.success && Array.isArray(res.data)) {
         setItems(res.data)
+        setError(false)
         return res.data
       }
     } catch {}
+    // Honest stale-list signal: show the error state instead of pretending
+    // the pre-action list is current.
+    setError(true)
     return null
   }
 
@@ -73,8 +80,9 @@ export function HighlightsPanel({ onClose, onViewer }: {
       const res = await statusApi.highlights.create(title)
       if (res?.success) {
         setNewTitle('')
-        await refresh()
-        toast('Highlight created', 'success')
+        const data = await refresh()
+        if (data) toast('Highlight created', 'success')
+        else toast('Highlight created, but the list could not refresh.', 'error')
       } else {
         toast('Could not create it. Try again.', 'error')
       }
@@ -84,8 +92,9 @@ export function HighlightsPanel({ onClose, onViewer }: {
     setCreating(false)
   }
 
-  const handleDelete = async (hid: number) => {
-    if (!confirm('Delete this highlight?')) return
+  const handleDelete = (h: any) => setDeleteTarget(h)
+
+  const doDelete = async (hid: number) => {
     try {
       await statusApi.highlights.delete(hid)
     } catch {
@@ -93,18 +102,27 @@ export function HighlightsPanel({ onClose, onViewer }: {
       return
     }
     if (expanded === hid) setExpanded(null)
-    await refresh()
-    toast('Highlight deleted', 'success')
+    const data = await refresh()
+    if (data) toast('Highlight deleted', 'success')
+    else toast('Highlight deleted, but the list could not refresh.', 'error')
   }
 
   const openAdder = async (hid: number) => {
     if (addingTo === hid) { setAddingTo(null); return }
     setAddingTo(hid)
     if (myStatuses) return
+    await loadMyStatuses()
+  }
+
+  const loadMyStatuses = async () => {
+    setAdderError(false)
     try {
       const m = await statusApi.my()
       if (m?.success) setMyStatuses(Array.isArray(m.data) ? m.data : [])
-    } catch {}
+      else setAdderError(true)
+    } catch {
+      setAdderError(true)
+    }
   }
 
   const handleAddItem = async (hid: number, sid: number) => {
@@ -113,8 +131,9 @@ export function HighlightsPanel({ onClose, onViewer }: {
     try {
       const res = await statusApi.highlights.addItem(hid, sid)
       if (res?.success) {
-        await refresh()
-        toast('Added to highlight', 'success')
+        const data = await refresh()
+        if (data) toast('Added to highlight', 'success')
+        else toast('Added, but the list could not refresh.', 'error')
       } else {
         toast('Could not add it. Try again.', 'error')
       }
@@ -236,7 +255,7 @@ export function HighlightsPanel({ onClose, onViewer }: {
                     </span>
                   </button>
                   <button
-                    onClick={() => void handleDelete(h.id)}
+                    onClick={() => handleDelete(h)}
                     aria-label={`Delete highlight ${h.title}`}
                     className="w-11 h-11 rounded-full flex items-center justify-center text-muted-foreground hover:bg-background hover:text-destructive shrink-0"
                   >
@@ -287,7 +306,12 @@ export function HighlightsPanel({ onClose, onViewer }: {
                     </button>
                     {addingTo === h.id && (
                       <div className="space-y-1 max-h-52 overflow-y-auto">
-                        {myStatuses === null ? (
+                        {adderError ? (
+                          <div className="py-1" role="alert">
+                            <p className="text-xs text-destructive">Could not load your statuses.</p>
+                            <button onClick={() => void loadMyStatuses()} className="mt-1 px-3 min-h-[44px] rounded-lg bg-muted text-xs font-medium">Retry</button>
+                          </div>
+                        ) : myStatuses === null ? (
                           <p className="text-xs text-muted-foreground py-1">Loading…</p>
                         ) : myStatuses.length === 0 ? (
                           <p className="text-xs text-muted-foreground py-1">No statuses to add — post one first.</p>
@@ -313,6 +337,15 @@ export function HighlightsPanel({ onClose, onViewer }: {
           })
         )}
       </div>
+      {deleteTarget && (
+        <ConfirmDialog
+          title="Delete this highlight?"
+          body={`"${deleteTarget.title}" and its saved statuses list will be removed. Your statuses themselves stay.`}
+          confirmLabel="Delete"
+          onCancel={() => setDeleteTarget(null)}
+          onConfirm={() => { const h = deleteTarget; setDeleteTarget(null); void doDelete(h.id) }}
+        />
+      )}
     </div>
   )
 }

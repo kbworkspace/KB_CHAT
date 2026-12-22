@@ -19,12 +19,12 @@ type DemoMsg = { id: number; from: 'them' | 'me'; text: string; likes: number; l
 
 const TYPE_WORDS = ['your universe.', 'your people.', 'your crew.', 'your story.']
 const CANNED_REPLIES = [
-  'That was instant — imagine groups, calls and KB AI ⚡',
+  'That was instant — imagine groups, calls and Kronizen AI ⚡',
   'Delivered before you even blinked ✨',
   'Tap the ❤️ on my bubble — try it!',
-  'Now imagine groups, calls, KB AI… all here 🔥',
+  'Now imagine groups, calls, Kronizen AI… all here 🔥',
 ]
-const MARQUEE_PILLS = ['⚡ Real-time', '🔒 Private chats', '👥 Groups', '📞 Calls', '🎨 Themes', '📎 Media', '🔔 Push', '🤖 KB AI', '😀 Reactions', '📌 Polls']
+const MARQUEE_PILLS = ['⚡ Real-time', '🔒 Private chats', '👥 Groups', '📞 Calls', '🎨 Themes', '📎 Media', '🔔 Push', '🤖 Kronizen AI', '😀 Reactions', '📌 Polls']
 
 /* Live playground: type + get a reply. 100% local — no account needed. */
 function DemoChat({ idPrefix }: { idPrefix: string }) {

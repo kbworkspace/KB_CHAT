@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { PhoneOff, Mic, MicOff, Video, VideoOff, Captions } from 'lucide-react'
+import { PhoneOff, Mic, MicOff, Video, VideoOff, Captions, SwitchCamera } from 'lucide-react'
 import wsService from '../services/websocket'
 import { callsApi, groupCallsApi } from '../services/api'
 import { captionsSupported, createCaptionRecognizer, fitCaption, shouldSendCaption } from '../utils/captions'
@@ -15,7 +15,7 @@ type PeerConn = {
   queue: RTCIceCandidateInit[]
 }
 
-function PeerVideo({ stream, muted }: { stream: MediaStream; muted?: boolean }) {
+function PeerVideo({ stream, muted, mirrored }: { stream: MediaStream; muted?: boolean; mirrored?: boolean }) {
   const ref = useRef<HTMLVideoElement>(null)
   useEffect(() => {
     if (ref.current) {
@@ -25,7 +25,7 @@ function PeerVideo({ stream, muted }: { stream: MediaStream; muted?: boolean }) 
       } catch {}
     }
   }, [stream])
-  return <video ref={ref} autoPlay playsInline muted={muted} className="w-full h-full object-cover bg-black" />
+  return <video ref={ref} autoPlay playsInline muted={muted} className="w-full h-full object-cover bg-black" style={mirrored ? { transform: 'scaleX(-1)' } : undefined} />
 }
 
 /** Mesh group call: one RTCPeerConnection per peer, roster over WS
@@ -43,6 +43,9 @@ export function GroupCallModal() {
 
   const [micOn, setMicOn] = useState(true)
   const [camOn, setCamOn] = useState(true)
+  // Phase 17 flip camera.
+  const [facingMode, setFacingMode] = useState<'user' | 'environment'>('user')
+  const [flipping, setFlipping] = useState(false)
   const [hasCamera, setHasCamera] = useState(false)
   const [elapsed, setElapsed] = useState(0)
   const [notice, setNotice] = useState<string | null>(null)
@@ -450,6 +453,70 @@ export function GroupCallModal() {
     streamRef.current?.getVideoTracks().forEach((t) => (t.enabled = camOn))
   }, [camOn])
 
+  // Phase 17: flip between front and rear cameras, replacing the
+  // track on every peer sender (no renegotiation). camOn is
+  // preserved; a single-camera device gets an honest notice.
+  const flipCamera = async () => {
+    if (!camOn || flipping) return
+    const stream = streamRef.current
+    const oldTrack = stream?.getVideoTracks()[0]
+    if (!stream || !oldTrack || !navigator.mediaDevices?.getUserMedia) {
+      setNotice('Camera is not ready yet.')
+      return
+    }
+    setFlipping(true)
+    const next: 'user' | 'environment' = facingMode === 'user' ? 'environment' : 'user'
+    let newTrack: MediaStreamTrack | null = null
+    try {
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices()
+        if (devices.filter((d) => d.kind === 'videoinput').length === 1) {
+          setNotice('Only one camera was found on this device.')
+          return
+        }
+      } catch { /* best-effort; try the flip anyway */ }
+      let media: MediaStream
+      try {
+        media = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { exact: next } }, audio: false })
+      } catch (err: any) {
+        if (err?.name !== 'OverconstrainedError' && err?.name !== 'NotFoundError') throw err
+        media = await navigator.mediaDevices.getUserMedia({ video: { facingMode: next }, audio: false })
+      }
+      newTrack = media.getVideoTracks()[0] || null
+      if (!newTrack) throw new Error('No camera track')
+      const oldDeviceId = oldTrack.getSettings?.().deviceId
+      const newDeviceId = newTrack.getSettings?.().deviceId
+      if (oldDeviceId && newDeviceId && oldDeviceId === newDeviceId) {
+        newTrack.stop()
+        newTrack = null
+        setNotice('Only one camera was found on this device.')
+        return
+      }
+      newTrack.enabled = camOn
+      for (const { pc } of pcsRef.current.values()) {
+        const sender = pc.getSenders().find((x) => x.track && x.track.kind === 'video')
+        if (sender) await sender.replaceTrack(newTrack)
+      }
+      stream.removeTrack(oldTrack)
+      stream.addTrack(newTrack)
+      oldTrack.stop()
+      newTrack = null
+      setLocalStream(new MediaStream(stream.getTracks()))
+      const actual = stream.getVideoTracks()[0]?.getSettings?.().facingMode
+      setFacingMode(actual === 'environment' || actual === 'user' ? actual : next)
+      setNotice(null)
+    } catch (err: any) {
+      try { newTrack?.stop() } catch {}
+      setNotice(
+        err?.name === 'NotAllowedError'
+          ? 'Camera access was blocked, so the camera could not be flipped.'
+          : 'Could not flip the camera on this device.',
+      )
+    } finally {
+      setFlipping(false)
+    }
+  }
+
   if (!joined || !session) return null
   const fmt = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
   const peerIds = Object.keys(remotes).map(Number)
@@ -482,7 +549,7 @@ export function GroupCallModal() {
       >
         {video ? (
           isMe ? (
-            localStream ? <PeerVideo stream={localStream} muted /> : <span className="call-tile-avatar" aria-hidden="true">{name[0]?.toUpperCase()}</span>
+            localStream ? <PeerVideo stream={localStream} muted mirrored={facingMode === 'user'} /> : <span className="call-tile-avatar" aria-hidden="true">{name[0]?.toUpperCase()}</span>
           ) : (
             <PeerVideo stream={remotes[id]} />
           )
@@ -583,6 +650,12 @@ export function GroupCallModal() {
               <button type="button" onClick={() => setCamOn((v) => !v)} aria-pressed={!camOn} aria-label={camOn ? 'Turn camera off' : 'Turn camera on'} title={camOn ? 'Turn camera off' : 'Turn camera on'} className={`call-control${!camOn ? ' call-control-active' : ''}`}>
                 <span className="call-control-icon">{camOn ? <Video className="w-6 h-6" /> : <VideoOff className="w-6 h-6" />}</span>
                 <span className="call-control-label">{camOn ? 'Camera off' : 'Camera on'}</span>
+              </button>
+            )}
+            {isVideo && hasCamera && camOn && (
+              <button type="button" onClick={() => void flipCamera()} disabled={flipping} aria-label={facingMode === 'user' ? 'Switch to rear camera' : 'Switch to front camera'} title={facingMode === 'user' ? 'Switch to rear camera' : 'Switch to front camera'} className="call-control">
+                <span className="call-control-icon"><SwitchCamera className="w-6 h-6" /></span>
+                <span className="call-control-label">Flip</span>
               </button>
             )}
             <button type="button" onClick={toggleCC} aria-pressed={ccOn} aria-label={ccOn ? 'Turn off live captions' : 'Turn on live captions'} title={ccOn ? 'Turn off live captions' : 'Live captions'} className={`call-control${ccOn ? ' call-control-active' : ''}`}>

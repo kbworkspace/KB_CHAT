@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { PhoneOff, Mic, MicOff, Video, VideoOff, Phone, ScreenShare, ScreenShareOff, Captions } from 'lucide-react'
+import { PhoneOff, Mic, MicOff, Video, VideoOff, Phone, ScreenShare, ScreenShareOff, Captions, SwitchCamera } from 'lucide-react'
 import wsService from '../services/websocket'
 import { callsApi, msgApi, uploadApi } from '../services/api'
 import { useAuthStore } from '../store/auth'
@@ -40,6 +40,9 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
   useFocusTrap(dialogRef, open, 'container')
   const [statusText, setStatusText]=useState(isIncoming ? `Incoming ${type} call...` : 'Calling...')
   const [sharing, setSharing]=useState(false)
+  // Phase 17 flip camera: which way the live camera faces.
+  const [facingMode, setFacingMode]=useState<'user'|'environment'>('user')
+  const [flipping, setFlipping]=useState(false)
   const [recording, setRecording]=useState(false)
   const [recElapsed, setRecElapsed]=useState(0)
   const [recBusy, setRecBusy]=useState(false)
@@ -478,6 +481,73 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
     }
   }
 
+  // Phase 17: flip between front and rear cameras. The new track
+  // replaces the old one on the existing sender (no renegotiation),
+  // camOn is preserved, and a single-camera device gets an honest
+  // notice instead of a silent no-op.
+  const flipCamera = async () => {
+    if (sharing || !camOn || flipping) return
+    const stream = streamRef.current
+    const oldTrack = stream?.getVideoTracks()[0]
+    if (!stream || !oldTrack || !navigator.mediaDevices?.getUserMedia) {
+      setNotice('Camera is not ready yet.')
+      return
+    }
+    setFlipping(true)
+    const next: 'user' | 'environment' = facingMode === 'user' ? 'environment' : 'user'
+    let newTrack: MediaStreamTrack | null = null
+    try {
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices()
+        const cameras = devices.filter((d) => d.kind === 'videoinput')
+        if (cameras.length === 1) {
+          setNotice('Only one camera was found on this device.')
+          return
+        }
+      } catch { /* enumeration is best-effort; try the flip anyway */ }
+      let media: MediaStream
+      try {
+        media = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { exact: next } }, audio: false })
+      } catch (err: any) {
+        if (err?.name !== 'OverconstrainedError' && err?.name !== 'NotFoundError') throw err
+        media = await navigator.mediaDevices.getUserMedia({ video: { facingMode: next }, audio: false })
+      }
+      newTrack = media.getVideoTracks()[0] || null
+      if (!newTrack) throw new Error('No camera track')
+      const oldDeviceId = oldTrack.getSettings?.().deviceId
+      const newDeviceId = newTrack.getSettings?.().deviceId
+      if (oldDeviceId && newDeviceId && oldDeviceId === newDeviceId) {
+        newTrack.stop()
+        newTrack = null
+        setNotice('Only one camera was found on this device.')
+        return
+      }
+      newTrack.enabled = camOn
+      const pc = pcRef.current
+      const sender = pc?.getSenders().find((x) => x.track && x.track.kind === 'video')
+      if (sender) await sender.replaceTrack(newTrack)
+      stream.removeTrack(oldTrack)
+      stream.addTrack(newTrack)
+      oldTrack.stop()
+      newTrack = null
+      if (localRef.current) {
+        try { localRef.current.srcObject = stream } catch {}
+      }
+      const actual = stream.getVideoTracks()[0]?.getSettings?.().facingMode
+      setFacingMode(actual === 'environment' || actual === 'user' ? actual : next)
+      setNotice(null)
+    } catch (err: any) {
+      try { newTrack?.stop() } catch {}
+      setNotice(
+        err?.name === 'NotAllowedError'
+          ? 'Camera access was blocked, so the camera could not be flipped.'
+          : 'Could not flip the camera on this device.',
+      )
+    } finally {
+      setFlipping(false)
+    }
+  }
+
   // toggle mic/cam
   useEffect(()=>{
     if (streamRef.current) {
@@ -772,9 +842,9 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
 
       {type === 'video' && videoLive && (
         <figure className="call-pip" aria-label={camOn ? 'Your camera preview' : 'Your camera is off'}>
-          <video ref={localRef} autoPlay muted playsInline className={camOn ? 'call-pip-video' : 'hidden'} />
+          <video ref={localRef} autoPlay muted playsInline className={camOn ? `call-pip-video${facingMode === 'environment' && !sharing ? ' call-pip-video-rear17' : ''}` : 'hidden'} />
           {!camOn && <span className="call-pip-off"><VideoOff className="w-6 h-6" aria-hidden="true" /></span>}
-          <figcaption>You{!micOn ? ' · muted' : ''}{sharing ? ' · sharing' : ''}</figcaption>
+          <figcaption>You{!micOn ? ' · muted' : ''}{sharing ? ' · sharing' : facingMode === 'environment' ? ' · rear camera' : ''}</figcaption>
         </figure>
       )}
       {type === 'video' && !videoLive && <video ref={localRef} autoPlay muted playsInline className="hidden" />}
@@ -813,6 +883,7 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
         <div className="call-dock" role="group" aria-label="Call controls">
           {hasAccepted && control(micOn ? 'Mute' : 'Unmute', micOn ? <Mic className="w-6 h-6" /> : <MicOff className="w-6 h-6" />, () => setMicOn(!micOn), { pressed: !micOn, active: !micOn, title: micOn ? 'Mute microphone' : 'Unmute microphone' })}
           {hasAccepted && type === 'video' && videoLive && control(camOn ? 'Camera off' : 'Camera on', camOn ? <Video className="w-6 h-6" /> : <VideoOff className="w-6 h-6" />, () => setCamOn(!camOn), { pressed: !camOn, active: !camOn, title: camOn ? 'Turn camera off' : 'Turn camera on' })}
+          {hasAccepted && type === 'video' && videoLive && camOn && !sharing && control('Flip', <SwitchCamera className="w-6 h-6" />, () => { void flipCamera() }, { disabled: flipping, title: facingMode === 'user' ? 'Switch to rear camera' : 'Switch to front camera' })}
           {hasAccepted && type === 'video' && connected && !permissionError && control(sharing ? 'Stop share' : 'Share', sharing ? <ScreenShareOff className="w-6 h-6" /> : <ScreenShare className="w-6 h-6" />, () => { void (sharing ? stopShare() : startShare()) }, { pressed: sharing, active: sharing, title: sharing ? 'Stop sharing your screen' : 'Share your screen' })}
           {hasAccepted && connected && !permissionError && conversationId != null && control(recording ? 'Stop rec' : 'Record', <span className={`call-record-dot${recording ? ' call-record-live' : ''}`} aria-hidden="true" />, () => { void (recording ? stopRecording() : startRecording()) }, { pressed: recording, active: recording, disabled: recBusy, title: recording ? `Stop recording (${formatElapsed(recElapsed)})` : 'Record this call — the other person is notified in chat' })}
           {hasAccepted && connected && !permissionError && conversationId != null && control('Captions', <Captions className="w-6 h-6" />, toggleCC, { pressed: ccOn, active: ccOn, title: ccOn ? 'Turn off live captions' : 'Turn on live captions' })}

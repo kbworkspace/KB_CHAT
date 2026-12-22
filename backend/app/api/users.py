@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query, HTTPException, Request
+from fastapi import APIRouter, Depends, Query, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 from sqlalchemy import or_
 from typing import Optional
@@ -8,7 +8,11 @@ from app.auth.dependencies import get_current_user
 from app.models.user import User
 from app.schemas.user import UserUpdate
 from app.schemas.common import success_response
-from app.utils.privacy import presence_for_viewer, presence_for_viewers
+from app.utils.privacy import (
+    presence_for_viewer,
+    presence_for_viewers,
+    profile_fields_visible,
+)
 from app.database.config import settings
 from app.services.errors import service_route
 from app.services.users import change_user_password
@@ -131,10 +135,19 @@ def get_leaderboard(
         .all()
     )
 
+    sender_ids = [sender_id for sender_id, _ in message_counts]
+    users_by_id = (
+        {u.id: u for u in db.query(User).filter(User.id.in_(sender_ids)).all()}
+        if sender_ids
+        else {}
+    )
+    presences = presence_for_viewers(
+        db, viewer_id=current_user.id, targets=list(users_by_id.values())
+    )
     result = []
     rank = 1
     for sender_id, count in message_counts:
-        u = db.query(User).filter_by(id=sender_id).first()
+        u = users_by_id.get(sender_id)
         if not u:
             continue
         result.append(
@@ -144,7 +157,8 @@ def get_leaderboard(
                 "username": u.username,
                 "display_name": u.display_name,
                 "avatar_url": u.avatar_url,
-                "is_online": u.is_online,
+                "is_online": presences[u.id]["is_online"],
+                "last_seen": presences[u.id]["last_seen"],
                 "message_count": count,
                 "is_current_user": u.id == current_user.id,
             }
@@ -214,18 +228,85 @@ def get_user_by_username(
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     presence = presence_for_viewer(db, viewer_id=current_user.id, target=user)
+    # profile_visibility: about/avatar hidden from non-contacts under
+    # "contacts", and from everyone else under "nobody"; self always sees.
+    show_profile = profile_fields_visible(db, viewer_id=current_user.id, target=user)
     return success_response(
         {
             "id": user.id,
             "username": user.username,
             "display_name": user.display_name,
-            "avatar_url": user.avatar_url,
-            "about": user.about,
+            "avatar_url": user.avatar_url if show_profile else None,
+            "about": user.about if show_profile else None,
             "is_online": presence["is_online"],
             "last_seen": presence["last_seen"],
             "created_at": user.created_at.isoformat() if user.created_at else None,
         }
     )
+
+
+class DeleteAccountRequest(BaseModel):
+    password: Optional[str] = None
+    confirmation: Optional[str] = None
+
+
+@router.delete("/me")
+def delete_my_account(
+    payload: DeleteAccountRequest,
+    response: Response,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Delete MY account only (identity scrubbed, history kept).
+
+    Proof required: local accounts must give the correct current
+    password; OAuth/phone accounts (no usable local password) must type
+    their exact username as confirmation. The scrub is moderation's
+    _remove_user with ban=False -- self-deletion must not ban the email
+    from ever re-registering (admin deletion still bans). Sessions,
+    passkeys and push tokens die in the scrub; live sockets are closed
+    and the refresh cookie cleared here. There is no target parameter,
+    so this can never delete another user.
+    """
+    provider = (current_user.auth_provider or "local").lower()
+    if provider == "local":
+        from app.auth.security import verify_password
+
+        ok = False
+        if payload.password:
+            try:
+                ok = verify_password(
+                    payload.password, current_user.hashed_password or ""
+                )
+            except Exception:
+                ok = False
+        if not ok:
+            raise HTTPException(
+                status_code=403, detail="Password confirmation failed"
+            )
+    else:
+        if not payload.confirmation or payload.confirmation != current_user.username:
+            raise HTTPException(
+                status_code=403,
+                detail="Type your username to confirm account deletion",
+            )
+    uid = current_user.id
+    from app.api.moderation import _remove_user
+
+    _remove_user(db, current_user, uid, ban=False)
+    try:
+        from app.api import session_auth as session_api
+
+        session_api.clear_refresh_cookie(response)
+    except Exception:
+        pass
+    try:
+        from app.websocket.manager import manager as _ws_manager
+
+        _ws_manager.spawn(_ws_manager.close_user_sockets(uid))
+    except Exception:
+        pass
+    return success_response({"deleted": True, "user_id": uid}, "Account deleted")
 
 
 @router.patch("/me")

@@ -218,7 +218,8 @@ describe('Phase 10 contracts', () => {
     expect(panel).not.toContain('unsplash')
     expect(panel).not.toContain('confirm(')
     expect(panel).not.toMatch(/Trending|Featured/)
-    expect(panel).toContain('Mute on this device')
+    expect(panel).toContain("'Muted' : 'Mute'")
+    expect(panel).not.toContain('kb_channel_muted')
   })
 
   it('scoped CSS covers targets and accessibility preferences', () => {

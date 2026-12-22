@@ -9,7 +9,7 @@ from app.models.conversation import Conversation, ConversationMember
 from app.models.message import Message
 from app.schemas.conversation import ConversationCreate, GroupUpdate
 from app.schemas.common import success_response
-from app.websocket.manager import manager
+from app.utils.privacy import can_start_dm, presence_for_viewers
 from app.services.errors import service_route
 from app.services import groups as group_service
 
@@ -34,23 +34,28 @@ def _get_member_ids(db: Session, conv_id: int):
 
 def conversation_to_dict(db: Session, conv: Conversation, current_user_id: int):
     members = db.query(ConversationMember).filter_by(conversation_id=conv.id).all()
-    # load users
-    member_out = []
+    # load users, then masked presence (online/last-seen privacy scopes)
+    member_users = []
     for m in members:
         u = db.query(User).filter_by(id=m.user_id).first()
-        if not u:
-            continue
-        member_out.append(
-            {
-                "id": m.id,
-                "user_id": u.id,
-                "username": u.username,
-                "display_name": u.display_name,
-                "avatar_url": u.avatar_url,
-                "role": m.role,
-                "is_online": manager.is_online(u.id) if manager else u.is_online,
-            }
-        )
+        if u:
+            member_users.append((m, u))
+    presences = presence_for_viewers(
+        db, viewer_id=current_user_id, targets=[u for _, u in member_users]
+    )
+    member_out = [
+        {
+            "id": m.id,
+            "user_id": u.id,
+            "username": u.username,
+            "display_name": u.display_name,
+            "avatar_url": u.avatar_url,
+            "role": m.role,
+            "is_online": presences[u.id]["is_online"],
+            "last_seen": presences[u.id]["last_seen"],
+        }
+        for m, u in member_users
+    ]
     my_membership = next((m for m in members if m.user_id == current_user_id), None)
     _cleared = my_membership.cleared_before_id or 0 if my_membership else 0
     # last message (visible to me: above my clear-chat marker)
@@ -309,6 +314,11 @@ def list_conversations(
     ):
         unread_map[cid] = n
 
+    # Masked presence for every listed member in one batched lookup.
+    presences = presence_for_viewers(
+        db, viewer_id=current_user.id, targets=list(user_map.values())
+    )
+
     def _member_out(m):
         u = user_map.get(m.user_id)
         if not u:
@@ -320,7 +330,8 @@ def list_conversations(
             "display_name": u.display_name,
             "avatar_url": u.avatar_url,
             "role": m.role,
-            "is_online": manager.is_online(u.id) if manager else u.is_online,
+            "is_online": presences[u.id]["is_online"],
+            "last_seen": presences[u.id]["last_seen"],
         }
 
     def _batched_dict(c):
@@ -533,6 +544,12 @@ def create_conversation(
                     conversation_to_dict(db, conv, current_user.id),
                     "Conversation already exists",
                 )
+        # who_can_contact gates only a NEW DM (an existing one returned
+        # above): "nobody" refuses, "contacts" needs a shared group.
+        if not can_start_dm(db, sender_id=current_user.id, target=target_user):
+            raise HTTPException(
+                status_code=403, detail="This user is not accepting new chats"
+            )
         # create new
         conv = Conversation(is_group=False, created_by=current_user.id)
         db.add(conv)

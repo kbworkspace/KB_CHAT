@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Megaphone, Plus, Send, Trash2, X, Users, Check, CheckCheck, MessageCircle } from 'lucide-react'
 import { broadcastApi, msgApi } from '../services/api'
+import { ConfirmDialog } from './ConfirmDialog'
 
 function isCancel(err: any): boolean {
   return !!err && (err.code === 'ERR_CANCELED' || err.name === 'CanceledError' || err.name === 'AbortError')
@@ -48,6 +49,11 @@ export function BroadcastPanel({ onClose, onOpenChat }: {
     entries: { user_id: number; conversation_id: number; message_id: number }[]
   }>(null)
   const [showDelivery, setShowDelivery] = useState(false)
+  const [confirmAction, setConfirmAction] = useState<
+    | { kind: 'list'; id: number; name: string }
+    | { kind: 'member'; id: number; userId: number; username: string }
+    | null
+  >(null)
   const [delivery, setDelivery] = useState<null | {
     loading: boolean; error: boolean;
     rows: { user_id: number; conversation_id: number; message_id: number; name: string; status: 'Sent' | 'Delivered' | 'Read' }[]
@@ -99,8 +105,9 @@ export function BroadcastPanel({ onClose, onOpenChat }: {
     }
   }
 
-  const remove = async (id: number, listName: string) => {
-    if (!confirm(`Delete broadcast list "${listName}"?`)) return
+  const remove = (id: number, listName: string) => setConfirmAction({ kind: 'list', id, name: listName })
+
+  const doRemove = async (id: number) => {
     try {
       await broadcastApi.remove(id)
       setLists((l) => l.filter((x) => x.id !== id))
@@ -202,8 +209,10 @@ export function BroadcastPanel({ onClose, onOpenChat }: {
     }
   }
 
-  const removeMember = async (id: number, userId: number, username: string) => {
-    if (!confirm(`Remove @${username} from this list?`)) return
+  const removeMember = (id: number, userId: number, username: string) =>
+    setConfirmAction({ kind: 'member', id, userId, username })
+
+  const doRemoveMember = async (id: number, userId: number) => {
     try {
       const r = await broadcastApi.removeMember(id, userId)
       if (r?.success) {
@@ -495,6 +504,24 @@ export function BroadcastPanel({ onClose, onOpenChat }: {
           ))
         )}
       </div>
+      {confirmAction && (
+        <ConfirmDialog
+          title={confirmAction.kind === 'list' ? 'Delete broadcast list?' : 'Remove from this list?'}
+          body={
+            confirmAction.kind === 'list'
+              ? `"${confirmAction.name}" will be deleted. Chats already sent stay.`
+              : `@${confirmAction.username} will no longer receive broadcasts from this list.`
+          }
+          confirmLabel={confirmAction.kind === 'list' ? 'Delete' : 'Remove'}
+          onCancel={() => setConfirmAction(null)}
+          onConfirm={() => {
+            const action = confirmAction
+            setConfirmAction(null)
+            if (action.kind === 'list') void doRemove(action.id)
+            else void doRemoveMember(action.id, action.userId)
+          }}
+        />
+      )}
     </div>
   )
 }

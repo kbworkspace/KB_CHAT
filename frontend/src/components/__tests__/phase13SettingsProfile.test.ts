@@ -76,16 +76,18 @@ describe('Phase 13 honest saves', () => {
 
   it('appearance and device-only settings are labelled honestly', () => {
     expect(shared).toContain('saved on this device only')
-    expect(shared).toContain('a few screens are still dark')
+    expect(shared).toContain('Light mode is not finished yet')
     expect(shared).toContain('Kronizen asks only when you tap')
   })
 })
 
 describe('Phase 13 profile and sharing', () => {
-  it('no third-party QR leak; profile link only, honestly labelled', () => {
+  it('no third-party QR leak; QR generated locally (Phase 17)', () => {
     expect(qr).not.toContain('qrserver')
     expect(qr).not.toContain('create-qr-code')
-    expect(qr).toContain('A scannable QR code is not available yet.')
+    expect(qr).not.toContain('A scannable QR code is not available yet.')
+    expect(qr).toContain("import('uqr')")
+    expect(qr).toContain('aria-label={`QR code for')
     expect(profile).toContain('Share profile link')
     expect(settings).toContain('Share profile link')
     expect(settings).not.toContain('My code')

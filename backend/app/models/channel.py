@@ -1,4 +1,5 @@
 from sqlalchemy import (
+    Boolean,
     Column,
     Integer,
     String,
@@ -57,6 +58,9 @@ class ChannelFollow(Base):
         nullable=False,
         index=True,
     )
+    # Per-follower mute (Phase 17). Nullable so the online migration adds
+    # it safely to existing rows; NULL reads as False.
+    is_muted = Column(Boolean, default=False, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (

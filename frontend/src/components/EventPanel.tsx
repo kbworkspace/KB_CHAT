@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { eventApi } from '../services/api'
+import { useToastStore } from '../store/toast'
 
 interface Event {
   id: number
@@ -24,12 +25,18 @@ export default function EventPanel({ convId, userId }: { convId: number; userId:
   const [description, setDescription] = useState('')
   const [eventDate, setEventDate] = useState('')
   const [location, setLocation] = useState('')
+  const [loadError, setLoadError] = useState(false)
+  const toast = useToastStore((s) => s.push)
 
   const load = async () => {
+    setLoadError(false)
     try {
       const res = await eventApi.list(convId)
+      if (res?.success === false) throw new Error('load failed')
       setEvents(res.data || [])
-    } catch {}
+    } catch {
+      setLoadError(true)
+    }
     setLoading(false)
   }
 
@@ -42,14 +49,18 @@ export default function EventPanel({ convId, userId }: { convId: number; userId:
       setTitle(''); setDescription(''); setEventDate(''); setLocation('')
       setShowCreate(false)
       load()
-    } catch {}
+    } catch {
+      toast('Could not create the event — try again.', 'error')
+    }
   }
 
   const handleRespond = async (eid: number, response: string) => {
     try {
       await eventApi.respond(eid, response)
       load()
-    } catch {}
+    } catch {
+      toast('Could not save your response — try again.', 'error')
+    }
   }
 
   if (loading) return <div className="p-4 text-sm text-muted-foreground">Loading events...</div>
@@ -75,7 +86,13 @@ export default function EventPanel({ convId, userId }: { convId: number; userId:
         </div>
       )}
       <div className="flex-1 overflow-y-auto p-3 space-y-2">
-        {events.length === 0 && <p className="text-sm text-muted-foreground text-center py-8">No events yet</p>}
+        {loadError ? (
+          <div className="text-center py-8" role="alert">
+            <p className="text-sm font-semibold">Could not load events</p>
+            <p className="text-xs text-muted-foreground mt-1">Check your connection and try again.</p>
+            <button onClick={() => void load()} className="mt-3 px-4 min-h-[44px] rounded-lg bg-[var(--primary)] text-white text-sm font-medium">Retry</button>
+          </div>
+        ) : events.length === 0 && <p className="text-sm text-muted-foreground text-center py-8">No events yet</p>}
         {events.map(ev => (
           <EventCard key={ev.id} ev={ev} userId={userId} onRespond={handleRespond} />
         ))}

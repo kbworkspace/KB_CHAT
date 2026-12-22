@@ -146,17 +146,26 @@ def _ban_email(db: Session, email: str, reason: str, created_by: int | None) -> 
         db.add(EmailBan(email=email, reason=reason, created_by=created_by))
 
 
-def _remove_user(db: Session, target: User, deleter_id: int | None = None) -> dict:
+def _remove_user(
+    db: Session,
+    target: User,
+    deleter_id: int | None = None,
+    *,
+    ban: bool = True,
+) -> dict:
     """Delete an account: scrub identity, kill sessions/credentials.
 
-    The row stays (history + audit integrity) but PII is wiped. The
-    original address is blocked from re-registering (see email_bans), so
-    a deleted user cannot simply open a fresh account on the same email.
+    The row stays (history + audit integrity) but PII is wiped. With
+    ban=True (admin deletion, the default) the original address is
+    blocked from re-registering (see email_bans), so a deleted user
+    cannot simply open a fresh account on the same email. Self-deletion
+    passes ban=False: leaving voluntarily must not ban the address.
     Messages keep their text with sender nulled by the DB where supported.
     """
     original_email = (target.email or "").lower()
     stamp = int(time.time())
-    _ban_email(db, original_email, "account_deleted", deleter_id)
+    if ban:
+        _ban_email(db, original_email, "account_deleted", deleter_id)
     target.username = f"deleted_user_{target.id}"
     target.email = f"deleted_{target.id}_{stamp}@deleted.local"
     target.display_name = "Deleted user"
@@ -168,6 +177,7 @@ def _remove_user(db: Session, target: User, deleter_id: int | None = None) -> di
     target.email_verified = False
     target.is_admin = False
     target.is_active = False
+    target.is_online = False
     db.query(PasskeyCredential).filter_by(user_id=target.id).delete(
         synchronize_session=False
     )
