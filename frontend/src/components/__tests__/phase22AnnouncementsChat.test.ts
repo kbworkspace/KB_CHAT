@@ -41,7 +41,7 @@ vi.mock('../../services/api', () => ({
 }))
 
 import { CommunitiesPanel } from '../CommunitiesPanel'
-import { communityApi } from '../../services/api'
+import { communityApi, uploadApi } from '../../services/api'
 import { useAuthStore } from '../../store/auth'
 import wsService from '../../services/websocket'
 import {
@@ -160,8 +160,10 @@ describe('Phase 22 announcement chat panel', () => {
     expect(thread.textContent).toContain('Today')
     expect(thread.textContent).toContain('First')
     expect(thread.textContent).toContain('Second')
-    // Sender name shows once for the grouped run.
-    expect(thread.querySelectorAll('.communities-bubble-sender')).toHaveLength(1)
+    // Phase 22.1 wide cards: sender header row inside every bubble.
+    expect(thread.querySelectorAll('.communities-bubble-head')).toHaveLength(2)
+    expect(thread.querySelectorAll('.communities-bubble-sender')).toHaveLength(2)
+    expect(thread.querySelector('.communities-bubble-handle')!.textContent).toBe('@asha')
     expect(thread.querySelector('.communities-avatar-chat')).not.toBeNull()
     expect(host.querySelector('textarea[aria-label="Write an announcement"]')).not.toBeNull()
     expect(host.querySelector('button[aria-label="Send announcement"]')).not.toBeNull()
@@ -174,7 +176,7 @@ describe('Phase 22 announcement chat panel', () => {
       data: [{ ...community, role: 'member', owner_id: 7 }],
     })
     await openHub()
-    expect(host.textContent).toContain('Only admins can send messages')
+    expect(host.textContent).toContain('You can react to announcements, but only community admins can send them.')
     expect(host.querySelector('textarea[aria-label="Write an announcement"]')).toBeNull()
   })
 
@@ -293,6 +295,157 @@ describe('Phase 22 announcement chat panel', () => {
       wsHandlers['community.announcement']?.forEach((fn) => fn({ community_id: 99 }))
     })
     expect(api.announcements).toHaveBeenCalledTimes(2)
+  })
+
+  it('Phase 22.1: timestamp sits inside the bubble (own, other, image)', async () => {
+    const t = Date.now()
+    api.announcements.mockResolvedValue({
+      success: true,
+      data: [
+        ann({ id: 11, announcement_id: 11, text: 'hello guys', created_at: new Date(t - 180000).toISOString() }),
+        ann({
+          id: 12, announcement_id: 12, sender_id: 7, sender_display_name: 'Me',
+          text: 'Mine', created_at: new Date(t - 120000).toISOString(),
+          reactions: [{ emoji: '👍', count: 1, mine: false }],
+        }),
+        ann({
+          id: 13, announcement_id: 13, text: 'With photo',
+          media_url: 'https://example.com/p.jpg', media_type: 'image',
+          created_at: new Date(t - 60000).toISOString(),
+        }),
+      ],
+    })
+    await openHub()
+    const bubbles = host.querySelectorAll('.communities-annchat .communities-bubble')
+    expect(bubbles).toHaveLength(3)
+    bubbles.forEach((bubble) => {
+      const meta = bubble.querySelector(':scope > .communities-bubble-meta')
+      expect(meta).not.toBeNull()
+      expect(meta!.querySelector('time')!.textContent).toMatch(/\d{1,2}:\d{2}/)
+    })
+    // Image bubble: media, caption and meta all inside the same bubble.
+    const imgBubble = bubbles[2]
+    expect(imgBubble.querySelector('img.communities-ann-media')).not.toBeNull()
+    expect(imgBubble.querySelector('.communities-bubble-text')!.textContent).toBe('With photo')
+    // Reaction chips flow inside the bubble, after the meta row.
+    const ownBubble = bubbles[1]
+    const meta = ownBubble.querySelector('.communities-bubble-meta')!
+    const chips = ownBubble.querySelector('.communities-bubble-reactions')!
+    expect(meta.compareDocumentPosition(chips) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // CSS contract: no float escape — flex column bubble, in-flow meta.
+    const css = readFileSync(join(__dirname, '../../index.css'), 'utf8')
+    const fix = css.slice(css.indexOf('Phase 22.1'))
+    expect(fix).toMatch(/\.communities-annchat \.communities-bubble \{\s*display: flex; flex-direction: column;/)
+    expect(fix).toMatch(/\.communities-bubble-meta \{\s*float: none; align-self: flex-end;/)
+    expect(fix).toMatch(/\.communities-bubble-meta time \{\s*display: inline;/)
+  })
+
+  it('Phase 22.1: real announcement menu is always visible and opens the reaction picker', async () => {
+    await openHub()
+    const menuBtn = host.querySelector('[data-ann-menu-btn="11"]') as HTMLElement
+    expect(menuBtn).not.toBeNull()
+    expect(menuBtn.closest('.communities-bubble')!.classList.contains('communities-bubble-has-menu')).toBe(true)
+    // Chevron must not be hover-only: base opacity is visible on
+    // hover-capable and touch screens alike.
+    const css = readFileSync(join(__dirname, '../../index.css'), 'utf8')
+    const fix = css.slice(css.indexOf('Phase 22.1'))
+    expect(fix).toMatch(/\.communities-bubble-menu-btn \{\s*opacity: \.72;/)
+    expect(fix).toMatch(/@media \(hover: none\) \{\s*\.communities-annchat \.communities-bubble-menu-btn \{ opacity: \.72; \}/)
+    click(menuBtn); await settle()
+    const picker = host.querySelector('.communities-ann-menu-reactions')
+    expect(picker).not.toBeNull()
+    expect(picker!.querySelectorAll('button')).toHaveLength(5)
+  })
+
+  it('Phase 22.1: legacy-only thread is honest — no reaction promise, tagged bubble', async () => {
+    api.announcements.mockResolvedValue({
+      success: true,
+      data: [ann({
+        id: 'legacy-5', announcement_id: null, kind: 'legacy', text: 'hello guys',
+        created_at: '2026-12-19T22:47:00',
+      })],
+    })
+    await openHub()
+    expect(host.textContent).toContain('reactions open on new announcements')
+    expect(host.textContent).not.toContain('everyone can react')
+    expect(host.querySelector('[data-ann-menu-btn]')).toBeNull()
+    const bubble = host.querySelector('.communities-bubble-legacy-item')!
+    expect(bubble.querySelector('.communities-bubble-legacy-tag')!.textContent)
+      .toBe('Earlier announcement')
+    // Legacy timestamp is inside its bubble too.
+    expect(bubble.querySelector(':scope > .communities-bubble-meta time')).not.toBeNull()
+  })
+
+  it('Phase 22.1: mixed thread keeps the reaction promise for real announcements', async () => {
+    api.announcements.mockResolvedValue({
+      success: true,
+      data: [
+        ann({ id: 'legacy-5', announcement_id: null, kind: 'legacy', text: 'Old', created_at: '2026-12-19T22:47:00' }),
+        ann({ id: 11, announcement_id: 11, text: 'New' }),
+      ],
+    })
+    await openHub()
+    expect(host.textContent).toContain('everyone can react')
+    expect(host.querySelector('[data-ann-menu-btn="11"]')).not.toBeNull()
+    expect(host.querySelectorAll('.communities-bubble-legacy-tag')).toHaveLength(1)
+  })
+
+  it('Phase 22.1: document announcement renders a file card with download', async () => {
+    api.announcements.mockResolvedValue({
+      success: true,
+      data: [ann({
+        text: 'Marks sheet', media_url: 'https://cdn.example.com/marks.xlsx',
+        media_type: 'file', media_name: 'marks.xlsx', media_size: 20480,
+      })],
+    })
+    await openHub()
+    const card = host.querySelector('a.communities-ann-file') as HTMLAnchorElement
+    expect(card).not.toBeNull()
+    expect(card.textContent).toContain('marks.xlsx')
+    expect(card.textContent).toContain('20 KB')
+    expect(card.textContent).toContain('XLSX')
+    expect(card.getAttribute('href')).toBe('https://cdn.example.com/marks.xlsx')
+    expect(card.getAttribute('aria-label')).toBe('Download marks.xlsx')
+    // In place in community Home — no separate announcements page.
+    expect(host.querySelector('.communities-annpage')).toBeNull()
+    expect(host.querySelector('[data-ann-open]')).toBeNull()
+  })
+
+  it('Phase 22.1: admin can attach a document and send it as file media', async () => {
+    ;(uploadApi.upload as any).mockResolvedValue({
+      success: true, data: { cloudinary_url: 'https://cdn.example.com/notes.pdf' },
+    })
+    api.announce.mockResolvedValue({ success: true, data: { reached: [9], notified_members: 0 } })
+    await openHub()
+    const input = host.querySelector(
+      'input[aria-label="Attach image or document to announcement"]',
+    ) as HTMLInputElement
+    expect(input).not.toBeNull()
+    expect(input.getAttribute('accept')).toContain('.xlsx')
+    expect(input.getAttribute('accept')).toContain('.pdf')
+    const file = new File(['x'.repeat(1024)], 'notes.pdf', { type: 'application/pdf' })
+    Object.defineProperty(input, 'files', { value: [file], configurable: true })
+    await act(async () => {
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await settle()
+    expect(uploadApi.upload).toHaveBeenCalledWith(file)
+    expect(host.querySelector('.communities-ann-media-preview')!.textContent).toContain('notes.pdf')
+    const ta = host.querySelector('textarea[aria-label="Write an announcement"]') as HTMLTextAreaElement
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+      setter.call(ta, 'Notes attached')
+      ta.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => {
+      host.querySelector('button[aria-label="Send announcement"]')!
+        .dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
+    await settle()
+    expect(api.announce).toHaveBeenCalledWith(1, 'Notes attached', {
+      media_url: 'https://cdn.example.com/notes.pdf',
+      media_type: 'file', media_name: 'notes.pdf', media_size: 1024,
+    })
   })
 
   it('source contracts: chat CSS, swatch shrink fix, light theme', () => {

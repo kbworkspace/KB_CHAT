@@ -7935,3 +7935,115 @@ html[data-theme="light"] .communities-ann-menu > button { color: var(--text-prim
 html[data-theme="light"] .communities-annchat-system,
 html[data-theme="light"] .communities-annchat-date span,
 html[data-theme="light"] .communities-annchat-notice { color: var(--text-secondary); }
+
+/* Phase 22.1 — announcement bubble fixes from the live re-check.
+   1) Timestamp inside the bubble: the Phase 22 meta was float:right
+      after a block <p> and the bubble never contained the float, so
+      the time protruded below the bubble background. The bubble is
+      now a flex column and the meta is a normal in-flow row pinned
+      to the bottom-right — inside for text, image-caption, own and
+      other bubbles, with reaction chips flowing below it.
+   2) Discoverable menu: the chevron was opacity:0 until hover on
+      hover-capable screens, so it effectively did not exist. It is
+      now always visible (stronger on hover/focus) in a small disc,
+      on touch and desktop alike. Legacy 📢 items keep no menu —
+      they have no announcement row to react to — and carry an
+      honest "Earlier announcement" tag instead. */
+.communities-annchat .communities-bubble {
+  display: flex; flex-direction: column;
+}
+.communities-annchat .communities-bubble-meta {
+  float: none; align-self: flex-end;
+  margin: 3px 0 0; padding-left: 18px;
+}
+.communities-annchat .communities-bubble-meta time {
+  display: inline; margin: 0; text-align: inherit; font-size: inherit;
+}
+.communities-annchat .communities-bubble-reactions {
+  clear: none; margin-top: 4px;
+}
+.communities-annchat .communities-bubble-has-menu .communities-bubble-sender,
+.communities-annchat .communities-bubble-has-menu .communities-bubble-text {
+  padding-right: 26px;
+}
+.communities-annchat .communities-bubble-has-menu .communities-ann-edit {
+  margin-right: 26px;
+}
+.communities-annchat .communities-bubble-menu-btn {
+  opacity: .72; padding: 10px 10px 0 0;
+}
+.communities-annchat .communities-bubble-menu-btn::before {
+  content: ''; position: absolute; top: 5px; right: 5px;
+  width: 26px; height: 26px; border-radius: 9999px;
+  background: rgba(0,0,0,.20);
+}
+.communities-annchat .communities-bubble-menu-btn svg { position: relative; z-index: 1; }
+.communities-annchat .communities-bubble:hover .communities-bubble-menu-btn,
+.communities-annchat .communities-bubble:focus-within .communities-bubble-menu-btn,
+.communities-annchat .communities-bubble-menu-btn:focus-visible { opacity: 1; }
+@media (hover: none) {
+  .communities-annchat .communities-bubble-menu-btn { opacity: .72; }
+}
+.communities-bubble-legacy-tag {
+  align-self: flex-start; margin-top: 5px;
+  font-size: 10.5px; font-weight: 700; letter-spacing: .04em;
+  text-transform: uppercase; color: var(--text-tertiary, #aeaebf);
+}
+html[data-theme="light"] .communities-annchat .communities-bubble-menu-btn::before {
+  background: rgba(0,0,0,.07);
+}
+html[data-theme="light"] .communities-bubble-legacy-tag { color: var(--text-secondary); }
+
+/* Phase 22.1 — announcements area replaced in place (Krishna's
+   WhatsApp reference, Kronizen style): wide bubbles with sender
+   header row, file attachment cards. No page/navigation change. */
+/* Wide announcement cards with sender header row. */
+.communities-annchat .communities-bubble-row { width: 100%; }
+.communities-annchat .communities-bubble-wrap {
+  width: 100%; max-width: min(100%, 720px); margin-inline: auto;
+}
+.communities-annchat .communities-bubble-mine .communities-bubble-wrap { margin-inline: auto; }
+.communities-annchat .communities-bubble { max-width: 100%; padding: 10px 12px 8px; }
+.communities-bubble-head {
+  display: flex; align-items: center; gap: 8px;
+  margin-bottom: 6px; padding-right: 30px; min-width: 0;
+}
+.communities-bubble-head .communities-avatar-chat {
+  width: 28px; height: 28px; flex: 0 0 auto; margin-bottom: 0; font-size: 11.5px;
+}
+.communities-annchat .communities-bubble-sender {
+  font-size: 13.5px; font-weight: 750; margin-bottom: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.communities-bubble-handle {
+  margin-left: auto; flex: 0 1 auto; min-width: 0;
+  font-size: 12px; color: var(--text-tertiary, #aeaebf);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.communities-annchat .communities-bubble-has-menu .communities-bubble-text { padding-right: 0; }
+/* File attachment card inside the bubble. */
+.communities-ann-file {
+  display: flex; align-items: center; gap: 11px;
+  margin: 4px 0 6px; padding: 10px 12px; border-radius: 14px;
+  color: var(--text-primary, #f5f5f7); text-decoration: none;
+  background: rgba(0,0,0,.20);
+  border: 1px solid var(--hairline, rgba(255,255,255,.09));
+  min-height: 56px;
+}
+.communities-ann-file-icon {
+  flex: 0 0 auto; width: 40px; height: 40px; border-radius: 11px;
+  display: flex; align-items: center; justify-content: center;
+  color: #fff; background: color-mix(in srgb, var(--accent-primary, #7c5cfc) 65%, #23232f);
+}
+.communities-ann-file-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.communities-ann-file-text strong {
+  font-size: 13.5px; font-weight: 700;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.communities-ann-file-text span { font-size: 12px; color: var(--text-secondary, #b8b8c7); }
+.communities-ann-file-dl { flex: 0 0 auto; color: var(--text-secondary, #b8b8c7); }
+.communities-ann-media-preview .communities-ann-file { margin: 0; }
+html[data-theme="light"] .communities-ann-file { background: rgba(0,0,0,.05); }
+@media (max-width: 520px) {
+  .communities-annchat .communities-bubble-wrap { max-width: 100%; }
+}

@@ -10,7 +10,12 @@ import {
   ChevronRight,
   Copy,
   Flag,
+  Download,
+  FileArchive,
+  FileSpreadsheet,
+  FileText,
   ImagePlus,
+  Paperclip,
   Link2,
   Megaphone,
   MoreVertical,
@@ -293,7 +298,8 @@ export function CommunitiesPanel({
   const [inviteExpiry, setInviteExpiry] = useState('')
   const [inviteMaxUses, setInviteMaxUses] = useState('')
   const [inviteQr, setInviteQr] = useState<{ size: number; path: string } | null>(null)
-  const [announceMedia, setAnnounceMedia] = useState<Record<number, string>>({})
+  type AnnAttach = { url: string; type: 'image' | 'file'; name: string; size: number }
+  const [announceAttach, setAnnounceAttach] = useState<Record<number, AnnAttach | null>>({})
   const [editingAnn, setEditingAnn] = useState<{ id: number; text: string } | null>(null)
   const [annBusyId, setAnnBusyId] = useState<number | null>(null)
   const [uploading, setUploading] = useState<string | null>(null)
@@ -301,7 +307,9 @@ export function CommunitiesPanel({
      sending/failed bubble, pinned-banner cycling, scroll state. */
   const [annMenu, setAnnMenu] = useState<{ id: number; top: number; left: number } | null>(null)
   const [pendingAnn, setPendingAnn] = useState<{
-    communityId: number; text: string; media: string; status: 'sending' | 'failed'
+    communityId: number; text: string
+    attach: { url: string; type: 'image' | 'file'; name: string; size: number } | null
+    status: 'sending' | 'failed'
   } | null>(null)
   const [showJump, setShowJump] = useState(false)
   const [hasNewBelow, setHasNewBelow] = useState(false)
@@ -678,6 +686,42 @@ export function CommunitiesPanel({
       const url = r?.data?.cloudinary_url || r?.data?.url
       if (!url) throw new Error('Upload unavailable')
       apply(url)
+    } catch (e: any) {
+      setNotice({ kind: 'alert', text: errorText(e, 'Upload failed. Try again.') })
+    } finally {
+      setUploading(null)
+    }
+  }
+
+  /* Phase 22.1 document attach: the upload endpoint genuinely accepts
+     pdf/txt/csv/doc/docx/xls/xlsx/zip (15MB) and announce accepts
+     media_type 'file', so documents are real, not a fake attach. */
+  const uploadAnnouncementAttach = async (file: File, c: CommunityEx) => {
+    const ext = (file.name.split('.').pop() || '').toLowerCase()
+    const imageExts = ['jpg', 'jpeg', 'png', 'gif', 'webp']
+    const docExts = ['pdf', 'txt', 'csv', 'doc', 'docx', 'xls', 'xlsx', 'zip']
+    if (![...imageExts, ...docExts].includes(ext)) {
+      setNotice({ kind: 'alert', text: 'Attach an image or a document (PDF, Word, Excel, CSV, text or ZIP).' })
+      return
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      setNotice({ kind: 'alert', text: 'Attachment too large. Max 15MB.' })
+      return
+    }
+    setUploading('announce')
+    try {
+      const r: any = await uploadApi.upload(file)
+      const url = r?.data?.cloudinary_url || r?.data?.url
+      if (!url) throw new Error('Upload unavailable')
+      setAnnounceAttach((m) => ({
+        ...m,
+        [c.id]: {
+          url,
+          type: imageExts.includes(ext) ? 'image' : 'file',
+          name: file.name,
+          size: file.size,
+        },
+      }))
     } catch (e: any) {
       setNotice({ kind: 'alert', text: errorText(e, 'Upload failed. Try again.') })
     } finally {
@@ -1073,15 +1117,18 @@ export function CommunitiesPanel({
     }
   }
 
-  const sendAnnouncement = async (c: CommunityEx, content: string, media: string) => {
+  const sendAnnouncement = async (c: CommunityEx, content: string, attach: AnnAttach | null) => {
     if (sendingId != null) return
     setSendingId(c.id)
     setAnnounceError(null)
-    setPendingAnn({ communityId: c.id, text: content, media, status: 'sending' })
+    setPendingAnn({ communityId: c.id, text: content, attach, status: 'sending' })
     nearBottomRef.current = true
     try {
-      const r = media
-        ? await (communityApi as any).announce(c.id, content, { media_url: media, media_type: 'image' })
+      const r = attach
+        ? await (communityApi as any).announce(c.id, content, {
+            media_url: attach.url, media_type: attach.type,
+            media_name: attach.name, media_size: attach.size,
+          })
         : await communityApi.announce(c.id, content)
       if (!r?.success) throw new Error(r?.message || 'Failed')
       const reached = Array.isArray(r.data?.reached) ? r.data.reached.length : 0
@@ -1100,7 +1147,7 @@ export function CommunitiesPanel({
     } catch (e: any) {
       /* Keep the bubble in the stream as failed with retry/discard —
          the text is never silently lost. */
-      setPendingAnn({ communityId: c.id, text: content, media, status: 'failed' })
+      setPendingAnn({ communityId: c.id, text: content, attach, status: 'failed' })
       setAnnounceError(errorText(e, 'Could not send the announcement.'))
     } finally {
       setSendingId(null)
@@ -1110,14 +1157,14 @@ export function CommunitiesPanel({
   const announce = (c: CommunityEx) => {
     const content = (drafts[c.id] || '').trim()
     if (!content || sendingId != null) return
-    const media = announceMedia[c.id] || ''
+    const attach = announceAttach[c.id] || null
     setDrafts((d) => ({ ...d, [c.id]: '' }))
-    setAnnounceMedia((m) => ({ ...m, [c.id]: '' }))
+    setAnnounceAttach((m) => ({ ...m, [c.id]: null }))
     requestAnimationFrame(() => {
       const ta = announceRefs.current[c.id]
       if (ta) ta.style.height = 'auto'
     })
-    void sendAnnouncement(c, content, media)
+    void sendAnnouncement(c, content, attach)
   }
 
   const fmtDay = (iso?: string | null) => {
@@ -1137,6 +1184,46 @@ export function CommunitiesPanel({
       {url ? <img src={url} alt="" loading="lazy" /> : (name || '?').trim().charAt(0).toUpperCase() || '?'}
     </span>
   )
+
+  /* Phase 22.1 file attachment card (WhatsApp-style, Kronizen tokens):
+     type icon, filename, size/type line, download. Size/name only
+     when genuinely known — never invented. */
+  const formatBytes = (n?: number | null) => {
+    if (n == null || !Number.isFinite(n)) return ''
+    if (n < 1024) return `${n} B`
+    if (n < 1024 * 1024) return `${Math.round(n / 102.4) / 10} KB`
+    return `${Math.round(n / 104857.6) / 10} MB`
+  }
+  const annFileCard = (url: string, name?: string | null, size?: number | null) => {
+    const fallback = (() => {
+      try { return decodeURIComponent(new URL(url, window.location.origin).pathname.split('/').pop() || '') }
+      catch { return '' }
+    })()
+    const label = name || fallback || 'Attachment'
+    const ext = (label.split('.').pop() || '').toUpperCase()
+    const Icon = ['XLS', 'XLSX', 'CSV'].includes(ext)
+      ? FileSpreadsheet
+      : ext === 'ZIP' ? FileArchive : FileText
+    const sub = [formatBytes(size), ext && ext !== label.toUpperCase() ? ext : 'File']
+      .filter(Boolean).join(' · ')
+    return (
+      <a
+        className="communities-ann-file"
+        href={url}
+        download={label}
+        target="_blank"
+        rel="noreferrer"
+        aria-label={`Download ${label}`}
+      >
+        <span className="communities-ann-file-icon" aria-hidden="true"><Icon className="w-5 h-5" /></span>
+        <span className="communities-ann-file-text">
+          <strong>{label}</strong>
+          <span>{sub}</span>
+        </span>
+        <Download className="w-5 h-5 communities-ann-file-dl" aria-hidden="true" />
+      </a>
+    )
+  }
 
   /* Community avatar: uploaded photo, else generated gradient + initials. */
   const communityAvatar = (c: CommunityEx, size = 'md', vtName?: string) => {
@@ -1549,6 +1636,11 @@ export function CommunitiesPanel({
       .slice(0, 5)
     const visibleMembers = showAllMembers ? members : members.slice(0, 50)
     const annItems = threads[c.id] || []
+    /* Phase 22.1: legacy 📢 items have no announcement row, so the
+       backend cannot react/pin/edit them. The system pill must not
+       promise reactions the thread cannot actually take. */
+    const hasRealAnn = annItems.some((a: any) => a.kind === 'announcement' && a.announcement_id != null)
+    const hasLegacyAnn = annItems.some((a: any) => a.kind === 'legacy')
     const pinnedAnns = pinnedAnnouncements(annItems)
     const pinnedCurrent = pinnedAnns.length ? pinnedAnns[pinnedIdx % pinnedAnns.length] : null
     const annEntries = buildAnnouncementEntries(annItems, user?.id)
@@ -1881,7 +1973,9 @@ export function CommunitiesPanel({
                     ) : (
                       <>
                         <p className="communities-annchat-system">
-                          Only admins can send announcements here · everyone can react
+                          {hasLegacyAnn && !hasRealAnn
+                            ? 'Only admins can send announcements here · reactions open on new announcements'
+                            : 'Only admins can send announcements here · everyone can react'}
                         </p>
                         {annItems.length === 0 && !pendingAnn && (
                           <div className="communities-annchat-notice" role="status">
@@ -1919,11 +2013,6 @@ export function CommunitiesPanel({
                                 highlightAnnId === (a.announcement_id ?? a.id) ? 'communities-bubble-highlight' : '',
                               ].filter(Boolean).join(' ')}
                             >
-                              {!mine && (
-                                entry.groupEnd
-                                  ? avatar(senderName, a.sender_avatar, 'chat')
-                                  : <span className="communities-avatar-spacer" aria-hidden="true" />
-                              )}
                               <LongPressable
                                 className="communities-bubble-wrap"
                                 onLongPress={isAnn ? () => openAnnMenu(
@@ -1931,10 +2020,14 @@ export function CommunitiesPanel({
                                   document.querySelector<HTMLElement>(`[data-ann-menu-btn="${a.announcement_id}"]`),
                                 ) : undefined}
                               >
-                                <div className={`communities-bubble${entry.groupStart ? ' communities-bubble-first' : ''}${entry.groupEnd ? ' communities-bubble-last' : ''}`}>
-                                  {!mine && entry.groupStart && (
-                                    <p className="communities-bubble-sender">{senderName}</p>
-                                  )}
+                                <div className={`communities-bubble${entry.groupStart ? ' communities-bubble-first' : ''}${entry.groupEnd ? ' communities-bubble-last' : ''}${isAnn ? ' communities-bubble-has-menu' : ' communities-bubble-legacy-item'}`}>
+                                  <div className="communities-bubble-head">
+                                    {avatar(senderName, a.sender_avatar, 'chat')}
+                                    <span className="communities-bubble-sender">{mine ? 'You' : senderName}</span>
+                                    <span className="communities-bubble-handle">
+                                      {a.sender_username ? `@${a.sender_username}` : 'Admin'}
+                                    </span>
+                                  </div>
                                   {isAnn && (
                                     <button
                                       type="button"
@@ -1972,13 +2065,13 @@ export function CommunitiesPanel({
                                       </div>
                                     </div>
                                   ) : (
-                                    <p>{a.text}</p>
+                                    <p className="communities-bubble-text">{a.text}</p>
                                   )}
-                                  {a.media_url && a.media_type !== 'image' && (
-                                    <a className="communities-ann-media-link" href={a.media_url} target="_blank" rel="noreferrer">
-                                      Open attachment
-                                    </a>
+                                  {!isAnn && (
+                                    <span className="communities-bubble-legacy-tag">Earlier announcement</span>
                                   )}
+                                  {a.media_url && a.media_type !== 'image' &&
+                                    annFileCard(a.media_url, a.media_name, a.media_size)}
                                   <span className="communities-bubble-meta">
                                     {a.is_pinned && <Pin className="w-3 h-3" aria-label="Pinned" />}
                                     {(a.groups?.length ?? 0) > 1 && <span>{plural(a.groups.length, 'group')} · </span>}
@@ -2080,17 +2173,26 @@ export function CommunitiesPanel({
                           <div className="communities-bubble-row communities-bubble-mine communities-bubble-group-start">
                             <div className="communities-bubble-wrap">
                               <div className={`communities-bubble communities-bubble-first communities-bubble-last${pendingAnn.status === 'failed' ? ' communities-bubble-failed' : ''}`}>
-                                {pendingAnn.media && (
-                                  <img className="communities-ann-media" src={pendingAnn.media} alt="" />
+                                <div className="communities-bubble-head">
+                                  {avatar(user?.display_name || user?.username || 'You', (user as any)?.avatar_url, 'chat')}
+                                  <span className="communities-bubble-sender">You</span>
+                                  <span className="communities-bubble-handle">
+                                    {user?.username ? `@${user.username}` : 'Admin'}
+                                  </span>
+                                </div>
+                                {pendingAnn.attach?.type === 'image' && (
+                                  <img className="communities-ann-media" src={pendingAnn.attach.url} alt="" />
                                 )}
-                                <p>{pendingAnn.text}</p>
+                                <p className="communities-bubble-text">{pendingAnn.text}</p>
+                                {pendingAnn.attach?.type === 'file' &&
+                                  annFileCard(pendingAnn.attach.url, pendingAnn.attach.name, pendingAnn.attach.size)}
                                 <span className="communities-bubble-meta">
                                   {pendingAnn.status === 'sending' ? 'Sending…' : 'Not sent'}
                                 </span>
                                 {pendingAnn.status === 'failed' && (
                                   <span className="communities-bubble-retry">
                                     <button type="button" disabled={sendingId === c.id}
-                                      onClick={() => void sendAnnouncement(c, pendingAnn.text, pendingAnn.media)}>
+                                      onClick={() => void sendAnnouncement(c, pendingAnn.text, pendingAnn.attach)}>
                                       Retry
                                     </button>
                                     <button type="button" onClick={() => { setPendingAnn(null); setAnnounceError(null) }}>
@@ -2118,23 +2220,28 @@ export function CommunitiesPanel({
                   )}
                   {manage ? (
                     <div className="communities-annchat-footer">
-                      {announceMedia[c.id] && (
+                      {announceAttach[c.id] && (
                         <div className="communities-ann-media-preview">
-                          <img src={announceMedia[c.id]} alt="" />
-                          <button type="button" aria-label="Remove announcement image"
-                            onClick={() => setAnnounceMedia((m) => ({ ...m, [c.id]: '' }))}>
+                          {announceAttach[c.id]!.type === 'image'
+                            ? <img src={announceAttach[c.id]!.url} alt="" />
+                            : annFileCard(announceAttach[c.id]!.url, announceAttach[c.id]!.name, announceAttach[c.id]!.size)}
+                          <button type="button" aria-label="Remove announcement attachment"
+                            onClick={() => setAnnounceAttach((m) => ({ ...m, [c.id]: null }))}>
                             <X className="w-4 h-4" />
                           </button>
                         </div>
                       )}
                       <div className="communities-composer">
-                        <label className="communities-attach-btn" aria-label="Attach image to announcement">
-                          <ImagePlus className="w-5 h-5" />
+                        <label className="communities-attach-btn" aria-label="Attach image or document to announcement">
+                          <Paperclip className="w-5 h-5" />
                           <input
-                            type="file" accept="image/*" className="sr-only" aria-label="Attach image to announcement"
+                            type="file"
+                            accept="image/*,.pdf,.txt,.csv,.doc,.docx,.xls,.xlsx,.zip"
+                            className="sr-only"
+                            aria-label="Attach image or document to announcement"
                             onChange={(e) => {
                               const f = e.target.files?.[0]
-                              if (f) uploadImage(f, (url) => setAnnounceMedia((m) => ({ ...m, [c.id]: url })), 'announce')
+                              if (f) void uploadAnnouncementAttach(f, c)
                               e.target.value = ''
                             }}
                           />
@@ -2175,13 +2282,16 @@ export function CommunitiesPanel({
                           ? `Sends to ${plural(st.groups, 'linked group')} and joined members`
                           : 'Notifies joined members. Link a group in Groups to reach more people.'}
                         {' · '}{(drafts[c.id] || '').trim().length}/2000
-                        {uploading === 'announce' ? ' · Uploading image…' : ''}
+                        {uploading === 'announce' ? ' · Uploading attachment…' : ''}
                       </p>
                       {announceError && !pendingAnn && <p className="communities-inline-error" role="alert">{announceError}</p>}
                     </div>
                   ) : hasAccess ? (
                     <p className="communities-readonly communities-annchat-readonly">
-                      <Megaphone className="w-4 h-4" aria-hidden="true" /> Only admins can send messages
+                      <Megaphone className="w-4 h-4" aria-hidden="true" />
+                      {hasLegacyAnn && !hasRealAnn
+                        ? 'Only community admins can send announcements here.'
+                        : 'You can react to announcements, but only community admins can send them.'}
                     </p>
                   ) : null}
                 </div>

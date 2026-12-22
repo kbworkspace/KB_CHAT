@@ -315,3 +315,41 @@ def test_announcement_pin_edit_delete_react_media():
     # Delete removes from thread.
     assert client.delete(f"/api/communities/{cid}/announcements/{ann_id}", headers=h["own"]).status_code == 200
     assert client.get(f"/api/communities/{cid}/announcements", headers=h["mem"]).json()["data"] == []
+
+
+def test_announcement_document_media_name_size():
+    """Phase 22.1 file cards: filename/size stored and returned honestly."""
+    cid, ids, h = _setup(_s())
+    client.post(f"/api/communities/{cid}/join", headers=h["mem"])
+    r = client.post(
+        f"/api/communities/{cid}/announce",
+        json={
+            "content": "Marks sheet",
+            "media_url": "https://example.com/marks.xlsx",
+            "media_type": "file",
+            "media_name": "marks.xlsx",
+            "media_size": 20480,
+        },
+        headers=h["own"],
+    )
+    assert r.status_code == 200, r.text
+    thread = client.get(f"/api/communities/{cid}/announcements", headers=h["mem"]).json()["data"]
+    assert thread[0]["media_type"] == "file"
+    assert thread[0]["media_name"] == "marks.xlsx"
+    assert thread[0]["media_size"] == 20480
+    # Invalid size rejected; name without media is not stored.
+    assert client.post(
+        f"/api/communities/{cid}/announce",
+        json={"content": "Bad", "media_url": "https://example.com/a.pdf",
+              "media_type": "file", "media_size": -1},
+        headers=h["own"],
+    ).status_code == 400
+    r = client.post(
+        f"/api/communities/{cid}/announce",
+        json={"content": "Plain", "media_name": "ghost.pdf", "media_size": 10},
+        headers=h["own"],
+    )
+    assert r.status_code == 200, r.text
+    thread = client.get(f"/api/communities/{cid}/announcements", headers=h["mem"]).json()["data"]
+    plain = [t for t in thread if t["text"] == "Plain"][0]
+    assert plain["media_name"] is None and plain["media_size"] is None

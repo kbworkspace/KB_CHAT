@@ -1484,6 +1484,8 @@ def community_announcements(
                 "text": a.content,
                 "media_url": a.media_url,
                 "media_type": a.media_type,
+                "media_name": getattr(a, "media_name", None),
+                "media_size": getattr(a, "media_size", None),
                 "is_pinned": bool(a.is_pinned),
                 "is_edited": a.edited_at is not None,
                 "reactions": sorted(
@@ -1510,6 +1512,8 @@ def community_announcements(
                 "text": text,
                 "media_url": None,
                 "media_type": None,
+                "media_name": None,
+                "media_size": None,
                 "is_pinned": False,
                 "is_edited": False,
                 "reactions": [],
@@ -1668,6 +1672,15 @@ def announce_to_community(
     )
     if media_url and not media_type:
         media_type = "image"
+    # Phase 22.1 file cards: original filename + size, bounded and
+    # only stored alongside real media. Name is display-only.
+    media_name = _string_field(payload, "media_name", "Media name must be a string")
+    if media_name is not None:
+        media_name = media_name.replace("\\", "/").rsplit("/", 1)[-1].strip()[:255] or None
+    media_size = payload.get("media_size")
+    if media_size is not None:
+        if isinstance(media_size, bool) or not isinstance(media_size, int) or not 0 <= media_size <= 15 * 1024 * 1024:
+            raise HTTPException(status_code=400, detail="Invalid media_size")
 
     ann = CommunityAnnouncement(
         community_id=c.id,
@@ -1675,6 +1688,8 @@ def announce_to_community(
         content=content,
         media_url=media_url,
         media_type=media_type if media_url else None,
+        media_name=media_name if media_url else None,
+        media_size=media_size if media_url else None,
     )
     db.add(ann)
     db.flush()

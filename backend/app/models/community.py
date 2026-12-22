@@ -163,6 +163,8 @@ class CommunityAnnouncement(Base):
     content = Column(Text, nullable=False)
     media_url = Column(String(500), nullable=True)
     media_type = Column(String(20), nullable=True)  # image | video | file
+    media_name = Column(String(255), nullable=True)  # original filename (Phase 22.1)
+    media_size = Column(Integer, nullable=True)  # bytes, for file cards
     is_pinned = Column(Boolean, default=False, nullable=True)
     is_deleted = Column(Boolean, default=False, nullable=True)
     edited_at = Column(DateTime(timezone=True), nullable=True)
