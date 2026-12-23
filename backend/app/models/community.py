@@ -143,9 +143,10 @@ class CommunityAnnouncement(Base):
 
     Before Phase 21 announcements existed only as fanned-out 📢 messages
     in linked groups, so they could not be pinned/edited/reacted to.
-    New announcements get a row here AND still fan out to linked groups;
-    the thread endpoint merges rows with legacy 📢 messages. Editing or
-    deleting a row also updates/removes its fanned-out copies.
+    Since Phase 22.2 an announcement lives only as a row here and is
+    never forwarded to linked groups; the thread endpoint merges rows
+    with legacy 📢 messages read-only. Editing or deleting a row never
+    touches group messages.
     """
 
     __tablename__ = "community_announcements"

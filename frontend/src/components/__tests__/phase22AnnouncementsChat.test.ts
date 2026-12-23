@@ -261,7 +261,7 @@ describe('Phase 22 announcement chat panel', () => {
     await settle()
     expect(host.textContent).toContain('Not sent')
     expect(host.textContent).toContain('Hello all')
-    api.announce.mockResolvedValue({ success: true, data: { reached: [9], notified_members: 0 } })
+    api.announce.mockResolvedValue({ success: true, data: { reached: [], notified_members: 0 } })
     click(buttonWith('Retry')); await settle()
     expect(api.announce).toHaveBeenCalledTimes(2)
     expect(host.textContent).not.toContain('Not sent')
@@ -415,7 +415,7 @@ describe('Phase 22 announcement chat panel', () => {
     ;(uploadApi.upload as any).mockResolvedValue({
       success: true, data: { cloudinary_url: 'https://cdn.example.com/notes.pdf' },
     })
-    api.announce.mockResolvedValue({ success: true, data: { reached: [9], notified_members: 0 } })
+    api.announce.mockResolvedValue({ success: true, data: { reached: [], notified_members: 0 } })
     await openHub()
     const input = host.querySelector(
       'input[aria-label="Attach image or document to announcement"]',
@@ -446,6 +446,24 @@ describe('Phase 22 announcement chat panel', () => {
       media_url: 'https://cdn.example.com/notes.pdf',
       media_type: 'file', media_name: 'notes.pdf', media_size: 1024,
     })
+  })
+
+  it('Phase 22.2: phone scroll model — no nested scroll trap', () => {
+    const css = readFileSync(join(__dirname, '../../index.css'), 'utf8')
+    const block = css.slice(css.indexOf('Phase 22.2 — announcements must not trap'))
+    expect(block).toContain('@media (max-width: 820px), (hover: none) and (pointer: coarse)')
+    // Stream flows at natural height; the page scrolls as one.
+    expect(block).toMatch(/\.communities-annchat \{[^}]*height: auto/)
+    expect(block).toMatch(/\.communities-annchat-thread \{[^}]*overflow: visible/)
+    expect(block).toMatch(/\.communities-annchat-thread \{[^}]*max-height: none/)
+    // No overscroll containment anywhere in the final model, and
+    // vertical pans are always allowed to scroll.
+    expect(block).toContain('overscroll-behavior: auto')
+    expect(block).not.toContain('overscroll-behavior: contain')
+    expect(block).toContain('touch-action: pan-y')
+    // Pinned banner + jump button stick within the flowing area.
+    expect(block).toMatch(/\.communities-pinned-banner \{[^}]*position: sticky/)
+    expect(block).toMatch(/\.communities-annchat-jump \{[^}]*position: sticky/)
   })
 
   it('source contracts: chat CSS, swatch shrink fix, light theme', () => {

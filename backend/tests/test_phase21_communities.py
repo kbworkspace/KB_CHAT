@@ -353,3 +353,109 @@ def test_announcement_document_media_name_size():
     thread = client.get(f"/api/communities/{cid}/announcements", headers=h["mem"]).json()["data"]
     plain = [t for t in thread if t["text"] == "Plain"][0]
     assert plain["media_name"] is None and plain["media_size"] is None
+
+
+def test_announcement_not_forwarded_to_linked_groups():
+    """Phase 22.2: announcements stay in the community area only.
+
+    With a linked group, a new announcement creates zero group
+    messages (so no group unread/badge bump), while everyone with
+    community access — joined member and linked-group-only member —
+    still gets the community.announcement event; a community-muted
+    member and the sender do not. Edit/pin/react/delete never touch
+    group messages, and an old 📢 group message stays untouched and
+    still shows as a legacy announcement.
+    """
+    from app.api import messages as messages_api
+    from app.models.message import Message
+
+    cid, ids, h = _setup(_s())
+    client.post(f"/api/communities/{cid}/join", headers=h["mem"])
+    client.post(f"/api/communities/{cid}/join", headers=h["out"])
+    # out mutes the community: no announcement notification.
+    client.post(f"/api/communities/{cid}/mute", json={"muted": True}, headers=h["out"])
+    # Linked group: owner + two (two never joins explicitly, so
+    # their only access is through the group).
+    db = SessionLocal()
+    try:
+        two_name = db.query(User).filter_by(id=ids["two"]).first().username
+    finally:
+        db.close()
+    r = client.post(
+        "/api/conversations",
+        json={"is_group": True, "title": "Crew", "member_usernames": [two_name]},
+        headers=h["own"],
+    )
+    assert r.status_code == 200, r.text
+    gid = r.json()["data"]["id"]
+    r = client.post(
+        f"/api/communities/{cid}/groups", json={"conversation_id": gid}, headers=h["own"]
+    )
+    assert r.status_code == 200, r.text
+    # An old 📢 group message from before Phase 22.2.
+    db = SessionLocal()
+    try:
+        db.add(Message(conversation_id=gid, sender_id=ids["own"],
+                       content="📢 Old news", message_type="text",
+                       created_at=datetime.now(timezone.utc) - timedelta(days=3)))
+        db.commit()
+        before = [(m.id, m.content, m.is_deleted) for m in
+                  db.query(Message).filter_by(conversation_id=gid).all()]
+    finally:
+        db.close()
+    assert len(before) == 1
+
+    broadcasts = []
+    original = messages_api._broadcast_soon
+    messages_api._broadcast_soon = (
+        lambda conv_id, event, member_ids: broadcasts.append((conv_id, event, list(member_ids)))
+    )
+    try:
+        r = client.post(
+            f"/api/communities/{cid}/announce",
+            json={"content": "Only here"}, headers=h["own"],
+        )
+    finally:
+        messages_api._broadcast_soon = original
+    assert r.status_code == 200, r.text
+    data = r.json()["data"]
+    assert data["reached"] == []  # no group received it
+    # mem (joined) + two (linked group only); not sender, not muted out.
+    assert data["notified_members"] == 2
+    assert len(broadcasts) == 1
+    _, event, targets = broadcasts[0]
+    assert event["type"] == "community.announcement"
+    assert sorted(targets) == sorted([ids["mem"], ids["two"]])
+
+    def group_messages():
+        db = SessionLocal()
+        try:
+            return [(m.id, m.content, m.is_deleted) for m in
+                    db.query(Message).filter_by(conversation_id=gid).all()]
+        finally:
+            db.close()
+
+    # Zero new group messages; the old 📢 one is untouched.
+    assert group_messages() == before
+    thread = client.get(f"/api/communities/{cid}/announcements", headers=h["two"]).json()["data"]
+    assert [(t["kind"], t["text"]) for t in thread] == [
+        ("legacy", "Old news"), ("announcement", "Only here"),
+    ]
+    assert thread[1]["groups"] == []
+
+    ann_id = data["announcement_id"]
+    # Pin/react/edit/delete: announcements area only, groups untouched.
+    assert client.post(f"/api/communities/{cid}/announcements/{ann_id}/pin",
+                       json={"pinned": True}, headers=h["own"]).status_code == 200
+    assert client.post(f"/api/communities/{cid}/announcements/{ann_id}/reactions",
+                       json={"emoji": "👍"}, headers=h["two"]).status_code == 200
+    assert client.patch(f"/api/communities/{cid}/announcements/{ann_id}",
+                        json={"content": "Only here, updated"}, headers=h["own"]).status_code == 200
+    assert group_messages() == before
+    thread = client.get(f"/api/communities/{cid}/announcements", headers=h["mem"]).json()["data"]
+    assert [t["text"] for t in thread] == ["Old news", "Only here, updated"]
+    assert client.delete(f"/api/communities/{cid}/announcements/{ann_id}",
+                         headers=h["own"]).status_code == 200
+    assert group_messages() == before
+    thread = client.get(f"/api/communities/{cid}/announcements", headers=h["mem"]).json()["data"]
+    assert [(t["kind"], t["text"]) for t in thread] == [("legacy", "Old news")]

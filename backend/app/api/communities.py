@@ -1377,10 +1377,14 @@ def community_announcements(
 ):
     """Announcement thread, newest last, pinned flagged.
 
-    Phase 21 announcements are rows (pin/edit/delete/react) that also
-    fan out as 📢 messages into linked groups. Pre-Phase-21 legacy 📢
-    messages are merged in (kind='legacy', read-only) with fan-out
-    copies of row announcements consumed so nothing shows twice.
+    Announcements are rows (pin/edit/delete/react) that live only
+    here — since Phase 22.2 they are never forwarded into linked
+    groups. Pre-Phase-22.2 📢 group messages (legacy announcements
+    and old fan-out copies) are merged in read-only
+    (kind='legacy'), with copies of row announcements consumed so
+    nothing shows twice and an edited/deleted announcement does not
+    resurface from its old group copy. Group messages themselves
+    are never touched.
     """
     c = _get_visible(db, community_id, current_user.id)
     links = db.query(CommunityGroup).filter_by(community_id=c.id).all()
@@ -1445,17 +1449,55 @@ def community_announcements(
             if title and title not in entry["groups"]:
                 entry["groups"].append(title)
         legacy = list(seen.values())
-        # Consume one legacy entry per row announcement with the same
-        # sender+fan-out text (its copies), keeping older identical
-        # legacy announcements visible.
-        for a in ann_rows:
+        # Consume one legacy entry per row announcement: its old
+        # fan-out copies. Exact sender+text first; then sender +
+        # created within two minutes, so an announcement edited or
+        # deleted after Phase 22.2 (its group copy deliberately
+        # untouched) neither duplicates nor resurfaces here. Deleted
+        # rows take part in matching only, never in the thread.
+        deleted_rows = (
+            db.query(CommunityAnnouncement)
+            .filter(
+                CommunityAnnouncement.community_id == c.id,
+                CommunityAnnouncement.is_deleted.is_(True),
+            )
+            .order_by(CommunityAnnouncement.id.desc())
+            .limit(limit)
+            .all()
+        )
+
+        def _moment(dt):
+            if dt is None:
+                return None
+            return dt.replace(tzinfo=None) if dt.tzinfo else dt
+
+        for a in list(ann_rows) + deleted_rows:
             fanout = _fanout_text(a.content, a.media_url)
+            hit = None
             for i, entry in enumerate(legacy):
                 m = entry["msg"]
                 if m.sender_id == a.sender_id and m.content == fanout:
-                    a._groups = entry["groups"]  # transient, for the dict
-                    legacy.pop(i)
+                    hit = i
                     break
+            if hit is None and (a.is_deleted or a.edited_at is not None):
+                # Only edited/deleted rows need the time fallback:
+                # their old copy no longer matches by text. A fresh
+                # announcement must never swallow a manual 📢 group
+                # message that merely happened near it in time.
+                a_moment = _moment(a.created_at)
+                for i, entry in enumerate(legacy):
+                    m = entry["msg"]
+                    m_moment = _moment(m.created_at)
+                    if (
+                        m.sender_id == a.sender_id
+                        and a_moment is not None
+                        and m_moment is not None
+                        and abs((m_moment - a_moment).total_seconds()) <= 120
+                    ):
+                        hit = i
+                        break
+            if hit is not None:
+                legacy.pop(hit)
 
     sender_ids = {a.sender_id for a in ann_rows if a.sender_id} | {
         e["msg"].sender_id for e in legacy if e["msg"].sender_id
@@ -1492,7 +1534,8 @@ def community_announcements(
                     reactions.get(a.id, {}).values(),
                     key=lambda r: (-r["count"], r["emoji"]),
                 ),
-                "groups": getattr(a, "_groups", []),
+                # Announcements are not sent to groups (Phase 22.2).
+                "groups": [],
                 "created_at": a.created_at.isoformat() if a.created_at else None,
                 **sender_fields(a.sender_id),
             }
@@ -1533,64 +1576,24 @@ def _fanout_text(content: str, media_url=None) -> str:
     return text
 
 
-def _fanout_copies(db: Session, c: Community, ann: CommunityAnnouncement):
-    """Newest fanned-out 📢 copy per linked group for an announcement."""
-    conv_ids = _linked_group_ids(db, c.id)
-    if not conv_ids:
-        return []
-    rows = (
-        db.query(Message)
-        .filter(
-            Message.conversation_id.in_(conv_ids),
-            Message.sender_id == ann.sender_id,
-            Message.content == _fanout_text(ann.content, ann.media_url),
-            Message.is_deleted.is_(False),
-        )
-        .order_by(Message.id.desc())
-        .all()
-    )
-    by_conv: dict = {}
-    for m in rows:
-        by_conv.setdefault(m.conversation_id, m)
-    return list(by_conv.values())
+def _notify_announcement(db, c, ann, sender):
+    """WS + push to everyone with community access (Phase 22.2).
 
-
-def _notify_announcement(db, c, ann, reached_conv_ids, sender):
-    """WS + push to explicit members who are not in a reached group.
-
-    Group members already get the fanned-out message event/push via
-    their group (group mute respected there). Explicit members get a
-    community event + offline push unless they muted the community.
-    Returns how many explicit members were targeted."""
-    member_ids = [
-        r[0]
-        for r in db.query(CommunityMember.user_id).filter(
-            CommunityMember.community_id == c.id,
-            or_(
-                CommunityMember.status.is_(None),
-                CommunityMember.status == "active",
-            ),
-        ).all()
-    ]
-    group_member_ids = set()
-    if reached_conv_ids:
-        group_member_ids = {
-            r[0]
-            for r in db.query(ConversationMember.user_id)
-            .filter(ConversationMember.conversation_id.in_(reached_conv_ids))
-            .all()
-        }
+    Announcements no longer fan out into linked groups, so the
+    community event is now the only live signal: owner, explicitly
+    joined members and linked-group members all get it (each once),
+    except the sender and anyone who muted this community. Pending
+    join requests get nothing. Returns how many were targeted."""
+    member_ids = _member_user_ids(db, c, _linked_group_ids(db, c.id))
     muted_ids = {
         r[0]
         for r in db.query(CommunityMute.user_id)
         .filter_by(community_id=c.id)
         .all()
     }
-    targets = [
-        uid
-        for uid in member_ids
-        if uid != sender.id and uid not in group_member_ids and uid not in muted_ids
-    ]
+    targets = sorted(
+        uid for uid in member_ids if uid != sender.id and uid not in muted_ids
+    )
     if not targets:
         return 0
     event = {
@@ -1650,9 +1653,10 @@ def announce_to_community(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Owner/admin announcement: stored as a row, fanned out as a normal
-    message into every linked group, and notified to joined members
-    who are not in those groups (unless they muted the community)."""
+    """Owner/admin announcement: stored as a row in the community
+    announcements area only — never forwarded to linked groups
+    (Phase 22.2). Everyone with community access is notified by
+    WebSocket + offline push unless they muted the community."""
     c = _get_or_404(db, community_id)
     _require_manage(db, c, current_user.id)
     content = (
@@ -1694,55 +1698,14 @@ def announce_to_community(
     db.add(ann)
     db.flush()
 
-    from app.api.messages import _broadcast_soon, _member_ids
-
-    fanout = _fanout_text(content, media_url)
-    reached = []
-    links = db.query(CommunityGroup).filter_by(community_id=c.id).all()
-    for link in links:
-        conv = db.query(Conversation).filter_by(id=link.conversation_id).first()
-        if not conv:
-            continue
-        msg = Message(
-            conversation_id=conv.id,
-            sender_id=current_user.id,
-            content=fanout,
-            message_type="text",
-        )
-        db.add(msg)
-        db.flush()
-        _broadcast_soon(
-            conv.id,
-            {
-                "type": "message.new",
-                "payload": {
-                    "id": msg.id,
-                    "conversation_id": conv.id,
-                    "sender_id": current_user.id,
-                    "sender_username": current_user.username,
-                    "sender_display_name": current_user.display_name,
-                    "sender_avatar": current_user.avatar_url,
-                    "content": fanout,
-                    "message_type": "text",
-                    "is_deleted": False,
-                    "is_edited": False,
-                    "created_at": msg.created_at.isoformat()
-                    if msg.created_at
-                    else None,
-                    "attachments": [],
-                    "reactions": [],
-                    "status": "sent",
-                },
-            },
-            member_ids=_member_ids(db, conv.id),
-        )
-        reached.append(conv.id)
     db.commit()
     db.refresh(ann)
-    notified = _notify_announcement(db, c, ann, reached, current_user)
+    notified = _notify_announcement(db, c, ann, current_user)
     return success_response(
-        {"reached": reached, "notified_members": notified, "announcement_id": ann.id},
-        f"Announced to {len(reached)} groups",
+        # reached stays for older clients: always empty now, because
+        # announcements are not sent to any group.
+        {"reached": [], "notified_members": notified, "announcement_id": ann.id},
+        "Announcement posted",
     )
 
 
@@ -1765,7 +1728,9 @@ def edit_announcement(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Edit my own announcement; fanned-out group copies update too."""
+    """Edit my own announcement. Group messages are never touched;
+    an old pre-22.2 fan-out copy keeps its original text in its
+    group and stays consumed in this thread."""
     c = _get_visible(db, community_id, current_user.id)
     ann = _get_announcement(db, c.id, announcement_id)
     if ann.sender_id != current_user.id:
@@ -1779,9 +1744,6 @@ def edit_announcement(
         raise HTTPException(status_code=400, detail="Announcement text required")
     if len(content) > 2000:
         raise HTTPException(status_code=400, detail="Announcement too long")
-    for copy in _fanout_copies(db, c, ann):
-        copy.content = _fanout_text(content, ann.media_url)
-        copy.is_edited = True
     ann.content = content
     ann.edited_at = datetime.now(timezone.utc)
     db.commit()
@@ -1795,8 +1757,9 @@ def delete_announcement(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Delete an announcement (sender, owner or admin); fanned-out
-    group copies are deleted too."""
+    """Delete an announcement (sender, owner or admin) from the
+    announcements area only. Group messages — including any old
+    pre-22.2 fan-out copy — stay untouched."""
     c = _get_visible(db, community_id, current_user.id)
     ann = _get_announcement(db, c.id, announcement_id)
     role = _role(db, c, current_user.id)
@@ -1804,8 +1767,6 @@ def delete_announcement(
         raise HTTPException(
             status_code=403, detail="Only the sender or an admin can delete this"
         )
-    for copy in _fanout_copies(db, c, ann):
-        copy.is_deleted = True
     ann.is_deleted = True
     ann.is_pinned = False
     db.commit()

@@ -173,7 +173,7 @@ describe('Community announcement thread', () => {
   it('sending an announcement refreshes the thread', async () => {
     await openCommunity()
     expect(cThread).toHaveBeenCalledTimes(1)
-    cAnnounce.mockResolvedValue({ success: true, data: { reached: [9] } })
+    cAnnounce.mockResolvedValue({ success: true, data: { reached: [], notified_members: 2 } })
     cThread.mockResolvedValue({ success: true, data: [threadItem(), threadItem({ id: 6, text: 'Second' })] })
     // Composer bar is always visible, WhatsApp-style — no open step.
     const ta = host.querySelector('textarea[aria-label="Write an announcement"]') as HTMLTextAreaElement
@@ -189,13 +189,17 @@ describe('Community announcement thread', () => {
         .dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
     expect(cAnnounce).toHaveBeenCalledWith(1, 'Second')
+    // Phase 22.2: announcements stay here, never forwarded to groups.
+    expect(host.textContent).toContain('Announcement posted here and 2 members notified.')
+    expect(host.textContent).toContain('not sent to groups')
+    expect(host.textContent).not.toContain('sent to 1 group')
     expect(cThread).toHaveBeenCalledTimes(2)
     expect(host.querySelector('[aria-label="Announcement thread"]')!.textContent).toContain('Second')
   })
 
   it('Enter sends, Shift+Enter keeps a newline', async () => {
     await openCommunity()
-    cAnnounce.mockResolvedValue({ success: true, data: { reached: [9] } })
+    cAnnounce.mockResolvedValue({ success: true, data: { reached: [], notified_members: 2 } })
     const ta = host.querySelector('textarea[aria-label="Write an announcement"]') as HTMLTextAreaElement
     act(() => {
       ta.focus()

@@ -869,29 +869,72 @@ export function CommunitiesPanel({
     if (annMenu) annMenuRef.current?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true })
   }, [annMenu?.id])
 
-  const scrollThreadToBottom = (smooth = true) => {
+  /* Phase 22.2 scroll model: on phone/touch the announcements
+     stream flows at natural height and the community page scrolls
+     as one — no nested scroll trap under the finger. On desktop
+     the capped stream scrolls internally and chains to the page
+     at its edges. Which model is active is read from the computed
+     overflow, so JS and CSS can never disagree. */
+  const threadScrollable = (el: HTMLDivElement) => {
+    const oy = window.getComputedStyle?.(el).overflowY
+    return (oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight + 4
+  }
+  const updateThreadScrollState = () => {
+    const el = threadRef.current
+    if (!el) return
+    let distance: number
+    if (threadScrollable(el)) {
+      distance = el.scrollHeight - el.scrollTop - el.clientHeight
+    } else {
+      const rect = el.getBoundingClientRect()
+      distance = rect.bottom - window.innerHeight
+      // Jump button only once the announcements area has entered
+      // the viewport; before that there is nothing to jump from.
+      if (rect.top >= window.innerHeight) { setShowJump(false); return }
+    }
+    nearBottomRef.current = distance < 160
+    setShowJump(distance > 320)
+    if (distance < 160) setHasNewBelow(false)
+  }
+  const scrollThreadToBottom = (smooth = true, initial = false) => {
     const el = threadRef.current
     if (!el) return
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     requestAnimationFrame(() => {
-      if (typeof el.scrollTo === 'function') {
-        el.scrollTo({ top: el.scrollHeight, behavior: smooth && !reduced ? 'smooth' : 'auto' })
+      if (threadScrollable(el)) {
+        if (typeof el.scrollTo === 'function') {
+          el.scrollTo({ top: el.scrollHeight, behavior: smooth && !reduced ? 'smooth' : 'auto' })
+        } else {
+          el.scrollTop = el.scrollHeight
+        }
+      } else if (initial) {
+        // Flow model: opening a community must not yank the whole
+        // page past the hero/tabs to the latest announcement. Just
+        // record where the reader is; the jump button offers it.
+        updateThreadScrollState()
+        return
       } else {
-        el.scrollTop = el.scrollHeight
+        // Flow model: bring the end of the announcements area
+        // (composer / member bar, after the stream) into view.
+        const area = el.closest('.communities-annchat')
+        const target = (area?.lastElementChild as HTMLElement | null) || el
+        target.scrollIntoView?.({ block: 'end', behavior: smooth && !reduced ? 'smooth' : 'auto' })
       }
       nearBottomRef.current = true
       setShowJump(false)
       setHasNewBelow(false)
     })
   }
-  const onThreadScroll = () => {
-    const el = threadRef.current
-    if (!el) return
-    const distance = el.scrollHeight - el.scrollTop - el.clientHeight
-    nearBottomRef.current = distance < 160
-    setShowJump(distance > 320)
-    if (distance < 160) setHasNewBelow(false)
-  }
+  const onThreadScroll = updateThreadScrollState
+  /* In the flow model the page (.communities-scroll) scrolls, not
+     the thread, so near-bottom / jump state follows page scrolls
+     too. Capture phase catches the inner page scroller. */
+  useEffect(() => {
+    const onPageScroll = () => { if (openIdRef.current != null) updateThreadScrollState() }
+    document.addEventListener('scroll', onPageScroll, { capture: true, passive: true })
+    return () => document.removeEventListener('scroll', onPageScroll, { capture: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   /* Auto-scroll: land at the latest on open; follow new messages only
      when already near the bottom (or sending), else offer the jump
@@ -903,7 +946,7 @@ export function CommunitiesPanel({
       if (openThreadLen > 0 || pendingAnn?.communityId === openId) {
         scrolledForRef.current = openId
         threadLenRef.current = openThreadLen
-        scrollThreadToBottom(false)
+        scrollThreadToBottom(false, true)
       }
       return
     }
@@ -918,10 +961,11 @@ export function CommunitiesPanel({
     if (openId == null) { scrolledForRef.current = null; setAnnMenu(null) }
   }, [openId])
 
-  /* Live stream: the backend emits community.announcement to joined
-     members and message.new (📢 fan-out) to linked-group members.
-     Either one refreshes the open thread silently — no fake typing
-     or presence, just the real new announcement. */
+  /* Live stream: the backend emits community.announcement to
+     everyone with community access (announcements are never
+     forwarded to linked groups). A manual 📢 message in a linked
+     group still refreshes the legacy entries. No fake typing or
+     presence, just the real new announcement. */
   useEffect(() => {
     const onCommunityAnnouncement = (payload: any) => {
       const id = openIdRef.current
@@ -1131,17 +1175,13 @@ export function CommunitiesPanel({
           })
         : await communityApi.announce(c.id, content)
       if (!r?.success) throw new Error(r?.message || 'Failed')
-      const reached = Array.isArray(r.data?.reached) ? r.data.reached.length : 0
       const notified = typeof r.data?.notified_members === 'number' ? r.data.notified_members : 0
       setPendingAnn(null)
       setNotice({
         kind: 'status',
-        text:
-          reached > 0
-            ? `Announcement sent to ${plural(reached, 'group')}${notified > 0 ? ` and ${plural(notified, 'joined member')}` : ''}.`
-            : notified > 0
-              ? `Announcement sent to ${plural(notified, 'joined member')}.`
-              : 'Announcement posted. Link a group or invite members so it reaches people.',
+        text: notified > 0
+          ? `Announcement posted here and ${plural(notified, 'member')} notified.`
+          : 'Announcement posted here. Invite members so it reaches people.',
       })
       loadThread(c.id, true)
     } catch (e: any) {
@@ -1299,7 +1339,7 @@ export function CommunitiesPanel({
           closeDisabled={form.busy}
           onClose={closeForm}
         />
-        <p className="sr-only">An umbrella over your groups, with announcements to all of them.</p>
+        <p className="sr-only">An umbrella over your groups, with announcements in one place.</p>
         <label className="communities-field">
           <span>Name</span>
           <input
@@ -1509,7 +1549,7 @@ export function CommunitiesPanel({
     },
     unlink: {
       title: `Unlink “${confirmState.groupTitle || 'Group'}”?`,
-      body: 'This group will no longer be part of the community and will stop receiving its announcements. The group itself stays untouched.',
+      body: 'This group will no longer be part of the community. People who only had access through this group will lose access to its announcements. The group itself stays untouched.',
       action: 'Unlink group',
     },
     removeMember: {
@@ -1530,8 +1570,8 @@ export function CommunitiesPanel({
     deleteAnnouncement: {
       title: 'Delete this announcement?',
       body: confirmState.announcementText
-        ? `“${confirmState.announcementText.slice(0, 120)}${confirmState.announcementText.length > 120 ? '…' : ''}” will be removed here and from linked groups.`
-        : 'It will be removed here and from linked groups.',
+        ? `“${confirmState.announcementText.slice(0, 120)}${confirmState.announcementText.length > 120 ? '…' : ''}” will be removed from announcements. Group messages stay untouched.`
+        : 'It will be removed from announcements. Group messages stay untouched.',
       action: 'Delete announcement',
     },
     leave: {
@@ -1982,7 +2022,7 @@ export function CommunitiesPanel({
                             <Megaphone className="w-5 h-5" aria-hidden="true" />
                             <p><strong>No announcements yet.</strong></p>
                             <p>{manage
-                              ? 'Send the first one below — it appears here, in linked groups, and notifies joined members.'
+                              ? 'Send the first one below — it stays here and notifies community members. It is not sent to linked groups.'
                               : 'Owner and admin announcements will appear here.'}</p>
                           </div>
                         )}
@@ -2278,9 +2318,7 @@ export function CommunitiesPanel({
                         </button>
                       </div>
                       <p className="communities-composer-hint">
-                        {st.groups > 0
-                          ? `Sends to ${plural(st.groups, 'linked group')} and joined members`
-                          : 'Notifies joined members. Link a group in Groups to reach more people.'}
+                        {'Stays in announcements · notifies members · not sent to groups'}
                         {' · '}{(drafts[c.id] || '').trim().length}/2000
                         {uploading === 'announce' ? ' · Uploading attachment…' : ''}
                       </p>
@@ -2355,7 +2393,7 @@ export function CommunitiesPanel({
                 <div className="communities-empty">
                   <Users className="w-7 h-7" />
                   <h2>No groups linked yet</h2>
-                  <p>{manage ? 'Link one of your groups so announcements reach its members.' : 'No groups have been linked yet.'}</p>
+                  <p>{manage ? 'Link one of your groups so its members can see this community and its announcements.' : 'No groups have been linked yet.'}</p>
                 </div>
               ) : (
                 <ul className="communities-group-list">{c.groups.map(groupRow)}</ul>
