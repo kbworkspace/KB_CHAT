@@ -248,7 +248,7 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
   )
 
   return (
-    <div className="status-panel">
+    <div className="status-panel kz29-panel">
       <PanelHeader
         heading="h2"
         title="Status"

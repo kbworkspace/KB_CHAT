@@ -160,7 +160,7 @@ export function UserProfilePanel({ username, onClose, onJump, onChat, onCallBack
   ) => {
     const inner = (
       <>
-        <span className="w-11 h-11 rounded-full kryzen-accent-gradient text-white flex items-center justify-center text-sm font-bold overflow-hidden shrink-0">
+        <span className="w-11 h-11 rounded-full kryzen-accent-gradient text-white flex items-center justify-center text-sm font-bold overflow-hidden shrink-0 ring-1 ring-white/15">
           {avatarUrl ? <img src={avatarUrl} alt="" className="w-full h-full object-cover" /> : initials(title)}
         </span>
         <span className="flex-1 min-w-0 text-left">
@@ -170,36 +170,37 @@ export function UserProfilePanel({ username, onClose, onJump, onChat, onCallBack
       </>
     )
     return onTap ? (
-      <button key={key} type="button" onClick={onTap} className="w-full flex items-center gap-3 p-2 min-h-[56px] rounded-xl hover:bg-muted text-left">
+      <button key={key} type="button" onClick={onTap} className="kz29-row">
         {inner}
       </button>
     ) : (
-      <div key={key} className="flex items-center gap-3 p-2 min-h-[56px]">{inner}</div>
+      <div key={key} className="kz29-row">{inner}</div>
     )
   }
 
   return (
-    <div className="h-full flex flex-col bg-card" role="dialog" aria-modal="true" aria-label={`Profile of ${name}`}>
-      <div className="flex items-center justify-between p-4 border-b shrink-0">
-        <h2 className="font-semibold">{isSelf ? 'Your profile' : 'Profile'}</h2>
+    <div className="kz29-panel h-full flex flex-col overflow-hidden" role="dialog" aria-modal="true" aria-label={`Profile of ${name}`}>
+      <div className="kz29-header flex items-center justify-between px-4 py-2 shrink-0">
+        <h2 className="kz29-title">{isSelf ? 'Your profile' : 'Profile'}</h2>
         <button aria-label="Close profile" title="Close" onClick={onClose} className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-muted">
           <X className="w-5 h-5" />
         </button>
       </div>
-      {msg && <p role="status" aria-live="polite" className="mx-4 mt-3 text-sm text-center bg-muted px-3 py-2 rounded-lg shrink-0">{msg}</p>}
+      {msg && <p role="status" aria-live="polite" style={{ minHeight: 44 }} className="kz29-chip kz29-chip-gold justify-center mx-4 mt-3 px-3 py-2 text-sm text-center shrink-0">{msg}</p>}
 
-      <div className="flex-1 overflow-y-auto p-4 pb-24 space-y-4">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 pb-24 space-y-4">
         {!profile && !error && (
           <div role="status" aria-live="polite" aria-busy="true" aria-label="Loading profile" className="space-y-3">
-            <div className="skeleton h-28 rounded-2xl" />
-            <div className="skeleton h-16 rounded-2xl" />
-            <div className="skeleton h-16 rounded-2xl" />
+            <div className="kz29-skeleton h-44" />
+            <div className="kz29-skeleton h-16" />
+            <div className="kz29-skeleton h-16" />
           </div>
         )}
         {error && (
-          <div role="alert" className="text-center py-10 space-y-3">
+          <div role="alert" className="kz29-empty space-y-3">
+            <Users aria-hidden="true" />
             <p className="text-sm text-muted-foreground">{error}</p>
-            <button type="button" onClick={() => setTick((n) => n + 1)} className="px-5 min-h-[44px] rounded-full bg-primary text-primary-foreground text-sm font-medium">
+            <button type="button" onClick={() => setTick((n) => n + 1)} className="kz29-cta px-6 text-sm">
               Try again
             </button>
           </div>
@@ -208,36 +209,39 @@ export function UserProfilePanel({ username, onClose, onJump, onChat, onCallBack
         {profile && (
           <>
             {/* Hero */}
-            <div className="flex flex-col items-center text-center pt-2">
+            <div className="kz29-hero flex flex-col items-center">
               <button
                 type="button"
                 onClick={() => profile.avatar_url && setShowPhoto(true)}
                 disabled={!profile.avatar_url}
                 aria-label={profile.avatar_url ? `View ${name}'s photo full screen` : `${name} has no profile photo`}
-                className={`rounded-full p-[3px] transition active:scale-95 disabled:active:scale-100 ${
-                  hasStatus ? 'bg-gradient-to-tr from-emerald-400 via-teal-400 to-sky-500' : 'bg-transparent'
+                className={`transition active:scale-95 disabled:active:scale-100 ${
+                  hasStatus
+                    ? 'rounded-full p-[3px] bg-gradient-to-tr from-emerald-400 via-teal-400 to-sky-500'
+                    : 'kz29-avatar-ring'
                 }`}
               >
-                <span className="block w-24 h-24 rounded-full overflow-hidden kryzen-accent-gradient text-white flex items-center justify-center text-3xl font-bold ring-2 ring-card">
+                <span className="block w-24 h-24 rounded-full overflow-hidden kryzen-accent-gradient text-white flex items-center justify-center text-3xl font-bold ring-2 ring-white/30">
                   {profile.avatar_url
                     ? <img src={profile.avatar_url} alt="" className="w-full h-full object-cover" />
                     : initials(name)}
                 </span>
               </button>
               {hasStatus && <p className="text-[11px] font-medium text-emerald-600 mt-1.5">Active status</p>}
-              <h3 className="text-xl font-bold mt-2 break-words max-w-full">{name}</h3>
-              <p className="text-sm text-muted-foreground">@{profile.username}</p>
+              <h3 className="text-2xl font-bold tracking-tight mt-3 break-words max-w-full">{name}</h3>
+              <p className="kz29-chip kz29-chip-gold mt-1.5 max-w-full break-all">@{profile.username}</p>
               {!blockedByMe && !hasBlockedMe && (
-                <p className={`text-xs mt-1 ${profile.is_online ? 'text-emerald-600 font-medium' : 'text-muted-foreground'}`}>
+                <p className={`kz29-chip mt-2 ${profile.is_online ? 'text-emerald-500' : 'text-muted-foreground'}`}>
+                  <span aria-hidden="true" className={`w-2 h-2 rounded-full shrink-0 ${profile.is_online ? 'bg-emerald-500 animate-pulse' : 'bg-muted-foreground/50'}`} />
                   {formatLastSeen(profile.last_seen, profile.is_online)}
                 </p>
               )}
               {profile.status_message && (
-                <p className="mt-2 px-3 py-1.5 rounded-full bg-muted text-sm max-w-full break-words">{profile.status_message}</p>
+                <p className="kz29-chip mt-2 px-3 py-1.5 text-sm max-w-full break-words text-center">{profile.status_message}</p>
               )}
-              {profile.about && <p className="text-sm mt-2 max-w-md break-words">{displayAbout(profile.about)}</p>}
+              {profile.about && <p className="kz29-card text-sm mt-3 w-full max-w-md break-words">{displayAbout(profile.about)}</p>}
               {joined && (
-                <p className="text-xs text-muted-foreground mt-2 flex items-center gap-1.5">
+                <p className="kz29-chip mt-3 text-muted-foreground">
                   <CalendarDays className="w-3.5 h-3.5" aria-hidden="true" /> {joined}
                 </p>
               )}
@@ -245,16 +249,18 @@ export function UserProfilePanel({ username, onClose, onJump, onChat, onCallBack
 
             {/* Blocked banners — honest, no fake actions */}
             {blockedByMe && (
-              <div role="alert" className="rounded-2xl border border-destructive/40 bg-destructive/10 p-4 text-center space-y-2">
+              <div role="alert" className="kz29-card kz29-danger text-center space-y-2">
+                <span className="kz29-icon-tile mx-auto" aria-hidden="true"><Ban aria-hidden="true" /></span>
                 <p className="text-sm font-medium">You blocked {name}.</p>
                 <p className="text-xs text-muted-foreground">You won't exchange messages or calls until you unblock them.</p>
-                <button type="button" disabled={busy} onClick={() => void toggleBlock()} className="px-5 min-h-[44px] rounded-full bg-primary text-primary-foreground text-sm font-medium disabled:opacity-50">
+                <button type="button" disabled={busy} onClick={() => void toggleBlock()} className="kz29-cta px-6 text-sm">
                   Unblock
                 </button>
               </div>
             )}
             {hasBlockedMe && !blockedByMe && (
-              <div role="alert" className="rounded-2xl border border-border bg-muted/40 p-4 text-center">
+              <div role="alert" className="kz29-card kz29-danger text-center space-y-2">
+                <span className="kz29-icon-tile mx-auto" aria-hidden="true"><Ban aria-hidden="true" /></span>
                 <p className="text-sm font-medium">You can't message {name} right now.</p>
                 <p className="text-xs text-muted-foreground mt-1">This person has blocked you, so messages and calls won't go through.</p>
               </div>
@@ -262,7 +268,7 @@ export function UserProfilePanel({ username, onClose, onJump, onChat, onCallBack
 
             {/* Quick actions */}
             {isSelf ? (
-              <div className="flex gap-2">
+              <div className="kz29-quick" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(56px, 1fr))' }}>
                 {onEditOwn && (
                   <QuickAction label="Edit profile" icon={<Pencil className="w-5 h-5 text-primary" aria-hidden="true" />} onClick={onEditOwn} />
                 )}
@@ -270,7 +276,7 @@ export function UserProfilePanel({ username, onClose, onJump, onChat, onCallBack
                 <QuickAction label="QR code" icon={<QrCode className="w-5 h-5 text-primary" aria-hidden="true" />} onClick={() => setShowQr((v) => !v)} />
               </div>
             ) : canInteract ? (
-              <div className="flex gap-2">
+              <div className="kz29-quick" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(56px, 1fr))' }}>
                 <QuickAction label={busy ? 'Opening…' : 'Message'} icon={<MessageCircle className="w-5 h-5 text-primary" aria-hidden="true" />} onClick={() => void openMessage()} disabled={busy} />
                 {onCallBack && <QuickAction label="Voice" icon={<Phone className="w-5 h-5 text-primary" aria-hidden="true" />} onClick={() => call('voice')} />}
                 {onCallBack && <QuickAction label="Video" icon={<Video className="w-5 h-5 text-primary" aria-hidden="true" />} onClick={() => call('video')} />}
@@ -278,7 +284,7 @@ export function UserProfilePanel({ username, onClose, onJump, onChat, onCallBack
                 <QuickAction label="QR code" icon={<QrCode className="w-5 h-5 text-primary" aria-hidden="true" />} onClick={() => setShowQr((v) => !v)} />
               </div>
             ) : (
-              <div className="flex gap-2">
+              <div className="kz29-quick" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(56px, 1fr))' }}>
                 <QuickAction label="Share" icon={<Share2 className="w-5 h-5 text-primary" aria-hidden="true" />} onClick={() => void shareProfile()} />
                 <QuickAction label="QR code" icon={<QrCode className="w-5 h-5 text-primary" aria-hidden="true" />} onClick={() => setShowQr((v) => !v)} />
               </div>
@@ -305,7 +311,7 @@ export function UserProfilePanel({ username, onClose, onJump, onChat, onCallBack
             {/* Common ground */}
             {!!profile.common_groups?.length && (
               <InfoSection title="Groups in common">
-                <div className="-m-1">
+                <div className="kz29-list">
                   {profile.common_groups.map((g) => commonRow(
                     `g-${g.id}`, g.title, g.avatar_url,
                     g.member_count != null ? plural(g.member_count, 'member') : null,
@@ -316,36 +322,37 @@ export function UserProfilePanel({ username, onClose, onJump, onChat, onCallBack
             )}
             {!!profile.common_communities?.length && (
               <InfoSection title="Communities in common">
-                <div className="-m-1">
+                <div className="kz29-list">
                   {profile.common_communities.map((c) => commonRow(`c-${c.id}`, c.name, c.avatar_url, 'Community'))}
                 </div>
               </InfoSection>
             )}
             {!!profile.common_channels?.length && (
               <InfoSection title="Channels in common">
-                <div className="-m-1">
+                <div className="kz29-list">
                   {profile.common_channels.map((c) => commonRow(`ch-${c.id}`, c.name, c.avatar_url, 'Channel'))}
                 </div>
               </InfoSection>
             )}
             {!isSelf && !blockedByMe && !hasBlockedMe &&
               !profile.common_groups?.length && !profile.common_communities?.length && !profile.common_channels?.length && (
-              <p className="text-xs text-muted-foreground text-center flex items-center justify-center gap-1.5">
-                <Users className="w-3.5 h-3.5" aria-hidden="true" /> No groups, communities or channels in common yet.
-              </p>
+              <div className="kz29-empty">
+                <Users aria-hidden="true" />
+                <p className="text-xs text-muted-foreground">No groups, communities or channels in common yet.</p>
+              </div>
             )}
 
             {/* Danger zone */}
             {!isSelf && (
-              <section aria-label="Safety" className="rounded-2xl border border-destructive/30 p-4 space-y-2">
-                <h3 className="text-sm font-semibold text-destructive">Safety</h3>
+              <section aria-label="Safety" className="kz29-card space-y-2">
+                <h3 className="kz29-section">Safety</h3>
                 {!blockedByMe && (
-                  <button type="button" onClick={() => setConfirmBlock(true)} className="w-full min-h-[48px] rounded-xl bg-destructive/10 text-destructive text-sm font-medium flex items-center justify-center gap-2 hover:bg-destructive hover:text-destructive-foreground transition">
-                    <Ban className="w-4 h-4" aria-hidden="true" /> Block {name}
+                  <button type="button" onClick={() => setConfirmBlock(true)} className="kz29-row kz29-danger text-destructive text-sm font-medium">
+                    <span className="kz29-icon-tile" aria-hidden="true"><Ban aria-hidden="true" /></span> Block {name}
                   </button>
                 )}
-                <button type="button" onClick={() => setShowReport(true)} className="w-full min-h-[48px] rounded-xl bg-muted text-sm font-medium flex items-center justify-center gap-2 hover:bg-accent transition">
-                  <Flag className="w-4 h-4" aria-hidden="true" /> Report {name}
+                <button type="button" onClick={() => setShowReport(true)} className="kz29-row text-sm font-medium">
+                  <span className="kz29-icon-tile" aria-hidden="true"><Flag aria-hidden="true" /></span> Report {name}
                 </button>
               </section>
             )}
@@ -359,10 +366,10 @@ export function UserProfilePanel({ username, onClose, onJump, onChat, onCallBack
           role="dialog"
           aria-modal="true"
           aria-label={`${name}'s profile photo`}
-          className="fixed inset-0 z-[80] bg-black/90 flex items-center justify-center p-4"
+          className="fixed inset-0 z-[80] bg-black/90 backdrop-blur-md flex items-center justify-center p-4"
           onClick={() => setShowPhoto(false)}
         >
-          <img src={profile.avatar_url} alt={`${name}'s profile photo`} className="max-w-full max-h-full rounded-2xl object-contain" />
+          <img src={profile.avatar_url} alt={`${name}'s profile photo`} className="max-w-full max-h-full rounded-3xl object-contain shadow-2xl ring-1 ring-white/20" />
           <button
             type="button"
             autoFocus

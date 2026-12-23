@@ -1815,7 +1815,7 @@ export function CommunitiesPanel({
       )
     }
     return (
-      <section className="communities-panel" aria-label={`Community ${c.name}`}>
+      <section className="communities-panel kz29-panel" aria-label={`Community ${c.name}`}>
         <PanelHeader
           title={c.name}
           description="Community"
@@ -2965,7 +2965,7 @@ export function CommunitiesPanel({
   )
 
   return (
-    <section className="communities-panel" aria-label="Communities">
+    <section className="communities-panel kz29-panel" aria-label="Communities">
       <PanelHeader
         title="Communities"
         description="Groups you own or belong to, with announcements in one place"

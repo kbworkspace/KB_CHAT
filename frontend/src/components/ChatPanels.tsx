@@ -43,23 +43,23 @@ const UserProfilePanel = lazy(() => import('./UserProfilePanel').then(m => ({ de
 function PanelFallback({ label, onClose, bare }: { label: string; onClose?: () => void; bare?: boolean }) {
   const skeleton = (
     <div className="flex-1 overflow-y-auto p-3 space-y-2" aria-hidden="true">
-      <div className="skeleton h-16 rounded-xl" />
-      <div className="skeleton h-16 rounded-xl" />
-      <div className="skeleton h-16 rounded-xl" />
-      <div className="skeleton h-16 rounded-xl" />
+      <div className="kz29-skeleton h-16" />
+      <div className="kz29-skeleton h-16" />
+      <div className="kz29-skeleton h-16" />
+      <div className="kz29-skeleton h-16" />
     </div>
   )
   if (bare) {
     return (
-      <div role="status" aria-live="polite" aria-busy="true" aria-label={`Loading ${label}`} className="flex flex-col h-full bg-background">
+      <div role="status" aria-live="polite" aria-busy="true" aria-label={`Loading ${label}`} className="kz29-panel flex flex-col h-full">
         {skeleton}
       </div>
     )
   }
   return (
-    <div role="status" aria-live="polite" aria-busy="true" aria-label={`Loading ${label}`} className="flex flex-col h-full bg-background">
-      <div className="flex items-center justify-between p-3 border-b border-border shrink-0">
-        <h3 className="font-semibold text-sm">{label}</h3>
+    <div role="status" aria-live="polite" aria-busy="true" aria-label={`Loading ${label}`} className="kz29-panel flex flex-col h-full">
+      <div className="kz29-header flex items-center justify-between p-3 shrink-0">
+        <h3 className="kz29-title">{label}</h3>
         {onClose && (
           <button aria-label={`Close ${label}`} title={`Close ${label}`} onClick={onClose} className="p-2 rounded-lg hover:bg-muted transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center"><X className="w-5 h-5" /></button>
         )}
@@ -133,7 +133,7 @@ export function ChatPanels({
   const inConversationPanel = showPolls || showEvents || showSchedule || showInsights || showPinned || showGroupInfo || !!profileUsername
 
   return (
-    <div className={`chat-panels-sheet${inConversationPanel ? ' chat-panels-sheet--full' : ''} fixed inset-0 z-50 flex flex-col bg-background animate-slide-up`} style={{ paddingTop: 'var(--safe-top)', paddingBottom: 'var(--safe-bottom)' }}>
+    <div className={`chat-panels-sheet kz29-panel${inConversationPanel ? ' chat-panels-sheet--full' : ''} fixed inset-0 z-50 flex flex-col animate-slide-up`} style={{ paddingTop: 'var(--safe-top)', paddingBottom: 'var(--safe-bottom)' }}>
       {showProfile && <PanelSuspense label="Profile" onClose={onClose}><ProfilePanel onClose={onClose} /></PanelSuspense>}
       {showGroupInfo && currentConv && <PanelSuspense label="Group info" onClose={onClose}><GroupPanel conversation={currentConv} onClose={onClose} onUpdated={onUpdated || (() => {})} onCall={onCall} onSearch={onSearchInChat} onWallpaper={onWallpaper} /></PanelSuspense>}
       {showSettings && <PanelSuspense label="Settings" onClose={onClose}><SettingsPanel onClose={onClose} /></PanelSuspense>}
@@ -148,16 +148,16 @@ export function ChatPanels({
       {showStatus && <PanelSuspense label="Status" onClose={onClose}><StatusPanel onClose={onClose} onViewer={onStatusViewer || (() => {})} /></PanelSuspense>}
       {showPolls && currentConv && <PanelSuspense label="Polls" onClose={() => setShowPolls(false)}><PollPanel conversationId={currentConv.id} onClose={() => setShowPolls(false)} /></PanelSuspense>}
       {showPinned && (
-        <div className="flex flex-col h-full bg-background">
-          <div className="flex items-center justify-between p-3 border-b border-border shrink-0">
-            <h3 className="font-semibold text-sm">Pinned Messages</h3>
+        <div className="kz29-panel flex flex-col h-full">
+          <div className="kz29-header flex items-center justify-between p-3 shrink-0">
+            <h3 className="kz29-title">Pinned Messages</h3>
             <button aria-label="Close pinned messages" title="Close pinned messages" onClick={() => setShowPinned(false)} className="p-2 rounded-lg hover:bg-muted transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center"><X className="w-5 h-5" /></button>
           </div>
           <div className="flex-1 overflow-y-auto p-3 space-y-2">
             {pinnedMessages.length === 0 ? (
-              <p className="text-sm text-muted-foreground text-center py-8">No pinned messages</p>
+              <div className="kz29-empty"><p className="text-sm font-semibold">No pinned messages</p><p className="text-xs text-muted-foreground mt-1">Pin a message and it will live here.</p></div>
             ) : pinnedMessages.map((msg: any) => (
-              <button key={msg.id} type="button" aria-label={`Jump to pinned message from ${msg.sender_display_name || 'someone'}`} className="w-full text-left p-3 rounded-xl bg-muted border border-border text-sm hover:bg-muted/80 transition-colors" onClick={() => { setShowPinned(false); if (currentConversationId) void (useChatStore.getState() as any).jumpToMessageId?.(currentConversationId, msg.id) }}>
+              <button key={msg.id} type="button" aria-label={`Jump to pinned message from ${msg.sender_display_name || 'someone'}`} className="kz29-card w-full text-left text-sm min-h-[44px]" onClick={() => { setShowPinned(false); if (currentConversationId) void (useChatStore.getState() as any).jumpToMessageId?.(currentConversationId, msg.id) }}>
                 <p className="text-xs text-muted-foreground">{msg.sender_display_name} • {new Date(msg.pinned_at || msg.created_at).toLocaleString()}</p>
                 <p className="mt-1 line-clamp-3">{prettyPreview(msg.content)}</p>
               </button>
@@ -166,9 +166,9 @@ export function ChatPanels({
         </div>
       )}
       {showEvents && currentConv && (
-        <div className="flex flex-col h-full bg-background">
-          <div className="flex items-center justify-between p-3 border-b border-border shrink-0">
-            <h3 className="font-semibold text-sm">Events</h3>
+        <div className="kz29-panel flex flex-col h-full">
+          <div className="kz29-header flex items-center justify-between p-3 shrink-0">
+            <h3 className="kz29-title">Events</h3>
             <button aria-label="Close events" title="Close events" onClick={() => setShowEvents(false)} className="p-2 rounded-lg hover:bg-muted transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center"><X className="w-5 h-5" /></button>
           </div>
           <div className="flex-1 overflow-y-auto">
@@ -177,9 +177,9 @@ export function ChatPanels({
         </div>
       )}
       {showSchedule && currentConv && (
-        <div className="flex flex-col h-full bg-background">
-          <div className="flex items-center justify-between p-3 border-b border-border shrink-0">
-            <h3 className="font-semibold text-sm">Scheduled</h3>
+        <div className="kz29-panel flex flex-col h-full">
+          <div className="kz29-header flex items-center justify-between p-3 shrink-0">
+            <h3 className="kz29-title">Scheduled</h3>
             <button aria-label="Close scheduled messages" title="Close scheduled messages" onClick={() => setShowSchedule(false)} className="p-2 rounded-lg hover:bg-muted transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center"><X className="w-5 h-5" /></button>
           </div>
           <div className="flex-1 overflow-y-auto">
@@ -188,9 +188,9 @@ export function ChatPanels({
         </div>
       )}
       {showInsights && currentConv && (
-        <div className="flex flex-col h-full bg-background">
-          <div className="flex items-center justify-between p-3 border-b border-border shrink-0">
-            <h3 className="font-semibold text-sm">Insights</h3>
+        <div className="kz29-panel flex flex-col h-full">
+          <div className="kz29-header flex items-center justify-between p-3 shrink-0">
+            <h3 className="kz29-title">Insights</h3>
             <button aria-label="Close insights" title="Close insights" onClick={() => setShowInsights(false)} className="p-2 rounded-lg hover:bg-muted transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center"><X className="w-5 h-5" /></button>
           </div>
           <div className="flex-1 overflow-y-auto">

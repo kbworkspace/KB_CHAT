@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { eventApi } from '../services/api'
 import { useToastStore } from '../store/toast'
+import { CalendarDays } from 'lucide-react'
 
 interface Event {
   id: number
@@ -63,36 +64,48 @@ export default function EventPanel({ convId, userId }: { convId: number; userId:
     }
   }
 
-  if (loading) return <div className="p-4 text-sm text-muted-foreground">Loading events...</div>
+  if (loading) return (
+    <div className="kz29-panel flex flex-col h-full p-3 space-y-2" role="status" aria-label="Loading events">
+      <p className="text-sm text-muted-foreground">Loading events...</p>
+      <div className="kz29-skeleton h-24" aria-hidden="true" />
+      <div className="kz29-skeleton h-24" aria-hidden="true" />
+    </div>
+  )
 
   return (
-    <div className="flex flex-col h-full">
-      <div className="p-3 border-b border-[var(--border)] flex items-center justify-between">
-        <h3 className="font-semibold text-sm">Events</h3>
-        <button onClick={() => setShowCreate(!showCreate)} className="text-sm px-3 min-h-[40px] rounded-lg bg-[var(--primary)] text-white font-medium">+ New</button>
+    <div className="kz29-panel flex flex-col h-full">
+      <div className="kz29-header p-3 flex items-center justify-between">
+        <h3 className="kz29-title">Events</h3>
+        <button onClick={() => setShowCreate(!showCreate)} aria-expanded={showCreate} className="kz29-cta text-sm px-4">+ New</button>
       </div>
       {showCreate && (
-        <div className="p-3 border-b border-[var(--border)] space-y-2 bg-[var(--bg-secondary)]">
-          <input aria-label="Event title" value={title} onChange={e => setTitle(e.target.value)} placeholder="Event title" className="input w-full text-sm" />
-          <textarea aria-label="Event description" value={description} onChange={e => setDescription(e.target.value)} placeholder="Description" className="input w-full text-sm resize-none h-16" />
+        <div className="kz29-card mx-3 mt-3 space-y-2">
+          <input aria-label="Event title" value={title} onChange={e => setTitle(e.target.value)} placeholder="Event title" className="kz29-input input w-full text-sm px-3" />
+          <textarea aria-label="Event description" value={description} onChange={e => setDescription(e.target.value)} placeholder="Description" className="kz29-input input w-full text-sm px-3 py-2.5 resize-none h-16" />
           <div className="grid grid-cols-2 gap-2">
-            <input aria-label="Event date and time" type="datetime-local" value={eventDate} onChange={e => setEventDate(e.target.value)} className="input text-sm" />
-            <input aria-label="Event location" value={location} onChange={e => setLocation(e.target.value)} placeholder="Location" className="input text-sm" />
+            <input aria-label="Event date and time" type="datetime-local" value={eventDate} onChange={e => setEventDate(e.target.value)} className="kz29-input input text-sm px-3 min-w-0" />
+            <input aria-label="Event location" value={location} onChange={e => setLocation(e.target.value)} placeholder="Location" className="kz29-input input text-sm px-3 min-w-0" />
           </div>
           <div className="flex gap-2">
-            <button onClick={handleCreate} className="text-sm px-4 min-h-[40px] rounded-lg bg-[var(--primary)] text-white font-medium">Create</button>
-            <button onClick={() => setShowCreate(false)} className="text-sm px-4 min-h-[40px] rounded-lg border border-[var(--border)]">Cancel</button>
+            <button onClick={handleCreate} className="kz29-cta text-sm px-5">Create</button>
+            <button onClick={() => setShowCreate(false)} className="kz29-chip text-sm px-4" style={{ minHeight: 44 }}>Cancel</button>
           </div>
         </div>
       )}
-      <div className="flex-1 overflow-y-auto p-3 space-y-2">
+      <div className="kz29-list flex-1 overflow-y-auto p-3">
         {loadError ? (
-          <div className="text-center py-8" role="alert">
+          <div className="kz29-empty" role="alert">
             <p className="text-sm font-semibold">Could not load events</p>
             <p className="text-xs text-muted-foreground mt-1">Check your connection and try again.</p>
-            <button onClick={() => void load()} className="mt-3 px-4 min-h-[44px] rounded-lg bg-[var(--primary)] text-white text-sm font-medium">Retry</button>
+            <button onClick={() => void load()} className="kz29-cta mt-3 px-5 text-sm">Retry</button>
           </div>
-        ) : events.length === 0 && <p className="text-sm text-muted-foreground text-center py-8">No events yet</p>}
+        ) : events.length === 0 && (
+          <div className="kz29-empty">
+            <CalendarDays aria-hidden="true" />
+            <p className="text-sm font-semibold">No events yet</p>
+            <p className="text-xs text-muted-foreground mt-1">Plan something for this chat with + New.</p>
+          </div>
+        )}
         {events.map(ev => (
           <EventCard key={ev.id} ev={ev} userId={userId} onRespond={handleRespond} />
         ))}
@@ -102,8 +115,17 @@ export default function EventPanel({ convId, userId }: { convId: number; userId:
 }
 
 export function EventCard({ ev, userId, onRespond }: { ev: Event; userId: number; onRespond: (id: number, response: string) => void }) {
+  const when = ev.event_date ? new Date(ev.event_date) : null
+  const hasDate = !!when && !Number.isNaN(when.getTime())
   return (
-    <div className="kryzen-feature-card">
+    <div className="kryzen-feature-card kz29-card flex gap-3">
+      {hasDate && (
+        <div className="kz29-date-badge" aria-hidden="true">
+          <b>{when!.getDate()}</b>
+          <span>{when!.toLocaleString([], { month: 'short' })}</span>
+        </div>
+      )}
+      <div className="flex-1 min-w-0">
       <div className="font-semibold text-sm leading-snug break-words">{ev.title}</div>
       {ev.description && <div className="text-xs text-muted-foreground mt-1 break-words">{ev.description}</div>}
       <div className="flex flex-wrap gap-2 mt-2 text-xs text-muted-foreground">
@@ -119,11 +141,13 @@ export function EventCard({ ev, userId, onRespond }: { ev: Event; userId: number
           const isMe = (selected || []).includes(userId)
           return (
             <button key={r} onClick={() => onRespond(ev.id, r)} aria-pressed={isMe}
-              className={`text-xs px-3 min-h-[40px] rounded-full border transition-colors ${isMe ? 'bg-[var(--primary)] text-white border-[var(--primary)]' : 'border-[var(--border)] hover:border-[var(--primary)]'}`}>
+              style={{ minHeight: 44 }}
+              className={`kz29-chip ${isMe ? 'kz29-chip-gold' : ''}`}>
               {labels[r]} {count > 0 && `(${count})`}
             </button>
           )
         })}
+      </div>
       </div>
     </div>
   )

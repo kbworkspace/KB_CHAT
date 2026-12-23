@@ -431,18 +431,18 @@ export function GroupPanel({ conversation, onClose, onUpdated, onCall, onSearch,
     return (m.display_name || '').toLowerCase().includes(q) || (m.username || '').toLowerCase().includes(q)
   })
   return (
-    <div className="h-full flex flex-col bg-card">
-      <div className="flex items-center justify-between p-4 border-b shrink-0">
-        <h2 className="font-semibold flex items-center gap-2"><Users className="w-4 h-4"/> {isGroup ? 'Group Info' : 'Contact Info'}</h2>
+    <div className="kz29-panel h-full flex flex-col overflow-hidden">
+      <div className="kz29-header flex items-center justify-between px-4 py-2 shrink-0">
+        <h2 className="kz29-title"><Users className="w-4 h-4" aria-hidden="true"/> {isGroup ? 'Group Info' : 'Contact Info'}</h2>
         <button aria-label={isGroup ? 'Close group info' : 'Close contact info'} title="Close" onClick={onClose} className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-muted"><X className="w-5 h-5"/></button>
       </div>
-      {msg && <p role="status" aria-live="polite" className="mx-4 mt-3 text-sm text-center bg-muted px-3 py-2 rounded-lg shrink-0">{msg}</p>}
-      <div className="flex-1 overflow-y-auto p-4 pb-24 space-y-4">
+      {msg && <p role="status" aria-live="polite" style={{ minHeight: 44 }} className="kz29-chip kz29-chip-gold justify-center mx-4 mt-3 px-3 py-2 text-sm text-center shrink-0">{msg}</p>}
+      <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 pb-24 space-y-4">
         {/* ── Hero ── */}
-        <div className="flex flex-col items-center text-center pt-2">
+        <div className="kz29-hero flex flex-col items-center">
           <div className="relative">
             {isGroup ? (
-              <div className="w-24 h-24 rounded-3xl overflow-hidden kryzen-accent-gradient flex items-center justify-center text-white text-3xl font-bold">
+              <div className="kz29-avatar-ring w-24 h-24 overflow-hidden kryzen-accent-gradient flex items-center justify-center text-white text-3xl font-bold">
                 {conversation.avatar_url
                   ? <img src={conversation.avatar_url} alt="" className="w-full h-full object-cover"/>
                   : <Users className="w-10 h-10"/>}
@@ -452,7 +452,7 @@ export function GroupPanel({ conversation, onClose, onUpdated, onCall, onSearch,
                 type="button"
                 onClick={() => otherMember?.username && openProfile(otherMember.username)}
                 aria-label={`View ${otherName}'s profile`}
-                className="block w-24 h-24 rounded-full overflow-hidden kryzen-accent-gradient text-white flex items-center justify-center text-3xl font-bold transition active:scale-95"
+                className="kz29-avatar-ring block w-24 h-24 overflow-hidden kryzen-accent-gradient text-white flex items-center justify-center text-3xl font-bold transition active:scale-95"
               >
                 {(otherProfile?.avatar_url || otherMember?.avatar_url || conversation.avatar_url)
                   ? <img src={otherProfile?.avatar_url || otherMember?.avatar_url || conversation.avatar_url} alt="" className="w-full h-full object-cover"/>
@@ -478,24 +478,28 @@ export function GroupPanel({ conversation, onClose, onUpdated, onCall, onSearch,
               </button>
             )}
           </div>
-          <p className="text-xl font-bold mt-3 break-words max-w-full">{heroName}</p>
+          <p className="text-2xl font-bold tracking-tight mt-3 break-words max-w-full">{heroName}</p>
           {isGroup ? (
             <>
-              {conversation.description && <p className="text-sm text-muted-foreground mt-1 max-w-md break-words">{conversation.description}</p>}
-              <p className="text-xs text-muted-foreground mt-1">{plural(members.length, 'member')} • {roleLabel} {myRole==='owner' && <Shield className="w-3 h-3 inline"/>}</p>
+              {conversation.description && <p className="kz29-card text-sm text-muted-foreground mt-3 w-full max-w-md break-words">{conversation.description}</p>}
+              <div className="flex flex-wrap items-center justify-center gap-2 mt-3 max-w-full">
+                <span className="kz29-chip">{plural(members.length, 'member')}</span>
+                <span className="kz29-chip kz29-chip-gold">{roleLabel} {myRole==='owner' && <Shield className="w-3.5 h-3.5" aria-hidden="true"/>}</span>
+              </div>
             </>
           ) : (
             <>
-              {otherMember?.username && <p className="text-sm text-muted-foreground">@{otherMember.username}</p>}
-              <p className={`text-xs mt-1 ${(otherProfile?.is_online ?? otherMember?.is_online) ? 'text-emerald-600 font-medium' : 'text-muted-foreground'}`}>
+              {otherMember?.username && <p className="kz29-chip kz29-chip-gold mt-1.5 max-w-full break-all">@{otherMember.username}</p>}
+              <p className={`kz29-chip mt-2 ${(otherProfile?.is_online ?? otherMember?.is_online) ? 'text-emerald-500' : 'text-muted-foreground'}`}>
+                <span aria-hidden="true" className={`w-2 h-2 rounded-full shrink-0 ${(otherProfile?.is_online ?? otherMember?.is_online) ? 'bg-emerald-500 animate-pulse' : 'bg-muted-foreground/50'}`} />
                 {formatLastSeen(otherProfile?.last_seen ?? otherMember?.last_seen, otherProfile?.is_online ?? otherMember?.is_online)}
               </p>
               {otherProfile?.status_message && (
-                <p className="mt-2 px-3 py-1.5 rounded-full bg-muted text-sm max-w-full break-words">{otherProfile.status_message}</p>
+                <p className="kz29-chip mt-2 px-3 py-1.5 text-sm max-w-full break-words text-center">{otherProfile.status_message}</p>
               )}
-              {otherProfile?.about && <p className="text-sm mt-2 max-w-md break-words">{displayAbout(otherProfile.about)}</p>}
+              {otherProfile?.about && <p className="kz29-card text-sm mt-3 w-full max-w-md break-words">{displayAbout(otherProfile.about)}</p>}
               {otherMember?.username && (
-                <button type="button" onClick={() => openProfile(otherMember.username)} className="mt-2 px-4 min-h-[44px] rounded-full bg-muted hover:bg-accent text-sm font-medium">
+                <button type="button" onClick={() => openProfile(otherMember.username)} className="kz29-cta mt-3 px-6 text-sm">
                   View profile
                 </button>
               )}
@@ -504,7 +508,7 @@ export function GroupPanel({ conversation, onClose, onUpdated, onCall, onSearch,
         </div>
 
         {/* ── Quick actions ── */}
-        <div className="flex gap-2">
+        <div className="kz29-quick" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(56px, 1fr))' }}>
           <QuickAction label="Message" icon={<MessageCircle className="w-5 h-5 text-primary" aria-hidden="true"/>} onClick={onClose} />
           {onCall && <QuickAction label="Voice" icon={<Phone className="w-5 h-5 text-primary" aria-hidden="true"/>} onClick={() => onCall('voice')} />}
           {onCall && <QuickAction label="Video" icon={<Video className="w-5 h-5 text-primary" aria-hidden="true"/>} onClick={() => onCall('video')} />}
@@ -525,7 +529,7 @@ export function GroupPanel({ conversation, onClose, onUpdated, onCall, onSearch,
             onChanged={onUpdated}
             onError={setMsg}
           />
-          <div className="border-t border-border" />
+          <div className="kz29-menu-sep" aria-hidden="true" />
           <DisappearingChips
             conversationId={conversation.id}
             seconds={conversation.disappearing_seconds}
@@ -534,9 +538,9 @@ export function GroupPanel({ conversation, onClose, onUpdated, onCall, onSearch,
           />
           {onWallpaper && (
             <>
-              <div className="border-t border-border" />
-              <button type="button" onClick={onWallpaper} className="w-full min-h-[48px] flex items-center gap-3 text-left rounded-xl hover:bg-muted px-2 -mx-2">
-                <ImageIcon className="w-5 h-5 text-primary shrink-0" aria-hidden="true"/>
+              <div className="kz29-menu-sep" aria-hidden="true" />
+              <button type="button" onClick={onWallpaper} className="kz29-row">
+                <span className="kz29-icon-tile" aria-hidden="true"><ImageIcon aria-hidden="true"/></span>
                 <span className="flex-1">
                   <span className="block text-sm font-medium">Chat wallpaper</span>
                   <span className="block text-xs text-muted-foreground">Background and accent for this chat only</span>
@@ -556,9 +560,9 @@ export function GroupPanel({ conversation, onClose, onUpdated, onCall, onSearch,
               placeholder={heroName}
               maxLength={60}
               onKeyDown={e => { if (e.key === 'Enter') saveNick() }}
-              className="flex-1 min-w-0 px-3 min-h-[44px] rounded-xl bg-muted border border-transparent focus:bg-background focus:border-primary outline-none text-base"
+              className="kz29-input flex-1 min-w-0 px-3 text-base"
             />
-            <button onClick={saveNick} className="px-4 min-h-[44px] rounded-xl bg-primary text-primary-foreground text-sm font-medium shrink-0">Save</button>
+            <button onClick={saveNick} className="kz29-cta px-5 text-sm shrink-0">Save</button>
           </div>
           <p className="text-[11px] text-muted-foreground">Empty + Save clears it.</p>
         </InfoSection>
@@ -568,32 +572,32 @@ export function GroupPanel({ conversation, onClose, onUpdated, onCall, onSearch,
           <InfoSection title="Group details">
             <div>
               <label htmlFor="group-name" className="text-xs font-medium">Group Name {!canManage && <span className="text-muted-foreground">(read-only)</span>}</label>
-              <input id="group-name" value={title} onChange={e=>setTitle(e.target.value)} disabled={!canManage} className="w-full mt-1 px-3 min-h-[44px] rounded-xl bg-muted border border-transparent focus:bg-background focus:border-primary outline-none text-base disabled:opacity-60" />
+              <input id="group-name" value={title} onChange={e=>setTitle(e.target.value)} disabled={!canManage} className="kz29-input w-full mt-1 px-3 text-base disabled:opacity-60" />
             </div>
             <div>
               <label htmlFor="group-description" className="text-xs font-medium">Description</label>
-              <textarea id="group-description" value={desc} onChange={e=>setDesc(e.target.value)} disabled={!canManage} rows={2} className="w-full mt-1 px-3 py-2 rounded-xl bg-muted border border-transparent focus:bg-background focus:border-primary outline-none text-base disabled:opacity-60" />
+              <textarea id="group-description" value={desc} onChange={e=>setDesc(e.target.value)} disabled={!canManage} rows={2} className="kz29-input w-full mt-1 px-3 py-2 text-base disabled:opacity-60" />
             </div>
-            <button onClick={handleUpdate} disabled={!canManage} className="w-full min-h-[44px] py-2 rounded-xl bg-primary text-primary-foreground text-sm font-medium disabled:opacity-50">Save</button>
+            <button onClick={handleUpdate} disabled={!canManage} className="kz29-cta w-full text-sm">Save</button>
           </InfoSection>
         )}
         {isGroup && canManage && (
           <InfoSection title="Invite link">
             {inviteToken === undefined ? (
-              <p className="text-xs text-muted-foreground">Loading…</p>
+              <p role="status" aria-busy="true" className="kz29-skeleton px-3 py-3 text-xs text-muted-foreground">Loading…</p>
             ) : inviteLink ? (
               <>
-                <p className="text-xs px-2 py-1.5 rounded-lg bg-muted break-all select-all">{inviteLink}</p>
+                <p className="kz29-input flex items-center px-3 py-2.5 text-xs break-all select-all">{inviteLink}</p>
                 <div className="flex gap-2 flex-wrap">
-                  <button onClick={handleInviteCopy} disabled={inviteBusy} className="flex-1 min-h-[44px] rounded-lg bg-primary text-primary-foreground text-sm font-medium disabled:opacity-50 flex items-center justify-center gap-1">{copied ? <Check className="w-4 h-4"/> : <Copy className="w-4 h-4"/>}{copied ? 'Copied!' : 'Copy link'}</button>
-                  <button onClick={handleInviteShare} disabled={inviteBusy} title="Share invite to other apps" className="px-3 min-h-[44px] rounded-lg bg-muted hover:bg-accent text-sm flex items-center gap-1 disabled:opacity-50"><Share2 className="w-4 h-4"/>Share</button>
-                  <button onClick={handleInviteNew} disabled={inviteBusy} title="New link (old one stops working)" className="px-3 min-h-[44px] rounded-lg bg-muted hover:bg-accent text-sm flex items-center gap-1 disabled:opacity-50"><RefreshCw className="w-4 h-4"/>New</button>
-                  <button onClick={handleInviteDisable} disabled={inviteBusy} title="Disable invite link" className="px-3 min-h-[44px] rounded-lg bg-destructive/10 text-destructive hover:bg-destructive hover:text-destructive-foreground text-sm disabled:opacity-50">Off</button>
+                  <button onClick={handleInviteCopy} disabled={inviteBusy} className="kz29-cta flex-1 px-3 text-sm flex items-center justify-center gap-1.5">{copied ? <Check className="w-4 h-4"/> : <Copy className="w-4 h-4"/>}{copied ? 'Copied!' : 'Copy link'}</button>
+                  <button onClick={handleInviteShare} disabled={inviteBusy} title="Share invite to other apps" style={{ minHeight: 50 }} className="kz29-chip justify-center px-3 text-sm disabled:opacity-50"><Share2 className="w-4 h-4"/>Share</button>
+                  <button onClick={handleInviteNew} disabled={inviteBusy} title="New link (old one stops working)" style={{ minHeight: 50 }} className="kz29-chip justify-center px-3 text-sm disabled:opacity-50"><RefreshCw className="w-4 h-4"/>New</button>
+                  <button onClick={handleInviteDisable} disabled={inviteBusy} title="Disable invite link" style={{ minHeight: 50 }} className="kz29-chip kz29-danger justify-center px-3 text-sm text-destructive disabled:opacity-50">Off</button>
                 </div>
                 <p className="text-[11px] text-muted-foreground">Anyone with the link joins instantly. New link kills the old one.</p>
               </>
             ) : (
-              <button onClick={handleInviteNew} disabled={inviteBusy} className="w-full min-h-[44px] py-2 rounded-xl bg-primary text-primary-foreground text-sm font-medium disabled:opacity-50 flex items-center justify-center gap-1"><Link2 className="w-4 h-4"/>Create invite link</button>
+              <button onClick={handleInviteNew} disabled={inviteBusy} className="kz29-cta w-full text-sm flex items-center justify-center gap-1.5"><Link2 className="w-4 h-4"/>Create invite link</button>
             )}
           </InfoSection>
         )}
@@ -601,7 +605,7 @@ export function GroupPanel({ conversation, onClose, onUpdated, onCall, onSearch,
           <InfoSection title="Send permissions">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs text-muted-foreground flex-1">{announceOnly ? 'Only admins can send (announcement mode)' : 'All members can send'}</p>
-              <button onClick={handleAnnounceToggle} disabled={!canManage || announceBusy} className={`px-3 min-h-[44px] rounded-full text-xs font-medium disabled:opacity-50 ${announceOnly ? 'bg-amber-500 text-black font-semibold' : 'bg-muted'}`}>{announceBusy ? '…' : announceOnly ? 'Admins only: ON' : 'Admins only: OFF'}</button>
+              <button onClick={handleAnnounceToggle} disabled={!canManage || announceBusy} style={{ minHeight: 44 }} className={`justify-center px-3 text-xs disabled:opacity-50 ${announceOnly ? 'kz29-chip kz29-chip-gold font-semibold' : 'kz29-chip'}`}>{announceBusy ? '…' : announceOnly ? 'Admins only: ON' : 'Admins only: OFF'}</button>
             </div>
             {!canManage && <p className="text-[11px] text-muted-foreground">Only admins can change this.</p>}
           </InfoSection>
@@ -612,7 +616,8 @@ export function GroupPanel({ conversation, onClose, onUpdated, onCall, onSearch,
             <div className="flex flex-wrap gap-1.5">
               {SLOW_OPTIONS.map(o=>(
                 <button key={o.id} onClick={()=>handleSlowMode(o.seconds)} disabled={!canManage || slowBusy} aria-pressed={(slowMode ?? null) === o.seconds}
-                  className={`px-3.5 min-h-[44px] rounded-full text-sm font-medium disabled:opacity-50 ${(slowMode ?? null) === o.seconds ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}>
+                  style={{ minHeight: 44 }}
+                  className={`px-4 text-sm font-medium transition active:scale-95 disabled:opacity-50 ${(slowMode ?? null) === o.seconds ? 'kz29-cta' : 'kz29-chip justify-center'}`}>
                   {o.label}
                 </button>
               ))}
@@ -623,11 +628,11 @@ export function GroupPanel({ conversation, onClose, onUpdated, onCall, onSearch,
         {isGroup && (
           <InfoSection title="🐣 Group Pet">
             <div className="flex items-center gap-3">
-              <span className="text-4xl">{pet?.emoji || '🥚'}</span>
+              <span className="kz29-avatar-ring w-14 h-14 shrink-0 flex items-center justify-center text-3xl" aria-hidden="true">{pet?.emoji || '🥚'}</span>
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-semibold truncate">{pet?.name || 'Puddi'} <span className="text-[11px] font-normal text-muted-foreground">· {pet?.stage || 'egg'}</span></p>
-                <div className="h-1.5 rounded-full bg-muted mt-1.5 overflow-hidden">
-                  <div className="h-full bg-primary rounded-full transition-all" style={{ width: pet?.next_stage_xp ? `${Math.min(100, Math.round(((pet?.xp || 0) / pet.next_stage_xp) * 100))}%` : '100%' }} />
+                <div className="kz29-bar mt-2" aria-hidden="true">
+                  <i style={{ width: pet?.next_stage_xp ? `${Math.min(100, Math.round(((pet?.xp || 0) / pet.next_stage_xp) * 100))}%` : '100%' }} />
                 </div>
                 <p className="text-[11px] text-muted-foreground mt-1">{pet?.xp || 0} XP{pet?.next_stage_xp ? ` · ${pet.next_stage_xp - (pet?.xp || 0)} to evolve` : ' · maxed out!'}</p>
               </div>
@@ -636,8 +641,8 @@ export function GroupPanel({ conversation, onClose, onUpdated, onCall, onSearch,
             {canManage && (
               <div className="flex gap-2">
                 <input value={petName} onChange={e=>setPetName(e.target.value)} maxLength={30} placeholder="Pet name" aria-label="Pet name"
-                  className="flex-1 min-w-0 px-3 min-h-[44px] rounded-xl bg-muted border border-transparent focus:bg-background focus:border-primary outline-none text-base" />
-                <button onClick={handlePetRename} disabled={petBusy} className="px-4 min-h-[44px] rounded-xl bg-primary text-primary-foreground text-sm font-medium disabled:opacity-50">Name</button>
+                  className="kz29-input flex-1 min-w-0 px-3 text-base" />
+                <button onClick={handlePetRename} disabled={petBusy} className="kz29-cta px-5 text-sm shrink-0">Name</button>
               </div>
             )}
           </InfoSection>
@@ -646,7 +651,7 @@ export function GroupPanel({ conversation, onClose, onUpdated, onCall, onSearch,
           <InfoSection title="🎅 Secret Santa">
             {santa ? (
               <>
-                <p className="text-xs px-2 py-1.5 rounded-lg bg-muted">
+                <p className="kz29-input flex items-center flex-wrap gap-x-1 px-3 py-2.5 text-xs">
                   {santa.player_count} players
                   {santa.budget ? ` • Budget: ${santa.budget}` : ''}
                   {santa.my_receiver_name ? (
@@ -654,7 +659,7 @@ export function GroupPanel({ conversation, onClose, onUpdated, onCall, onSearch,
                   ) : null}
                 </p>
                 {canManage && (
-                  <button onClick={handleReveal} disabled={santaBusy} className="w-full min-h-[44px] py-2 rounded-xl bg-amber-500 text-black font-semibold text-sm disabled:opacity-50">
+                  <button onClick={handleReveal} disabled={santaBusy} className="kz29-cta w-full text-sm">
                     {santaBusy ? 'Working…' : 'Reveal all matches'}
                   </button>
                 )}
@@ -670,15 +675,15 @@ export function GroupPanel({ conversation, onClose, onUpdated, onCall, onSearch,
                   placeholder="Budget (optional, e.g. ₹500)"
                   aria-label="Secret Santa budget"
                   maxLength={200}
-                  className="w-full px-3 min-h-[44px] rounded-xl bg-muted border border-transparent focus:bg-background focus:border-primary outline-none text-base"
+                  className="kz29-input w-full px-3 text-base"
                 />
-                <button onClick={handleDraw} disabled={santaBusy} className="w-full min-h-[44px] py-2 rounded-xl bg-primary text-primary-foreground text-sm font-medium disabled:opacity-50">
+                <button onClick={handleDraw} disabled={santaBusy} className="kz29-cta w-full text-sm">
                   {santaBusy ? 'Shuffling…' : 'Start draw'}
                 </button>
                 <p className="text-[11px] text-muted-foreground">Everyone gets a secret DM. Needs 3+ players.</p>
               </>
             ) : (
-              <p className="text-xs text-muted-foreground">No active draw — admins start it here.</p>
+              <p className="kz29-empty text-xs text-muted-foreground" style={{ padding: '18px 16px' }}>No active draw — admins start it here.</p>
             )}
           </InfoSection>
         )}
@@ -694,31 +699,31 @@ export function GroupPanel({ conversation, onClose, onUpdated, onCall, onSearch,
                   value={memberQuery}
                   onChange={e=>setMemberQuery(e.target.value)}
                   placeholder="Search members"
-                  className="w-full pl-9 pr-3 min-h-[44px] rounded-xl bg-muted border border-transparent focus:bg-background focus:border-primary outline-none text-base"
+                  className="kz29-input w-full pl-9 pr-3 text-base"
                 />
               </div>
               {canManage && (
-                <button onClick={()=>setShowAdd(!showAdd)} aria-label="Add member" title="Add member" className="w-11 h-11 shrink-0 rounded-full bg-primary text-primary-foreground flex items-center justify-center"><UserPlus className="w-5 h-5"/></button>
+                <button onClick={()=>setShowAdd(!showAdd)} aria-label="Add member" title="Add member" className="kz29-cta w-[50px] h-[50px] shrink-0 flex items-center justify-center"><UserPlus className="w-5 h-5"/></button>
               )}
             </div>
-            {showAdd && <div className="border rounded-xl overflow-hidden"><UserSearch onSelect={handleAdd}/></div>}
-            <div className="space-y-1">
+            {showAdd && <div className="kz29-card overflow-hidden" style={{ padding: 8 }}><UserSearch onSelect={handleAdd}/></div>}
+            <div className="kz29-list">
               {filteredMembers.length === 0 && (
-                <p className="text-sm text-muted-foreground text-center py-4">No members match “{memberQuery.trim()}”.</p>
+                <p className="kz29-empty text-sm text-muted-foreground">No members match “{memberQuery.trim()}”.</p>
               )}
               {filteredMembers.map(m=> (
-                <div key={m.user_id} className="flex items-center gap-2 p-1.5 rounded-xl hover:bg-muted">
+                <div key={m.user_id} className="kz29-row" style={{ padding: '6px 8px', gap: 4 }}>
                   <button
                     type="button"
                     onClick={() => m.username && openProfile(m.username)}
                     aria-label={`View ${m.display_name}'s profile`}
-                    className="flex items-center gap-3 flex-1 min-w-0 min-h-[52px] text-left rounded-xl px-1"
+                    className="flex items-center gap-3 flex-1 min-w-0 min-h-[52px] text-left rounded-xl px-1 py-1"
                   >
-                    <span className="w-11 h-11 rounded-full kryzen-accent-gradient text-white flex items-center justify-center text-sm font-bold overflow-hidden shrink-0">
+                    <span className="w-11 h-11 rounded-full kryzen-accent-gradient text-white flex items-center justify-center text-sm font-bold overflow-hidden shrink-0 ring-1 ring-white/15">
                       {m.avatar_url ? <img src={m.avatar_url} className="w-full h-full object-cover" alt=""/> : initials(m.display_name)}
                     </span>
                     <span className="flex-1 min-w-0">
-                      <span className="block text-sm font-medium truncate">{m.display_name} {m.role==='owner' && <span className="text-[11px] px-1.5 py-0.5 rounded bg-amber-500 text-black font-semibold ml-1">OWNER</span>} {m.role==='admin' && <span className="text-[11px] px-1.5 py-0.5 rounded bg-blue-600 text-white ml-1">ADMIN</span>}</span>
+                      <span className="block text-sm font-medium truncate">{m.display_name} {m.role==='owner' && <span className="kz29-chip kz29-chip-gold ml-1 align-middle" style={{ minHeight: 20, padding: '1px 7px', fontSize: 10 }}>OWNER</span>} {m.role==='admin' && <span className="kz29-chip ml-1 align-middle" style={{ minHeight: 20, padding: '1px 7px', fontSize: 10 }}>ADMIN</span>}</span>
                       <span className="block text-xs text-muted-foreground truncate">@{m.username} {m.is_online ? '• Online' : ''}</span>
                     </span>
                   </button>
@@ -734,7 +739,7 @@ export function GroupPanel({ conversation, onClose, onUpdated, onCall, onSearch,
                       </button>
                       <button
                         onClick={()=>handleTransfer(m.user_id, m.display_name)}
-                        className="px-3 min-h-[44px] shrink-0 rounded-full bg-amber-500/10 text-amber-600 text-xs font-medium hover:bg-amber-500 hover:text-black"
+                        style={{ minHeight: 44 }} className="kz29-chip kz29-chip-gold justify-center px-3 shrink-0 text-xs"
                         title="Transfer ownership to this member"
                       >
                         Transfer
@@ -753,25 +758,25 @@ export function GroupPanel({ conversation, onClose, onUpdated, onCall, onSearch,
         {/* ── Export ── */}
         <InfoSection title="Export chat">
           <div className="grid grid-cols-2 gap-2">
-            <button onClick={()=> handleExport('json')} className="min-h-[48px] py-2 rounded-xl bg-muted hover:bg-accent text-sm flex items-center justify-center gap-1.5"><FileDown className="w-4 h-4"/>Export JSON</button>
-            <button onClick={()=> handleExport('txt')} className="min-h-[48px] py-2 rounded-xl bg-muted hover:bg-accent text-sm flex items-center justify-center gap-1.5"><FileDown className="w-4 h-4"/>Export TXT</button>
+            <button onClick={()=> handleExport('json')} style={{ minHeight: 52 }} className="kz29-chip justify-center w-full text-sm"><FileDown className="w-4 h-4"/>Export JSON</button>
+            <button onClick={()=> handleExport('txt')} style={{ minHeight: 52 }} className="kz29-chip justify-center w-full text-sm"><FileDown className="w-4 h-4"/>Export TXT</button>
           </div>
         </InfoSection>
 
         {/* ── Danger zone ── */}
-        <section aria-label="Danger zone" className="rounded-2xl border border-destructive/30 p-4 space-y-2">
-          <h3 className="text-sm font-semibold text-destructive">Danger zone</h3>
-          <button onClick={handleClear} className="w-full min-h-[48px] py-2 rounded-xl bg-destructive/10 text-destructive hover:bg-destructive hover:text-destructive-foreground text-sm font-medium flex items-center justify-center gap-2"><Eraser className="w-4 h-4"/>Clear chat</button>
+        <section aria-label="Danger zone" className="kz29-card space-y-2">
+          <h3 className="kz29-section">Danger zone</h3>
+          <button onClick={handleClear} className="kz29-row kz29-danger text-destructive text-sm font-medium"><span className="kz29-icon-tile" aria-hidden="true"><Eraser aria-hidden="true"/></span>Clear chat</button>
           {!isGroup && otherMember && (
-            <button aria-pressed={blocked} onClick={handleBlockToggle} className={`w-full min-h-[48px] py-2 rounded-xl text-sm font-medium flex items-center justify-center gap-2 ${blocked ? 'bg-muted hover:bg-accent' : 'bg-destructive/10 text-destructive hover:bg-destructive hover:text-destructive-foreground'}`}>
-              <Ban className="w-4 h-4"/>{blocked ? `Unblock ${otherName}` : `Block ${otherName}`}
+            <button aria-pressed={blocked} onClick={handleBlockToggle} className={`kz29-row text-sm font-medium ${blocked ? '' : 'kz29-danger text-destructive'}`}>
+              <span className="kz29-icon-tile" aria-hidden="true"><Ban aria-hidden="true"/></span>{blocked ? `Unblock ${otherName}` : `Block ${otherName}`}
             </button>
           )}
-          <button onClick={() => setShowReport(true)} className="w-full min-h-[48px] py-2 rounded-xl bg-muted hover:bg-accent text-sm font-medium flex items-center justify-center gap-2">
-            <Flag className="w-4 h-4"/>{isGroup ? 'Report group' : `Report ${otherName}`}
+          <button onClick={() => setShowReport(true)} className="kz29-row text-sm font-medium">
+            <span className="kz29-icon-tile" aria-hidden="true"><Flag aria-hidden="true"/></span>{isGroup ? 'Report group' : `Report ${otherName}`}
           </button>
           {isGroup && (
-            <button onClick={handleLeave} className="w-full min-h-[48px] py-2 rounded-xl bg-destructive text-destructive-foreground text-sm font-semibold flex items-center justify-center gap-2"><LogOut className="w-4 h-4"/>Leave group</button>
+            <button onClick={handleLeave} className="w-full min-h-[52px] py-2 rounded-2xl bg-destructive text-destructive-foreground text-sm font-semibold flex items-center justify-center gap-2 shadow-lg transition active:scale-[0.98]"><LogOut className="w-4 h-4"/>Leave group</button>
           )}
         </section>
       </div>

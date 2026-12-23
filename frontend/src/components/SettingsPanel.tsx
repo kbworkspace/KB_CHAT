@@ -6,6 +6,7 @@ import { WhatsAppSettings } from './settings/WhatsAppSettings'
  */
 export function SettingsPanel({ onClose }: { onClose: () => void }) {
   return (
+    <div className="kz29-panel h-full min-h-0">
     <WhatsAppSettings
       layout="panel"
       onBack={onClose}
@@ -14,5 +15,6 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
       }}
       onOpenConversation={onClose}
     />
+    </div>
   )
 }

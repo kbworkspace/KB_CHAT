@@ -109,7 +109,7 @@ export function ChatHeader({
         title={headerTapLabel}
         className="flex items-center gap-2 min-w-0 flex-1 min-h-[44px] text-left rounded-xl"
       >
-        <div className="chat-header-avatar">
+        <div className="chat-header-avatar kz29-avatar-ring">
           {conv?.avatar_url ? (
             <img src={conv.avatar_url} alt="" />
           ) : (
@@ -168,34 +168,35 @@ export function ChatHeader({
             anchorRef={menuBtnRef}
             onClose={close}
             ariaLabel="Conversation options"
-            menuWidth={208}
+            menuWidth={252}
+            className="kz29-menu"
             preferredHeight={640}
             autoFocusFirst={menuFromKeyboard}
           >
             {onSearch && (
-              <button role="menuitem" onClick={fire(onSearch)} className="chat-header-menu-search w-full text-left px-3 py-2 hover:bg-muted items-center gap-2.5 min-h-[44px]">
-                <Search className="w-4 h-4 text-primary" />
+              <button role="menuitem" onClick={fire(onSearch)} className="chat-header-menu-search kz29-menu-item">
+                <span className="kz29-icon-tile" aria-hidden="true"><Search /></span>
                 Search messages
               </button>
             )}
             {menuItems.map(({ label, icon: Icon, run }) => (
-                  <button key={label} role="menuitem" onClick={fire(run)} className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2.5 min-h-[44px]">
-                    <Icon className="w-4 h-4 text-primary" />
+                  <button key={label} role="menuitem" onClick={fire(run)} className="kz29-menu-item">
+                    <span className="kz29-icon-tile" aria-hidden="true"><Icon /></span>
                     {label}
                   </button>
                 ))}
-                {menuItems.length > 0 && extrasItems.length > 0 && <div className="border-t my-1" />}
+                {menuItems.length > 0 && extrasItems.length > 0 && <div className="kz29-menu-sep" aria-hidden="true" />}
                 {extrasItems.map(({ key, label, icon: Icon }) => (
-                  <button key={key} role="menuitem" onClick={fire(() => onExtras?.(key))} className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2.5 min-h-[44px]">
-                    <Icon className="w-4 h-4 text-primary" />
+                  <button key={key} role="menuitem" onClick={fire(() => onExtras?.(key))} className="kz29-menu-item">
+                    <span className="kz29-icon-tile" aria-hidden="true"><Icon /></span>
                     {label}
                   </button>
                 ))}
                 {onInfo && (
                   <>
-                    <div className="border-t my-1" />
-                    <button role="menuitem" onClick={fire(onInfo)} className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2.5 min-h-[44px]">
-                      <Info className="w-4 h-4 text-primary" />
+                    <div className="kz29-menu-sep" aria-hidden="true" />
+                    <button role="menuitem" onClick={fire(onInfo)} className="kz29-menu-item">
+                      <span className="kz29-icon-tile" aria-hidden="true"><Info /></span>
                       {conv?.is_group ? 'Group info' : 'Contact info'}
                     </button>
                   </>

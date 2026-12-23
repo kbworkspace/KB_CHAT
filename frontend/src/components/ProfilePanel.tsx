@@ -124,10 +124,10 @@ export function ProfilePanel({ onClose }: { onClose:()=>void }) {
   }
 
   if (!user) return (
-    <div className="h-full flex flex-col bg-card" aria-busy="true">
-      <PanelHeader heading="h2" title="Profile" actions={<CloseButton label="Close profile" onClick={onClose} />} />
+    <div className="kz29-panel h-full flex flex-col overflow-hidden" aria-busy="true">
+      <PanelHeader className="kz29-header" heading="h2" title="Profile" actions={<CloseButton label="Close profile" onClick={onClose} />} />
       <div className="profile-skeleton" role="status" aria-label="Loading profile">
-        <span className="profile-skeleton-avatar" /><span className="profile-skeleton-line wide" /><span className="profile-skeleton-line" /><span className="profile-skeleton-card" />
+        <span className="profile-skeleton-avatar kz29-skeleton" style={{ borderRadius: 9999 }} /><span className="profile-skeleton-line wide kz29-skeleton" /><span className="profile-skeleton-line kz29-skeleton" /><span className="profile-skeleton-card kz29-skeleton" />
       </div>
     </div>
   )
@@ -136,19 +136,20 @@ export function ProfilePanel({ onClose }: { onClose:()=>void }) {
   const nameValid = displayName.trim().length > 0
   const verified = (user as any).email_verified
   return (
-    <div className="profile-panel h-full flex flex-col bg-card">
+    <div className="profile-panel kz29-panel h-full flex flex-col overflow-hidden">
       <PanelHeader
+        className="kz29-header"
         heading="h2"
         title="Profile"
         description={`@${user.username}`}
         actions={<CloseButton label="Close profile" onClick={onClose} />}
       />
 
-      <div className="profile-scroll flex-1 overflow-y-auto overscroll-contain">
+      <div className="profile-scroll flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
         {/* Identity block below the cover */}
-        <div className="profile-identity">
-          <div className="relative w-fit">
-            <div className="kryzen-avatar-material profile-avatar w-24 h-24 rounded-full overflow-hidden flex items-center justify-center text-white text-xl font-bold ring-2 ring-card">
+        <div className="profile-identity kz29-hero flex flex-col items-center text-center" style={{ width: 'calc(100% - 32px)', marginTop: 16 }}>
+          <div className="relative w-fit kz29-avatar-ring">
+            <div className="kryzen-avatar-material profile-avatar w-24 h-24 rounded-full overflow-hidden flex items-center justify-center text-white text-xl font-bold ring-2 ring-white/30">
               {avatarSrc ? <img src={avatarSrc} alt="" className={`w-full h-full ${fit==='cover'?'object-cover':'object-contain bg-muted'}`} /> : initials(user.display_name)}
             </div>
             <button type="button" disabled={uploading} onClick={() => avatarInputRef.current?.click()} className="absolute bottom-0 right-0 w-11 h-11 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-md ring-2 ring-card transition active:scale-95 disabled:opacity-60 hover:bg-primary/90" aria-label="Change profile photo" title="Change profile photo">
@@ -157,30 +158,30 @@ export function ProfilePanel({ onClose }: { onClose:()=>void }) {
             <input ref={avatarInputRef} type="file" className="hidden" accept="image/*" onChange={handleAvatar} disabled={uploading} aria-hidden="true" tabIndex={-1} />
           </div>
 
-          <h2 className="mt-3 text-lg font-bold tracking-tight">{user.display_name}</h2>
-          <p className="text-sm text-muted-foreground">@{user.username}</p>
-          <div className="mt-2 flex items-center gap-2">
+          <h2 className="mt-3 text-2xl font-bold tracking-tight break-words max-w-full">{user.display_name}</h2>
+          <p className="kz29-chip kz29-chip-gold mt-1.5 max-w-full break-all">@{user.username}</p>
+          <div className="mt-2 flex items-center justify-center gap-2 max-w-full">
             {user.is_online ? (
-              <span className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-500 font-medium">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"/> Online
+              <span className="kz29-chip text-emerald-500">
+                <span aria-hidden="true" className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"/> Online
               </span>
             ) : user.last_seen ? (
-              <span className="text-xs text-muted-foreground">Last seen {new Date(user.last_seen).toLocaleString()}</span>
+              <span className="kz29-chip text-muted-foreground break-words">Last seen {new Date(user.last_seen).toLocaleString()}</span>
             ) : null}
           </div>
 
           {/* Photo actions */}
-          <div className="mt-4 flex flex-wrap gap-2">
-            <button type="button" disabled={uploading} onClick={() => avatarInputRef.current?.click()} className="flex items-center gap-1.5 text-sm px-4 rounded-full bg-primary text-primary-foreground font-medium transition active:scale-95 min-h-[44px] disabled:opacity-60 hover:bg-primary/90">
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+            <button type="button" disabled={uploading} onClick={() => avatarInputRef.current?.click()} className="kz29-cta flex items-center gap-1.5 text-sm px-5 transition active:scale-95">
               <Camera className="w-4 h-4"/> {uploading ? 'Uploading…' : user.avatar_url ? 'Change photo' : 'Upload photo'}
             </button>
             {avatarSrc && (
-              <button onClick={()=> setShowPreview(true)} className="flex items-center gap-1.5 text-sm px-4 rounded-full bg-muted hover:bg-accent border transition min-h-[44px]" aria-label="Preview photo">
+              <button onClick={()=> setShowPreview(true)} style={{ minHeight: 50 }} className="kz29-chip justify-center gap-1.5 text-sm px-4 transition active:scale-95" aria-label="Preview photo">
                 <Eye className="w-3.5 h-3.5"/> View
               </button>
             )}
             {user.avatar_url && (
-              <button type="button" onClick={() => setConfirm('remove-photo')} disabled={removing} className="flex items-center gap-1.5 text-sm px-4 rounded-full bg-muted hover:bg-destructive/10 hover:text-destructive border transition disabled:opacity-50 min-h-[44px]">
+              <button type="button" onClick={() => setConfirm('remove-photo')} disabled={removing} style={{ minHeight: 50 }} className="kz29-chip kz29-danger justify-center gap-1.5 text-sm px-4 text-destructive transition active:scale-95 disabled:opacity-50">
                 <Trash2 className="w-3.5 h-3.5"/> {removing?'Removing...':'Remove'}
               </button>
             )}
@@ -191,13 +192,13 @@ export function ProfilePanel({ onClose }: { onClose:()=>void }) {
             const { level, into, need } = levelFor(xp)
             const pct = Math.min(100, Math.round((into / Math.max(need, 1)) * 100))
             return (
-              <div className="mt-3 w-full rounded-2xl border bg-muted/40 p-3.5">
+              <div className="kz29-card mt-4 w-full text-left">
                 <div className="flex items-center justify-between">
                   <p className="text-sm font-semibold">Level {level}</p>
                   <p className="text-[11px] text-muted-foreground">{xp} XP • {sentCount()} sent</p>
                 </div>
-                <div className="mt-2 h-2 rounded-full bg-muted overflow-hidden">
-                  <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${pct}%` }} />
+                <div className="kz29-bar mt-2" aria-hidden="true">
+                  <i style={{ width: `${pct}%` }} />
                 </div>
                 <p className="text-[11px] text-muted-foreground mt-1.5">{need - into} XP to Level {level + 1} — keep chatting!</p>
               </div>
@@ -207,14 +208,14 @@ export function ProfilePanel({ onClose }: { onClose:()=>void }) {
 
         {/* Editable info card */}
         <div className="profile-section-wrap">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Profile info</p>
-          <div className="rounded-2xl border bg-muted/40 p-4 space-y-4">
+          <h3 className="kz29-section">Profile info</h3>
+          <div className="kz29-card space-y-4">
             <div>
               <div className="flex items-center justify-between">
                 <label htmlFor="profile-display-name" className="text-xs font-medium text-muted-foreground">Display name</label>
                 <span className="text-[11px] text-muted-foreground">{displayName.length}/100</span>
               </div>
-              <input id="profile-display-name" value={displayName} onChange={e=>setDisplayName(e.target.value)} maxLength={100} aria-invalid={!nameValid} aria-describedby={!nameValid ? 'profile-name-error' : undefined} className="profile-field" />
+              <input id="profile-display-name" value={displayName} onChange={e=>setDisplayName(e.target.value)} maxLength={100} aria-invalid={!nameValid} aria-describedby={!nameValid ? 'profile-name-error' : undefined} className="profile-field kz29-input" />
               {!nameValid && <p id="profile-name-error" className="mt-1 text-xs text-destructive">Display name is required.</p>}
             </div>
             <div>
@@ -222,12 +223,12 @@ export function ProfilePanel({ onClose }: { onClose:()=>void }) {
                 <label htmlFor="profile-about" className="text-xs font-medium text-muted-foreground">About</label>
                 <span className="text-[11px] text-muted-foreground">{about.length}/{ABOUT_MAX}</span>
               </div>
-              <textarea id="profile-about" value={about} onChange={e=>setAbout(e.target.value.slice(0, ABOUT_MAX))} rows={3} className="profile-field resize-none" placeholder="Hey there! I'm using Kronizen." />
+              <textarea id="profile-about" value={about} onChange={e=>setAbout(e.target.value.slice(0, ABOUT_MAX))} rows={3} className="profile-field kz29-input resize-none" placeholder="Hey there! I'm using Kronizen." />
             </div>
             <div>
               <label htmlFor="profile-email" className="text-xs font-medium text-muted-foreground">Email</label>
               <div className="relative">
-                <input id="profile-email" value={user.email||''} disabled className="profile-field bg-muted opacity-70 pr-9" />
+                <input id="profile-email" value={user.email||''} disabled className="profile-field kz29-input opacity-70" style={{ paddingRight: 36 }} />
                 {verified && <BadgeCheck className="w-4 h-4 text-primary absolute right-3 top-1/2 -translate-y-1/2" aria-label="Verified email" />}
               </div>
             </div>
@@ -236,35 +237,36 @@ export function ProfilePanel({ onClose }: { onClose:()=>void }) {
 
         {/* QR card */}
         <div className="profile-section-wrap">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Share</p>
-          <button aria-expanded={showQR} onClick={()=> setShowQR(!showQR)} className="w-full flex items-center justify-between px-4 py-3 rounded-2xl border bg-muted/40 hover:bg-muted transition min-h-[52px]">
-            <span className="flex items-center gap-2 text-sm font-medium"><Link2 className="w-4 h-4" /> Share profile link</span>
-            <span className="text-xs text-muted-foreground">{showQR ? 'Hide' : 'Show'}</span>
+          <h3 className="kz29-section">Share</h3>
+          <button aria-expanded={showQR} onClick={()=> setShowQR(!showQR)} className="kz29-card kz29-row">
+            <span className="kz29-icon-tile" aria-hidden="true"><Link2 aria-hidden="true" /></span>
+            <span className="flex-1 min-w-0 text-left text-sm font-medium">Share profile link</span>
+            <span className="kz29-chip kz29-chip-gold shrink-0" style={{ minHeight: 28 }}>{showQR ? 'Hide' : 'Show'}</span>
           </button>
           {showQR && (
-            <div className="mt-2 rounded-2xl border p-4">
+            <div className="kz29-card mt-2">
               <QRProfile username={user.username} displayName={user.display_name} />
             </div>
           )}
         </div>
 
-        <div className="profile-section-wrap text-xs text-muted-foreground text-center">
-          Joined {user.created_at ? new Date(user.created_at).toLocaleDateString() : 'recently'}
+        <div className="profile-section-wrap text-center">
+          <span className="kz29-chip text-muted-foreground">Joined {user.created_at ? new Date(user.created_at).toLocaleDateString() : 'recently'}</span>
         </div>
 
         {/* Danger zone */}
         <div className="profile-section-wrap profile-danger">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Account</p>
-          <button type="button" onClick={() => setConfirm('logout')} className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-medium bg-destructive/10 border border-destructive/20 text-destructive hover:bg-destructive/20 transition active:scale-[0.98] min-h-[48px]">
-            <LogOut className="w-4 h-4"/> Log out
+          <h3 className="kz29-section">Account</h3>
+          <button type="button" onClick={() => setConfirm('logout')} className="kz29-card kz29-row kz29-danger font-medium text-destructive">
+            <span className="kz29-icon-tile" aria-hidden="true"><LogOut aria-hidden="true"/></span> Log out
           </button>
         </div>
       </div>
 
       {/* Save bar footer */}
-      <div className="profile-savebar shrink-0 px-4 sm:px-6 py-3 border-t bg-card">
-        {msg && <p role="status" aria-live="polite" className="text-sm text-center py-2 px-3 mb-2 rounded-lg bg-muted animate-slideUp">{msg}</p>}
-        <button onClick={handleSave} disabled={saving || !dirty || !nameValid} className="w-full min-h-[48px] rounded-xl bg-primary text-primary-foreground font-medium hover:bg-primary/90 disabled:opacity-40 shadow-sm active:scale-[0.98] transition">{saving?'Saving…':dirty?'Save changes':'No changes to save'}</button>
+      <div className="profile-savebar kz29-panel shrink-0 px-4 sm:px-6 py-3 border-t border-border">
+        {msg && <p role="status" aria-live="polite" style={{ minHeight: 44 }} className="kz29-chip kz29-chip-gold justify-center w-full text-sm text-center py-2 px-3 mb-2 animate-slideUp">{msg}</p>}
+        <button onClick={handleSave} disabled={saving || !dirty || !nameValid} className="kz29-cta w-full active:scale-[0.98] transition">{saving?'Saving…':dirty?'Save changes':'No changes to save'}</button>
       </div>
 
       {confirm === 'remove-photo' && (
@@ -288,16 +290,16 @@ export function ProfilePanel({ onClose }: { onClose:()=>void }) {
         />
       )}
       {showPreview && avatarSrc && (
-        <div className="fixed inset-0 z-[90] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={()=> setShowPreview(false)}>
-          <div ref={previewRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="photo-preview-title" className="relative bg-card rounded-2xl overflow-hidden shadow-2xl max-w-sm w-full max-h-[90vh] overflow-y-auto" onClick={e=> e.stopPropagation()}>
-            <div className="p-3 border-b">
+        <div className="fixed inset-0 z-[90] bg-black/70 backdrop-blur-md flex items-center justify-center p-4" onClick={()=> setShowPreview(false)}>
+          <div ref={previewRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="photo-preview-title" className="kz29-panel relative rounded-3xl overflow-hidden shadow-2xl ring-1 ring-white/15 max-w-sm w-full max-h-[90vh] overflow-y-auto" onClick={e=> e.stopPropagation()}>
+            <div className="kz29-header p-3">
               <DialogHeader titleId="photo-preview-title" title="Photo preview" closeLabel="Close photo preview" onClose={() => setShowPreview(false)} />
             </div>
             <div className="p-4 flex items-center justify-center bg-muted/30">
               <img src={avatarSrc} alt="Your profile photo" className={`max-h-[360px] w-auto rounded-xl shadow ${fit==='cover'?'object-cover':'object-contain'}`} />
             </div>
-            <div className="p-3 flex gap-2 border-t bg-card">
-              <button onClick={()=> setFit(f=> f==='cover'?'contain':'cover')} className="flex-1 min-h-[44px] rounded-xl bg-muted text-sm">Toggle fit ({fit})</button>
+            <div className="kz29-panel p-3 flex gap-2 border-t border-border">
+              <button onClick={()=> setFit(f=> f==='cover'?'contain':'cover')} style={{ minHeight: 48 }} className="kz29-chip justify-center flex-1 text-sm">Toggle fit ({fit})</button>
             </div>
           </div>
         </div>

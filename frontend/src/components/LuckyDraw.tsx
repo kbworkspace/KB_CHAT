@@ -87,20 +87,22 @@ export function LuckyDraw({
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true" aria-label="Lucky draw">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => { if (!spinning) onClose() }} aria-hidden="true" />
-      <div className="relative w-full sm:max-w-sm bg-card border border-border rounded-t-3xl sm:rounded-3xl p-5 max-h-[85dvh] overflow-y-auto">
+      <div className="kz29-panel relative w-full sm:max-w-sm border border-border rounded-t-3xl sm:rounded-3xl p-5 max-h-[85dvh] overflow-y-auto">
         <div className="flex items-center justify-between mb-1">
-          <p className="font-bold text-[17px] tracking-tight flex items-center gap-2">
+          <p className="kz29-title">
             <Dices className="w-5 h-5 text-primary" aria-hidden="true" /> Lucky draw
           </p>
           <button onClick={onClose} disabled={spinning} aria-label="Close lucky draw" className="p-2 rounded-full hover:bg-muted touch-44 disabled:opacity-40">
             <X className="w-5 h-5" />
           </button>
         </div>
-        <p className="text-xs text-muted-foreground mb-4">
-          {pool.length} in the hat{eligibleAll.length !== pool.length ? ` (${eligibleAll.length - pool.length} excluded)` : ''} · drawn on this device
+        <p className="mb-4">
+          <span className="kz29-chip kz29-chip-gold">
+            {pool.length} in the hat{eligibleAll.length !== pool.length ? ` (${eligibleAll.length - pool.length} excluded)` : ''} · drawn on this device
+          </span>
         </p>
 
-        <div className="min-h-[88px] rounded-2xl bg-muted/60 border border-border/60 flex items-center justify-center mb-4 px-4" aria-live="polite">
+        <div className="kz29-hero min-h-[88px] flex items-center justify-center mb-4" aria-live="polite">
           {spinning ? (
             <p className="text-xl font-extrabold truncate" key={flash}>{flash || '…'}</p>
           ) : winner ? (
@@ -113,7 +115,7 @@ export function LuckyDraw({
           )}
         </div>
 
-        <label className="flex items-center gap-2.5 text-sm mb-3 cursor-pointer min-h-[44px]">
+        <label className="kz29-row text-sm mb-3 cursor-pointer">
           <input
             type="checkbox"
             checked={excludeMe}
@@ -127,14 +129,15 @@ export function LuckyDraw({
           <button
             onClick={spin}
             disabled={spinning || pool.length === 0}
-            className="flex-1 py-2.5 rounded-xl btn-primary text-sm font-semibold disabled:opacity-50 min-h-[44px]"
+            className="kz29-cta flex-1 py-2.5 text-sm"
           >
             {spinning ? 'Spinning…' : pool.length === 0 ? 'Nobody to draw' : 'Spin'}
           </button>
           {winner && !spinning && (
             <button
               onClick={() => { onAnnounce(memberName(winner)); onClose() }}
-              className="flex-1 py-2.5 rounded-xl bg-muted text-sm font-semibold hover:bg-accent transition min-h-[44px] flex items-center justify-center gap-1.5"
+              style={{ minHeight: 50 }}
+              className="kz29-chip kz29-chip-gold flex-1 justify-center py-2.5 text-sm"
             >
               <Megaphone className="w-4 h-4" aria-hidden="true" /> Announce
             </button>

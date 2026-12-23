@@ -25,28 +25,30 @@ export default function UserPage() {
 
   if (!initialized) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background px-6">
-        <p className="text-muted-foreground text-sm">Loading…</p>
+      <div className="kz29-panel min-h-screen flex items-center justify-center px-6">
+        <div role="status" aria-busy="true" className="kz29-skeleton w-full max-w-sm p-6 text-center">
+          <p className="text-muted-foreground text-sm">Loading…</p>
+        </div>
       </div>
     )
   }
 
   if (!me) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background px-6">
-        <div className="w-full max-w-sm rounded-3xl border border-border bg-card p-6 text-center">
-          <div className="w-16 h-16 rounded-2xl kryzen-accent-gradient flex items-center justify-center mx-auto mb-4">
+      <div className="kz29-panel min-h-screen flex items-center justify-center px-6 py-6">
+        <div className="kz29-card w-full max-w-sm text-center" style={{ padding: 24 }}>
+          <div className="kz29-avatar-ring w-16 h-16 kryzen-accent-gradient flex items-center justify-center mx-auto mb-4" aria-hidden="true">
             <UserPlus className="w-8 h-8 text-white" />
           </div>
-          <h1 className="text-2xl font-bold mb-2">@{name || '…'}</h1>
+          <h1 className="kz29-chip kz29-chip-gold justify-center max-w-full break-all text-base mb-3" style={{ minHeight: 40 }}>@{name || '…'}</h1>
           <p className="text-muted-foreground mb-6 text-sm">
             Log in or create a Kronizen account to view this profile and start chatting.
           </p>
           <div className="flex gap-2">
-            <button onClick={() => nav('/login')} className="flex-1 py-3 rounded-2xl btn-primary font-bold text-[15px] min-h-[44px]">
+            <button onClick={() => nav('/login')} className="kz29-cta flex-1 text-[15px]">
               Log in
             </button>
-            <button onClick={() => nav('/signup')} className="flex-1 py-3 rounded-2xl btn-secondary font-bold text-[15px] min-h-[44px]">
+            <button onClick={() => nav('/signup')} style={{ minHeight: 50 }} className="kz29-chip justify-center flex-1 font-bold text-[15px]">
               Sign up
             </button>
           </div>
@@ -57,11 +59,12 @@ export default function UserPage() {
 
   if (!name) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background px-6">
-        <div className="w-full max-w-sm rounded-3xl border border-border bg-card p-6 text-center">
-          <h1 className="text-2xl font-bold mb-2">Profile not found</h1>
+      <div className="kz29-panel min-h-screen flex items-center justify-center px-6 py-6">
+        <div className="kz29-empty w-full max-w-sm" style={{ padding: 24 }}>
+          <UserPlus aria-hidden="true" />
+          <h1 className="text-2xl font-bold tracking-tight mb-2">Profile not found</h1>
           <p className="text-muted-foreground mb-6">This profile link is broken.</p>
-          <button onClick={() => nav('/chat')} className="text-primary hover:underline font-medium min-h-[44px]">
+          <button onClick={() => nav('/chat')} className="kz29-cta px-6">
             Back to chats
           </button>
         </div>
@@ -70,7 +73,7 @@ export default function UserPage() {
   }
 
   return (
-    <div className="h-[100dvh] bg-background flex justify-center" style={{ paddingTop: 'var(--safe-top)', paddingBottom: 'var(--safe-bottom)' }}>
+    <div className="kz29-panel h-[100dvh] flex justify-center overflow-hidden" style={{ paddingTop: 'var(--safe-top)', paddingBottom: 'var(--safe-bottom)' }}>
       <div className="w-full max-w-xl h-full border-x border-border">
         <UserProfilePanel
           username={name}

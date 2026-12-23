@@ -1612,7 +1612,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
     }
 
     return (
-      <section className="channels-panel channels-panel-detail" aria-label={`Channel ${c.name}`}>
+      <section className="channels-panel channels-panel-detail kz29-panel" aria-label={`Channel ${c.name}`}>
         <PanelHeader
           className="channels-channel-header"
           title={
@@ -2094,7 +2094,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
   const discoverRest = groups.discover.filter((c) => !mostFollowedIds.has(c.id))
 
   return (
-    <section className="channels-panel" aria-label="Channels">
+    <section className="channels-panel kz29-panel" aria-label="Channels">
       <PanelHeader
         title="Channels"
         description="One-way updates from channels you follow"

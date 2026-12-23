@@ -60,7 +60,7 @@ describe('Phase 19 ChatPanels code-split', () => {
     expect(chatPanels).toContain('role="status"')
     expect(chatPanels).toContain('aria-busy="true"')
     expect(chatPanels).toContain('aria-label={`Loading ${label}`}')
-    expect(chatPanels).toContain('className="skeleton h-16 rounded-xl"')
+    expect(chatPanels).toContain('className="kz29-skeleton h-16"')
     expect(chatPanels).toContain('aria-label={`Close ${label}`}')
     expect(chatPanels).toContain('min-w-[44px] min-h-[44px]')
     // Panels still render only while open, so nothing downloads early.

@@ -214,7 +214,7 @@ export function CallsPanel({ onClose, onCallBack, onMessage }: {
   }
 
   return (
-    <section className="calls-panel" aria-labelledby="calls-title" aria-busy={initialLoading}>
+    <section className="calls-panel kz29-panel" aria-labelledby="calls-title" aria-busy={initialLoading}>
       <PanelHeader
         heading="h2"
         titleId="calls-title"

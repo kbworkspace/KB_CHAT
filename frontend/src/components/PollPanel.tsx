@@ -398,9 +398,9 @@ export function PollPanel({ conversationId, onClose }: { conversationId: number,
   )
 
   return (
-    <div className="flex flex-col h-full bg-card">
-      <div className="flex items-center justify-between px-3 py-1 border-b shrink-0">
-        <h3 className="font-semibold flex items-center gap-2 text-[15px]"><BarChart3 className="w-4 h-4" aria-hidden="true" /> Polls</h3>
+    <div className="kz29-panel flex flex-col h-full">
+      <div className="kz29-header flex items-center justify-between px-3 py-1 shrink-0">
+        <h3 className="kz29-title"><BarChart3 className="w-4 h-4" aria-hidden="true" /> Polls</h3>
         <div className="flex gap-1">
           <button onClick={() => setShowCreate(!showCreate)} aria-label="Create poll" aria-expanded={showCreate} className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg hover:bg-muted"><Plus className="w-5 h-5" aria-hidden="true" /></button>
           <button onClick={onClose} aria-label="Close polls" className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg hover:bg-muted"><X className="w-5 h-5" aria-hidden="true" /></button>
@@ -409,7 +409,7 @@ export function PollPanel({ conversationId, onClose }: { conversationId: number,
       {/* Bottom padding keeps the last card clear of the composer/safe area. */}
       <div className="flex-1 overflow-y-auto p-3 pb-24 space-y-3">
         {showCreate && (
-          <div className="p-3.5 rounded-2xl border bg-background space-y-3">
+          <div className="kz29-card space-y-3">
             <div>
               <label htmlFor="poll-question" className="text-xs font-semibold text-muted-foreground">Question</label>
               <input
@@ -419,13 +419,13 @@ export function PollPanel({ conversationId, onClose }: { conversationId: number,
                 maxLength={500}
                 onChange={e => setQuestion(e.target.value)}
                 placeholder="Ask a question… or a topic for AI ideas"
-                className="mt-1 w-full px-3.5 min-h-[48px] rounded-xl bg-muted text-[15px] outline-none focus:ring-2 focus:ring-primary"
+                className="kz29-input mt-1 w-full px-3.5 text-[15px] outline-none"
               />
             </div>
 
             {cover && (
               <div className="relative">
-                <img src={cover} alt="Poll cover" className="w-full h-36 object-cover rounded-xl border border-border/60" />
+                <img src={cover} alt="Poll cover" className="w-full h-36 object-cover rounded-2xl border border-[rgba(var(--kz-gold-rgb),.38)] shadow-lg" />
                 <button
                   onClick={() => setCover(null)}
                   aria-label="Remove cover image"
@@ -467,13 +467,13 @@ export function PollPanel({ conversationId, onClose }: { conversationId: number,
             {suggestError && <p className="text-xs text-destructive" role="alert">{suggestError}</p>}
 
             <div className="space-y-2">
-              <p className="text-xs font-semibold text-muted-foreground">Options</p>
+              <p className="kz29-section">Options</p>
               {options.map((opt, i) => (
-                <div key={i} className="rounded-xl bg-muted/60 p-2 space-y-2">
+                <div key={i} className="kz29-poll-option p-2 space-y-2">
                   <div className="flex items-center gap-1.5">
                     {opt.image && (
                       <span className="relative shrink-0">
-                        <img src={opt.image} alt="" className="w-11 h-11 rounded-lg object-cover border border-border/60" />
+                        <img src={opt.image} alt="" className="w-11 h-11 rounded-xl object-cover border border-[rgba(var(--kz-gold-rgb),.38)]" />
                         <button
                           onClick={() => setOption(i, { image: null })}
                           aria-label={`Remove image from option ${i + 1}`}
@@ -489,7 +489,7 @@ export function PollPanel({ conversationId, onClose }: { conversationId: number,
                       maxLength={500}
                       onChange={e => setOption(i, { text: e.target.value })}
                       placeholder={`Option ${i + 1}`}
-                      className="flex-1 min-w-0 px-3 min-h-[44px] rounded-lg bg-background text-[15px] outline-none focus:ring-2 focus:ring-primary"
+                      className="kz29-input flex-1 min-w-0 px-3 text-[15px] outline-none"
                     />
                     <button
                       onClick={() => void handleGenerateImage(i)}
@@ -535,14 +535,15 @@ export function PollPanel({ conversationId, onClose }: { conversationId: number,
             )}
 
             <div>
-              <p className="text-xs font-semibold text-muted-foreground mb-1.5">Deadline</p>
+              <p className="kz29-section">Deadline</p>
               <div className="flex flex-wrap gap-1.5" role="group" aria-label="Poll deadline">
                 {DURATIONS.map((d) => (
                   <button
                     key={d.id}
                     onClick={() => setDuration(d.id)}
                     aria-pressed={duration === d.id}
-                    className={`px-3 min-h-[40px] rounded-full text-[13px] font-medium transition ${duration === d.id ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:bg-accent'}`}
+                    className={`kz29-chip ${duration === d.id ? 'kz29-chip-gold' : ''}`}
+                    style={{ minHeight: 44 }}
                   >
                     {d.label}
                   </button>
@@ -562,7 +563,7 @@ export function PollPanel({ conversationId, onClose }: { conversationId: number,
                   aria-label="Correct answer"
                   value={Math.min(correctPos, Math.max(options.length - 1, 0))}
                   onChange={e => setCorrectPos(Number(e.target.value))}
-                  className="mt-1 w-full px-3 min-h-[44px] rounded-lg bg-muted text-sm outline-none"
+                  className="kz29-input mt-1 w-full px-3 text-sm outline-none"
                 >
                   {options.map((o, i) => (
                     <option key={i} value={i}>{o.text.trim() || (o.image ? `Photo ${i + 1}` : `Option ${i + 1}`)}</option>
@@ -574,7 +575,7 @@ export function PollPanel({ conversationId, onClose }: { conversationId: number,
             <button
               onClick={handleCreate}
               disabled={!!hint || busy}
-              className="w-full min-h-[48px] rounded-xl bg-primary text-primary-foreground text-[15px] font-semibold disabled:opacity-50 flex items-center justify-center gap-2"
+              className="kz29-cta w-full text-[15px] flex items-center justify-center gap-2"
             >
               {loading && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
               {loading ? 'Creating…' : 'Create Poll'}
@@ -582,18 +583,18 @@ export function PollPanel({ conversationId, onClose }: { conversationId: number,
           </div>
         )}
         {loadError && (
-          <div className="text-center py-8" role="alert">
+          <div className="kz29-empty" role="alert">
             <p className="text-sm font-semibold">Could not load polls</p>
             <p className="text-xs text-muted-foreground mt-1">Check your connection and try again.</p>
-            <button onClick={() => void loadPolls()} className="mt-3 px-4 min-h-[44px] rounded-lg bg-primary text-primary-foreground text-sm font-medium">Retry</button>
+            <button onClick={() => void loadPolls()} className="kz29-cta mt-3 px-5 text-sm">Retry</button>
           </div>
         )}
         {!loadError && polls.length === 0 && !showCreate && (
-          <div className="text-center py-10 px-4">
-            <BarChart3 className="w-10 h-10 mx-auto mb-3 opacity-30" aria-hidden="true" />
+          <div className="kz29-empty">
+            <BarChart3 aria-hidden="true" />
             <p className="text-[15px] font-semibold">No polls yet</p>
             <p className="text-sm text-muted-foreground mt-1">Ask the group anything — AI can suggest options and images.</p>
-            <button onClick={() => setShowCreate(true)} className="mt-4 px-5 min-h-[48px] rounded-xl bg-primary text-primary-foreground text-sm font-semibold">
+            <button onClick={() => setShowCreate(true)} className="kz29-cta mt-4 px-5 text-sm">
               Create a poll
             </button>
           </div>
@@ -686,18 +687,18 @@ export function PollCard({ poll, userId, onVote, onDelete, onClosePoll }: { poll
     : null
 
   return (
-    <div className="kryzen-feature-card space-y-2.5">
+    <div className="kryzen-feature-card kz29-card space-y-2.5">
       {poll.cover_image_url && (
-        <img src={poll.cover_image_url} alt="" loading="lazy" className="w-full h-36 object-cover rounded-xl border border-border/60" />
+        <img src={poll.cover_image_url} alt="" loading="lazy" className="w-full h-36 object-cover rounded-2xl border border-[rgba(var(--kz-gold-rgb),.38)] shadow-lg" />
       )}
       <div className="flex items-start justify-between gap-2">
         <p className="text-[15px] font-semibold leading-snug min-w-0 break-words">{poll.question}</p>
         <span className="flex items-center gap-1.5 shrink-0">
           {hasVoted && (
-            <span className="text-[11px] px-1.5 py-0.5 rounded bg-primary/10 text-primary font-semibold">Voted</span>
+            <span className="kz29-chip-gold text-[11px] px-2 py-0.5 rounded-full border font-semibold">Voted</span>
           )}
           {isClosed && (
-            <span className="text-[11px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground font-semibold">Closed</span>
+            <span className="text-[11px] px-2 py-0.5 rounded-full border border-border bg-muted text-muted-foreground font-semibold">Closed</span>
           )}
         </span>
       </div>
@@ -724,18 +725,15 @@ export function PollCard({ poll, userId, onVote, onDelete, onClosePoll }: { poll
               onClick={() => toggleOption(opt.id)}
               aria-pressed={isSelected || isMyVote}
               disabled={hasVoted || isClosed}
-              className={`w-full relative rounded-xl p-3 min-h-[48px] text-left text-sm border transition ${isSelected && !hasVoted ? 'border-primary bg-primary/5' : isMyVote ? 'border-primary bg-primary/10' : 'border-muted hover:border-primary/50'} ${hasVoted || isClosed ? 'cursor-default' : ''}`}
+              data-leading={isLeading ? 'true' : undefined}
+              style={(isSelected && !hasVoted) || isMyVote ? { borderColor: 'var(--accent-primary)' } : undefined}
+              className={`kz29-poll-option w-full p-3 min-h-[48px] text-left text-sm ${hasVoted || isClosed ? 'cursor-default' : ''}`}
             >
-              {showResults && (
-                <div className="absolute inset-0 rounded-xl overflow-hidden" aria-hidden="true">
-                  <div className={`h-full transition-[width] duration-700 ease-out ${isMyVote ? 'bg-primary/15' : isLeading ? 'bg-primary/10' : 'bg-muted/50'}`} style={{ width: `${pct}%` }} />
-                </div>
-              )}
               <span className="relative flex items-center justify-between gap-2">
                 <span className="flex items-center gap-2.5 min-w-0">
                   {showResults && isMyVote && <Check className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />}
                   {img && (
-                    <img src={img} alt="" loading="lazy" className="w-14 h-14 rounded-lg object-cover shrink-0 border border-border/60" />
+                    <img src={img} alt="" loading="lazy" className="w-14 h-14 rounded-xl object-cover shrink-0 border border-[rgba(var(--kz-gold-rgb),.38)]" />
                   )}
                   <span className="min-w-0 break-words [overflow-wrap:break-word]">{label}</span>
                   {revealed && poll.correct_option_id === opt.id && (
@@ -748,12 +746,17 @@ export function PollCard({ poll, userId, onVote, onDelete, onClosePoll }: { poll
                   </span>
                 )}
               </span>
+              {showResults && (
+                <span className="kz29-bar block mt-2.5" aria-hidden="true">
+                  <i style={{ width: `${pct}%` }} />
+                </span>
+              )}
             </button>
           )
         })}
       </div>
       {!hasVoted && !isClosed && selected.length > 0 && (
-        <button onClick={submitVote} className="w-full min-h-[48px] py-2.5 rounded-xl bg-primary text-primary-foreground text-sm font-semibold">Submit Vote</button>
+        <button onClick={submitVote} className="kz29-cta w-full py-2.5 text-sm">Submit Vote</button>
       )}
       {revealed && (
         <p className={`text-xs font-medium ${iWasRight ? 'text-emerald-500' : 'text-muted-foreground'}`}>

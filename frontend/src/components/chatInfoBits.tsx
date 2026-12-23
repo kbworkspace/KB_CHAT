@@ -14,13 +14,15 @@ import { Bell, BellOff, FileText, Image as ImageIcon, Link2, Mic, Timer } from '
  * Phase 28 shared building blocks for Contact Info, Group Info and the
  * user profile sheet: premium section cards, 44px quick actions, timed
  * mute chips, disappearing-timer chips and the media summary row.
- * Semantic theme classes only, so light theme stays correct.
+ * Phase 29: kz29 design-system classes (gold/aurora/glass, light +
+ * dark + high-contrast handled in index.css). QuickAction tiles are
+ * meant to sit inside a .kz29-quick grid in the parent panel.
  */
 
 export function InfoSection({ title, children }: { title?: string; children: ReactNode }) {
   return (
-    <section className="rounded-2xl border border-border bg-muted/30 p-4 space-y-3">
-      {title && <h3 className="text-sm font-semibold">{title}</h3>}
+    <section className="kz29-card space-y-3">
+      {title && <h3 className="kz29-section">{title}</h3>}
       {children}
     </section>
   )
@@ -37,7 +39,7 @@ export function QuickAction({ label, icon, onClick, disabled }: {
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="flex-1 min-w-[64px] min-h-[56px] rounded-2xl bg-muted hover:bg-accent flex flex-col items-center justify-center gap-1 text-xs font-medium transition active:scale-[0.97] disabled:opacity-50"
+      className="min-w-0 disabled:opacity-50"
     >
       {icon}
       {label}
@@ -59,8 +61,9 @@ function Chip({ active, disabled, onClick, ariaLabel, children }: {
       aria-pressed={active}
       disabled={disabled}
       onClick={onClick}
-      className={`px-3.5 min-h-[44px] rounded-full text-sm font-medium transition active:scale-95 disabled:opacity-50 ${
-        active ? 'bg-primary text-primary-foreground' : 'bg-muted hover:bg-accent'
+      style={{ minHeight: 44 }}
+      className={`px-4 text-sm font-medium transition active:scale-95 disabled:opacity-50 ${
+        active ? 'kz29-cta' : 'kz29-chip justify-center'
       }`}
     >
       {children}
@@ -113,10 +116,12 @@ export function MuteChips({ conversationId, isMuted, mutedUntil, onChanged, onEr
 
   return (
     <div className="space-y-2">
-      <p className="text-sm font-medium flex items-center gap-2">
-        {active === 'off'
-          ? <Bell className="w-4 h-4 text-primary" aria-hidden="true" />
-          : <BellOff className="w-4 h-4 text-primary" aria-hidden="true" />}
+      <p className="text-sm font-medium flex items-center gap-2.5">
+        <span className="kz29-icon-tile" aria-hidden="true">
+          {active === 'off'
+            ? <Bell aria-hidden="true" />
+            : <BellOff aria-hidden="true" />}
+        </span>
         Notifications
         <span className="text-xs font-normal text-muted-foreground">
           {active === 'off' ? 'On' : untilText || 'Muted until you turn it back on'}
@@ -165,8 +170,10 @@ export function DisappearingChips({ conversationId, seconds, onChanged, onError 
 
   return (
     <div className="space-y-2">
-      <p className="text-sm font-medium flex items-center gap-2">
-        <Timer className="w-4 h-4 text-primary" aria-hidden="true" />
+      <p className="text-sm font-medium flex items-center gap-2.5">
+        <span className="kz29-icon-tile" aria-hidden="true">
+          <Timer aria-hidden="true" />
+        </span>
         Disappearing messages
       </p>
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="Disappearing messages timer">
@@ -205,16 +212,16 @@ export function MediaSummaryRow({ conversationId }: { conversationId: number }) 
 
   if (failed) {
     return (
-      <div className="flex items-center justify-between gap-2">
+      <div className="kz29-empty space-y-2" style={{ padding: '18px 16px' }}>
         <p className="text-xs text-muted-foreground">Media counts could not be loaded.</p>
-        <button type="button" onClick={() => setTick((n) => n + 1)} className="px-3 min-h-[44px] rounded-full bg-muted text-xs font-medium">
+        <button type="button" onClick={() => setTick((n) => n + 1)} style={{ minHeight: 44 }} className="kz29-chip kz29-chip-gold justify-center px-5 text-xs">
           Retry
         </button>
       </div>
     )
   }
   if (!summary) {
-    return <p role="status" className="text-xs text-muted-foreground">Loading media, links and docs…</p>
+    return <p role="status" aria-busy="true" className="kz29-skeleton px-3 py-4 text-xs text-muted-foreground">Loading media, links and docs…</p>
   }
   const items = [
     { icon: <ImageIcon className="w-4 h-4" aria-hidden="true" />, label: 'Media', count: summary.media },
@@ -226,10 +233,10 @@ export function MediaSummaryRow({ conversationId }: { conversationId: number }) 
     <div className="space-y-2">
       <div className="grid grid-cols-4 gap-2">
         {items.map((it) => (
-          <div key={it.label} className="rounded-xl bg-muted px-2 py-2.5 text-center">
-            <span className="flex justify-center text-primary">{it.icon}</span>
-            <p className="text-base font-semibold leading-tight mt-0.5">{it.count}</p>
-            <p className="text-[11px] text-muted-foreground">{it.label}</p>
+          <div key={it.label} className="kz29-stat items-center text-center" style={{ padding: '10px 4px' }}>
+            <span className="flex justify-center" style={{ color: 'var(--kz-gold-2)' }}>{it.icon}</span>
+            <b>{it.count}</b>
+            <span>{it.label}</span>
           </div>
         ))}
       </div>
