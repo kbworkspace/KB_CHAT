@@ -449,6 +449,11 @@ export const callsApi = {
   accept: (id:number) => api.post(`/api/calls/${id}/accept`).then(r=>r.data),
   reject: (id:number) => api.post(`/api/calls/${id}/reject`).then(r=>r.data),
   turn: () => api.get('/api/calls/turn').then(r=>r.data),
+  createLink: (data:{call_type:'voice'|'video', expires_in_hours:number|null}) => api.post('/api/calls/links', data).then(r=>r.data),
+  listLinks: () => api.get('/api/calls/links').then(r=>r.data),
+  revokeLink: (id:number) => api.delete(`/api/calls/links/${id}`).then(r=>r.data),
+  previewLink: (token:string) => api.get(`/api/calls/links/${encodeURIComponent(token)}`).then(r=>r.data),
+  joinLink: (token:string) => api.post(`/api/calls/links/${encodeURIComponent(token)}/join`).then(r=>r.data),
 }
 
 export const settingsApi = {

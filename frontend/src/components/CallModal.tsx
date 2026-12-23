@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { PhoneOff, Mic, MicOff, Video, VideoOff, Phone, ScreenShare, ScreenShareOff, Captions, SwitchCamera, MessageSquare, UserPlus, X, Send } from 'lucide-react'
+import { PhoneOff, Mic, MicOff, Video, VideoOff, Phone, ScreenShare, ScreenShareOff, Captions, SwitchCamera, MessageSquare, UserPlus, X, Send, Smile } from 'lucide-react'
 import wsService from '../services/websocket'
 import { callsApi, convApi, groupCallsApi, msgApi, uploadApi } from '../services/api'
 import { useAuthStore } from '../store/auth'
@@ -10,6 +10,9 @@ import { useGroupCallStore } from '../store/groupCall'
 import {
   appendCallChat, callChatCandidates, callPhaseLabel, findGroupConversationId,
   formatElapsed, makeCallChatMessage, sanitizeCallChatText,
+  CALL_REACTIONS, callQualityLabel, classifyCallQuality, isCallReaction,
+  makeFloatingReaction, pruneReactions, sampleCallStats,
+  type CallQuality, type FloatingReaction,
   CALL_CHAT_LABEL, CALL_CHAT_MAX_CHARS,
   type CallChatMessage, type CallPerson, type CallPhase,
 } from '../utils/calls'
@@ -194,6 +197,61 @@ export function CallInvitePicker({ title, hint, people, busyId, emptyText, onPic
 }
 
 
+
+/* Phase 24: in-call reactions, shared by 1-1 and group screens.
+ * Ephemeral WS signals; Escape closes the picker, never the call. */
+export function CallReactionsBar({ onPick, onClose }: {
+  onPick: (emoji: (typeof CALL_REACTIONS)[number]) => void
+  onClose: () => void
+}) {
+  usePanelEscape(onClose, true)
+  return (
+    <div className="call-reactions-bar" role="dialog" aria-label="Send a reaction">
+      {CALL_REACTIONS.map((emoji) => (
+        <button
+          key={emoji}
+          type="button"
+          className="call-reaction-btn"
+          aria-label={`React with ${emoji}`}
+          onClick={() => onPick(emoji)}
+        >
+          <span aria-hidden="true">{emoji}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function FloatingCallReactions({ reactions }: { reactions: FloatingReaction[] }) {
+  if (reactions.length === 0) return null
+  return (
+    <div className="call-floating-reactions" aria-live="polite" aria-label="Call reactions">
+      {reactions.map((r) => (
+        <span key={r.id} className="call-floating-reaction">
+          <span aria-hidden="true">{r.emoji}</span>
+          <small>{r.mine ? 'You' : r.fromName}</small>
+        </span>
+      ))}
+    </div>
+  )
+}
+
+/** Prune floating reactions on a timer so they fade and unmount. */
+export function useFloatingReactions() {
+  const [reactions, setReactions] = useState<FloatingReaction[]>([])
+  useEffect(() => {
+    if (reactions.length === 0) return
+    const t = setInterval(() => {
+      setReactions((list) => pruneReactions(list))
+    }, 600)
+    return () => clearInterval(t)
+  }, [reactions.length])
+  const push = (r: FloatingReaction) =>
+    setReactions((list) => pruneReactions([...list, r]))
+  const clear = () => setReactions([])
+  return { reactions, push, clear }
+}
+
 export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId, peerId, conversationId, onAccept, onReject, onEnd, onMissed }: {
   open: boolean,
   type: CallType,
@@ -245,6 +303,11 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
   const [chatUnread, setChatUnread]=useState(0)
   const chatOpenRef=useRef(false)
   const [inviteOpen, setInviteOpen]=useState(false)
+  // Phase 24: reactions + real-stats quality.
+  const [reactionsOpen, setReactionsOpen]=useState(false)
+  const { reactions: floatingReactions, push: pushReaction, clear: clearReactions } = useFloatingReactions()
+  const [quality, setQuality]=useState<CallQuality|null>(null)
+  const statsCountersRef=useRef<{lost:number;received:number}|null>(null)
   const [inviteBusyId, setInviteBusyId]=useState<number|null>(null)
   const [pendingAdd, setPendingAdd]=useState<CallPerson|null>(null)
   const mountedRef=useRef(true)
@@ -394,6 +457,8 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
     if (!open) {
       setChatMsgs([]); setChatUnread(0); setChatOpen(false)
       setInviteOpen(false); setPendingAdd(null); setInviteBusyId(null)
+      setReactionsOpen(false); clearReactions(); setQuality(null)
+      statsCountersRef.current = null
       return
     }
     const onCallChat = (payload:any)=>{
@@ -405,9 +470,16 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
       setChatMsgs(list=>appendCallChat(list, msg))
       if (!chatOpenRef.current) setChatUnread(n=>n+1)
     }
+    const onCallReaction = (payload:any)=>{
+      if (!payload || payload.callId !== callId) return
+      if (peerId == null || payload.from_user_id !== peerId) return
+      if (!isCallReaction(payload.emoji)) return
+      pushReaction(makeFloatingReaction(payload.emoji, payload.from_name || peerName, false))
+    }
     wsService.on('call.chat', onCallChat)
-    return ()=>{ wsService.off('call.chat', onCallChat) }
-  }, [open, callId, peerId, peerName])
+    wsService.on('call.reaction', onCallReaction)
+    return ()=>{ wsService.off('call.chat', onCallChat); wsService.off('call.reaction', onCallReaction) }
+  }, [open, callId, peerId, peerName]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const sendCallChat = (text:string):boolean=>{
     if (callId == null || peerId == null) return false
@@ -418,6 +490,35 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
     }
     return true
   }
+
+  const sendCallReaction = (emoji: (typeof CALL_REACTIONS)[number])=>{
+    setReactionsOpen(false)
+    if (callId == null || peerId == null) return
+    if (!wsService.isConnected()) { setNotice('You are offline — reactions need a connection.'); return }
+    wsService.send({ type: 'call.reaction', payload: { callId, emoji } })
+    pushReaction(makeFloatingReaction(emoji, meName, true))
+  }
+
+  // Phase 24 quality: measured from real RTC stats every 4s while
+  // connected; no stats -> no label (never invented).
+  useEffect(()=>{
+    if (!open || !connected) { setQuality(null); statsCountersRef.current = null; return }
+    let cancelled = false
+    const poll = async ()=>{
+      const pc = pcRef.current
+      if (!pc || typeof pc.getStats !== 'function') return
+      try {
+        const report = await pc.getStats()
+        if (cancelled) return
+        const { sample, counters } = sampleCallStats(report.values(), statsCountersRef.current)
+        statsCountersRef.current = counters
+        setQuality(classifyCallQuality(sample))
+      } catch {}
+    }
+    void poll()
+    const t = setInterval(poll, 4000)
+    return ()=>{ cancelled = true; clearInterval(t) }
+  }, [open, connected])
 
   // Phase 18 add participant from a 1-1 call. A 1-1 peer connection
   // cannot grow a third leg, so this moves everyone to a group-call
@@ -1115,6 +1216,11 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
             <span className="call-rec-dot" aria-hidden="true" /> REC {formatElapsed(recElapsed)}
           </p>
         )}
+        {quality && connected && (
+          <p className={`call-quality-pill call-quality-${quality}`} role="status">
+            <span className="call-quality-dot" aria-hidden="true" /> {callQualityLabel(quality)}
+          </p>
+        )}
       </header>
 
       {type === 'video' && videoLive && (
@@ -1201,6 +1307,11 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
         </section>
       )}
 
+      <FloatingCallReactions reactions={floatingReactions} />
+      {reactionsOpen && hasAccepted && connected && (
+        <CallReactionsBar onPick={sendCallReaction} onClose={() => setReactionsOpen(false)} />
+      )}
+
       <footer className="call-dock-wrap">
         <div className="call-dock" role="group" aria-label="Call controls">
           {hasAccepted && control(micOn ? 'Mute' : 'Unmute', micOn ? <Mic className="w-6 h-6" /> : <MicOff className="w-6 h-6" />, () => setMicOn(!micOn), { pressed: !micOn, active: !micOn, title: micOn ? 'Mute microphone' : 'Unmute microphone' })}
@@ -1209,8 +1320,9 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
           {hasAccepted && type === 'video' && connected && !permissionError && control(sharing ? 'Stop share' : 'Share', sharing ? <ScreenShareOff className="w-6 h-6" /> : <ScreenShare className="w-6 h-6" />, () => { void (sharing ? stopShare() : startShare()) }, { pressed: sharing, active: sharing, title: sharing ? 'Stop sharing your screen' : 'Share your screen' })}
           {hasAccepted && connected && !permissionError && conversationId != null && control(recording ? 'Stop rec' : 'Record', <span className={`call-record-dot${recording ? ' call-record-live' : ''}`} aria-hidden="true" />, () => { void (recording ? stopRecording() : startRecording()) }, { pressed: recording, active: recording, disabled: recBusy, title: recording ? `Stop recording (${formatElapsed(recElapsed)})` : 'Record this call — the other person is notified in chat' })}
           {hasAccepted && connected && !permissionError && conversationId != null && control('Captions', <Captions className="w-6 h-6" />, toggleCC, { pressed: ccOn, active: ccOn, title: ccOn ? 'Turn off live captions' : 'Turn on live captions' })}
-          {hasAccepted && connected && control('Chat', <MessageSquare className="w-6 h-6" />, () => { setInviteOpen(false); setPendingAdd(null); setChatOpen(v=>!v) }, { pressed: chatOpen, active: chatOpen, badge: chatUnread, title: chatUnread ? `Call chat — ${chatUnread} unread` : 'Call chat' })}
-          {hasAccepted && connected && peerId != null && control('Add', <UserPlus className="w-6 h-6" />, () => { setChatOpen(false); setPendingAdd(null); setInviteOpen(v=>!v) }, { pressed: inviteOpen, active: inviteOpen, title: 'Add someone to this call' })}
+          {hasAccepted && connected && control('React', <Smile className="w-6 h-6" />, () => { setChatOpen(false); setInviteOpen(false); setPendingAdd(null); setReactionsOpen(v=>!v) }, { pressed: reactionsOpen, active: reactionsOpen, title: 'Send a reaction' })}
+          {hasAccepted && connected && control('Chat', <MessageSquare className="w-6 h-6" />, () => { setInviteOpen(false); setPendingAdd(null); setReactionsOpen(false); setChatOpen(v=>!v) }, { pressed: chatOpen, active: chatOpen, badge: chatUnread, title: chatUnread ? `Call chat — ${chatUnread} unread` : 'Call chat' })}
+          {hasAccepted && connected && peerId != null && control('Add', <UserPlus className="w-6 h-6" />, () => { setChatOpen(false); setPendingAdd(null); setReactionsOpen(false); setInviteOpen(v=>!v) }, { pressed: inviteOpen, active: inviteOpen, title: 'Add someone to this call' })}
           {hasAccepted ? (
             control('End', <PhoneOff className="w-7 h-7" />, onEnd, { danger: true, title: 'End call' })
           ) : (

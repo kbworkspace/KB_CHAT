@@ -119,6 +119,29 @@ export default function ChatPage() {
   const [forwardMsg, setForwardMsg] = useState<Message | null>(null)
   const [callModal, setCallModal] = useState<{ open: boolean; type: 'voice' | 'video'; peerName: string; peerAvatar?: string | null; incoming?: boolean; callId?: number; peerId?: number; conversationId?: number | null } | null>(null)
   const [statusViewer, setStatusViewer] = useState<{ statuses: any[]; idx: number } | null>(null)
+  /* Call link (Phase 24): joining a link rings the host and stashes the
+     live call here; open the normal outgoing call screen once. */
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('kb_pending_call')
+      if (!raw) return
+      localStorage.removeItem('kb_pending_call')
+      const pending = JSON.parse(raw)
+      if (pending?.callId && pending?.peerId) {
+        setCallModal({
+          open: true,
+          type: pending.type === 'video' ? 'video' : 'voice',
+          peerName: pending.peerName || 'Unknown',
+          peerAvatar: pending.peerAvatar || null,
+          incoming: false,
+          callId: pending.callId,
+          peerId: pending.peerId,
+          conversationId: null,
+        })
+      }
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const [isMuted, setIsMuted] = useState(false)
   const [aiResult, setAiResult] = useState<{ text: string; action: string; provider?: string } | null>(null)
   const [pinnedMessages, setPinnedMessages] = useState<any[]>([])

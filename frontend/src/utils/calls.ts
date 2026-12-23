@@ -359,3 +359,181 @@ export function findGroupConversationId(
   }
   return best?.id ?? null
 }
+
+/* ── Phase 24: reactions, raise hand, quality, call links ─────────────
+ * Reactions/hand are ephemeral WS signals validated server-side
+ * against the live call/room, exactly like call chat. The emoji list
+ * here must match the server allowlist. */
+
+export const CALL_REACTIONS = ['❤️', '👍', '👏', '😂', '😮', '🎉'] as const
+export type CallReaction = (typeof CALL_REACTIONS)[number]
+
+export function isCallReaction(value: unknown): value is CallReaction {
+  return typeof value === 'string' && (CALL_REACTIONS as readonly string[]).includes(value)
+}
+
+export interface FloatingReaction {
+  id: string
+  emoji: CallReaction
+  fromName: string
+  mine: boolean
+  at: number
+}
+
+let reactionSeq = 0
+export function makeFloatingReaction(
+  emoji: CallReaction,
+  fromName: string,
+  mine: boolean,
+  at = Date.now(),
+): FloatingReaction {
+  reactionSeq += 1
+  return { id: `r${at}:${reactionSeq}`, emoji, fromName, mine, at }
+}
+
+/** Keep only reactions younger than ttl, capped so the overlay stays calm. */
+export function pruneReactions(
+  list: FloatingReaction[],
+  now = Date.now(),
+  ttlMs = 3500,
+  cap = 8,
+): FloatingReaction[] {
+  const fresh = list.filter((r) => now - r.at < ttlMs)
+  return fresh.length > cap ? fresh.slice(fresh.length - cap) : fresh
+}
+
+/** Raised-hand set update: returns a new Set, never mutates the old. */
+export function toggleRaisedHand(
+  hands: ReadonlySet<number>,
+  userId: number,
+  raised: boolean,
+): Set<number> {
+  const next = new Set(hands)
+  if (raised) next.add(userId)
+  else next.delete(userId)
+  return next
+}
+
+/* Call quality from REAL RTC stats only. No stats -> null -> the UI
+ * shows nothing rather than inventing a quality label. */
+export type CallQuality = 'good' | 'fair' | 'poor'
+
+export interface CallStatsSample {
+  rttMs: number | null
+  jitterMs: number | null
+  lossPct: number | null
+}
+
+export function classifyCallQuality(sample: CallStatsSample): CallQuality | null {
+  const { rttMs, jitterMs, lossPct } = sample
+  if (rttMs == null && jitterMs == null && lossPct == null) return null
+  if (
+    (rttMs != null && rttMs > 600) ||
+    (jitterMs != null && jitterMs > 80) ||
+    (lossPct != null && lossPct > 8)
+  ) {
+    return 'poor'
+  }
+  if (
+    (rttMs != null && rttMs > 300) ||
+    (jitterMs != null && jitterMs > 40) ||
+    (lossPct != null && lossPct > 3)
+  ) {
+    return 'fair'
+  }
+  return 'good'
+}
+
+export function callQualityLabel(quality: CallQuality): string {
+  return quality === 'good'
+    ? 'Connection: Good'
+    : quality === 'fair'
+      ? 'Connection: Fair'
+      : 'Connection: Poor'
+}
+
+interface StatsLike {
+  type?: string
+  state?: string
+  nominated?: boolean
+  currentRoundTripTime?: number
+  jitter?: number
+  packetsLost?: number
+  packetsReceived?: number
+}
+
+/**
+ * Extract one sample from an RTCStatsReport (or any iterable of stat
+ * objects). Loss is computed against the previous inbound counters so
+ * it reflects the recent window, not the whole call.
+ */
+export function sampleCallStats(
+  report: Iterable<StatsLike>,
+  prev: { lost: number; received: number } | null,
+): { sample: CallStatsSample; counters: { lost: number; received: number } | null } {
+  let rttMs: number | null = null
+  let jitterMs: number | null = null
+  let lost = 0
+  let received = 0
+  let sawInbound = false
+  for (const stat of report) {
+    if (!stat || typeof stat !== 'object') continue
+    if (
+      stat.type === 'candidate-pair' &&
+      (stat.nominated || stat.state === 'succeeded') &&
+      typeof stat.currentRoundTripTime === 'number'
+    ) {
+      rttMs = Math.round(stat.currentRoundTripTime * 1000)
+    }
+    if (stat.type === 'inbound-rtp') {
+      sawInbound = true
+      if (typeof stat.jitter === 'number') {
+        jitterMs = Math.max(jitterMs ?? 0, Math.round(stat.jitter * 1000))
+      }
+      lost += Math.max(0, stat.packetsLost || 0)
+      received += Math.max(0, stat.packetsReceived || 0)
+    }
+  }
+  let lossPct: number | null = null
+  if (sawInbound && prev) {
+    const dLost = Math.max(0, lost - prev.lost)
+    const dReceived = Math.max(0, received - prev.received)
+    const total = dLost + dReceived
+    if (total >= 20) lossPct = Math.round((dLost / total) * 1000) / 10
+  }
+  return {
+    sample: { rttMs, jitterMs, lossPct },
+    counters: sawInbound ? { lost, received } : prev,
+  }
+}
+
+/* Call links */
+export type CallLinkState = 'active' | 'expired' | 'revoked'
+
+export interface CallLink {
+  id?: number
+  token: string
+  call_type: CallType
+  state: CallLinkState
+  expires_at: string | null
+  use_count: number
+  created_at?: string | null
+  host?: { display_name: string; username: string; avatar_url?: string | null }
+}
+
+export function callLinkUrl(token: string, origin: string): string {
+  return `${origin.replace(/\/$/, '')}/call/${encodeURIComponent(token)}`
+}
+
+export function callLinkExpiryLabel(link: Pick<CallLink, 'state' | 'expires_at'>, now = new Date()): string {
+  if (link.state === 'revoked') return 'Revoked'
+  if (link.state === 'expired') return 'Expired'
+  if (!link.expires_at) return 'No expiry'
+  const ms = new Date(link.expires_at).getTime() - now.getTime()
+  if (!Number.isFinite(ms) || ms <= 0) return 'Expired'
+  const hours = Math.floor(ms / 3_600_000)
+  if (hours < 1) return 'Expires in under an hour'
+  if (hours < 24) return `Expires in ${hours}h`
+  const days = Math.floor(hours / 24)
+  return days === 1 ? 'Expires in 1 day' : `Expires in ${days} days`
+}

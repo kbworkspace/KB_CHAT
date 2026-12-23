@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { PhoneOff, Mic, MicOff, Video, VideoOff, Captions, SwitchCamera, MessageSquare, UserPlus } from 'lucide-react'
+import { PhoneOff, Mic, MicOff, Video, VideoOff, Captions, SwitchCamera, MessageSquare, UserPlus, Smile, Hand, ScreenShare, ScreenShareOff } from 'lucide-react'
 import wsService from '../services/websocket'
 import { callsApi, groupCallsApi } from '../services/api'
 import { captionsSupported, createCaptionRecognizer, fitCaption, shouldSendCaption } from '../utils/captions'
@@ -10,8 +10,9 @@ import { useFocusTrap } from '../hooks/useDismiss'
 import {
   appendCallChat, formatElapsed, groupGridClass, makeCallChatMessage,
   sanitizeCallChatText, type CallChatMessage, type CallPerson,
+  CALL_REACTIONS, isCallReaction, makeFloatingReaction, toggleRaisedHand,
 } from '../utils/calls'
-import { CallChatPanel, CallInvitePicker } from './CallModal'
+import { CallChatPanel, CallInvitePicker, CallReactionsBar, FloatingCallReactions, useFloatingReactions } from './CallModal'
 import { mediaPermissionError, requestMediaStream } from '../utils/permissions'
 
 type PeerConn = {
@@ -69,6 +70,13 @@ export function GroupCallModal() {
   const [chatUnread, setChatUnread] = useState(0)
   const chatOpenRef = useRef(false)
   const [inviteOpen, setInviteOpen] = useState(false)
+  // Phase 24: reactions, raise hand, screen share.
+  const [reactionsOpen, setReactionsOpen] = useState(false)
+  const { reactions: floatingReactions, push: pushReaction, clear: clearReactions } = useFloatingReactions()
+  const [hands, setHands] = useState<Set<number>>(new Set())
+  const [sharing, setSharing] = useState(false)
+  const screenStreamRef = useRef<MediaStream | null>(null)
+  const cameraTrackRef = useRef<MediaStreamTrack | null>(null)
   const [inviteBusyId, setInviteBusyId] = useState<number | null>(null)
   const [invitedIds, setInvitedIds] = useState<Set<number>>(new Set())
   const [joinedMedia, setJoinedMedia] = useState(false)
@@ -105,6 +113,7 @@ export function GroupCallModal() {
   useEffect(() => {
     setChatMsgs([]); setChatUnread(0); setChatOpen(false)
     setInviteOpen(false); setInvitedIds(new Set()); setInviteBusyId(null)
+    setReactionsOpen(false); clearReactions(); setHands(new Set()); setSharing(false)
   }, [sessionId])
   useEffect(() => {
     if (sessionId == null || convId == null) return
@@ -132,6 +141,73 @@ export function GroupCallModal() {
       setChatMsgs((list) => appendCallChat(list, makeCallChatMessage(myId, 'You', text, true)))
     }
     return true
+  }
+
+  const sendReaction = (emoji: (typeof CALL_REACTIONS)[number]) => {
+    setReactionsOpen(false)
+    if (sessionId == null || convId == null) return
+    if (!wsService.isConnected()) { setNotice('You are offline — reactions need a connection.'); return }
+    wsService.send({ type: 'group_call.reaction', payload: { conversation_id: convId, session_id: sessionId, emoji } })
+    pushReaction(makeFloatingReaction(emoji, 'You', true))
+  }
+
+  const myHand = myId != null && hands.has(myId)
+  const toggleHand = () => {
+    if (sessionId == null || convId == null || myId == null) return
+    if (!wsService.isConnected()) { setNotice('You are offline — raise hand needs a connection.'); return }
+    const raised = !myHand
+    wsService.send({ type: 'group_call.hand', payload: { conversation_id: convId, session_id: sessionId, raised } })
+    setHands((h) => toggleRaisedHand(h, myId, raised))
+    setNotice(raised ? 'Your hand is raised — everyone in the call can see it.' : null)
+  }
+
+  // Phase 24 screen share: swap the video track on every peer sender
+  // (no renegotiation), restore the camera on stop. Video calls only —
+  // a voice call has no video sender to swap, and we say so honestly.
+  const stopShare = async () => {
+    try { screenStreamRef.current?.getTracks().forEach((t) => t.stop()) } catch {}
+    screenStreamRef.current = null
+    const cam = cameraTrackRef.current
+    if (cam) {
+      cam.enabled = camOn
+      for (const { pc } of pcsRef.current.values()) {
+        const sender = pc.getSenders().find((x) => x.track && x.track.kind === 'video')
+        if (sender) { try { await sender.replaceTrack(cam) } catch {} }
+      }
+    }
+    cameraTrackRef.current = null
+    if (streamRef.current) setLocalStream(new MediaStream(streamRef.current.getTracks()))
+    setSharing(false)
+    setNotice(null)
+  }
+
+  const startShare = async () => {
+    if (!isVideo || !hasCamera) { setNotice('Screen share needs a video call with camera.'); return }
+    if (!joinedMedia) { setNotice('Join the call first, then share your screen.'); return }
+    if (!('getDisplayMedia' in (navigator.mediaDevices || {} as any))) {
+      setNotice('Screen share is not supported in this browser.')
+      return
+    }
+    const cam = streamRef.current?.getVideoTracks()[0]
+    if (!cam) { setNotice('Screen share needs a video call with camera.'); return }
+    try {
+      const screen = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false })
+      const track = screen.getVideoTracks()[0]
+      if (!track) { screen.getTracks().forEach((t) => t.stop()); return }
+      cameraTrackRef.current = cam
+      screenStreamRef.current = screen
+      for (const { pc } of pcsRef.current.values()) {
+        const sender = pc.getSenders().find((x) => x.track && x.track.kind === 'video')
+        if (sender) await sender.replaceTrack(track)
+      }
+      setLocalStream(screen)
+      setSharing(true)
+      setNotice('You are sharing your screen — everyone in the call sees it live.')
+      track.onended = () => { void stopShare() }
+    } catch (err: any) {
+      if (err?.name === 'NotAllowedError') setNotice('Screen share cancelled.')
+      else setNotice(err?.message || 'Could not start screen share.')
+    }
   }
 
   // Phase 18 add participant: re-ring a group member who is not in the
@@ -166,6 +242,10 @@ export function GroupCallModal() {
       } catch {}
     })
     pcsRef.current.clear()
+    try { screenStreamRef.current?.getTracks().forEach((t) => t.stop()) } catch {}
+    screenStreamRef.current = null
+    cameraTrackRef.current = null
+    setSharing(false)
     streamRef.current?.getTracks().forEach((t) => t.stop())
     streamRef.current = null
     setRemotes({})
@@ -258,6 +338,12 @@ export function GroupCallModal() {
     pcsRef.current.set(peerId, { pc, queue: [] })
     const local = streamRef.current
     if (local) local.getTracks().forEach((t) => pc.addTrack(t, local))
+    // Phase 24: someone joining mid-share must see the screen, not camera.
+    const screenTrack = screenStreamRef.current?.getVideoTracks()[0]
+    if (screenTrack) {
+      const sender = pc.getSenders().find((x) => x.track && x.track.kind === 'video')
+      if (sender) void sender.replaceTrack(screenTrack).catch(() => {})
+    }
     pc.onicecandidate = (e) => {
       if (e.candidate) {
         wsService.send({
@@ -452,6 +538,7 @@ export function GroupCallModal() {
         delete next[from]
         return next
       })
+      setHands((h) => (h.has(from) ? toggleRaisedHand(h, from, false) : h))
     }
 
     const onMute = (p: any) => {
@@ -470,6 +557,21 @@ export function GroupCallModal() {
       setCaps((c) => ({ ...c, [from]: { text: t, at: Date.now() } }))
     }
 
+    const onReaction = (p: any) => {
+      if (!sameRoom(p)) return
+      const from = p.from_user_id
+      if (from == null || from === myIdRef.current) return
+      if (!isCallReaction(p.emoji)) return
+      pushReaction(makeFloatingReaction(p.emoji, p.from_name || nameOf(from), false))
+    }
+
+    const onHand = (p: any) => {
+      if (!sameRoom(p)) return
+      const from = p.from_user_id
+      if (from == null || from === myIdRef.current) return
+      setHands((h) => toggleRaisedHand(h, from, p.raised === true))
+    }
+
     const onEnd = (p: any) => {
       if (p?.id !== session.id) return
       doLeave(false)
@@ -483,6 +585,8 @@ export function GroupCallModal() {
     const off6 = wsService.on('group_call.mute', onMute)
     const off7 = wsService.on('group_call.end', onEnd)
     const off8 = wsService.on('group_call.caption', onCaption)
+    const off9 = wsService.on('group_call.reaction', onReaction)
+    const off10 = wsService.on('group_call.hand', onHand)
     const clock = setInterval(() => setElapsed((e) => e + 1), 1000)
 
     return () => {
@@ -496,6 +600,8 @@ export function GroupCallModal() {
       off6()
       off7()
       off8()
+      off9()
+      off10()
       // StrictMode-safe: only tear down media when actually leaving.
       if (leftRef.current) return
     }
@@ -523,7 +629,7 @@ export function GroupCallModal() {
   // track on every peer sender (no renegotiation). camOn is
   // preserved; a single-camera device gets an honest notice.
   const flipCamera = async () => {
-    if (!camOn || flipping) return
+    if (!camOn || flipping || sharing) return
     const stream = streamRef.current
     const oldTrack = stream?.getVideoTracks()[0]
     if (!stream || !oldTrack || !navigator.mediaDevices?.getUserMedia) {
@@ -593,6 +699,7 @@ export function GroupCallModal() {
   const showVideo = (uid: number | 'me') => {
     if (!isVideo) return false
     if (uid === 'me') {
+      if (sharing) return true
       const v = streamRef.current?.getVideoTracks() ?? []
       return camOn && v.length > 0 && v[0].enabled !== false && v[0].readyState === 'live'
     }
@@ -611,11 +718,14 @@ export function GroupCallModal() {
       <article
         key={String(uid)}
         className={`call-tile${isMe ? ' call-tile-me' : ''}`}
-        aria-label={`${name}${isMe ? ' (you)' : ''}${muted ? ', muted' : ''}${video ? ', camera on' : ', camera off'}`}
+        aria-label={`${name}${isMe ? ' (you)' : ''}${muted ? ', muted' : ''}${video ? ', camera on' : ', camera off'}${hands.has(id) ? ', hand raised' : ''}`}
       >
+        {hands.has(id) && (
+          <span className="call-tile-hand"><Hand className="w-3.5 h-3.5" aria-hidden="true" /> Hand up</span>
+        )}
         {video ? (
           isMe ? (
-            localStream ? <PeerVideo stream={localStream} muted mirrored={facingMode === 'user'} /> : <span className="call-tile-avatar" aria-hidden="true">{name[0]?.toUpperCase()}</span>
+            localStream ? <PeerVideo stream={localStream} muted mirrored={facingMode === 'user' && !sharing} /> : <span className="call-tile-avatar" aria-hidden="true">{name[0]?.toUpperCase()}</span>
           ) : (
             <PeerVideo stream={remotes[id]} />
           )
@@ -712,6 +822,17 @@ export function GroupCallModal() {
         />
       )}
 
+      {hands.size > 0 && (
+        <p className="call-hands-banner" role="status">
+          ✋ {[...hands].map((id) => (id === myId ? 'You' : nameOf(id))).join(', ')}{' '}
+          {hands.size === 1 ? 'has' : 'have'} a hand raised
+        </p>
+      )}
+      <FloatingCallReactions reactions={floatingReactions} />
+      {reactionsOpen && joinedMedia && (
+        <CallReactionsBar onPick={sendReaction} onClose={() => setReactionsOpen(false)} />
+      )}
+
       <footer className="call-dock-wrap">
         {confirmEndAll ? (
           <div className="call-confirm" role="alertdialog" aria-labelledby="end-all-title" aria-describedby="end-all-text">
@@ -745,7 +866,7 @@ export function GroupCallModal() {
                 <span className="call-control-label">{camOn ? 'Camera off' : 'Camera on'}</span>
               </button>
             )}
-            {isVideo && hasCamera && camOn && (
+            {isVideo && hasCamera && camOn && !sharing && (
               <button type="button" onClick={() => void flipCamera()} disabled={flipping} aria-label={facingMode === 'user' ? 'Switch to rear camera' : 'Switch to front camera'} title={facingMode === 'user' ? 'Switch to rear camera' : 'Switch to front camera'} className="call-control">
                 <span className="call-control-icon"><SwitchCamera className="w-6 h-6" /></span>
                 <span className="call-control-label">Flip</span>
@@ -755,7 +876,7 @@ export function GroupCallModal() {
               <span className="call-control-icon"><Captions className="w-6 h-6" /></span>
               <span className="call-control-label">Captions</span>
             </button>
-            <button type="button" onClick={() => { setInviteOpen(false); setChatOpen((v) => !v) }} aria-pressed={chatOpen} aria-label={chatUnread ? `Call chat — ${chatUnread} unread` : 'Call chat'} title="Call chat" className={`call-control${chatOpen ? ' call-control-active' : ''}`}>
+            <button type="button" onClick={() => { setInviteOpen(false); setReactionsOpen(false); setChatOpen((v) => !v) }} aria-pressed={chatOpen} aria-label={chatUnread ? `Call chat — ${chatUnread} unread` : 'Call chat'} title="Call chat" className={`call-control${chatOpen ? ' call-control-active' : ''}`}>
               <span className="call-control-icon" style={{ position: 'relative' }}>
                 <MessageSquare className="w-6 h-6" />
                 {chatUnread > 0 && (
@@ -769,9 +890,23 @@ export function GroupCallModal() {
               </span>
               <span className="call-control-label">Chat</span>
             </button>
-            <button type="button" onClick={() => { setChatOpen(false); setInviteOpen((v) => !v) }} aria-pressed={inviteOpen} aria-label="Add someone to this call" title="Invite a group member" className={`call-control${inviteOpen ? ' call-control-active' : ''}`}>
+            <button type="button" onClick={() => { setChatOpen(false); setReactionsOpen(false); setInviteOpen((v) => !v) }} aria-pressed={inviteOpen} aria-label="Add someone to this call" title="Invite a group member" className={`call-control${inviteOpen ? ' call-control-active' : ''}`}>
               <span className="call-control-icon"><UserPlus className="w-6 h-6" /></span>
               <span className="call-control-label">Add</span>
+            </button>
+            {isVideo && hasCamera && (
+              <button type="button" onClick={() => void (sharing ? stopShare() : startShare())} aria-pressed={sharing} aria-label={sharing ? 'Stop sharing your screen' : 'Share your screen'} title={sharing ? 'Stop sharing your screen' : 'Share your screen'} className={`call-control${sharing ? ' call-control-active' : ''}`}>
+                <span className="call-control-icon">{sharing ? <ScreenShareOff className="w-6 h-6" /> : <ScreenShare className="w-6 h-6" />}</span>
+                <span className="call-control-label">{sharing ? 'Stop share' : 'Share'}</span>
+              </button>
+            )}
+            <button type="button" onClick={() => { setChatOpen(false); setInviteOpen(false); setReactionsOpen((v) => !v) }} aria-pressed={reactionsOpen} aria-label="Send a reaction" title="Send a reaction" className={`call-control${reactionsOpen ? ' call-control-active' : ''}`}>
+              <span className="call-control-icon"><Smile className="w-6 h-6" /></span>
+              <span className="call-control-label">React</span>
+            </button>
+            <button type="button" onClick={toggleHand} aria-pressed={myHand} aria-label={myHand ? 'Lower your hand' : 'Raise your hand'} title={myHand ? 'Lower your hand' : 'Raise your hand'} className={`call-control${myHand ? ' call-control-active' : ''}`}>
+              <span className="call-control-icon"><Hand className="w-6 h-6" /></span>
+              <span className="call-control-label">{myHand ? 'Hand down' : 'Raise hand'}</span>
             </button>
             <button type="button" onClick={() => setConfirmEndAll(true)} aria-label="End call for everyone" title="End the call for everyone" className="call-control">
               <span className="call-control-icon"><PhoneOff className="w-6 h-6" /></span>

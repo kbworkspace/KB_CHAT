@@ -349,6 +349,281 @@ async def reject_call(
     return await end_call(call_id, {"status": "rejected"}, db, current_user)
 
 
+# ── Phase 24: call links ─────────────────────────────────────────────
+# Create/share a link (+QR on the client); a signed-in visitor previews
+# it and rings the host only on tap. Expiry + revoke are host-controlled.
+
+CALL_LINK_EXPIRY_HOURS = (24, 168, 720)  # 1 day, 7 days, 30 days; None = no expiry
+CALL_LINK_MAX_ACTIVE = 10
+
+
+def _aware(dt):
+    if dt is not None and dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt
+
+
+def _link_state(link, now=None) -> str:
+    now = now or datetime.now(timezone.utc)
+    if link.revoked_at is not None:
+        return "revoked"
+    expires = _aware(link.expires_at)
+    if expires is not None and expires <= now:
+        return "expired"
+    return "active"
+
+
+def _link_to_dict(link, host=None):
+    data = {
+        "id": link.id,
+        "token": link.token,
+        "call_type": link.call_type,
+        "state": _link_state(link),
+        "expires_at": _aware(link.expires_at).isoformat() if link.expires_at else None,
+        "use_count": link.use_count or 0,
+        "created_at": _aware(link.created_at).isoformat() if link.created_at else None,
+    }
+    if host is not None:
+        data["host"] = {
+            "display_name": host.display_name or host.username,
+            "username": host.username,
+            "avatar_url": host.avatar_url,
+        }
+    return data
+
+
+@router.post("/links")
+def create_call_link(
+    payload: dict,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    import secrets
+    from datetime import timedelta
+
+    from app.models.call import CallLink
+
+    call_type = payload.get("call_type", "voice")
+    if call_type not in ("voice", "video"):
+        raise HTTPException(status_code=400, detail="call_type must be voice or video")
+    expires_in = payload.get("expires_in_hours", 168)
+    if expires_in is not None and expires_in not in CALL_LINK_EXPIRY_HOURS:
+        raise HTTPException(
+            status_code=400,
+            detail="expires_in_hours must be 24, 168, 720 or null",
+        )
+    now = datetime.now(timezone.utc)
+    active = [
+        link
+        for link in db.query(CallLink).filter_by(host_id=current_user.id).all()
+        if _link_state(link, now) == "active"
+    ]
+    if len(active) >= CALL_LINK_MAX_ACTIVE:
+        raise HTTPException(
+            status_code=400,
+            detail=f"You already have {CALL_LINK_MAX_ACTIVE} active call links. Revoke one first.",
+        )
+    link = CallLink(
+        token=secrets.token_urlsafe(18),
+        host_id=current_user.id,
+        call_type=call_type,
+        expires_at=(now + timedelta(hours=expires_in)) if expires_in else None,
+        use_count=0,
+        created_at=now,
+    )
+    db.add(link)
+    db.commit()
+    db.refresh(link)
+    return success_response(_link_to_dict(link), "Call link created")
+
+
+@router.get("/links")
+def list_call_links(
+    db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
+    from app.models.call import CallLink
+
+    links = (
+        db.query(CallLink)
+        .filter_by(host_id=current_user.id)
+        .order_by(desc(CallLink.created_at))
+        .limit(50)
+        .all()
+    )
+    return success_response([_link_to_dict(link) for link in links])
+
+
+@router.delete("/links/{link_id}")
+def revoke_call_link(
+    link_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from app.models.call import CallLink
+
+    link = db.query(CallLink).filter_by(id=link_id).first()
+    if not link:
+        raise HTTPException(status_code=404, detail="Call link not found")
+    if link.host_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Only the link owner can revoke it")
+    if link.revoked_at is None:
+        link.revoked_at = datetime.now(timezone.utc)
+        db.commit()
+    return success_response(_link_to_dict(link), "Call link revoked")
+
+
+@router.get("/links/{token}")
+def preview_call_link(token: str, db: Session = Depends(get_db)):
+    """Public preview: host + type only, no ids, and never rings anyone."""
+    from app.models.call import CallLink
+
+    link = db.query(CallLink).filter_by(token=token).first()
+    if not link:
+        raise HTTPException(status_code=404, detail="This call link does not exist")
+    host = db.query(User).filter_by(id=link.host_id).first()
+    if not host or not host.is_active:
+        raise HTTPException(status_code=404, detail="This call link does not exist")
+    data = _link_to_dict(link, host=host)
+    # The token is already in the visitor's URL; don't echo ids back.
+    data.pop("id", None)
+    return success_response(data)
+
+
+@router.post("/links/{token}/join")
+async def join_call_link(
+    token: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Ring the host from a call link. The link is the host's consent,
+    so silence-unknown-callers does not apply; blocks still do."""
+    from app.models.call import CallLink
+    from app.models.user import BlockedUser
+
+    link = db.query(CallLink).filter_by(token=token).first()
+    if not link:
+        raise HTTPException(status_code=404, detail="This call link does not exist")
+    state = _link_state(link)
+    if state != "active":
+        raise HTTPException(
+            status_code=410,
+            detail="This call link has expired" if state == "expired" else "This call link was revoked",
+        )
+    if link.host_id == current_user.id:
+        raise HTTPException(status_code=400, detail="This is your own call link")
+    host = db.query(User).filter_by(id=link.host_id).first()
+    if not host or not host.is_active:
+        raise HTTPException(status_code=404, detail="This call link does not exist")
+    blocked = (
+        db.query(BlockedUser)
+        .filter(
+            (
+                (BlockedUser.blocker_id == link.host_id)
+                & (BlockedUser.blocked_id == current_user.id)
+            )
+            | (
+                (BlockedUser.blocker_id == current_user.id)
+                & (BlockedUser.blocked_id == link.host_id)
+            )
+        )
+        .first()
+    )
+    if blocked:
+        raise HTTPException(status_code=403, detail="This call link is not available")
+    # Double-tap / retry must not ring twice: reuse a live call this
+    # visitor already placed to the host.
+    existing = (
+        db.query(CallHistory)
+        .filter_by(caller_id=current_user.id, callee_id=link.host_id, status="ongoing")
+        .order_by(desc(CallHistory.started_at))
+        .first()
+    )
+    if existing:
+        return success_response(
+            {
+                "id": existing.id,
+                "status": existing.status,
+                "call_type": existing.call_type,
+                "host": {
+                    "id": host.id,
+                    "display_name": host.display_name or host.username,
+                    "username": host.username,
+                    "avatar_url": host.avatar_url,
+                },
+            },
+            "Call already ringing",
+        )
+    call = CallHistory(
+        caller_id=current_user.id,
+        callee_id=link.host_id,
+        conversation_id=None,
+        call_type=link.call_type,
+        status="ongoing",
+        started_at=datetime.now(timezone.utc),
+    )
+    db.add(call)
+    link.use_count = (link.use_count or 0) + 1
+    db.commit()
+    db.refresh(call)
+    from app.websocket.manager import manager
+
+    await manager.send_to_user(
+        link.host_id,
+        {
+            "type": "call.incoming",
+            "payload": {
+                "id": call.id,
+                "caller_id": current_user.id,
+                "caller_username": current_user.username,
+                "caller_display": current_user.display_name,
+                "call_type": call.call_type,
+                "conversation_id": None,
+                "via_call_link": True,
+            },
+        },
+    )
+    try:
+        from app.utils.fcm import notify_user_tokens
+
+        online = False
+        try:
+            online = manager.is_online(link.host_id)
+        except Exception:
+            pass
+        if not online:
+            kind = "video" if call.call_type == "video" else "voice"
+            await notify_user_tokens(
+                db,
+                link.host_id,
+                f"Incoming {kind} call",
+                current_user.display_name or current_user.username,
+                data={
+                    "type": "call",
+                    "call_id": call.id,
+                    "call_type": call.call_type,
+                    "conversation_id": "",
+                    "caller_id": current_user.id,
+                },
+                high_priority=True,
+            )
+    except Exception as e:
+        print(f"[calls] call-link push failed: {e}")
+    return success_response(
+        {
+            "id": call.id,
+            "status": "ongoing",
+            "call_type": call.call_type,
+            "host": {
+                "id": host.id,
+                "display_name": host.display_name or host.username,
+                "username": host.username,
+                "avatar_url": host.avatar_url,
+            },
+        },
+        "Calling host",
+    )
+
+
 @router.get("/turn")
 async def get_turn_credentials(current_user: User = Depends(get_current_user)):
     from app.database.config import settings

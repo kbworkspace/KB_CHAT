@@ -23,6 +23,7 @@ const ChatPage = lazy(() => import('./pages/ChatPage'))
 const JoinPage = lazy(() => import('./pages/JoinPage'))
 const CommunityInvitePage = lazy(() => import('./pages/CommunityInvitePage'))
 const ChannelLinkPage = lazy(() => import('./pages/ChannelLinkPage'))
+const CallLinkPage = lazy(() => import('./pages/CallLinkPage'))
 const UserPage = lazy(() => import('./pages/UserPage'))
 const SettingsPage = lazy(() => import('./pages/SettingsPage'))
 const KBAIPage = lazy(() => import('./pages/KBAIPage'))
@@ -63,6 +64,11 @@ function PublicOnly({ children }: { children: React.ReactNode }) {
       if (pendingChannel) {
         localStorage.removeItem('kb_pending_channel')
         return <Navigate to={`/channel/${pendingChannel}`} replace />
+      }
+      const pendingCallLink = localStorage.getItem('kb_pending_call_link')
+      if (pendingCallLink) {
+        localStorage.removeItem('kb_pending_call_link')
+        return <Navigate to={`/call/${pendingCallLink}`} replace />
       }
     } catch {}
     return <Navigate to="/chat" replace />
@@ -173,6 +179,7 @@ export default function App() {
             <Route path="/join/:token" element={<JoinPage />} />
             <Route path="/community-invite/:code" element={<CommunityInvitePage />} />
             <Route path="/channel/:id" element={<ChannelLinkPage />} />
+            <Route path="/call/:token" element={<CallLinkPage />} />
           <Route path="/u/:username" element={<UserPage />} />
             <Route path="/settings" element={<Protected><SettingsPage /></Protected>} />
             <Route path="/chat" element={<Protected><ChatPage /></Protected>} />

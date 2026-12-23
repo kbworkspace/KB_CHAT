@@ -131,8 +131,12 @@ async def _handle_ws(websocket: WebSocket, token: str | None):
                 await _handle_call_signaling(user.id, mtype, payload)
             elif mtype == "call.chat":
                 await _handle_call_chat(user.id, payload)
+            elif mtype == "call.reaction":
+                await _handle_call_reaction(user.id, payload)
             elif mtype == "group_call.chat":
                 await _handle_group_call_chat(user.id, payload)
+            elif mtype in ("group_call.reaction", "group_call.hand"):
+                await _handle_group_call_signal(user.id, mtype, payload)
             elif mtype in (
                 "group_call.join",
                 "group_call.leave",
@@ -558,5 +562,111 @@ async def _handle_group_call_chat(user_id: int, payload: dict):
                 await manager.send_to_user(peer_id, data)
     except Exception as e:
         logger.error(f"Failed to handle group call chat: {e}")
+    finally:
+        db.close()
+
+
+# Phase 24 in-call reactions + raise hand: ephemeral like call chat,
+# validated against the live call/room, allowlisted emoji only, and
+# never persisted.
+CALL_REACTIONS = ("❤️", "👍", "👏", "😂", "😮", "🎉")
+
+
+def _clean_call_reaction(payload: dict) -> str | None:
+    emoji = payload.get("emoji")
+    return emoji if emoji in CALL_REACTIONS else None
+
+
+async def _handle_call_reaction(user_id: int, payload: dict):
+    """Relay one reaction to the other party of a live 1-1 call."""
+    emoji = _clean_call_reaction(payload)
+    if not emoji:
+        return
+    try:
+        call_id = int(payload.get("callId") or payload.get("call_id"))
+    except (TypeError, ValueError):
+        return
+    db = SessionLocal()
+    try:
+        from app.models.call import CallHistory
+
+        call = db.query(CallHistory).filter_by(id=call_id).first()
+        if not call or call.status not in ("ongoing", "accepted"):
+            return
+        if user_id not in (call.caller_id, call.callee_id):
+            return
+        other = call.callee_id if user_id == call.caller_id else call.caller_id
+        if not other or other == user_id:
+            return
+        await manager.send_to_user(
+            other,
+            {
+                "type": "call.reaction",
+                "payload": {
+                    "callId": call_id,
+                    "emoji": emoji,
+                    "from_user_id": user_id,
+                    "from_name": _sender_name(db, user_id),
+                },
+            },
+        )
+    except Exception as e:
+        logger.error(f"Failed to handle call reaction: {e}")
+    finally:
+        db.close()
+
+
+async def _handle_group_call_signal(user_id: int, mtype: str, payload: dict):
+    """Relay a reaction / raise-hand to the other people in the room.
+
+    Same authority as group call chat: live session, conversation
+    member, and actually joined to the room (roster). The payload is
+    rebuilt server-side; hand state is a strict bool.
+    """
+    emoji = _clean_call_reaction(payload) if mtype == "group_call.reaction" else None
+    if mtype == "group_call.reaction" and not emoji:
+        return
+    try:
+        cid = int(payload.get("conversation_id"))
+        session_id = int(payload.get("session_id") or payload.get("callId"))
+    except (TypeError, ValueError):
+        return
+    db = SessionLocal()
+    try:
+        member = (
+            db.query(ConversationMember)
+            .filter_by(conversation_id=cid, user_id=user_id)
+            .first()
+        )
+        if not member:
+            return
+        from app.models.group_call import GroupCallSession
+
+        session = (
+            db.query(GroupCallSession)
+            .filter_by(id=session_id, conversation_id=cid)
+            .first()
+        )
+        if not session or session.status != "ongoing":
+            return
+        room = _group_call_roster.get(session_id, set())
+        if user_id not in room:
+            return
+        body = {
+            "conversation_id": cid,
+            "session_id": session_id,
+            "from_user_id": user_id,
+            "from_name": _sender_name(db, user_id),
+        }
+        if mtype == "group_call.reaction":
+            body["emoji"] = emoji
+        else:
+            body["raised"] = payload.get("raised") is True
+        data = {"type": mtype, "payload": body}
+        for peer_id in list(room):
+            if peer_id != user_id:
+                await manager.send_to_user(peer_id, data)
+    except Exception as e:
+        logger.error(f"Failed to handle group call signal: {e}")
     finally:
         db.close()

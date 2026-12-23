@@ -200,7 +200,7 @@ describe('Phase 17 flip camera', () => {
     expect(groupCall).toContain('SwitchCamera')
     expect(groupCall).toContain('for (const { pc } of pcsRef.current.values())')
     expect(groupCall).toContain('sender.replaceTrack(newTrack)')
-    expect(groupCall).toContain("mirrored={facingMode === 'user'}")
+    expect(groupCall).toContain("mirrored={facingMode === 'user' && !sharing}")
     expect(groupCall).toContain('Only one camera was found on this device.')
   })
 
