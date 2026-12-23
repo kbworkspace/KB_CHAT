@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { handleMenuKeyDown } from '../utils/menuKeyboard'
 import { swipeTabHandlers } from '../utils/motion'
 import { LongPressable } from './LongPressable'
+import { useProfileViewStore } from '../store/profileView'
 import {
   Bell,
   BellOff,
@@ -255,6 +256,7 @@ export function CommunitiesPanel({
   conversations: any[]
   onOpenChat: (id: number) => void
 }) {
+  const openProfile = useProfileViewStore((s) => s.openProfile)
   const { user } = useAuthStore()
   const [lists, setLists] = useState<CommunityEx[]>([])
   const [loading, setLoading] = useState(true)
@@ -1743,13 +1745,15 @@ export function CommunitiesPanel({
       const busy = memberBusyId === m.user_id
       return (
         <li key={m.user_id} className="communities-member-row communities-member-row-actions">
-          <span className="communities-member-avatar-wrap">
+          <button type="button" disabled={!m.username} onClick={() => m.username && openProfile(m.username)} aria-label={`View ${name}'s profile`} className="communities-member-avatar-wrap" style={{ minWidth: 44, minHeight: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'none', border: 'none', padding: 0, cursor: m.username ? 'pointer' : 'default' }}>
             {avatar(name, m.avatar_url, 'sm')}
             {m.is_online && <span className="communities-online-dot" aria-label="Online" />}
-          </span>
+          </button>
           <span className="communities-row-text">
-            <span className="communities-member-name">{name}</span>
-            {m.username && m.display_name !== m.username && <span className="communities-row-meta">@{m.username}</span>}
+            <button type="button" disabled={!m.username} onClick={() => m.username && openProfile(m.username)} aria-label={`View ${name}'s profile`} style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left', cursor: m.username ? 'pointer' : 'default', minHeight: 28 }}>
+              <span className="communities-member-name">{name}</span>
+              {m.username && m.display_name !== m.username && <span className="communities-row-meta" style={{ display: 'block' }}>@{m.username}</span>}
+            </button>
             <span className="communities-member-actions">
               {isOwner && mRole === 'member' && (
                 <button type="button" disabled={busy}

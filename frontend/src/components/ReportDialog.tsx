@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { Flag, X } from 'lucide-react'
 import { moderationApi } from '../services/api'
 import { useToastStore } from '../store/toast'
+import { useEscapeKey } from '../hooks/useDismiss'
 
-const REASONS = [
+export const REPORT_REASONS = [
   { id: 'spam', label: 'Spam or ads' },
   { id: 'harassment', label: 'Harassment or bullying' },
   { id: 'hate', label: 'Hate speech' },
@@ -12,20 +13,38 @@ const REASONS = [
   { id: 'violence', label: 'Violence or threats' },
   { id: 'other', label: 'Something else' },
 ]
+const REASONS = REPORT_REASONS
 
-/** Report a message to platform moderators. Any signed-in user may file. */
-export function ReportDialog({ messageId, onClose }: { messageId: number; onClose: () => void }) {
+/** Report a message/user/conversation to platform moderators. Any
+ * signed-in user may file. Phase 28: generalized beyond messages —
+ * pass targetType/targetId (messageId kept for existing callers). */
+export function ReportDialog({ messageId, targetType = 'message', targetId, title, onClose, onDone }: {
+  messageId?: number
+  targetType?: 'message' | 'user' | 'conversation' | 'community'
+  targetId?: number
+  title?: string
+  onClose: () => void
+  onDone?: () => void
+}) {
+  const resolvedTargetId = targetId ?? messageId ?? 0
+  const heading = title || (targetType === 'user' ? 'Report person'
+    : targetType === 'conversation' ? 'Report group'
+    : targetType === 'community' ? 'Report community' : 'Report message')
   const [reason, setReason] = useState('spam')
   const [details, setDetails] = useState('')
   const [busy, setBusy] = useState(false)
   const toast = useToastStore((s) => s.push)
+  // Escape closes only this dialog (capture stack), never the profile
+  // sheet / panel underneath it (Phase 28).
+  useEscapeKey(onClose, true)
 
   const submit = async () => {
     setBusy(true)
     try {
-      const res = await moderationApi.report('message', messageId, reason, details.trim() || undefined)
+      const res = await moderationApi.report(targetType, resolvedTargetId, reason, details.trim() || undefined)
       if (res?.success) {
         toast('Report submitted. Moderators will review it.', 'success')
+        onDone?.()
         onClose()
       } else {
         toast(res?.message || 'Could not submit the report', 'error')
@@ -40,12 +59,12 @@ export function ReportDialog({ messageId, onClose }: { messageId: number; onClos
   return (
     <>
       <div className="bottom-sheet-overlay open" onClick={onClose} />
-      <div className="bottom-sheet open" role="dialog" aria-modal="true" aria-label="Report message">
+      <div className="bottom-sheet open" role="dialog" aria-modal="true" aria-label={heading}>
         <div className="bottom-sheet-handle" aria-hidden="true" />
         <div className="bottom-sheet-title flex items-center justify-between">
           <span className="flex items-center gap-2">
             <Flag className="w-4 h-4 text-primary" aria-hidden="true" />
-            Report message
+            {heading}
           </span>
           <button onClick={onClose} aria-label="Close report dialog" className="icon-btn">
             <X className="w-4 h-4" />
@@ -54,7 +73,7 @@ export function ReportDialog({ messageId, onClose }: { messageId: number; onClos
         <div className="px-5 pb-5 space-y-3">
           <div>
             <label htmlFor="report-reason" className="text-xs font-semibold text-muted-foreground">
-              What is wrong with this message?
+              {targetType === 'message' ? 'What is wrong with this message?' : 'What is wrong?'}
             </label>
             <select
               id="report-reason"

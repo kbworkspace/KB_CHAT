@@ -186,6 +186,12 @@ export function ChatView({
 
   const [isAtBottom, setIsAtBottom] = useState(true)
   const [showWallpaper, setShowWallpaper] = useState(false)
+  // Phase 28: Contact/Group info "Chat wallpaper" row opens this picker.
+  useEffect(() => {
+    const open = () => setShowWallpaper(true)
+    window.addEventListener('kb:open-wallpaper', open)
+    return () => window.removeEventListener('kb:open-wallpaper', open)
+  }, [])
   const [showTimer, setShowTimer] = useState(false)
   const [convWp, setConvWp] = useState<string | null>(null)
   const [showArt, setShowArt] = useState(false)

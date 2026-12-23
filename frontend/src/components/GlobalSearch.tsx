@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { Search, X, ArrowLeft, User, MessageSquare, Users } from 'lucide-react'
 import { useChatStore } from '../store/chat'
 import { usersApi, msgApi } from '../services/api'
 import { useDebounce } from '../hooks/useDebounce'
 import { useFocusTrap } from '../hooks/useDismiss'
 import { prettyPreview } from '../utils/messageEffects'
+import { useProfileViewStore } from '../store/profileView'
 
 type Person = {
   id: number; username: string; display_name: string;
@@ -38,7 +38,7 @@ export function GlobalSearch({ open, onClose, onOpenConversation }: {
   onClose: () => void
   onOpenConversation: (cid: number, mid?: number) => void
 }) {
-  const nav = useNavigate()
+  const openProfile = useProfileViewStore((s) => s.openProfile)
   const [query, setQuery] = useState('')
   const [people, setPeople] = useState<Person[]>([])
   const [messages, setMessages] = useState<Hit[]>([])
@@ -136,8 +136,9 @@ export function GlobalSearch({ open, onClose, onOpenConversation }: {
   }
 
   const openPerson = (p: Person) => {
+    // Phase 28: profile sheet in place instead of leaving for /u/:username.
     onClose()
-    nav(`/u/${p.username}`)
+    openProfile(p.username)
   }
 
   const openChat = (cid: number) => {

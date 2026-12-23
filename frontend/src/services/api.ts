@@ -242,7 +242,7 @@ export const authApi = {
 
 export const usersApi = {
   search: (q:string, signal?:AbortSignal) => api.get(`/api/users/search?q=${encodeURIComponent(q)}`, { signal }).then(r=>r.data),
-  getByUsername: (u:string) => api.get(`/api/users/${u}`).then(r=>r.data),
+  getByUsername: (u:string) => api.get(`/api/users/${encodeURIComponent(u)}`).then(r=>r.data),
   updateMe: (data:any) => api.patch('/api/users/me', data).then(r=>r.data),
   // Phase 17 account deletion: password for local accounts, typed
   // username as confirmation (the server checks whichever applies).
@@ -271,6 +271,8 @@ export const convApi = {
   setMemberRole: (cid:number, uid:number, role:'admin'|'member') => api.patch(`/api/conversations/groups/${cid}/members/${uid}`, {role}).then(r=>r.data),
   transferOwnership: (cid:number, user_id:number) => api.post(`/api/conversations/groups/${cid}/transfer`, {user_id}).then(r=>r.data),
   setDisappearing: (cid:number, seconds:number|null) => api.patch(`/api/conversations/${cid}/disappearing`, {seconds}).then(r=>r.data),
+  // Phase 28: media/links/docs/voice counts for Contact/Group info.
+  mediaSummary: (cid:number) => api.get(`/api/conversations/${cid}/media-summary`).then(r=>r.data),
   pin: (id:number, pinned?:boolean) => api.post(`/api/conversations/${id}/pin`, {pinned}).then(r=>r.data),
   archive: (id:number, archived?:boolean) => api.post(`/api/conversations/${id}/archive`, {archived}).then(r=>r.data),
 }
@@ -475,7 +477,10 @@ export const extendedApi = {
     if (format==='txt') return api.get(`/api/conversations/${cid}/export?format=txt`, { responseType: 'blob' }).then(r=>r.data)
     return api.get(`/api/conversations/${cid}/export?format=json`).then(r=>r.data)
   },
-  mute: (cid:number, muted:boolean) => api.post(`/api/conversations/${cid}/mute`, { muted }).then(r=>r.data),
+  // Phase 28: optional timed mute; backend durations '1h'|'8h'|'24h'|'7d',
+  // omitted duration with muted=true means mute until manually unmuted.
+  mute: (cid:number, muted:boolean, duration?:'1h'|'8h'|'24h'|'7d') =>
+    api.post(`/api/conversations/${cid}/mute`, { muted, ...(muted && duration ? { duration } : {}) }).then(r=>r.data),
   contacts: () => api.get('/api/contacts').then(r=>r.data),
   markNotificationsRead: () => api.post('/api/notifications/mark-read').then(r=>r.data),
   changePassword: (current:string, next:string) => api.patch('/api/users/me/password', { current_password: current, new_password: next }).then(r=>r.data),

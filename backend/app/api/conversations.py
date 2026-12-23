@@ -599,6 +599,85 @@ def get_conversation(
     return success_response(conversation_to_dict(db, conv, current_user.id))
 
 
+@router.get("/{conv_id}/media-summary")
+def get_media_summary(
+    conv_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Phase 28 Contact Info counts for one conversation (members only).
+
+    Counting rules (per message, deleted excluded everywhere, so a
+    message with both a media type and a media attachment counts once):
+    - media: message_type image/video, or an image/* / video/* attachment.
+    - docs: message_type file, or a non-media attachment (mime not
+      image/*, video/* or audio/* -- audio belongs to voice). A message
+      already counted as media is never also a doc.
+    - voice: message_type voice.
+    - links: plain content containing http:// or https://. Encrypted
+      messages are excluded (ciphertext is not searchable text); a link
+      in a media caption counts as a link as well as media, like
+      WhatsApp's separate Media / Links tabs.
+    - total_messages: every non-deleted message in the conversation.
+    """
+    from sqlalchemy import exists, not_
+
+    from app.models.message import Attachment
+
+    conv = db.query(Conversation).filter_by(id=conv_id).first()
+    if not conv:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    if not _is_member(db, conv_id, current_user.id):
+        raise HTTPException(status_code=403, detail="Not a member")
+
+    base = db.query(func.count(Message.id)).filter(
+        Message.conversation_id == conv_id,
+        Message.is_deleted == False,  # noqa: E712
+    )
+
+    def _attachment_exists(*mime_conds):
+        return exists().where(
+            Attachment.message_id == Message.id, *mime_conds
+        )
+
+    media_cond = or_(
+        Message.message_type.in_(("image", "video")),
+        _attachment_exists(
+            or_(
+                Attachment.mime_type.ilike("image/%"),
+                Attachment.mime_type.ilike("video/%"),
+            )
+        ),
+    )
+    docs_cond = and_(
+        not_(media_cond),
+        or_(
+            Message.message_type == "file",
+            _attachment_exists(
+                not_(Attachment.mime_type.ilike("image/%")),
+                not_(Attachment.mime_type.ilike("video/%")),
+                not_(Attachment.mime_type.ilike("audio/%")),
+            ),
+        ),
+    )
+    links_cond = and_(
+        Message.is_encrypted.isnot(True),
+        or_(
+            Message.content.ilike("%http://%"),
+            Message.content.ilike("%https://%"),
+        ),
+    )
+    return success_response(
+        {
+            "media": base.filter(media_cond).scalar() or 0,
+            "links": base.filter(links_cond).scalar() or 0,
+            "docs": base.filter(docs_cond).scalar() or 0,
+            "voice": base.filter(Message.message_type == "voice").scalar() or 0,
+            "total_messages": base.scalar() or 0,
+        }
+    )
+
+
 @router.delete("/{conv_id}")
 def delete_conversation(
     conv_id: int,

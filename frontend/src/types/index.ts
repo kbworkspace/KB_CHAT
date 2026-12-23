@@ -50,6 +50,7 @@ export interface Conversation {
   is_favorite?: boolean;
   muted_until?: string | null;
   only_admins_can_send?: boolean;
+  disappearing_seconds?: number | null;
   slow_mode_seconds?: number | null;
   pet?: { name: string; xp: number; stage: string; emoji: string; next_stage_xp: number | null } | null;
 }
@@ -108,4 +109,35 @@ export interface ApiResponse<T> {
   success: boolean;
   data: T;
   message: string | null;
+}
+
+/** Phase 28: GET /api/users/{username} profile contract. Blocked either
+ * way returns a minimal profile (common_* empty, no about/status). */
+export interface UserProfile {
+  id: number;
+  username: string;
+  display_name: string;
+  avatar_url?: string | null;
+  about?: string | null;
+  is_online?: boolean;
+  last_seen?: string | null;
+  created_at?: string | null;
+  is_self?: boolean;
+  blocked_by_me?: boolean;
+  has_blocked_me?: boolean;
+  status_message?: string | null;
+  active_status_count?: number;
+  conversation_id?: number | null;
+  common_groups?: { id: number; title: string; avatar_url?: string | null; member_count?: number }[];
+  common_communities?: { id: number; name: string; avatar_url?: string | null }[];
+  common_channels?: { id: number; name: string; avatar_url?: string | null }[];
+}
+
+/** Phase 28: GET /api/conversations/{id}/media-summary */
+export interface MediaSummary {
+  media: number;
+  links: number;
+  docs: number;
+  voice: number;
+  total_messages: number;
 }

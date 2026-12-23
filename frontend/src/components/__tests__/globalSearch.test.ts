@@ -21,6 +21,7 @@ vi.mock('../../services/websocket', () => ({
 import { GlobalSearch } from '../GlobalSearch'
 import { usersApi, msgApi } from '../../services/api'
 import { useChatStore } from '../../store/chat'
+import { useProfileViewStore } from '../../store/profileView'
 
 const usersSearch = usersApi.search as any
 const msgSearch = msgApi.search as any
@@ -85,6 +86,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   localStorage.clear()
   currentPath = '/chat'
+  useProfileViewStore.setState({ username: null })
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
@@ -213,7 +215,7 @@ describe('GlobalSearch', () => {
     expect(usersSearch).toHaveBeenCalledTimes(1)
   })
 
-  it('user row navigates to the profile route', async () => {
+  it('user row opens the profile sheet in place (Phase 28, no /u nav)', async () => {
     usersSearch.mockResolvedValue({ success: true, data: [{ id: 7, username: 'alice', display_name: 'Alice' }] })
     msgSearch.mockResolvedValue({ success: true, data: [] })
     const onClose = vi.fn()
@@ -223,7 +225,8 @@ describe('GlobalSearch', () => {
     await act(async () => {})
     const row = host.querySelector('button[aria-label="Open profile of Alice"]')!
     act(() => { row.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
-    expect(currentPath).toBe('/u/alice')
+    expect(useProfileViewStore.getState().username).toBe('alice')
+    expect(currentPath).toBe('/chat')
     expect(onClose).toHaveBeenCalled()
   })
 
@@ -330,6 +333,6 @@ describe('GlobalSearch', () => {
     act(() => {
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     })
-    expect(currentPath).toBe('/u/alice')
+    expect(useProfileViewStore.getState().username).toBe('alice')
   })
 })

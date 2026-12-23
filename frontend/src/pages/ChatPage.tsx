@@ -15,6 +15,7 @@ import { hideMessage } from '../utils/hidden'
 import { msgPinApi, aiApi, agentApi } from '../services/api'
 import { convApi, extendedApi, savedApi, callsApi, groupCallsApi, isNativeApp } from '../services/api'
 import { useGroupCallStore } from '../store/groupCall'
+import { useProfileViewStore } from '../store/profileView'
 // Phase 19: group-call UI (and its CallModal dep) loads only when a room is joined.
 const GroupCallModal = lazy(() => import('../components/GroupCallModal').then(m => ({ default: m.GroupCallModal })))
 import { useToastStore } from '../store/toast'
@@ -159,6 +160,9 @@ export default function ChatPage() {
   const [showAgentPanel, setShowAgentPanel] = useState(false)
   const [showSearch, setShowSearch] = useState(false)
   const [showReminders, setShowReminders] = useState(false)
+  // Phase 28: person-profile sheet (store-driven, overlays panels).
+  const profileUsername = useProfileViewStore((s) => s.username)
+  const closeProfile = useProfileViewStore((s) => s.closeProfile)
   const [showHighlights, setShowHighlights] = useState(false)
 
   const currentConv = conversations.find((c: any) => c.id === currentConversationId) || null
@@ -572,6 +576,7 @@ export default function ChatPage() {
 
   // ─── Close panels mutually exclusively ───
   const closeAllPanels = () => {
+    closeProfile()
     setShowProfile(false); setShowGroupInfo(false); setShowSettings(false); setShowNotifications(false)
     setShowSaved(false); setShowContacts(false); setShowCalls(false); setShowStatus(false)
     setShowCommunities(false); setShowChannels(false); setShowReminders(false); setShowHighlights(false)
@@ -597,6 +602,9 @@ export default function ChatPage() {
     if (showCommandPalette) { setShowCommandPalette(false); return true }
     if (statusViewer) { setStatusViewer(null); return true }
     if (lightbox) { setLightbox(null); return true }
+    // Phase 28: the profile sheet sits above panels — it closes first,
+    // leaving the panel underneath (e.g. Group Info) still open.
+    if (profileUsername) { closeProfile(); return true }
     if (showSearch) { setShowSearch(false); return true }
     if (showProfile || showGroupInfo || showSettings || showNotifications ||
       showSaved || showReminders || showHighlights || showContacts || showCalls || showStatus || showCommunities || showChannels || showPolls || showPinned ||
@@ -648,7 +656,7 @@ export default function ChatPage() {
   const anyPanelOpen = showProfile || showGroupInfo || showSettings || showNotifications ||
     showSaved || showReminders || showHighlights || showContacts || showCalls || showStatus ||
     showCommunities || showChannels || showPolls || showPinned || showEvents || showSchedule ||
-    showInsights || showAgentPanel || showLeaderboard || showTheme
+    showInsights || showAgentPanel || showLeaderboard || showTheme || !!profileUsername
   const navActive = showChannels
     ? 'channels'
     : showCommunities
@@ -659,7 +667,7 @@ export default function ChatPage() {
           ? 'calls'
           : showProfile || showGroupInfo || showSettings || showNotifications || showSaved ||
               showReminders || showHighlights || showContacts || showPolls || showPinned ||
-              showEvents || showSchedule || showInsights || showAgentPanel || showLeaderboard || showTheme
+              showEvents || showSchedule || showInsights || showAgentPanel || showLeaderboard || showTheme || profileUsername
             ? null
             : navTab
 
@@ -836,6 +844,14 @@ export default function ChatPage() {
           setShowInsights={setShowInsights}
           onChat={handleStartChat}
           onCallBack={startDirectCall}
+          onCall={handleCall}
+          onSearchInChat={() => { closeAllPanels(); setShowMessageSearch(true) }}
+          onWallpaper={() => {
+            closeAllPanels()
+            // Wallpaper picker lives in ChatView; open it once panels close.
+            requestAnimationFrame(() => window.dispatchEvent(new Event('kb:open-wallpaper')))
+          }}
+          onEditOwnProfile={() => { closeAllPanels(); setShowProfile(true) }}
         />
 
         {/* Bottom navigation (mobile/tablet only) - hidden when viewing a

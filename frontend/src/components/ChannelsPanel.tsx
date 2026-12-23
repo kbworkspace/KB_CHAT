@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { handleMenuKeyDown } from '../utils/menuKeyboard'
 import { swipeTabHandlers } from '../utils/motion'
 import { LongPressable } from './LongPressable'
+import { useProfileViewStore } from '../store/profileView'
 import type { CSSProperties } from 'react'
 import {
   BarChart3,
@@ -168,6 +169,7 @@ const fmtDay = (iso?: string | null) => {
 }
 
 export function ChannelsPanel({ onClose }: { onClose: () => void }) {
+  const openProfile = useProfileViewStore((s) => s.openProfile)
   const { user } = useAuthStore()
   const [channels, setChannels] = useState<ChannelWithMute[]>([])
   const [loading, setLoading] = useState(true)
@@ -1830,13 +1832,15 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                   <ul className="channels-admin-list">
                     {admins.map((a: any) => (
                       <li key={a.user_id}>
-                        <span className="channels-admin-avatar" aria-hidden="true">
-                          {a.avatar_url ? <img src={a.avatar_url} alt="" /> : (a.display_name || a.username || '?')[0]}
-                        </span>
-                        <span className="channels-admin-text">
-                          <strong>{a.display_name || a.username}</strong>
-                          <small>@{a.username}</small>
-                        </span>
+                        <button type="button" disabled={!a.username} onClick={() => a.username && openProfile(a.username)} aria-label={`View ${a.display_name || a.username}'s profile`} style={{ display: 'flex', alignItems: 'center', gap: 11, flex: 1, minWidth: 0, minHeight: 48, background: 'none', border: 'none', padding: 0, textAlign: 'left', cursor: a.username ? 'pointer' : 'default', color: 'inherit' }}>
+                          <span className="channels-admin-avatar" aria-hidden="true">
+                            {a.avatar_url ? <img src={a.avatar_url} alt="" /> : (a.display_name || a.username || '?')[0]}
+                          </span>
+                          <span className="channels-admin-text">
+                            <strong>{a.display_name || a.username}</strong>
+                            <small>@{a.username}</small>
+                          </span>
+                        </button>
                         {c.is_owner && (
                           <button
                             type="button"

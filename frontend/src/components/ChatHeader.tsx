@@ -5,6 +5,7 @@ import { useLockStore } from '../store/lock'
 import { useDisplayTitle } from '../utils/nicknames'
 import { useRef, useState } from 'react'
 import { AnchoredMenu } from './AnchoredMenu'
+import { useProfileViewStore } from '../store/profileView'
 
 export type ExtrasKey = 'polls' | 'events' | 'pinned' | 'schedule' | 'insights' | 'export' | 'wallpaper' | 'lock' | 'timer' | 'archive' | 'draw' | 'autoreply' | 'autotranslate'
 
@@ -65,6 +66,22 @@ export function ChatHeader({
     { key: 'lock', label: chatLocked ? 'Unlock chat' : 'Lock chat', icon: chatLocked ? Unlock : Lock },
   ] : []
   const title = useDisplayTitle(conv?.id, conv?.title)
+  const openProfile = useProfileViewStore((s) => s.openProfile)
+  // Phase 28: tapping avatar+name opens the person's profile (1:1) or
+  // group info (group). Contact info stays in the overflow menu.
+  const otherMember = conv && !conv.is_group
+    ? (conv.members || []).find(m => m.user_id !== currentUserId)
+    : undefined
+  const headerTap = () => {
+    if (conv?.is_group) onInfo?.()
+    else if (otherMember?.username) openProfile(otherMember.username)
+    else onInfo?.()
+  }
+  const headerTapLabel = conv?.is_group
+    ? 'Group info'
+    : otherMember
+      ? `View ${otherMember.display_name || otherMember.username}'s profile`
+      : 'Contact info'
   const members = conv?.members || []
   const isOnline = conv && !conv.is_group && members.some(m => m.user_id !== currentUserId && m.is_online)
   const subtitle = conv?.is_group
@@ -84,8 +101,14 @@ export function ChatHeader({
         </button>
       )}
 
-      {/* Avatar + Info */}
-      <div className="flex items-center gap-2 min-w-0 flex-1">
+      {/* Avatar + Info — one 44px+ tap target (Phase 28) */}
+      <button
+        type="button"
+        onClick={headerTap}
+        aria-label={headerTapLabel}
+        title={headerTapLabel}
+        className="flex items-center gap-2 min-w-0 flex-1 min-h-[44px] text-left rounded-xl"
+      >
         <div className="chat-header-avatar">
           {conv?.avatar_url ? (
             <img src={conv.avatar_url} alt="" />
@@ -108,7 +131,7 @@ export function ChatHeader({
             {isOnline ? 'Online' : subtitle}
           </span>
         </div>
-      </div>
+      </button>
 
       {/* Action buttons: core actions inline, everything else in one menu
           so narrow (phone) headers never crush the title. */}

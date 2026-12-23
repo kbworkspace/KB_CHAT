@@ -219,7 +219,10 @@ describe('Phase 17 source pins for large files', () => {
     expect(pred).toContain('<ConfirmDialog')
     expect(pred).not.toMatch(/\bconfirm\(/)
     const group = read('src/components/GroupPanel.tsx')
-    expect(group).toContain("toast(muted ? 'Could not unmute")
+    // Phase 28: timed-mute chips live in chatInfoBits; failures surface
+    // through GroupPanel's status line via onError, never silently.
+    expect(read('src/components/chatInfoBits.tsx')).toContain('Could not change mute')
+    expect(group).toContain('onError={setMsg}')
     expect(group).toContain('kronizen-${conversation.id}.txt')
     expect(group).toContain('kronizen-${conversation.id}.json')
     expect(group).not.toContain('kbchat_')

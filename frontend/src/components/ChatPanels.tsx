@@ -2,6 +2,7 @@ import { lazy, Suspense, type ReactNode } from 'react'
 import { prettyPreview } from '../utils/messageEffects'
 import { useChatStore } from '../store/chat'
 import { useAuthStore } from '../store/auth'
+import { useProfileViewStore } from '../store/profileView'
 import { X } from 'lucide-react'
 
 // Phase 19 (track A): every panel is its own chunk, loaded on first open
@@ -29,6 +30,7 @@ const ChatInsights = lazy(() => import('./ChatInsights'))
 const AgentPanel = lazy(() => import('./AgentPanel').then(m => ({ default: m.AgentPanel })))
 const Leaderboard = lazy(() => import('./Leaderboard').then(m => ({ default: m.Leaderboard })))
 const ThemePicker = lazy(() => import('./ThemePicker').then(m => ({ default: m.ThemePicker })))
+const UserProfilePanel = lazy(() => import('./UserProfilePanel').then(m => ({ default: m.UserProfilePanel })))
 
 /**
  * Accessible loading shell shown while a panel chunk downloads. It keeps
@@ -105,28 +107,35 @@ export function ChatPanels({
   setShowPolls,
   setShowEvents,
   setShowSchedule,
-  setShowInsights
+  setShowInsights,
+  onCall,
+  onSearchInChat,
+  onWallpaper,
+  onEditOwnProfile
 }: any) {
   const { currentConversationId } = useChatStore() as any
   const conversations = useChatStore((s: any) => s.conversations)
   const currentConv = useChatStore(s => s.conversations.find((c: any) => c.id === currentConversationId))
   const currentUserId = useAuthStore(s => s.user?.id) ?? 0
+  // Phase 28: profile sheet overlays any open panel (or stands alone).
+  const profileUsername = useProfileViewStore((s) => s.username)
+  const closeProfile = useProfileViewStore((s) => s.closeProfile)
 
   const anyPanelOpen = showProfile || showGroupInfo || showSettings || showNotifications ||
     showSaved || showReminders || showHighlights || showContacts || showCommunities || showChannels || showCalls || showStatus || showPolls || showPinned ||
-    showEvents || showSchedule || showInsights || showAgentPanel || showLeaderboard || showTheme
+    showEvents || showSchedule || showInsights || showAgentPanel || showLeaderboard || showTheme || !!profileUsername
 
   if (!anyPanelOpen) return null
 
   // Panels opened inside a conversation (Polls, Events, …): on mobile the
   // bottom nav is hidden there and the composer shows instead, so the
   // sheet must run full-height or the composer strip peeks out below it.
-  const inConversationPanel = showPolls || showEvents || showSchedule || showInsights || showPinned || showGroupInfo
+  const inConversationPanel = showPolls || showEvents || showSchedule || showInsights || showPinned || showGroupInfo || !!profileUsername
 
   return (
     <div className={`chat-panels-sheet${inConversationPanel ? ' chat-panels-sheet--full' : ''} fixed inset-0 z-50 flex flex-col bg-background animate-slide-up`} style={{ paddingTop: 'var(--safe-top)', paddingBottom: 'var(--safe-bottom)' }}>
       {showProfile && <PanelSuspense label="Profile" onClose={onClose}><ProfilePanel onClose={onClose} /></PanelSuspense>}
-      {showGroupInfo && currentConv && <PanelSuspense label="Group info" onClose={onClose}><GroupPanel conversation={currentConv} onClose={onClose} onUpdated={onUpdated || (() => {})} /></PanelSuspense>}
+      {showGroupInfo && currentConv && <PanelSuspense label="Group info" onClose={onClose}><GroupPanel conversation={currentConv} onClose={onClose} onUpdated={onUpdated || (() => {})} onCall={onCall} onSearch={onSearchInChat} onWallpaper={onWallpaper} /></PanelSuspense>}
       {showSettings && <PanelSuspense label="Settings" onClose={onClose}><SettingsPanel onClose={onClose} /></PanelSuspense>}
       {showNotifications && <PanelSuspense label="Notifications" onClose={onClose}><NotificationPanel onClose={onClose} onSelect={(cid: number) => { onClose(); onJump(cid) }} /></PanelSuspense>}
       {showSaved && <PanelSuspense label="Saved messages" onClose={onClose}><SavedMessagesPanel onClose={onClose} onJump={onJump} conversations={conversations} onUnsave={onUnsaveSaved} /></PanelSuspense>}
@@ -196,6 +205,20 @@ export function ChatPanels({
       )}
       {showLeaderboard && <PanelSuspense label="Leaderboard" onClose={onClose}><Leaderboard onClose={onClose} /></PanelSuspense>}
       {showTheme && <PanelSuspense label="Theme" onClose={onClose}><ThemePicker onClose={onClose} /></PanelSuspense>}
+      {profileUsername && (
+        <div className="absolute inset-0 z-10 bg-background flex flex-col animate-slide-up" style={{ paddingTop: 'var(--safe-top)', paddingBottom: 'var(--safe-bottom)' }}>
+          <PanelSuspense label="Profile" onClose={closeProfile}>
+            <UserProfilePanel
+              username={profileUsername}
+              onClose={closeProfile}
+              onJump={(cid: number) => { closeProfile(); onClose(); onJump(cid) }}
+              onChat={onChat}
+              onCallBack={(target: any) => { closeProfile(); onCallBack?.(target) }}
+              onEditOwn={() => { closeProfile(); onEditOwnProfile?.() }}
+            />
+          </PanelSuspense>
+        </div>
+      )}
     </div>
   )
 }

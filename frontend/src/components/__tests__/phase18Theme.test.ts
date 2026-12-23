@@ -218,7 +218,9 @@ describe('Phase 18 GroupPanel confirmations', () => {
       expect(groupPanel, title).toContain(title)
     }
     expect(groupPanel).toContain('handleRemove(m.user_id, m.display_name)')
-    expect(groupPanel).toContain("? 'Leave group' : 'Leave chat'")
+    // Phase 28: Leave is group-only (1:1 Contact Info has no Leave).
+    expect(groupPanel).toContain("confirmLabel: 'Leave group'")
+    expect(groupPanel).not.toContain('Leave chat')
     for (const label of ['Shuffle matches', 'Reveal matches', 'Disable link', 'Transfer ownership', 'Remove member', 'Clear chat']) {
       expect(groupPanel, label).toContain(`confirmLabel: '${label}'`)
     }

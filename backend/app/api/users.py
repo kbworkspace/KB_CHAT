@@ -1,11 +1,17 @@
+from datetime import datetime, timedelta, timezone
+
 from fastapi import APIRouter, Depends, Query, HTTPException, Request, Response
 from sqlalchemy.orm import Session
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from typing import Optional
 from pydantic import BaseModel
 from app.database.connection import get_db
 from app.auth.dependencies import get_current_user
-from app.models.user import User
+from app.models.channel import Channel, ChannelAdmin, ChannelFollow
+from app.models.community import Community, CommunityMember
+from app.models.conversation import Conversation, ConversationMember
+from app.models.status import Status
+from app.models.user import BlockedUser, User
 from app.schemas.user import UserUpdate
 from app.schemas.common import success_response
 from app.utils.privacy import (
@@ -14,6 +20,7 @@ from app.utils.privacy import (
     profile_fields_visible,
     profile_photo_visible,
     about_visible,
+    shares_conversation,
 )
 from app.database.config import settings
 from app.services.errors import service_route
@@ -52,7 +59,11 @@ def search_users(
                 "id": u.id,
                 "username": u.username,
                 "display_name": u.display_name,
-                "avatar_url": u.avatar_url,
+                # Phase 28: search must honour the same photo gate as the
+                # profile endpoint (Phase 26) instead of leaking avatar_url.
+                "avatar_url": u.avatar_url
+                if profile_photo_visible(db, viewer_id=current_user.id, target=u)
+                else None,
                 "is_online": presence["is_online"],
                 "last_seen": presence["last_seen"],
             }
@@ -220,6 +231,216 @@ def get_user_pubkey(
     return success_response({"user_id": u.id, "identity_pubkey": u.identity_pubkey})
 
 
+def _aware(dt):
+    if dt is None:
+        return None
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+
+def _active_status_count(db: Session, *, viewer_id: int, target_id: int) -> int:
+    """Phase 28: statuses of target the viewer may actually see.
+
+    Same audience rules as the status feed (app.api.status.can_view_status):
+    self sees all own, "contacts" needs a shared conversation,
+    "selected"/"close_friends" need the viewer in the allowed snapshot,
+    "nobody" sees none. Expired (expires_at passed, or older than 24h --
+    the feed's is_expired rule) and deleted rows never count.
+    """
+    now = datetime.now(timezone.utc)
+    # Coarse SQL window (48h) so old rows are not loaded; the exact 24h /
+    # expires_at checks run in Python below, matching is_expired.
+    rows = (
+        db.query(Status)
+        .filter(
+            Status.user_id == target_id,
+            Status.is_deleted.isnot(True),
+            or_(
+                Status.created_at.is_(None),
+                Status.created_at >= now - timedelta(hours=48),
+            ),
+        )
+        .all()
+    )
+    is_contact = None  # resolved lazily, only if a contacts status exists
+    count = 0
+    for s in rows:
+        exp = _aware(s.expires_at)
+        created = _aware(s.created_at)
+        if exp is not None and exp < now:
+            continue
+        if created is not None and (now - created) > timedelta(hours=24):
+            continue
+        if viewer_id == target_id:
+            count += 1
+            continue
+        privacy = (s.privacy or "contacts").lower()
+        if privacy == "nobody":
+            continue
+        if privacy in ("selected", "close_friends"):
+            allowed = set()
+            for v in s.allowed_user_ids or []:
+                try:
+                    allowed.add(int(v))
+                except (TypeError, ValueError):
+                    continue
+            if viewer_id in allowed:
+                count += 1
+            continue
+        # "contacts" (and unknown values, the feed's default)
+        if is_contact is None:
+            is_contact = shares_conversation(db, viewer_id, target_id)
+        if is_contact:
+            count += 1
+    return count
+
+
+def _dm_conversation_id(db: Session, a_id: int, b_id: int):
+    """Existing 1-1 DM between the pair, or None. Never creates one."""
+    if a_id == b_id:
+        return None
+    mine = {
+        c[0]
+        for c in db.query(ConversationMember.conversation_id)
+        .filter_by(user_id=a_id)
+        .all()
+    }
+    if not mine:
+        return None
+    candidates = [
+        c[0]
+        for c in db.query(Conversation.id)
+        .join(
+            ConversationMember,
+            ConversationMember.conversation_id == Conversation.id,
+        )
+        .filter(
+            Conversation.is_group == False,  # noqa: E712
+            Conversation.id.in_(mine),
+            ConversationMember.user_id == b_id,
+        )
+        .order_by(Conversation.id)
+        .all()
+    ]
+    for conv_id in candidates:
+        # A real DM has exactly the two members; a legacy non-group row
+        # with extra members is not their 1-1 chat.
+        n = (
+            db.query(func.count(ConversationMember.id))
+            .filter_by(conversation_id=conv_id)
+            .scalar()
+        )
+        if n == 2:
+            return conv_id
+    return None
+
+
+def _common_groups(db: Session, viewer_id: int, target_id: int) -> list:
+    def group_ids(uid):
+        return {
+            c[0]
+            for c in db.query(Conversation.id)
+            .join(
+                ConversationMember,
+                ConversationMember.conversation_id == Conversation.id,
+            )
+            .filter(
+                Conversation.is_group == True,  # noqa: E712
+                ConversationMember.user_id == uid,
+            )
+            .all()
+        }
+
+    common = group_ids(viewer_id) & group_ids(target_id)
+    if not common:
+        return []
+    groups = (
+        db.query(Conversation)
+        .filter(Conversation.id.in_(common))
+        .order_by(Conversation.id)
+        .limit(20)
+        .all()
+    )
+    counts = dict(
+        db.query(ConversationMember.conversation_id, func.count(ConversationMember.id))
+        .filter(ConversationMember.conversation_id.in_([g.id for g in groups]))
+        .group_by(ConversationMember.conversation_id)
+        .all()
+    )
+    return [
+        {
+            "id": g.id,
+            "title": g.title,
+            "avatar_url": g.avatar_url,
+            "member_count": counts.get(g.id, 0),
+        }
+        for g in groups
+    ]
+
+
+def _common_communities(db: Session, viewer_id: int, target_id: int) -> list:
+    def community_ids(uid):
+        owned = {
+            c[0] for c in db.query(Community.id).filter_by(owner_id=uid).all()
+        }
+        # Active members only: pending join requests grant no access;
+        # NULL status is a legacy active row.
+        member = {
+            c[0]
+            for c in db.query(CommunityMember.community_id)
+            .filter(
+                CommunityMember.user_id == uid,
+                or_(
+                    CommunityMember.status.is_(None),
+                    CommunityMember.status == "active",
+                ),
+            )
+            .all()
+        }
+        return owned | member
+
+    common = community_ids(viewer_id) & community_ids(target_id)
+    if not common:
+        return []
+    rows = (
+        db.query(Community)
+        .filter(Community.id.in_(common))
+        .order_by(Community.id)
+        .limit(20)
+        .all()
+    )
+    return [
+        {"id": c.id, "name": c.name, "avatar_url": c.avatar_url} for c in rows
+    ]
+
+
+def _common_channels(db: Session, viewer_id: int, target_id: int) -> list:
+    def channel_ids(uid):
+        owned = {c[0] for c in db.query(Channel.id).filter_by(owner_id=uid).all()}
+        admin = {
+            c[0]
+            for c in db.query(ChannelAdmin.channel_id).filter_by(user_id=uid).all()
+        }
+        followed = {
+            c[0]
+            for c in db.query(ChannelFollow.channel_id).filter_by(user_id=uid).all()
+        }
+        return owned | admin | followed
+
+    common = channel_ids(viewer_id) & channel_ids(target_id)
+    if not common:
+        return []
+    rows = (
+        db.query(Channel)
+        .filter(Channel.id.in_(common))
+        .order_by(Channel.id)
+        .limit(20)
+        .all()
+    )
+    return [
+        {"id": c.id, "name": c.name, "avatar_url": c.avatar_url} for c in rows
+    ]
+
+
 @router.get("/{username}")
 def get_user_by_username(
     username: str,
@@ -229,6 +450,48 @@ def get_user_by_username(
     user = db.query(User).filter(User.username == username.lower()).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
+    is_self = current_user.id == user.id
+    blocked_by_me = (
+        not is_self
+        and db.query(BlockedUser)
+        .filter_by(blocker_id=current_user.id, blocked_id=user.id)
+        .first()
+        is not None
+    )
+    has_blocked_me = (
+        not is_self
+        and db.query(BlockedUser)
+        .filter_by(blocker_id=user.id, blocked_id=current_user.id)
+        .first()
+        is not None
+    )
+    # Phase 28: a block in either direction reduces the profile to the
+    # minimal identity card -- no photo/about/status text, no presence,
+    # no status count, no common spaces, no DM pointer.
+    if blocked_by_me or has_blocked_me:
+        return success_response(
+            {
+                "id": user.id,
+                "username": user.username,
+                "display_name": user.display_name,
+                "avatar_url": None,
+                "about": None,
+                "is_online": False,
+                "last_seen": None,
+                "created_at": user.created_at.isoformat()
+                if user.created_at
+                else None,
+                "is_self": False,
+                "blocked_by_me": blocked_by_me,
+                "has_blocked_me": has_blocked_me,
+                "status_message": None,
+                "active_status_count": 0,
+                "conversation_id": None,
+                "common_groups": [],
+                "common_communities": [],
+                "common_channels": [],
+            }
+        )
     presence = presence_for_viewer(db, viewer_id=current_user.id, target=user)
     # profile_visibility: about/avatar hidden from non-contacts under
     # "contacts", and from everyone else under "nobody"; self always sees.
@@ -236,6 +499,12 @@ def get_user_by_username(
     # Phase 26: photo/about can each be stricter/looser than the combined gate.
     show_photo = profile_photo_visible(db, viewer_id=current_user.id, target=user)
     show_about = about_visible(db, viewer_id=current_user.id, target=user)
+    # Phase 28: the profile status line follows the about gate and
+    # disappears once its expiry passes (for everyone, self included).
+    status_message = user.status_message if show_about else None
+    expires = _aware(user.status_expires_at)
+    if expires is not None and expires <= datetime.now(timezone.utc):
+        status_message = None
     return success_response(
         {
             "id": user.id,
@@ -246,6 +515,19 @@ def get_user_by_username(
             "is_online": presence["is_online"],
             "last_seen": presence["last_seen"],
             "created_at": user.created_at.isoformat() if user.created_at else None,
+            "is_self": is_self,
+            "blocked_by_me": False,
+            "has_blocked_me": False,
+            "status_message": status_message,
+            "active_status_count": _active_status_count(
+                db, viewer_id=current_user.id, target_id=user.id
+            ),
+            "conversation_id": _dm_conversation_id(db, current_user.id, user.id),
+            # For self these are simply the viewer's own groups /
+            # communities / channels (intersection with oneself).
+            "common_groups": _common_groups(db, current_user.id, user.id),
+            "common_communities": _common_communities(db, current_user.id, user.id),
+            "common_channels": _common_channels(db, current_user.id, user.id),
         }
     )
 

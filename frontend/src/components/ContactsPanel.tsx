@@ -6,6 +6,7 @@ import { prettyPreview } from '../utils/messageEffects'
 import { useDebounce } from '../hooks/useDebounce'
 import { useChatStore } from '../store/chat'
 import { useAuthStore } from '../store/auth'
+import { useProfileViewStore } from '../store/profileView'
 
 export function ContactsPanel({ onClose, onChat, onSelectConversation, onShare }: { onClose:()=>void, onChat:(user:any)=>void, onSelectConversation?:(cid:number)=>void, onShare?:(user:any)=>void }) {
   const [contacts, setContacts]=useState<any[]>([])
@@ -20,6 +21,7 @@ export function ContactsPanel({ onClose, onChat, onSelectConversation, onShare }
   const conversations = useChatStore(s => s.conversations)
   const fetchConversations = useChatStore(s => s.fetchConversations)
   const currentUserId = useAuthStore(s => s.user?.id)
+  const openProfile = useProfileViewStore(s => s.openProfile)
 
   // Map contact user_id -> total unread across 1-1 conversations with them,
   // plus the full group list (unread-first) so contacts AND groups show.
@@ -112,6 +114,7 @@ export function ContactsPanel({ onClose, onChat, onSelectConversation, onShare }
           const unread = unreadByUser[u.id] || 0
           return (
           <div key={u.id} className="panel-row flex items-center gap-3 p-2.5 rounded-xl hover:bg-muted">
+            <button type="button" onClick={() => u.username && openProfile(u.username)} aria-label={`View ${u.display_name}'s profile`} className="flex items-center gap-3 flex-1 min-w-0 min-h-[48px] text-left rounded-xl">
             <div className="relative w-10 h-10 rounded-full kryzen-accent-gradient text-white flex items-center justify-center overflow-visible shrink-0">
               <div className="w-full h-full rounded-full flex items-center justify-center overflow-hidden">
                 {u.avatar_url ? <img src={u.avatar_url} loading="lazy" decoding="async" className="w-full h-full object-cover" alt=""/> : initials(u.display_name)}
@@ -126,6 +129,7 @@ export function ContactsPanel({ onClose, onChat, onSelectConversation, onShare }
               <p className="text-sm font-medium truncate">{u.display_name}</p>
               <p className="text-xs text-muted-foreground truncate">@{u.username} • {u.is_online ? 'Online' : 'Offline'}</p>
             </div>
+            </button>
             <div className="flex items-center gap-1 shrink-0">
               {onShare && (
                 <button onClick={()=> onShare(u)} className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-muted text-muted-foreground hover:text-foreground transition" aria-label={`Share ${u.display_name}`} title="Share contact">
