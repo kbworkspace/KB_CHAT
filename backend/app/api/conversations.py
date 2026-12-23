@@ -158,6 +158,11 @@ def conversation_to_dict(db: Session, conv: Conversation, current_user_id: int):
         "members": member_out,
         "last_message": last_msg_dict,
         "unread_count": unread,
+        # Phase 27: lets the client snapshot where unread began (divider)
+        # before opening the chat advances the read cursor.
+        "last_read_message_id": my_membership.last_read_message_id
+        if my_membership
+        else None,
         "is_muted": my_membership.is_muted if my_membership else False,
         "muted_until": my_membership.muted_until.isoformat()
         if my_membership and my_membership.muted_until
@@ -393,6 +398,10 @@ def list_conversations(
             "members": member_out,
             "last_message": last_msg_dict,
             "unread_count": unread_map.get(c.id, 0),
+            # Phase 27: unread-divider snapshot cursor (see conversation_to_dict).
+            "last_read_message_id": my_membership.last_read_message_id
+            if my_membership
+            else None,
             "is_muted": my_membership.is_muted if my_membership else False,
             "muted_until": my_membership.muted_until.isoformat()
             if my_membership and my_membership.muted_until

@@ -12,6 +12,35 @@ from app.websocket.manager import manager
 
 router = APIRouter(prefix="/api", tags=["polls"])
 
+# Phase 27.1: poll images (cover + per-option) are stored URLs rendered by
+# every member's browser, so only our own upload paths and the two image
+# hosts Kronizen itself produces are accepted — never arbitrary URLs
+# (tracking pixels / internal addresses) and never data: URIs (unbounded
+# size in a 1000-char column). The server never fetches these URLs.
+_ALLOWED_IMAGE_HOSTS = {"image.pollinations.ai", "res.cloudinary.com"}
+
+
+def _validate_image_url(url):
+    """Return the cleaned image URL or raise 400. None/'' -> None."""
+    if url is None or url == "":
+        return None
+    if not isinstance(url, str) or len(url) > 1000:
+        raise HTTPException(status_code=400, detail="Invalid poll image")
+    url = url.strip()
+    if url.startswith("/uploads/") and ".." not in url and "\\" not in url:
+        return url
+    from urllib.parse import urlparse
+
+    parsed = urlparse(url)
+    if (
+        parsed.scheme == "https"
+        and parsed.hostname in _ALLOWED_IMAGE_HOSTS
+        and not parsed.username
+        and not parsed.password
+    ):
+        return url
+    raise HTTPException(status_code=400, detail="Invalid poll image")
+
 
 def _is_member(db: Session, conv_id: int, user_id: int) -> bool:
     return (
@@ -29,7 +58,13 @@ def _member_ids(db: Session, conv_id: int):
     ]
 
 
-def _poll_to_dict(db: Session, poll: Poll):
+def _visible_voters(poll, voter_ids, viewer_id):
+    if not getattr(poll, "is_anonymous", False):
+        return voter_ids
+    return [viewer_id] if viewer_id in voter_ids else []
+
+
+def _poll_to_dict(db: Session, poll: Poll, viewer_id=None):
     options = (
         db.query(PollOption)
         .filter_by(poll_id=poll.id)
@@ -53,6 +88,8 @@ def _poll_to_dict(db: Session, poll: Poll):
         "is_multiple_choice": poll.is_multiple_choice,
         "closes_at": poll.closes_at.isoformat() if poll.closes_at else None,
         "correct_option_id": getattr(poll, "correct_option_id", None),
+        "cover_image_url": getattr(poll, "cover_image_url", None),
+        "is_anonymous": bool(getattr(poll, "is_anonymous", False)),
         "created_at": poll.created_at.isoformat() if poll.created_at else None,
         "total_votes": total_votes,
         "options": [
@@ -60,13 +97,22 @@ def _poll_to_dict(db: Session, poll: Poll):
                 "id": opt.id,
                 "text": opt.text,
                 "position": opt.position,
+                "image_url": getattr(opt, "image_url", None),
                 "vote_count": db.query(PollVote)
                 .filter_by(poll_option_id=opt.id)
                 .count(),
-                "voter_ids": [
-                    v.user_id
-                    for v in db.query(PollVote).filter_by(poll_option_id=opt.id).all()
-                ],
+                # Anonymous polls never expose who voted; the viewer only
+                # ever sees their own id so "you voted" still works.
+                "voter_ids": _visible_voters(
+                    poll,
+                    [
+                        v.user_id
+                        for v in db.query(PollVote)
+                        .filter_by(poll_option_id=opt.id)
+                        .all()
+                    ],
+                    viewer_id,
+                ),
             }
             for opt in options
         ],
@@ -82,35 +128,63 @@ def create_poll(
 ):
     if not _is_member(db, conv_id, current_user.id):
         raise HTTPException(status_code=403, detail="Not a member")
-    question = payload.get("question", "").strip()
+    question = str(payload.get("question") or "").strip()
     if not question:
         raise HTTPException(status_code=400, detail="Question required")
-    options_text = payload.get("options", [])
-    if len(options_text) < 2:
+    if len(question) > 500:
+        raise HTTPException(status_code=400, detail="Question too long (max 500)")
+    raw_options = payload.get("options", [])
+    if not isinstance(raw_options, list) or len(raw_options) < 2:
         raise HTTPException(status_code=400, detail="At least 2 options required")
-    if len(options_text) > 10:
+    if len(raw_options) > 10:
         raise HTTPException(status_code=400, detail="Max 10 options")
-    is_multiple = payload.get("is_multiple_choice", False)
+    # Options arrive as plain strings (legacy) or {text, image_url}
+    # (Phase 27.1 AI/uploaded option images).
+    options_clean = []
+    for item in raw_options:
+        if isinstance(item, dict):
+            text_val = str(item.get("text") or "").strip()
+            image_url = _validate_image_url(item.get("image_url"))
+        elif isinstance(item, str):
+            text_val, image_url = item.strip(), None
+        else:
+            raise HTTPException(status_code=400, detail="Invalid option")
+        if len(text_val) > 500:
+            raise HTTPException(status_code=400, detail="Option too long (max 500)")
+        if not text_val and not image_url:
+            raise HTTPException(status_code=400, detail="Options cannot be empty")
+        options_clean.append((text_val, image_url))
+    is_multiple = bool(payload.get("is_multiple_choice", False))
     closes_at = None
     if payload.get("closes_at"):
         try:
             closes_at = datetime.fromisoformat(
-                payload["closes_at"].replace("Z", "+00:00")
+                str(payload["closes_at"]).replace("Z", "+00:00")
             )
-        except:
-            pass
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid closes_at")
+        if closes_at.tzinfo is None:
+            closes_at = closes_at.replace(tzinfo=timezone.utc)
+        if closes_at <= datetime.now(timezone.utc):
+            raise HTTPException(
+                status_code=400, detail="Poll deadline must be in the future"
+            )
     poll = Poll(
         conversation_id=conv_id,
         creator_id=current_user.id,
         question=question,
         is_multiple_choice=is_multiple,
         closes_at=closes_at,
+        cover_image_url=_validate_image_url(payload.get("cover_image_url")),
+        is_anonymous=bool(payload.get("is_anonymous", False)),
     )
     db.add(poll)
     db.flush()
     created_opts = []
-    for i, text_val in enumerate(options_text):
-        opt = PollOption(poll_id=poll.id, text=text_val.strip(), position=i)
+    for i, (text_val, image_url) in enumerate(options_clean):
+        opt = PollOption(
+            poll_id=poll.id, text=text_val, position=i, image_url=image_url
+        )
         db.add(opt)
         created_opts.append(opt)
     # Quiz mode: correct answer given as its position in the options list.
@@ -124,12 +198,13 @@ def create_poll(
         poll.correct_option_id = created_opts[correct_pos].id
     db.commit()
     db.refresh(poll)
-    poll_dict = _poll_to_dict(db, poll)
+    poll_dict = _poll_to_dict(db, poll, viewer_id=current_user.id)
     member_ids = _member_ids(db, conv_id)
     manager.spawn(
         manager.broadcast_to_conversation(
             conv_id,
-            {"type": "poll.created", "payload": poll_dict},
+            # Broadcast is viewer-less so anonymous voter ids never leak.
+            {"type": "poll.created", "payload": _poll_to_dict(db, poll)},
             member_ids=member_ids,
         )
     )
@@ -144,10 +219,10 @@ def list_polls(
 ):
     if not _is_member(db, conv_id, current_user.id):
         raise HTTPException(status_code=403, detail="Not a member")
-    return success_response(_batched_polls(db, conv_id))
+    return success_response(_batched_polls(db, conv_id, viewer_id=current_user.id))
 
 
-def _batched_polls(db: Session, conv_id: int):
+def _batched_polls(db: Session, conv_id: int, viewer_id=None):
     """All polls for a conversation in a fixed handful of queries."""
     polls = (
         db.query(Poll)
@@ -187,14 +262,15 @@ def _batched_polls(db: Session, conv_id: int):
         else {}
     )
 
-    def _opt_dict(opt):
+    def _opt_dict(poll, opt):
         voters = votes_by_opt.get(opt.id, [])
         return {
             "id": opt.id,
             "text": opt.text,
             "position": opt.position,
+            "image_url": getattr(opt, "image_url", None),
             "vote_count": len(voters),
-            "voter_ids": voters,
+            "voter_ids": _visible_voters(poll, voters, viewer_id),
         }
 
     def _batched_poll(poll):
@@ -209,9 +285,11 @@ def _batched_polls(db: Session, conv_id: int):
             "is_multiple_choice": poll.is_multiple_choice,
             "closes_at": poll.closes_at.isoformat() if poll.closes_at else None,
             "correct_option_id": getattr(poll, "correct_option_id", None),
+            "cover_image_url": getattr(poll, "cover_image_url", None),
+            "is_anonymous": bool(getattr(poll, "is_anonymous", False)),
             "created_at": poll.created_at.isoformat() if poll.created_at else None,
             "total_votes": sum(len(votes_by_opt.get(o.id, [])) for o in opts),
-            "options": [_opt_dict(o) for o in opts],
+            "options": [_opt_dict(poll, o) for o in opts],
         }
 
     return [_batched_poll(p) for p in polls]
@@ -254,12 +332,13 @@ def vote_poll(
         if not existing:
             db.add(PollVote(poll_option_id=oid, user_id=current_user.id))
     db.commit()
-    poll_dict = _poll_to_dict(db, poll)
+    poll_dict = _poll_to_dict(db, poll, viewer_id=current_user.id)
     member_ids = _member_ids(db, poll.conversation_id)
     manager.spawn(
         manager.broadcast_to_conversation(
             poll.conversation_id,
-            {"type": "poll.updated", "payload": poll_dict},
+            # Broadcast is viewer-less so anonymous voter ids never leak.
+            {"type": "poll.updated", "payload": _poll_to_dict(db, poll)},
             member_ids=member_ids,
         )
     )
@@ -316,9 +395,11 @@ def close_poll(
             poll.conversation_id,
             {
                 "type": "poll.updated",
-                "payload": _poll_to_dict(db, poll),
+                "payload": _poll_to_dict(db, poll),  # broadcast: no viewer
             },
             member_ids=member_ids,
         )
     )
-    return success_response(_poll_to_dict(db, poll), "Poll closed")
+    return success_response(
+        _poll_to_dict(db, poll, viewer_id=current_user.id), "Poll closed"
+    )

@@ -1,6 +1,7 @@
 import { Message } from '../types'
 import { formatTime } from '../utils/format'
-import { Check, CheckCheck, Clock, Trash2, Edit3, Copy, Forward, Bookmark, MoreHorizontal, Flag, Pin, Sparkles, Languages, FileText, Mic, Play, Pause, RotateCcw, AlertTriangle, Download, Smile, SmilePlus, Info, MapPin, Navigation, Volume2, VolumeX, Reply, Heart } from 'lucide-react'
+import { Check, CheckCheck, Clock, Trash2, Edit3, Copy, Forward, Bookmark, MoreHorizontal, Flag, Pin, Sparkles, Languages, FileText, Mic, Play, Pause, RotateCcw, AlertTriangle, Download, Smile, SmilePlus, Info, MapPin, Navigation, Volume2, VolumeX, Reply, Heart, BellRing } from 'lucide-react'
+import { scheduleMessageReminder, formatFireAt } from '../utils/reminders'
 import { MessageInfo } from './MessageInfo'
 import type { Theme as EmojiTheme } from 'emoji-picker-react'
 import { useState, useRef, useEffect, lazy, Suspense } from 'react'
@@ -1221,6 +1222,9 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
               <button role="menuitem" onClick={()=>{ safeForward(msg); closeMenu()}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2"><Forward className="w-3.5 h-3.5"/> Forward</button>
               <button role="menuitem" onClick={()=>{ safeSave(msg); closeMenu()}} className={`w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2 ${isSaved? 'text-primary' : ''}`}><Bookmark className="w-3.5 h-3.5"/> {isSaved? 'Unsave':'Save'}</button>
               {onPin && !isMedia && <button role="menuitem" onClick={()=>{ onPin(msg); closeMenu()}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2"><Pin className="w-3.5 h-3.5"/> {(msg as any).is_pinned ? 'Unpin' : 'Pin'}</button>}
+              {!msg.is_deleted && !(msg as any).view_once && (['hour', 'morning'] as const).map((when) => (
+              <button key={when} role="menuitem" onClick={async ()=>{ closeMenu(); try { const r = await scheduleMessageReminder({ convId: (msg as any).conversation_id ?? null, convTitle: convTitle || 'Chat', msg }, when); toast(`⏰ Reminder set for ${formatFireAt(r.fireAt)}`, 'success') } catch { toast('Could not set the reminder — try again.', 'error') } }} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2"><BellRing className="w-3.5 h-3.5"/> {when === 'hour' ? 'Remind me in 1 hour' : 'Remind me at 9 AM'}</button>
+              ))}
               <button role="menuitem" onClick={()=>{ safeSelect(msg); closeMenu()}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2"><Flag className="w-3.5 h-3.5"/> Select</button>
               {!isOwn && onReport && !msg.is_deleted && (
                 <button role="menuitem" onClick={()=>{ safeReport(msg); closeMenu()}} className="w-full text-left px-3 min-h-[44px] hover:bg-muted flex items-center gap-2 text-amber-400"><Flag className="w-3.5 h-3.5"/> Report</button>

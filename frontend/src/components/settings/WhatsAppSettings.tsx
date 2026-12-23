@@ -16,6 +16,7 @@ import {
 } from '../../services/api'
 import { wallpaperStyle, customWallpaperUrl } from '../../utils/wallpapers'
 import { displayAbout } from '../../utils/aboutText'
+import { settingsSearchMatches } from '../../utils/settingsSearch'
 import { useEscapeKey, useFocusTrap } from '../../hooks/useDismiss'
 import { useSettingsStore } from '../../store/settings'
 import {
@@ -1492,13 +1493,9 @@ export function WhatsAppSettings({
   ]
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    if (!q) return rows
+    if (!query.trim()) return rows
     return rows.filter((r) =>
-      [r.title, r.subtitle || '', ROW_GROUP[r.id] || '', ROW_KEYWORDS[r.id] || '']
-        .join(' ')
-        .toLowerCase()
-        .includes(q),
+      settingsSearchMatches(query, [r.title, r.subtitle || '', ROW_GROUP[r.id] || '', ROW_KEYWORDS[r.id] || '']),
     )
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, sessions, blocked, storage, buildInfo, showPrivacy, currentPwd, newPwd, pwdMsg, feedbackMsg, sessionsState, storageState, blockedState, actionMsg])

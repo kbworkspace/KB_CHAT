@@ -6,7 +6,7 @@ import React from 'react'
 
 vi.mock('../../services/api', () => ({
   pollApi: { list: vi.fn(), create: vi.fn(), vote: vi.fn(), delete: vi.fn(), close: vi.fn() },
-  aiApi: { chat: vi.fn() },
+  aiApi: { chat: vi.fn(), generateImage: vi.fn() },
   uploadApi: { upload: vi.fn() },
 }))
 
@@ -222,19 +222,22 @@ describe('PollPanel photo options', () => {
       data: {
         id: 3, question: 'Dinner?', is_multiple_choice: false, closes_at: null,
         correct_option_id: null, total_votes: 0, creator_id: 1, creator_name: 'Me',
-        options: [{ id: 30, text: 'Pizza https://cdn.example.com/image/upload/dish.jpg', position: 0, vote_count: 0, voter_ids: [] }],
+        options: [{ id: 30, text: 'Pizza', position: 0, vote_count: 0, voter_ids: [], image_url: 'https://cdn.example.com/image/upload/dish.jpg' }],
       },
     })
     await openCreate()
     setField(host.querySelectorAll('input')[0] as HTMLInputElement, 'Dinner?')
+    setField(host.querySelector('input[aria-label="Poll option 1"]') as HTMLInputElement, 'Pizza')
     act(() => {
       host.querySelector('button[aria-label="Add photo to option 1"]')!
         .dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
     attachPhoto()
     await act(async () => {})
-    expect((host.querySelectorAll('input')[1] as HTMLInputElement).value).toContain('https://cdn.example.com/image/upload/dish.jpg')
-    setField(host.querySelectorAll('input')[2] as HTMLInputElement, 'No photo here')
+    // Phase 27.1: photo is a preview + image_url, not a URL stuffed in text.
+    expect(host.querySelector('img[src="https://cdn.example.com/image/upload/dish.jpg"]')).not.toBeNull()
+    expect((host.querySelector('input[aria-label="Poll option 1"]') as HTMLInputElement).value).toBe('Pizza')
+    setField(host.querySelector('input[aria-label="Poll option 2"]') as HTMLInputElement, 'No photo here')
     await act(async () => {
       Array.from(host.querySelectorAll('button')).find(b => b.textContent === 'Create Poll')!
         .dispatchEvent(new MouseEvent('click', { bubbles: true }))

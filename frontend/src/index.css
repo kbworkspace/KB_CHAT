@@ -3150,6 +3150,51 @@ body {
   .chat-panels-sheet {
     bottom: calc(var(--bottom-nav-height) + var(--safe-bottom));
   }
+  /* In-conversation panels (Polls/Events/…): bottom nav is hidden and the
+     composer sits there instead — run full-height so no composer strip
+     peeks out under the sheet (Krishna's Polls screenshot, 2026-12-23). */
+  .chat-panels-sheet--full {
+    bottom: 0;
+  }
+}
+
+/* ── Conversation header, phone fit (2026-12-23) ──────────────────────
+   Back + avatar + 4×44px actions left ~42px for name/subtitle at
+   360px: name truncated to "Kro…" and "Last seen about 10 hours ago"
+   wrapped word-by-word, making the header very tall. Fix: subtitle
+   never wraps (ellipsis), tighter gaps, and on narrow phones Search
+   moves into the overflow menu (3 actions stay: voice/video/menu). */
+.chat-header-status {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chat-header-info {
+  overflow: hidden;
+}
+.chat-header-menu-search {
+  display: none !important;
+}
+@media (max-width: 520px) {
+  .chat-header {
+    gap: 2px;
+    padding-left: 2px;
+    padding-right: 4px;
+  }
+  .chat-header-back {
+    width: 44px;
+    height: 44px;
+  }
+  .chat-header-avatar {
+    width: 36px;
+    height: 36px;
+  }
+  .chat-header-search {
+    display: none !important;
+  }
+  .chat-header-menu-search {
+    display: flex !important;
+  }
 }
 
 /* AI image-dream shimmer. */

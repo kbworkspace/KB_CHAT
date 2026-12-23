@@ -172,7 +172,8 @@ describe('Phase 17 source pins for large files', () => {
     const src = read('src/components/PollPanel.tsx')
     expect(src).toContain('Could not load polls')
     expect(src).toContain("toast('Vote failed")
-    expect(src).toContain("toast('Could not create the poll")
+    // Phase 27.1: server detail wins, honest fallback kept.
+    expect(src).toContain("'Could not create the poll — try again.'")
     expect(src).toContain("toast('Could not delete the poll")
     expect(src).toContain('aria-label="Create poll"')
     expect(src).toContain('aria-label="Close polls"')

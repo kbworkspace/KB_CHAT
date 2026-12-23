@@ -159,4 +159,13 @@ describe('phase26.1 preview privacy copy + search keywords', () => {
       expect(ws).toContain(term)
     }
   })
+  it('settings search matches every word, not the whole phrase', () => {
+    // Live re-check 2026-12-23: "Group notifications" and "Export my data"
+    // found nothing because the whole phrase had to appear contiguously.
+    const ws = read('../settings/WhatsAppSettings.tsx')
+    expect(ws).toContain('settingsSearchMatches')
+    const util = read('../../utils/settingsSearch.ts')
+    expect(util).toContain('split(/\\s+/)')
+    expect(util).toContain('terms.every((term) => haystack.includes(term))')
+  })
 })

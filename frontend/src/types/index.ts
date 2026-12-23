@@ -43,6 +43,7 @@ export interface Conversation {
   members: ConversationMember[];
   last_message?: LastMessage | null;
   unread_count: number;
+  last_read_message_id?: number | null;
   is_muted?: boolean;
   is_pinned?: boolean;
   is_archived?: boolean;

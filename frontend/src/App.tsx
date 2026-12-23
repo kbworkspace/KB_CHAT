@@ -8,6 +8,7 @@ import { useLockStore } from './store/lock'
 import { LockScreen } from './components/LockScreen'
 import { useToastStore } from './store/toast'
 import { popDueReminders } from './utils/reminders'
+import wsService from './services/websocket'
 import { isNativeApp } from './services/api'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { LoadingState } from './components/LoadingState'
@@ -152,7 +153,24 @@ export default function App() {
     }
     tick()
     const t = setInterval(tick, 30000)
-    return () => clearInterval(t)
+    // Phase 27: server reminders fired while the app is open arrive over
+    // WS (offline, they arrive as push instead — never both).
+    const off = wsService.on('reminder.fired', (r: any) => {
+      const sender = r?.sender_name || 'Someone'
+      const snippet = r?.snippet || ''
+      try {
+        if ('Notification' in window && Notification.permission === 'granted') {
+          const n = new Notification('⏰ Reminder', {
+            body: `${sender} in ${r?.conv_title || 'Chat'}: ${snippet}`,
+          })
+          n.onclick = () => { try { window.focus() } catch {}; n.close() }
+        }
+      } catch {}
+      try {
+        useToastStore.getState().push(`⏰ Reminder — ${sender}: ${snippet}`, 'info')
+      } catch {}
+    })
+    return () => { clearInterval(t); off && off() }
   }, [])
 
   if (lockEnabled && !unlocked) {

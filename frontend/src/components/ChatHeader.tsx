@@ -85,7 +85,7 @@ export function ChatHeader({
       )}
 
       {/* Avatar + Info */}
-      <div className="flex items-center gap-3 min-w-0 flex-1">
+      <div className="flex items-center gap-2 min-w-0 flex-1">
         <div className="chat-header-avatar">
           {conv?.avatar_url ? (
             <img src={conv.avatar_url} alt="" />
@@ -103,8 +103,8 @@ export function ChatHeader({
           )}
         </div>
         <div className="chat-header-info">
-          <h1 className="chat-header-name">{title}</h1>
-          <span className={`chat-header-status ${isOnline ? 'online' : ''}`}>
+          <h1 className="chat-header-name" title={title || undefined}>{title}</h1>
+          <span className={`chat-header-status ${isOnline ? 'online' : ''}`} title={subtitle || undefined}>
             {isOnline ? 'Online' : subtitle}
           </span>
         </div>
@@ -114,7 +114,7 @@ export function ChatHeader({
           so narrow (phone) headers never crush the title. */}
       <div className="flex items-center gap-1 flex-shrink-0">
         {onSearch && (
-          <button onClick={onSearch} className="btn-icon" aria-label="Search messages" title="Search messages">
+          <button onClick={onSearch} className="btn-icon chat-header-search" aria-label="Search messages" title="Search messages">
             <Search className="w-[18px] h-[18px]" />
           </button>
         )}
@@ -149,6 +149,12 @@ export function ChatHeader({
             preferredHeight={640}
             autoFocusFirst={menuFromKeyboard}
           >
+            {onSearch && (
+              <button role="menuitem" onClick={fire(onSearch)} className="chat-header-menu-search w-full text-left px-3 py-2 hover:bg-muted items-center gap-2.5 min-h-[44px]">
+                <Search className="w-4 h-4 text-primary" />
+                Search messages
+              </button>
+            )}
             {menuItems.map(({ label, icon: Icon, run }) => (
                   <button key={label} role="menuitem" onClick={fire(run)} className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2.5 min-h-[44px]">
                     <Icon className="w-4 h-4 text-primary" />

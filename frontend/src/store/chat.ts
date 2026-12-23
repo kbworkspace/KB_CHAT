@@ -73,6 +73,10 @@ interface ChatState {
   setOnline: (userId:number, isOnline:boolean)=>void
   searchMessages: (q:string, convId?:number)=>Promise<Message[]>
   pendingJump: { cid:number, mid:number, found:boolean } | null
+  // Phase 27: unread snapshot captured in setCurrent BEFORE mark-read
+  // zeroes the badge, so ChatView can render a stable unread divider
+  // for the whole viewing session. Reset on every conversation switch.
+  unreadSnapshot: { convId:number, count:number, lastReadMessageId:number|null } | null
   jumpToMessageId: (cid:number, mid:number)=>Promise<boolean>
   clearPendingJump: ()=>void
   markRead: (convId:number, lastId:number)=>void
@@ -148,7 +152,11 @@ export const useChatStore = create<ChatState>((set, get)=> ({  conversations: []
     }
   },
   setCurrent: (id)=>{
-    set({currentConversationId: id})
+    // Snapshot unread BEFORE markRead below zeroes it (divider, Phase 27).
+    const conv = id ? get().conversations.find(c=> c.id===id) : undefined
+    set({currentConversationId: id, unreadSnapshot: id && conv && (conv.unread_count||0) > 0
+      ? { convId: id, count: conv.unread_count, lastReadMessageId: conv.last_read_message_id ?? null }
+      : null})
     if (id) {
       const msgs = get().messages[id] || []
       const last = msgs[msgs.length-1]
@@ -190,6 +198,15 @@ export const useChatStore = create<ChatState>((set, get)=> ({  conversations: []
         // First open races setCurrent: the cache was empty so its markRead
         // no-oped — now that history is actually in, mark the newest once.
         if (convId === get().currentConversationId) {
+          // Deep-link open: setCurrent ran before the conversation list
+          // loaded, so no snapshot yet — capture it now, still before
+          // the markRead below. Only on a fresh (non-pagination) load.
+          if (!before && get().unreadSnapshot?.convId !== convId) {
+            const conv = get().conversations.find(c=> c.id===convId)
+            if (conv && (conv.unread_count||0) > 0) {
+              set({ unreadSnapshot: { convId, count: conv.unread_count, lastReadMessageId: conv.last_read_message_id ?? null } })
+            }
+          }
           const list = get().messages[convId] || []
           const newest = list[list.length - 1]
           if (newest && newest.id > 0) get().markRead(convId, newest.id)
@@ -511,6 +528,7 @@ export const useChatStore = create<ChatState>((set, get)=> ({  conversations: []
     return []
   },
   pendingJump: null,
+  unreadSnapshot: null,
   clearPendingJump: ()=> set({ pendingJump: null }),
   jumpToMessageId: async (cid, mid)=>{
     // Exact jump reusing the normal history path: fetch the page ending at
@@ -552,7 +570,7 @@ export const useChatStore = create<ChatState>((set, get)=> ({  conversations: []
   markRead: (convId, lastId)=>{
     if (!convId || !(lastId > 0)) return
     set(state=>{
-      const convs = state.conversations.map(c=> c.id===convId? {...c, unread_count:0}: c)
+      const convs = state.conversations.map(c=> c.id===convId? {...c, unread_count:0, last_read_message_id: Math.max(c.last_read_message_id||0, lastId)}: c)
       return { conversations: convs }
     })
     // Read receipts off: clear the badge locally only, never tell the

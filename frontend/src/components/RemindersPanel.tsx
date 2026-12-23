@@ -2,19 +2,20 @@ import { useEffect, useMemo, useState } from 'react'
 import { BellRing, Trash2, X, MessageCircle } from 'lucide-react'
 import {
   listReminders,
+  listServerReminders,
   cancelReminder,
+  cancelServerReminder,
   formatFireAt,
   type Reminder,
 } from '../utils/reminders'
 import { useToastStore } from '../store/toast'
 
 /**
- * Reminders Manager (PE-2B). Read-only view over the existing local
- * reminder store (`utils/reminders.ts` — localStorage `kb_reminders`,
- * fired by the App ticker). No scheduler here: refresh happens on mount,
- * window focus, and cross-tab `storage` events. Deletion uses the same
- * `cancelReminder` primitive (same persistence the ticker reads), so a
- * cancelled reminder can never fire and reload preserves the deletion.
+ * Reminders Manager (PE-2B, server rows Phase 27). Merged view over
+ * server reminders (`/api/reminders`, fire even when the app is closed)
+ * and the local store (localStorage `kb_reminders`, App ticker).
+ * Refresh on mount, window focus, and cross-tab `storage` events.
+ * Cancellation routes to whichever store owns the row.
  *
  * Limitation: stored reminders carry no message id (only convId +
  * snippet), so "open" lands on the conversation via the normal selection
@@ -39,12 +40,24 @@ export function RemindersPanel({
 
   useEffect(() => {
     const refresh = () => {
+      let local: Reminder[] = []
       try {
-        setItems(listReminders())
+        local = listReminders()
       } catch {
         /* corrupted storage reads as empty (same rule as the ticker) */
       }
+      setItems(local)
+      // Server rows merge in when reachable; local rows stay regardless.
+      void listServerReminders().then((server) => {
+        if (server.length) {
+          setItems((prev) => {
+            const localRows = prev.filter((r) => r.source !== 'server')
+            return [...localRows, ...server]
+          })
+        }
+      }).catch(() => {})
     }
+    refresh()
     window.addEventListener('focus', refresh)
     window.addEventListener('storage', refresh)
     return () => {
@@ -59,13 +72,25 @@ export function RemindersPanel({
   )
 
   const handleCancel = (id: string) => {
+    const row = items.find((r) => r.id === id)
+    if (row?.source === 'server' && row.serverId != null) {
+      void cancelServerReminder(row.serverId).then((ok) => {
+        if (ok) {
+          setItems((prev) => prev.filter((r) => r.id !== id))
+          toast('Reminder cancelled', 'success')
+        } else {
+          toast('Could not cancel — check your connection', 'error')
+        }
+      })
+      return
+    }
     if (cancelReminder(id)) {
       setItems((prev) => prev.filter((r) => r.id !== id))
       toast('Reminder cancelled', 'success')
     } else {
       // Already fired or removed elsewhere — resync instead of lying.
       try {
-        setItems(listReminders())
+        setItems((prev) => [...listReminders(), ...prev.filter((r) => r.source === 'server')])
       } catch {}
       toast('That reminder is already gone', 'info')
     }
@@ -120,6 +145,7 @@ export function RemindersPanel({
                   <p className="text-sm mt-0.5 line-clamp-2 break-words">{r.snippet}</p>
                   <p className="text-xs text-primary font-medium mt-1">
                     {overdue ? 'Due now — fires shortly' : formatFireAt(r.fireAt)}
+                    {r.source === 'server' ? ' · fires even if app is closed' : ''}
                   </p>
                   {r.convId != null && (
                     <button

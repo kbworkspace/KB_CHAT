@@ -118,8 +118,13 @@ export function ChatPanels({
 
   if (!anyPanelOpen) return null
 
+  // Panels opened inside a conversation (Polls, Events, …): on mobile the
+  // bottom nav is hidden there and the composer shows instead, so the
+  // sheet must run full-height or the composer strip peeks out below it.
+  const inConversationPanel = showPolls || showEvents || showSchedule || showInsights || showPinned || showGroupInfo
+
   return (
-    <div className="chat-panels-sheet fixed inset-0 z-50 flex flex-col bg-background animate-slide-up" style={{ paddingTop: 'var(--safe-top)', paddingBottom: 'var(--safe-bottom)' }}>
+    <div className={`chat-panels-sheet${inConversationPanel ? ' chat-panels-sheet--full' : ''} fixed inset-0 z-50 flex flex-col bg-background animate-slide-up`} style={{ paddingTop: 'var(--safe-top)', paddingBottom: 'var(--safe-bottom)' }}>
       {showProfile && <PanelSuspense label="Profile" onClose={onClose}><ProfilePanel onClose={onClose} /></PanelSuspense>}
       {showGroupInfo && currentConv && <PanelSuspense label="Group info" onClose={onClose}><GroupPanel conversation={currentConv} onClose={onClose} onUpdated={onUpdated || (() => {})} /></PanelSuspense>}
       {showSettings && <PanelSuspense label="Settings" onClose={onClose}><SettingsPanel onClose={onClose} /></PanelSuspense>}

@@ -555,6 +555,13 @@ export const scheduledApi = {
   cancel: (id:number) => api.delete(`/api/scheduled/${id}`).then(r=>r.data),
 }
 
+// Phase 27: server message reminders (fire even when the app is closed).
+export const remindersApi = {
+  list: () => api.get('/api/reminders').then(r=>r.data),
+  create: (data:any) => api.post('/api/reminders', data).then(r=>r.data),
+  cancel: (id:number) => api.delete(`/api/reminders/${id}`).then(r=>r.data),
+}
+
 export const notifSettingsApi = {
   get: () => api.get('/api/notification-settings').then(r=>r.data),
   update: (data:any) => api.post('/api/notification-settings', data).then(r=>r.data),

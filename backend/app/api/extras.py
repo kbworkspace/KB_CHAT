@@ -94,7 +94,7 @@ def conversation_extras(
     receipts = receipt_map(db, conv_id)
     return success_response(
         {
-            "polls": _batched_polls(db, conv_id),
+            "polls": _batched_polls(db, conv_id, viewer_id=current_user.id),
             "events": _batched_events(db, conv_id),
             "pinned": [_message_to_dict(m, receipts, current_user.id) for m in pinned],
         }

@@ -1,8 +1,14 @@
 import { prettyPreview } from './messageEffects'
+import { getAccessToken } from '../services/session'
 
 /**
- * Message reminders ("remind me about this"). Fully local: persisted in
- * localStorage, fired by a lightweight interval in App. No backend needed.
+ * Message reminders ("remind me about this").
+ *
+ * Phase 27: server-first. When signed in, scheduleMessageReminder posts
+ * to /api/reminders so the reminder fires (WS + offline push) even when
+ * the app is closed; any failure falls back to the original local store
+ * (localStorage, fired by the App ticker). Local reminders already
+ * stored keep working exactly as before.
  */
 
 export interface Reminder {
@@ -12,6 +18,9 @@ export interface Reminder {
   sender: string
   snippet: string
   fireAt: number
+  /** 'server' rows live in /api/reminders; absent/'local' = localStorage. */
+  source?: 'server' | 'local'
+  serverId?: number
 }
 
 const KEY = 'kb_reminders'
@@ -90,12 +99,65 @@ export async function scheduleMessageReminder(
     snippet: body,
     fireAt,
   }
+  // Server first (survives app close); local fallback on any failure.
+  try {
+    if (getAccessToken()) {
+      const { remindersApi } = await import('../services/api')
+      const res: any = await remindersApi.create({
+        conversation_id: r.convId,
+        message_id: input.msg?.id > 0 ? input.msg.id : null,
+        conv_title: r.convTitle,
+        sender_name: r.sender,
+        snippet: r.snippet,
+        fire_at: new Date(r.fireAt).toISOString(),
+      })
+      if (res?.success && res.data?.id) {
+        void ensureNotificationPermission()
+        return { ...r, id: `s${res.data.id}`, source: 'server' as const, serverId: res.data.id }
+      }
+    }
+  } catch { /* fall through to local */ }
   const list = readAll()
   list.push(r)
   writeAll(list)
   // Best effort: ask for popup permission now so the reminder can pop later.
   void ensureNotificationPermission()
   return r
+}
+
+/** Pending server reminders mapped to the local shape ([] when signed
+ *  out or unreachable — the panel then shows local rows only). */
+export async function listServerReminders(): Promise<Reminder[]> {
+  try {
+    if (!getAccessToken()) return []
+    const { remindersApi } = await import('../services/api')
+    const res: any = await remindersApi.list()
+    const rows = Array.isArray(res?.data) ? res.data : []
+    return rows.map((x: any) => ({
+      id: `s${x.id}`,
+      serverId: x.id,
+      source: 'server' as const,
+      convId: x.conversation_id ?? null,
+      convTitle: x.conv_title || 'Chat',
+      sender: x.sender_name || 'Someone',
+      snippet: x.snippet || '',
+      fireAt: x.fire_at ? new Date(x.fire_at).getTime() : 0,
+    }))
+  } catch {
+    return []
+  }
+}
+
+/** Cancel a server reminder; false when unreachable/already gone. */
+export async function cancelServerReminder(serverId: number): Promise<boolean> {
+  try {
+    if (!getAccessToken()) return false
+    const { remindersApi } = await import('../services/api')
+    const res: any = await remindersApi.cancel(serverId)
+    return res?.success !== false
+  } catch {
+    return false
+  }
 }
 
 /** Remove and return all reminders due at `now` (used by the ticker). */

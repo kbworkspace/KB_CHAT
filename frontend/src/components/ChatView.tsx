@@ -23,6 +23,8 @@ import { replyTargetForMessage } from '../utils/messageReply'
 import { computeWeather } from '../utils/chatWeather'
 import { petMood } from '../utils/pet'
 import { collapseDeletedRuns } from '../utils/deletedRuns'
+import { computeUnreadDivider, unreadDividerLabel } from '../utils/unreadDivider'
+import { HighlightedText } from '../utils/searchHighlight'
 import { PassportModal } from './PassportModal'
 import { OnboardingChecklist } from './OnboardingPanel'
 import { sqName } from './ChessGame'
@@ -103,6 +105,7 @@ export function ChatView({
   const fetchConversations = useChatStore((s: any) => s.fetchConversations)
   const retryMessage = useChatStore((s: any) => s.retryMessage)
   const currentConv = useChatStore(s => s.conversations.find((c: any) => c.id === currentConversationId))
+  const unreadSnapshot = useChatStore((s: any) => s.unreadSnapshot)
   const typingSet = useChatStore((s: any) => currentConversationId ? s.typingUsers[currentConversationId] : undefined)
   const myRole = (currentConv as any)?.members?.find((m: any) => m.user_id === user?.id)?.role
   const announceLocked = !!(currentConv as any)?.is_group && !!(currentConv as any)?.only_admins_can_send && myRole !== 'owner' && myRole !== 'admin'
@@ -507,6 +510,19 @@ export function ChatView({
     const t = new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime()
     return t !== 0 ? t : (a.key < b.key ? -1 : 1)
   })) as { kind: 'msg' | 'poll' | 'event' | 'deleted'; key: string; created_at?: string | null; msg?: any; poll?: any; event?: any; deletedCount?: number }[], [currentMsgs, convPolls, convEvents, currentConversationId, hiddenTick])
+
+  // Phase 27 unread divider: from the open-time snapshot (stable while
+  // viewing; mark-read landing does not move/remove it), positioned at
+  // the first loaded unread message. Null when unprovable (see helper).
+  const unreadDivider = useMemo(
+    () => computeUnreadDivider(
+      unreadSnapshot && unreadSnapshot.convId === currentConversationId ? unreadSnapshot : null,
+      currentMsgs as any[],
+      user?.id,
+      !!hasMoreForConv,
+    ),
+    [unreadSnapshot, currentConversationId, currentMsgs, user?.id, hasMoreForConv],
+  )
 
   const awardActivity = (mine: boolean) => {
     try {
@@ -1055,7 +1071,7 @@ export function ChatView({
                 {searchResults.map((m: any) => (
                   <button key={m.id} onClick={() => jumpToMessage(m)} className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-muted flex items-center gap-2 min-w-0">
                     <span className="text-xs font-medium text-primary shrink-0 max-w-[90px] truncate">{m.sender_display_name || m.sender_username || 'Unknown'}</span>
-                    <span className="text-xs truncate flex-1">{m.is_encrypted ? '🔒 Encrypted message' : (prettyPreview(m.content) || '').slice(0, 80)}</span>
+                    <span className="text-xs truncate flex-1">{m.is_encrypted ? '🔒 Encrypted message' : <HighlightedText text={(prettyPreview(m.content) || '').slice(0, 80)} query={messageSearch || ''} />}</span>
                     <span className="text-[11px] text-muted-foreground shrink-0">{m.created_at ? formatTime(m.created_at) : ''}</span>
                   </button>
                 ))}
@@ -1176,7 +1192,7 @@ export function ChatView({
                     {dateSep}
                     <div className="mb-3 px-2 sm:px-4 min-w-0 w-full max-w-[26rem] overflow-hidden">
                       <p className="text-[11px] font-semibold text-primary mb-1 truncate">📊 Poll • {poll.creator_name || 'Unknown'}</p>
-                      <PollCard poll={poll} userId={user?.id} onVote={handlePollVote} onDelete={handlePollDelete} onClosePoll={handlePollClose} />
+                      <PollCard poll={poll} userId={user?.id} onVote={handlePollVote} onDelete={handlePollDelete} onClosePoll={poll.creator_id === user?.id ? handlePollClose : undefined} />
                     </div>
                   </div>
                 )
@@ -1204,6 +1220,13 @@ export function ChatView({
               return (
                 <div key={item.key} id={`msg-${msg.id}`} className={`min-w-0 max-w-full overflow-x-clip ${flashId === msg.id ? 'msg-flash rounded-xl' : ''}`}>
                   {dateSep}
+                  {unreadDivider && unreadDivider.firstUnreadId === msg.id && (
+                    <div className="flex items-center gap-3 my-4" role="separator" aria-label={unreadDividerLabel(unreadDivider.count)}>
+                      <div className="flex-1 h-px bg-primary/40" />
+                      <span className="text-[11px] font-semibold text-primary px-2.5 py-0.5 rounded-full bg-primary/10 border border-primary/25">{unreadDividerLabel(unreadDivider.count)}</span>
+                      <div className="flex-1 h-px bg-primary/40" />
+                    </div>
+                  )}
                   <div className={isLastInGroup ? 'mb-3' : 'mb-0.5'}>
                     <MessageBubble
                       msg={msg}
