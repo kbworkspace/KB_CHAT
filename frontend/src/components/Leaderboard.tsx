@@ -1,6 +1,23 @@
-import { useState, useEffect, useCallback } from 'react'
-import { Trophy, Medal, Crown, Users, Globe, Clock, PartyPopper, Star, Flame } from 'lucide-react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { Trophy, Crown, Medal, Users, Globe, Search, MessageCircle, Heart, EyeOff, Info, ArrowLeft } from 'lucide-react'
 import { usersApi } from '../services/api'
+import './phase32-leaderboard.css'
+
+/**
+ * Phase 32 Leaderboard.
+ * Real counts only (backend app/api/users.py get_leaderboard):
+ *  - Messages: non-deleted, non-system messages sent in the period.
+ *  - Reactions: reactions other people left on your messages in the
+ *    period (self-reactions never count).
+ * Periods are UTC (weekly = Mon–Mon). Ties share a rank. Hidden
+ * (opted-out) and blocked users never appear; presence/avatar are
+ * privacy-masked server-side, so an online dot here means the user
+ * allows you to see it. No last-seen is shown on this screen.
+ */
+
+type Scope = 'global' | 'friends'
+type Period = 'weekly' | 'monthly' | 'all'
+type Category = 'messages' | 'reactions'
 
 interface LeaderboardUser {
   rank: number
@@ -10,316 +27,326 @@ interface LeaderboardUser {
   avatar_url: string | null
   is_online: boolean
   message_count: number
+  reaction_count?: number
+  count?: number
   is_current_user: boolean
 }
 
 interface LeaderboardData {
   users: LeaderboardUser[]
-  week_start: string
-  week_end: string
+  me?: { rank: number | null; message_count: number; reaction_count: number; count: number; hidden: boolean }
+  total_ranked?: number
+  period_start?: string | null
+  period_end?: string | null
+  week_end?: string
 }
 
-function getTimeRemaining(weekEnd?: string | null) {
-  const end = weekEnd ? new Date(weekEnd).getTime() : NaN
-  const now = Date.now()
-  const diff = end - now
-  if (!Number.isFinite(diff) || diff <= 0) return { days: 0, hours: 0, minutes: 0, seconds: 0, expired: true }
-  return {
-    days: Math.floor(diff / (1000 * 60 * 60 * 24)),
-    hours: Math.floor((diff / (1000 * 60 * 60)) % 24),
-    minutes: Math.floor((diff / (1000 * 60)) % 60),
-    seconds: Math.floor((diff / 1000) % 60),
-    expired: false,
-  }
+const PERIODS: { id: Period; label: string }[] = [
+  { id: 'weekly', label: 'Weekly' },
+  { id: 'monthly', label: 'Monthly' },
+  { id: 'all', label: 'All time' },
+]
+const CATEGORIES: { id: Category; label: string }[] = [
+  { id: 'messages', label: 'Messages' },
+  { id: 'reactions', label: 'Reactions' },
+]
+
+function initials(u: LeaderboardUser) {
+  return (u.display_name?.trim()?.[0] || u.username?.[0] || '?').toUpperCase()
+}
+
+function Avatar({ u, size }: { u: LeaderboardUser; size: number }) {
+  return (
+    <span className="kz32-lb-avatar shrink-0" style={{ width: size, height: size }} aria-hidden="true">
+      {u.avatar_url
+        ? <img src={u.avatar_url} alt="" style={{ width: '100%', height: '100%' }} />
+        : <span style={{ width: '100%', height: '100%', fontSize: Math.round(size * 0.38) }}>{initials(u)}</span>}
+    </span>
+  )
 }
 
 export function Leaderboard({ onClose }: { onClose: () => void }) {
-  const [scope, setScope] = useState<'global' | 'friends'>('global')
+  const [scope, setScope] = useState<Scope>('global')
+  const [period, setPeriod] = useState<Period>('weekly')
+  const [category, setCategory] = useState<Category>('messages')
   const [data, setData] = useState<LeaderboardData | null>(null)
   const [loading, setLoading] = useState(true)
-  const [timeLeft, setTimeLeft] = useState({ days: 0, hours: 0, minutes: 0, seconds: 0, expired: true })
-  const [showWinner, setShowWinner] = useState(false)
   const [loadError, setLoadError] = useState(false)
+  const [query, setQuery] = useState('')
+  const [hideBusy, setHideBusy] = useState(false)
+  const [hideError, setHideError] = useState<string | null>(null)
+  const reqRef = useRef(0)
 
   const loadData = useCallback(async () => {
+    const req = ++reqRef.current
     setLoading(true)
     setLoadError(false)
     try {
-      const res = await usersApi.leaderboard(scope)
-      if (res.success) {
-        setData(res.data)
-        setTimeLeft(getTimeRemaining(res.data.week_end))
-      } else {
-        setData(null)
-        setLoadError(true)
-      }
+      const res = await usersApi.leaderboard(scope, period, category)
+      if (req !== reqRef.current) return
+      if (res?.success) setData(res.data)
+      else { setData(null); setLoadError(true) }
     } catch {
+      if (req !== reqRef.current) return
       setData(null)
       setLoadError(true)
+    } finally {
+      if (req === reqRef.current) setLoading(false)
     }
-    setLoading(false)
-  }, [scope])
+  }, [scope, period, category])
 
-  useEffect(() => { loadData() }, [loadData])
+  useEffect(() => { void loadData() }, [loadData])
 
-  // Countdown timer
-  useEffect(() => {
-    if (!data?.week_end) return
-    const timer = setInterval(() => {
-      const remaining = getTimeRemaining(data.week_end)
-      setTimeLeft(remaining)
-      if (remaining.expired) {
-        setShowWinner(true)
-      }
-    }, 1000)
-    return () => clearInterval(timer)
-  }, [data?.week_end])
+  const users = data?.users ?? []
+  const me = data?.me
+  const countOf = (u: LeaderboardUser) =>
+    u.count ?? (category === 'reactions' ? (u.reaction_count ?? 0) : u.message_count)
+  const unit = category === 'reactions' ? 'reactions received' : 'messages'
+  const periodWord = period === 'weekly' ? 'this week' : period === 'monthly' ? 'this month' : 'all time'
 
-  // Auto-show winner celebration when week ends
-  useEffect(() => {
-    if (timeLeft.expired && data?.users && data.users.length > 0) {
-      setShowWinner(true)
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    if (!q) return users
+    return users.filter(u =>
+      (u.display_name || '').toLowerCase().includes(q) || u.username.toLowerCase().includes(q))
+  }, [users, query])
+
+  const searching = query.trim().length > 0
+  const podium = !searching && users.length >= 3 ? [users[1], users[0], users[2]] : []
+  const listUsers = searching ? filtered : users.slice(podium.length ? 3 : 0)
+
+  const toggleHidden = async () => {
+    if (!me || hideBusy) return
+    setHideBusy(true)
+    setHideError(null)
+    try {
+      const res = await usersApi.setLeaderboardHidden(!me.hidden)
+      if (!res?.success) throw new Error('failed')
+      await loadData()
+    } catch {
+      setHideError('Could not update — check your connection and try again.')
+    } finally {
+      setHideBusy(false)
     }
-  }, [timeLeft.expired, data?.users])
-
-  const getRankIcon = (rank: number) => {
-    if (rank === 1) return <Crown className="w-5 h-5 text-yellow-500" />
-    if (rank === 2) return <Medal className="w-5 h-5 text-gray-300" />
-    if (rank === 3) return <Medal className="w-5 h-5 text-amber-600" />
-    return <span className="text-sm font-bold text-muted-foreground w-5 text-center">{rank}</span>
   }
 
-  const getRankGradient = (rank: number) => {
-    if (rank === 1) return 'from-yellow-500/20 to-amber-500/10 border-yellow-500/30'
-    if (rank === 2) return 'from-gray-400/20 to-slate-400/10 border-gray-400/30'
-    if (rank === 3) return 'from-amber-600/20 to-orange-500/10 border-amber-600/30'
-    return ''
-  }
+  const periodEndLabel = (() => {
+    const end = data?.period_end || (period === 'weekly' ? data?.week_end : null)
+    if (!end) return null
+    const d = new Date(end)
+    if (Number.isNaN(d.getTime())) return null
+    return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+  })()
 
-  const winner = data?.users?.[0]
-  const myRank = data?.users?.find(u => u.is_current_user)
+  const tabs = <T extends string>(
+    label: string,
+    options: { id: T; label: string; icon?: React.ReactNode }[],
+    value: T,
+    set: (v: T) => void,
+  ) => (
+    <div role="tablist" aria-label={label} className="flex gap-1 p-1 rounded-full border border-border" style={{ background: 'var(--kz-tile)' }}>
+      {options.map(o => (
+        <button
+          key={o.id}
+          role="tab"
+          aria-selected={value === o.id}
+          onClick={() => set(o.id)}
+          className="kz32-lb-tab"
+        >
+          {o.icon}{o.label}
+        </button>
+      ))}
+    </div>
+  )
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col" style={{ background: 'var(--bg-primary)' }}>
-      {/* Winner Celebration Modal */}
-      {showWinner && winner && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-6" style={{ background: 'rgba(0,0,0,0.8)' }}>
-          <div className="relative max-w-sm w-full rounded-3xl overflow-hidden" style={{ background: 'linear-gradient(135deg, rgba(var(--accent-rgb), 0.2), rgba(var(--accent-secondary-rgb), 0.2))', border: '1px solid rgba(255,255,255,0.1)' }}>
-            {/* Confetti particles */}
-            <div className="absolute inset-0 overflow-hidden pointer-events-none">
-              {Array.from({ length: 20 }).map((_, i) => (
-                <div key={i} className="absolute animate-bounce" style={{
-                  left: `${Math.random() * 100}%`,
-                  top: `${Math.random() * 100}%`,
-                  animationDelay: `${Math.random() * 2}s`,
-                  animationDuration: `${1 + Math.random() * 2}s`,
-                }}>
-                  {['🎉', '🏆', '⭐', '🎊', '✨'][i % 5]}
-                </div>
-              ))}
-            </div>
-
-            <div className="relative p-8 text-center">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-yellow-500/20 text-yellow-500 text-xs font-bold mb-4">
-                <PartyPopper className="w-3 h-3" />
-                WEEKLY CHAMPION
-              </div>
-
-              <div className="w-24 h-24 rounded-full bg-gradient-to-br from-yellow-400 to-amber-500 flex items-center justify-center text-3xl font-bold text-white mx-auto shadow-lg shadow-yellow-500/30 ring-4 ring-yellow-400/50">
-                {winner.display_name?.[0] || winner.username?.[0] || '?'}
-              </div>
-
-              <h2 className="text-xl font-bold mt-4">{winner.display_name || winner.username}</h2>
-              <p className="text-sm text-muted-foreground mt-1">@{winner.username}</p>
-
-              <div className="flex items-center justify-center gap-2 mt-4">
-                <Flame className="w-5 h-5 text-orange-500" />
-                <span className="text-2xl font-bold text-primary">{winner.message_count}</span>
-                <span className="text-sm text-muted-foreground">messages this week</span>
-              </div>
-
-              {winner.is_current_user && (
-                <div className="mt-4 p-3 rounded-xl bg-primary/10 border border-primary/20">
-                  <p className="text-sm font-medium text-primary">🏆 Congratulations! You won this week!</p>
-                </div>
-              )}
-
-              {!winner.is_current_user && myRank && (
-                <div className="mt-4 p-3 rounded-xl bg-secondary">
-                  <p className="text-sm text-muted-foreground">Your rank: <span className="font-bold text-foreground">#{myRank.rank}</span> with {myRank.message_count} messages</p>
-                </div>
-              )}
-
-              <button onClick={() => setShowWinner(false)}
-                className="mt-6 w-full py-3 rounded-xl bg-primary text-primary-foreground font-semibold hover:bg-primary/90 transition-colors">
-                {winner.is_current_user ? 'Claim Your Crown' : 'View Full Leaderboard'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Header */}
-      <div className="shrink-0 p-4 border-b border-border flex items-center gap-3">
-        <button onClick={onClose} className="p-2 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors">
-          <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+    <div className="fixed inset-0 z-50 flex flex-col kz29-panel" style={{ background: 'var(--bg-primary)' }}>
+      <div className="shrink-0 p-4 border-b border-border flex items-center gap-2 kz29-header">
+        <button onClick={onClose} aria-label="Back" className="w-11 h-11 shrink-0 flex items-center justify-center rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors">
+          <ArrowLeft className="w-5 h-5" aria-hidden="true" />
         </button>
-        <div className="flex items-center gap-2 flex-1">
-          <Trophy className="w-5 h-5 text-yellow-500" />
-          <h1 className="text-lg font-semibold">Leaderboard</h1>
+        <div className="flex items-center gap-2 flex-1 min-w-0">
+          <Trophy className="w-5 h-5 shrink-0" style={{ color: 'var(--kz-gold)' }} aria-hidden="true" />
+          <h1 className="text-lg font-semibold truncate">Leaderboard</h1>
         </div>
-      </div>
-
-      {/* Week Timer */}
-      {data && (
-        <div className="shrink-0 p-4 border-b border-border" style={{ background: 'linear-gradient(135deg, rgba(var(--accent-rgb), 0.08), rgba(var(--accent-secondary-rgb), 0.05))' }}>
-          <div className="flex items-center justify-center gap-2 mb-2">
-            <Clock className="w-4 h-4 text-primary" />
-            <span className="text-xs font-medium text-muted-foreground">
-              {timeLeft.expired ? 'New week starting...' : 'Resets in'}
-            </span>
-          </div>
-          {!timeLeft.expired && (
-            <div className="flex items-center justify-center gap-3">
-              {[
-                { val: timeLeft.days, label: 'Days' },
-                { val: timeLeft.hours, label: 'Hrs' },
-                { val: timeLeft.minutes, label: 'Min' },
-                { val: timeLeft.seconds, label: 'Sec' },
-              ].map((item, i) => (
-                <div key={i} className="text-center">
-                  <div className="w-12 h-12 rounded-xl flex items-center justify-center text-lg font-bold" style={{ background: 'rgba(var(--accent-rgb), 0.15)', color: 'var(--accent-primary)' }}>
-                    {String(item.val).padStart(2, '0')}
-                  </div>
-                  <p className="text-[11px] text-muted-foreground mt-1">{item.label}</p>
-                </div>
-              ))}
-            </div>
-          )}
-          {timeLeft.expired && (
-            <div className="text-center">
-              <button onClick={() => setShowWinner(true)} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-yellow-500/20 text-yellow-500 text-sm font-medium hover:bg-yellow-500/30 transition-colors">
-                <PartyPopper className="w-4 h-4" />
-                See This Week's Winner
-              </button>
-            </div>
-          )}
-          {myRank && !timeLeft.expired && (
-            <div className="mt-3 text-center">
-              <p className="text-xs text-muted-foreground">
-                Your rank: <span className="font-bold text-primary">#{myRank.rank}</span> • <span className="font-bold text-foreground">{myRank.message_count}</span> messages
-              </p>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Scope Tabs */}
-      <div className="shrink-0 flex border-b border-border">
-        <button
-          onClick={() => setScope('global')}
-          className={`flex-1 flex items-center justify-center gap-2 py-3 text-sm font-medium transition-colors ${scope === 'global' ? 'text-primary border-b-2 border-primary' : 'text-muted-foreground hover:text-foreground'}`}
-        >
-          <Globe className="w-4 h-4" />
-          Global
-        </button>
-        <button
-          onClick={() => setScope('friends')}
-          className={`flex-1 flex items-center justify-center gap-2 py-3 text-sm font-medium transition-colors ${scope === 'friends' ? 'text-primary border-b-2 border-primary' : 'text-muted-foreground hover:text-foreground'}`}
-        >
-          <Users className="w-4 h-4" />
-          Friends
-        </button>
-      </div>
-
-      {/* Content */}
-      <div className="flex-1 overflow-y-auto p-4">
-        {loading ? (
-          <div className="flex items-center justify-center h-32">
-            <div className="flex gap-1">
-              <span className="w-2 h-2 bg-muted-foreground/40 rounded-full animate-bounce [animation-delay:0ms]" />
-              <span className="w-2 h-2 bg-muted-foreground/40 rounded-full animate-bounce [animation-delay:150ms]" />
-              <span className="w-2 h-2 bg-muted-foreground/40 rounded-full animate-bounce [animation-delay:300ms]" />
-            </div>
-          </div>
-        ) : loadError ? (
-          <div className="flex flex-col items-center justify-center h-32 text-center" role="alert">
-            <Trophy className="w-8 h-8 text-muted-foreground mb-2" />
-            <p className="text-sm font-semibold">Could not load the leaderboard</p>
-            <p className="text-xs text-muted-foreground mt-1">Check your connection and try again.</p>
-            <button onClick={() => void loadData()} className="mt-3 px-4 min-h-[44px] rounded-lg bg-primary text-primary-foreground text-sm font-medium">Retry</button>
-          </div>
-        ) : !data?.users || data.users.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-32 text-center opacity-60">
-            <Trophy className="w-8 h-8 text-muted-foreground mb-2" />
-            <p className="text-sm text-muted-foreground">
-              {scope === 'friends' ? 'No friends have sent messages this week' : 'No messages sent this week'}
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {/* Top 3 Podium */}
-            {data.users.length >= 3 && (
-              <div className="flex items-end justify-center gap-3 mb-6">
-                {/* 2nd place */}
-                <div className="flex flex-col items-center">
-                  <div className="w-14 h-14 rounded-full bg-gradient-to-br from-gray-300 to-slate-400 flex items-center justify-center text-lg font-bold text-white mb-2 shadow-lg">
-                    {data.users[1]?.display_name?.[0] || data.users[1]?.username?.[0] || '?'}
-                  </div>
-                  <Medal className="w-5 h-5 text-gray-300 mb-1" />
-                  <p className="text-xs font-medium text-center max-w-[70px] truncate">{data.users[1]?.display_name || data.users[1]?.username}</p>
-                  <p className="text-[11px] text-primary font-bold">{data.users[1]?.message_count}</p>
-                </div>
-                {/* 1st place */}
-                <div className="flex flex-col items-center">
-                  <div className="relative">
-                    <div className="w-18 h-18 rounded-full bg-gradient-to-br from-yellow-400 to-amber-500 flex items-center justify-center text-xl font-bold text-white mb-2 shadow-lg shadow-yellow-500/30 ring-2 ring-yellow-400/50" style={{ width: 72, height: 72 }}>
-                      {data.users[0]?.display_name?.[0] || data.users[0]?.username?.[0] || '?'}
-                    </div>
-                    <div className="absolute -top-2 -right-1">
-                      <Star className="w-5 h-5 text-yellow-500 fill-yellow-500" />
-                    </div>
-                  </div>
-                  <Crown className="w-6 h-6 text-yellow-500 mb-1" />
-                  <p className="text-xs font-medium text-center max-w-[70px] truncate">{data.users[0]?.display_name || data.users[0]?.username}</p>
-                  <p className="text-[11px] text-primary font-bold">{data.users[0]?.message_count}</p>
-                </div>
-                {/* 3rd place */}
-                <div className="flex flex-col items-center">
-                  <div className="w-14 h-14 rounded-full bg-gradient-to-br from-amber-600 to-orange-500 flex items-center justify-center text-lg font-bold text-white mb-2 shadow-lg">
-                    {data.users[2]?.display_name?.[0] || data.users[2]?.username?.[0] || '?'}
-                  </div>
-                  <Medal className="w-5 h-5 text-amber-600 mb-1" />
-                  <p className="text-xs font-medium text-center max-w-[70px] truncate">{data.users[2]?.display_name || data.users[2]?.username}</p>
-                  <p className="text-[11px] text-primary font-bold">{data.users[2]?.message_count}</p>
-                </div>
-              </div>
-            )}
-
-            {/* Rest of list */}
-            {data.users.slice(data.users.length >= 3 ? 3 : 0).map((u) => (
-              <div key={u.user_id} className={`flex items-center gap-3 p-3 rounded-xl border transition-colors ${u.is_current_user ? 'bg-primary/10 border-primary/20' : `bg-card hover:bg-card/80 border-border/50 ${getRankGradient(u.rank)}`}`}>
-                <div className="shrink-0 w-8 flex justify-center">{getRankIcon(u.rank)}</div>
-                <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary/80 to-accent/80 flex items-center justify-center text-white text-sm font-bold shrink-0">
-                  {u.display_name?.[0] || u.username?.[0] || '?'}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium truncate">{u.display_name || u.username}</p>
-                  <p className="text-xs text-muted-foreground">@{u.username}</p>
-                </div>
-                <div className="text-right shrink-0">
-                  <div className="flex items-center gap-1">
-                    <Flame className="w-3 h-3 text-orange-500" />
-                    <span className="text-sm font-bold text-primary">{u.message_count}</span>
-                  </div>
-                  <p className="text-[11px] text-muted-foreground">msgs</p>
-                </div>
-                {u.is_online && <div className="w-2 h-2 rounded-full bg-green-500 shrink-0" />}
-              </div>
-            ))}
-          </div>
+        {periodEndLabel && (
+          <span className="text-xs text-muted-foreground shrink-0">Resets {periodEndLabel} (UTC)</span>
         )}
       </div>
+
+      <div className="shrink-0 px-4 pt-3 pb-2 space-y-2 max-w-2xl w-full mx-auto">
+        {tabs('Period', PERIODS, period, setPeriod)}
+        <div className="flex gap-2 flex-wrap">
+          <div className="flex-1 min-w-[150px]">
+            {tabs('Scope', [
+              { id: 'global' as Scope, label: 'Global', icon: <Globe className="w-4 h-4" aria-hidden="true" /> },
+              { id: 'friends' as Scope, label: 'Friends', icon: <Users className="w-4 h-4" aria-hidden="true" /> },
+            ], scope, setScope)}
+          </div>
+          <div className="flex-1 min-w-[170px]">
+            {tabs('Category', [
+              { id: 'messages' as Category, label: 'Messages', icon: <MessageCircle className="w-4 h-4" aria-hidden="true" /> },
+              { id: 'reactions' as Category, label: 'Reactions', icon: <Heart className="w-4 h-4" aria-hidden="true" /> },
+            ], category, setCategory)}
+          </div>
+        </div>
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
+          <input
+            aria-label="Search leaderboard"
+            value={query}
+            onChange={e => setQuery(e.target.value)}
+            placeholder="Search name or @username"
+            className="kz29-input w-full pl-9 pr-3 text-base"
+          />
+        </div>
+        <details className="text-xs text-muted-foreground">
+          <summary className="min-h-[44px] flex items-center gap-1.5 cursor-pointer font-medium text-foreground">
+            <Info className="w-4 h-4" aria-hidden="true" /> How ranking works
+          </summary>
+          <p className="pb-2 leading-relaxed">
+            {category === 'messages'
+              ? 'Ranked by real messages sent in the period. Deleted and system messages do not count.'
+              : 'Ranked by reactions other people left on your messages in the period. Reacting to your own message does not count.'}
+            {' '}Weekly runs Monday to Monday (UTC), monthly is the calendar month.
+            Equal counts share a rank. Friends means people you share a chat with.
+            Online dots and photos follow each person&apos;s privacy settings.
+            Anyone can hide themselves below — hidden people never appear here.
+          </p>
+        </details>
+      </div>
+
+      <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4" aria-live="polite">
+        <div className="max-w-2xl mx-auto">
+          {loading ? (
+            <div className="space-y-2" role="status" aria-label="Loading leaderboard">
+              {[0, 1, 2, 3].map(i => <div key={i} className="kz29-skeleton h-[60px]" aria-hidden="true" />)}
+            </div>
+          ) : loadError ? (
+            <div className="kz29-empty" role="alert">
+              <Trophy className="w-8 h-8" aria-hidden="true" />
+              <p className="text-sm font-semibold">Could not load the leaderboard</p>
+              <p className="text-xs text-muted-foreground mt-1">Check your connection and try again.</p>
+              <button onClick={() => void loadData()} className="kz29-cta mt-3 px-5 text-sm min-h-[44px]">Retry</button>
+            </div>
+          ) : users.length === 0 ? (
+            <div className="kz29-empty">
+              <Trophy className="w-8 h-8" aria-hidden="true" />
+              <p className="text-sm font-semibold">No one ranked yet {periodWord}</p>
+              <p className="text-xs text-muted-foreground mt-1">
+                {me?.hidden
+                  ? 'You are hidden from the leaderboard. Turn off “Hide me” below to appear.'
+                  : scope === 'friends'
+                    ? `No ${unit} from your friends ${periodWord} yet — send the first one.`
+                    : `No ${unit} ${periodWord} yet — send the first one.`}
+              </p>
+            </div>
+          ) : searching && filtered.length === 0 ? (
+            <div className="kz29-empty">
+              <Search className="w-8 h-8" aria-hidden="true" />
+              <p className="text-sm font-semibold">No match for “{query.trim()}”</p>
+              <p className="text-xs text-muted-foreground mt-1">Search covers the ranked list shown here.</p>
+              <button onClick={() => setQuery('')} className="kz29-cta mt-3 px-5 text-sm min-h-[44px]">Clear search</button>
+            </div>
+          ) : (
+            <>
+              {podium.length === 3 && (
+                <section aria-label="Top 3" className="kz32-lb-podium mb-4">
+                  <div className="flex items-end gap-2">
+                    {podium.map(u => (
+                      <div key={u.user_id} className="kz32-lb-step">
+                        {u.rank === 1
+                          ? <Crown className="w-6 h-6 mb-1" style={{ color: 'var(--kz-gold)' }} aria-hidden="true" />
+                          : <Medal className="w-5 h-5 mb-1 text-muted-foreground" aria-hidden="true" />}
+                        <Avatar u={u} size={u.rank === 1 ? 76 : 60} />
+                        <p className="text-sm font-semibold truncate max-w-full mt-2">
+                          {u.display_name || u.username}{u.is_current_user ? ' (you)' : ''}
+                        </p>
+                        <p className="text-xs text-muted-foreground truncate max-w-full">@{u.username}</p>
+                        <p className="text-sm font-bold" style={{ color: 'var(--kz-gold-2)' }}>
+                          {countOf(u)} <span className="text-[11px] font-medium text-muted-foreground">{unit}</span>
+                        </p>
+                        <div className={`kz32-lb-plinth kz32-lb-plinth-${u.rank}`} aria-label={`Rank ${u.rank}`}>{u.rank}</div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
+              <ol className="space-y-2" aria-label={`Leaderboard, ${unit} ${periodWord}`}>
+                {listUsers.map(u => (
+                  <li key={u.user_id} className="kz32-lb-row" data-me={u.is_current_user || undefined}>
+                    <span className="w-9 shrink-0 text-center text-sm font-bold text-muted-foreground" aria-label={`Rank ${u.rank}`}>
+                      {u.rank <= 3
+                        ? (u.rank === 1
+                          ? <Crown className="w-5 h-5 mx-auto" style={{ color: 'var(--kz-gold)' }} aria-hidden="true" />
+                          : <Medal className="w-5 h-5 mx-auto text-muted-foreground" aria-hidden="true" />)
+                        : `#${u.rank}`}
+                    </span>
+                    <span className="relative shrink-0">
+                      <Avatar u={u} size={44} />
+                      {u.is_online && (
+                        <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-green-500 border-2" style={{ borderColor: 'var(--bg-primary)' }} role="img" aria-label="Online" />
+                      )}
+                    </span>
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-sm font-medium truncate">
+                        {u.display_name || u.username}{u.is_current_user ? ' (you)' : ''}
+                      </span>
+                      <span className="block text-xs text-muted-foreground truncate">@{u.username}</span>
+                    </span>
+                    <span className="text-right shrink-0">
+                      <span className="block text-base font-bold">{countOf(u)}</span>
+                      <span className="block text-[11px] text-muted-foreground">{unit}</span>
+                    </span>
+                  </li>
+                ))}
+              </ol>
+              {typeof data?.total_ranked === 'number' && data.total_ranked > users.length && (
+                <p className="text-xs text-muted-foreground text-center mt-3">
+                  Showing top {users.length} of {data.total_ranked} ranked
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Pinned your-rank + opt-out footer */}
+      {me && !loading && !loadError && (
+        <div className="shrink-0 border-t border-border kz29-header px-4 py-2">
+          <div className="max-w-2xl mx-auto">
+            <div className="flex items-center gap-3 min-h-[52px]">
+              <span className="flex-1 min-w-0">
+                <span className="block text-sm font-semibold truncate">
+                  {me.hidden
+                    ? 'You are hidden from the leaderboard'
+                    : me.rank
+                      ? `Your rank: #${me.rank}${data?.total_ranked ? ` of ${data.total_ranked}` : ''}`
+                      : `Not ranked yet ${periodWord}`}
+                </span>
+                <span className="block text-xs text-muted-foreground">
+                  {me.count} {unit} {periodWord}
+                  {me.hidden ? ' · only you can see this' : ''}
+                </span>
+              </span>
+              <span className="flex items-center gap-2 shrink-0">
+                <EyeOff className="w-4 h-4 text-muted-foreground" aria-hidden="true" />
+                <span id="kz32-hide-label" className="text-sm font-medium">Hide me</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={me.hidden}
+                  aria-labelledby="kz32-hide-label"
+                  disabled={hideBusy}
+                  onClick={() => void toggleHidden()}
+                  className="kz32-lb-switch"
+                />
+              </span>
+            </div>
+            {hideError && <p role="alert" className="text-xs text-destructive pb-1">{hideError}</p>}
+          </div>
+        </div>
+      )}
     </div>
   )
 }

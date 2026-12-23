@@ -57,6 +57,8 @@ def list_saved(
                 "sender_username": sender.username if sender else None,
                 "sender_display_name": sender.display_name if sender else None,
                 "conversation_id": msg.conversation_id,
+                "message_type": msg.message_type,
+                "is_deleted": bool(msg.is_deleted),
                 "created_at": msg.created_at.isoformat() if msg.created_at else None,
                 "saved_at": s.saved_at.isoformat() if s.saved_at else None,
             }

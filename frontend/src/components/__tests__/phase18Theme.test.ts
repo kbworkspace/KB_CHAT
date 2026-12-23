@@ -195,18 +195,16 @@ describe('Phase 18 applyTheme live system following', () => {
 })
 
 describe('Phase 18 GroupPanel confirmations', () => {
-  it('no native confirm remains; all 9 actions use the shared dialog', () => {
+  it('no native confirm remains; all 7 actions use the shared dialog', () => {
     expect(groupPanel).not.toMatch(/(?<![\w.])confirm\(/)
     expect(groupPanel).not.toContain('window.confirm')
-    expect(groupPanel.match(/setPendingConfirm\(\{/g)).toHaveLength(9)
+    expect(groupPanel.match(/setPendingConfirm\(\{/g)).toHaveLength(7)
     expect(groupPanel).toContain("import { ConfirmDialog } from './ConfirmDialog'")
     expect(groupPanel).toContain('busy={confirmBusy}')
   })
 
   it('every dialog names its item with a destructive confirm label', () => {
     for (const title of [
-      'Shuffle Secret Santa?',
-      'Reveal all matches?',
       'Create a new invite link?',
       'Disable the invite link?',
       'Transfer ownership to ${name}?',
@@ -221,7 +219,7 @@ describe('Phase 18 GroupPanel confirmations', () => {
     // Phase 28: Leave is group-only (1:1 Contact Info has no Leave).
     expect(groupPanel).toContain("confirmLabel: 'Leave group'")
     expect(groupPanel).not.toContain('Leave chat')
-    for (const label of ['Shuffle matches', 'Reveal matches', 'Disable link', 'Transfer ownership', 'Remove member', 'Clear chat']) {
+    for (const label of ['Disable link', 'Transfer ownership', 'Remove member', 'Clear chat']) {
       expect(groupPanel, label).toContain(`confirmLabel: '${label}'`)
     }
   })

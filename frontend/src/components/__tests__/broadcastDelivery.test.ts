@@ -80,6 +80,10 @@ async function sendOk() {
     host.querySelector('button[aria-label="Send broadcast to Family 1"]')!
       .dispatchEvent(new MouseEvent('click', { bubbles: true }))
   })
+  await act(async () => {
+    host.querySelector('.confirm-primary')!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  })
 }
 
 beforeEach(() => {
@@ -167,6 +171,10 @@ describe('BroadcastPanel delivery visibility', () => {
     setField(host.querySelector('#broadcast-draft-1') as HTMLInputElement, 'again')
     await act(async () => {
       host.querySelector('button[aria-label="Send broadcast to Family 1"]')!
+        .dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
+    await act(async () => {
+      host.querySelector('.confirm-primary')!
         .dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
     act(() => {

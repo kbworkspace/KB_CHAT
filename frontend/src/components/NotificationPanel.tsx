@@ -1,47 +1,231 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useChatStore } from '../store/chat'
-import { Bell, X, CheckCheck } from 'lucide-react'
+import { Bell, BellOff, CheckCheck, Search, Users, X } from 'lucide-react'
 import { extendedApi } from '../services/api'
 import { prettyPreview } from '../utils/messageEffects'
+import { formatTime, initials } from '../utils/format'
+import './phase32-panels.css'
 
-export function NotificationPanel({ onClose, onSelect }: { onClose:()=>void, onSelect:(cid:number)=>void }) {
-  const conversations = useChatStore(s=> s.conversations)
-  const unread = conversations.filter(c=> c.unread_count>0)
-  const total = unread.reduce((a,b)=> a+b.unread_count, 0)
+type Filter = 'all' | 'groups' | 'direct'
 
-  const [marking, setMarking]=useState(false)
-  const [markError, setMarkError]=useState(false)
-  const handleMarkAll=async ()=>{
+function previewOf(c: any): string {
+  const lm = c.last_message
+  const text = prettyPreview(lm?.content)
+  if (typeof text === 'string' && text.trim()) return text
+  if (lm?.message_type && lm.message_type !== 'text') return `New ${lm.message_type} message`
+  return 'New message'
+}
+
+function isToday(iso?: string | null): boolean {
+  if (!iso) return false
+  const d = new Date(iso)
+  const now = new Date()
+  return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()
+}
+
+/**
+ * Notifications (Phase 32): the unread-conversation inbox, honestly.
+ * There is no per-notification backend record — unread state lives on
+ * conversations and the only write is mark-all-read
+ * (`POST /api/notifications/mark-read`) — so there is deliberately no
+ * per-item dismiss/clear here; opening a chat or Mark all as read are
+ * the real actions. Search + group/direct filter + Today/Earlier
+ * grouping are client-side over the already-loaded conversation list.
+ */
+export function NotificationPanel({ onClose, onSelect }: { onClose: () => void; onSelect: (cid: number) => void }) {
+  const conversations = useChatStore((s) => s.conversations)
+  const loadingConvs = useChatStore((s) => s.loadingConvs)
+  const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState<Filter>('all')
+  const [marking, setMarking] = useState(false)
+  const [markError, setMarkError] = useState<string | null>(null)
+
+  const unread = useMemo(
+    () =>
+      conversations
+        .filter((c) => c.unread_count > 0)
+        .slice()
+        .sort((a, b) =>
+          String(b.last_message?.created_at || b.updated_at || '').localeCompare(
+            String(a.last_message?.created_at || a.updated_at || ''),
+          ),
+        ),
+    [conversations],
+  )
+  const total = unread.reduce((a, b) => a + b.unread_count, 0)
+  const groupCount = unread.filter((c) => c.is_group).length
+
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return unread.filter((c) => {
+      if (filter === 'groups' && !c.is_group) return false
+      if (filter === 'direct' && c.is_group) return false
+      if (!q) return true
+      return `${c.title || ''} ${previewOf(c)}`.toLowerCase().includes(q)
+    })
+  }, [unread, query, filter])
+  const today = visible.filter((c) => isToday(c.last_message?.created_at))
+  const earlier = visible.filter((c) => !isToday(c.last_message?.created_at))
+
+  const handleMarkAll = async () => {
     if (marking) return
-    setMarking(true); setMarkError(false)
+    setMarking(true)
+    setMarkError(null)
     try {
-      await extendedApi.markNotificationsRead()
+      const res = await extendedApi.markNotificationsRead()
+      if (res && res.success === false) throw new Error('mark-read failed')
+    } catch {
+      setMarkError('Could not mark as read. Try again.')
+      setMarking(false)
+      return
+    }
+    try {
       await useChatStore.getState().fetchConversations()
-    } catch { setMarkError(true) } finally { setMarking(false) }
+    } catch {
+      setMarkError('Marked as read, but the list could not refresh.')
+    } finally {
+      setMarking(false)
+    }
   }
 
+  const row = (c: any) => (
+    <button
+      key={c.id}
+      aria-label={`Open ${c.title}, ${c.unread_count} unread`}
+      onClick={() => onSelect(c.id)}
+      className="kz32-card kz32-card-btn"
+      style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}
+    >
+      <span className="kz32-icon-tile is-round" aria-hidden="true">
+        {c.avatar_url ? <img src={c.avatar_url} alt="" loading="lazy" /> : initials(c.title || '?')}
+      </span>
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+          <span className="truncate" style={{ fontSize: 14, fontWeight: 700 }}>{c.title || 'Chat'}</span>
+          {c.is_group && <Users style={{ width: 13, height: 13, flexShrink: 0 }} className="kz32-meta" aria-hidden="true" />}
+          {c.is_muted && <BellOff style={{ width: 13, height: 13, flexShrink: 0 }} className="kz32-meta" aria-label="Muted" />}
+        </span>
+        <span className="truncate" style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 1 }}>
+          {previewOf(c)}
+        </span>
+        <span className="kz32-meta" style={{ display: 'block', marginTop: 3 }}>
+          {c.unread_count} new{c.last_message?.created_at ? ` · ${formatTime(c.last_message.created_at)}` : ''}
+        </span>
+      </span>
+      <span className="kz32-badge" aria-hidden="true">{c.unread_count > 99 ? '99+' : c.unread_count}</span>
+    </button>
+  )
+
   return (
-    <div className="h-full flex flex-col bg-card">
-      <div className="flex items-center justify-between p-4 border-b">
-        <h2 className="font-semibold flex items-center gap-2"><Bell className="w-4 h-4"/> Notifications {total>0 && <span className="px-2 py-0.5 rounded-full bg-primary text-primary-foreground text-xs">{total}</span>}</h2>
-        <button aria-label="Close notifications" title="Close" onClick={onClose} className="panel-nav-btn"><X className="panel-nav-icon" aria-hidden="true"/></button>
+    <div className="kz32-panel" role="dialog" aria-label="Notifications">
+      <div className="kz32-header">
+        <div className="kz32-heading">
+          <h2 className="kz32-title">
+            <Bell aria-hidden="true" /> Notifications
+            {total > 0 && <span className="kz32-count" aria-label={`${total} unread messages`}>{total > 99 ? '99+' : total}</span>}
+          </h2>
+          <p className="kz32-subtitle">
+            {total > 0 ? `${total} unread in ${unread.length} chat${unread.length === 1 ? '' : 's'}` : 'Unread chats land here'}
+          </p>
+        </div>
+        <button aria-label="Close notifications" title="Close" onClick={onClose} className="kz32-icon-btn">
+          <X aria-hidden="true" />
+        </button>
       </div>
-      <div className="flex-1 overflow-y-auto p-3 space-y-2">
-        {unread.length===0 ? (
-          <div className="p-8 text-center text-sm text-muted-foreground">
-            <Bell className="w-8 h-8 mx-auto mb-2 opacity-30"/>
-            <p>No new notifications</p>
-            <p className="text-xs">You're all caught up!</p>
+
+      <div className="kz32-scroll">
+        {unread.length > 0 && (
+          <>
+            <div className="kz32-search">
+              <Search aria-hidden="true" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search notifications"
+                aria-label="Search notifications"
+                type="search"
+              />
+              {query && (
+                <button aria-label="Clear notification search" onClick={() => setQuery('')} className="kz32-icon-btn">
+                  <X aria-hidden="true" />
+                </button>
+              )}
+            </div>
+            {groupCount > 0 && groupCount < unread.length && (
+              <div className="kz32-chips" role="group" aria-label="Filter notifications">
+                {(
+                  [
+                    ['all', 'All'],
+                    ['groups', 'Groups'],
+                    ['direct', 'Direct'],
+                  ] as [Filter, string][]
+                ).map(([key, label]) => (
+                  <button key={key} aria-pressed={filter === key} onClick={() => setFilter(key)} className="kz32-chip">
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+
+        {loadingConvs && conversations.length === 0 ? (
+          <div aria-label="Loading notifications" aria-busy="true" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="kz32-skeleton" />
+            ))}
           </div>
-        ) : unread.map(c=> (
-          <button key={c.id} aria-label={`Open ${c.title}, ${c.unread_count} unread`} onClick={()=> onSelect(c.id)} className="w-full text-left p-3 rounded-xl bg-muted hover:bg-accent border min-w-0">
-            <p className="text-sm font-medium truncate">{c.title}</p>
-            <p className="text-xs text-muted-foreground truncate">{prettyPreview(c.last_message?.content)?.slice(0,60)}</p>
-            <p className="text-[11px] mt-1 px-2 py-0.5 rounded-full bg-gradient-to-r from-red-500 to-orange-500 text-white font-bold inline-block shadow-[0_0_10px_3px_rgba(239,68,68,0.5)]">{c.unread_count} new</p>
-          </button>
-        ))}
+        ) : unread.length === 0 ? (
+          <div className="kz32-empty">
+            <Bell aria-hidden="true" />
+            <p className="kz32-empty-title">No new notifications</p>
+            <p>You&apos;re all caught up!</p>
+          </div>
+        ) : visible.length === 0 ? (
+          <div className="kz32-empty">
+            <Search aria-hidden="true" />
+            <p className="kz32-empty-title">Nothing matches</p>
+            <p>No unread chat matches your search or filter.</p>
+            <button
+              className="kz32-ghost"
+              onClick={() => {
+                setQuery('')
+                setFilter('all')
+              }}
+            >
+              Show all unread
+            </button>
+          </div>
+        ) : (
+          <>
+            {today.length > 0 && (
+              <>
+                <p className="kz32-section">Today</p>
+                {today.map(row)}
+              </>
+            )}
+            {earlier.length > 0 && (
+              <>
+                <p className="kz32-section">Earlier</p>
+                {earlier.map(row)}
+              </>
+            )}
+          </>
+        )}
       </div>
-      {total>0 && <div className="p-3 border-t space-y-2">{markError && <p role="alert" className="text-sm text-destructive text-center">Could not mark as read. Try again.</p>}<button disabled={marking} onClick={handleMarkAll} className="w-full min-h-[44px] rounded-xl bg-primary text-primary-foreground text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-50"><CheckCheck className="w-4 h-4"/> {marking ? 'Marking…' : 'Mark all as read'}</button></div>}
+
+      {total > 0 && (
+        <div className="kz32-footer" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {markError && (
+            <p role="alert" className="kz32-alert" style={{ textAlign: 'center' }}>
+              {markError}
+            </p>
+          )}
+          <button disabled={marking} onClick={() => void handleMarkAll()} className="kz32-cta">
+            <CheckCheck aria-hidden="true" /> {marking ? 'Marking…' : 'Mark all as read'}
+          </button>
+        </div>
+      )}
     </div>
   )
 }

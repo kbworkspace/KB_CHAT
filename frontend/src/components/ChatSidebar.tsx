@@ -11,7 +11,8 @@ import { MemoriesPanel } from './MemoriesPanel'
 import { CatchUpPanel } from './CatchUpPanel'
 import { PredictionsPanel } from './PredictionsPanel'
 import { convApi } from '../services/api'
-import { Plus, Search, Settings, UserPlus, Users, Trophy, MoreVertical, Bell, Bookmark, Star, Lock, Megaphone, RotateCw } from 'lucide-react'
+import { Search, Settings, Trophy, MoreVertical, Bell, Bookmark, Star, Lock, Megaphone, RotateCw } from 'lucide-react'
+import { AssistiveBall } from './AssistiveBall'
 import { useLockStore } from '../store/lock'
 import { useToastStore } from '../store/toast'
 
@@ -32,6 +33,7 @@ export function ChatSidebar({
   onHighlights,
   onSettings,
   onSearch,
+  onKronAgent,
 }: {
   onSelect: (id: number) => void
   onStatusViewer: (statuses: any[], idx: number) => void
@@ -47,6 +49,8 @@ export function ChatSidebar({
   onHighlights?: () => void
   onSettings?: () => void
   onSearch?: () => void
+  /** Phase 32: assistive ball's Kron Agent action (existing AgentPanel). */
+  onKronAgent?: () => void
 }) {
   const { user } = useAuthStore()
   // Selective subscriptions (see ChatView): whole-store subs re-render on
@@ -89,11 +93,31 @@ export function ChatSidebar({
   }
   const menuFire = (fn?: () => void) => () => { closeMenu(); fn?.() }
 
-  // Opened from anywhere (sidebar menu, command palette) via 'kb:new-group'.
+  const closeSidebarSubPanels = () => {
+    setShowContacts(false)
+    setShowSaved(false)
+    setShowBroadcasts(false)
+    setShowMemories(false)
+    setShowCatchUp(false)
+    setShowPredictions(false)
+  }
+  const openNewChat = () => {
+    closeSidebarSubPanels()
+    setShowNewGroup(false)
+    setShowUserSearch(true)
+  }
+  const openNewGroup = () => {
+    closeSidebarSubPanels()
+    setShowUserSearch(false)
+    setShowNewGroup(true)
+  }
+
+  // Opened from anywhere (assistive ball, command palette) via 'kb:new-group'.
   useEffect(() => {
-    const open = () => setShowNewGroup(true)
+    const open = () => openNewGroup()
     window.addEventListener('kb:new-group', open)
     return () => window.removeEventListener('kb:new-group', open)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // Broadcasts lived only in the mobile overflow menu; desktop reaches them
@@ -183,7 +207,7 @@ export function ChatSidebar({
   }
 
   return (
-    <aside className="conv-panel col-12 col-lg-4 col-xl-3" aria-label="Conversations">
+    <aside className="conv-panel col-12 col-lg-4 col-xl-3 phase32-ball-host" aria-label="Conversations">
       {/* Mobile Header */}
       <header className="mobile-header">
         <h1 className="mobile-header-title" style={{ fontWeight: 800 }}>Kronizen</h1>
@@ -193,13 +217,6 @@ export function ChatSidebar({
           aria-label="Leaderboard"
         >
           <Trophy className="w-5 h-5" />
-        </button>
-        <button
-          onClick={() => setShowUserSearch(!showUserSearch)}
-          className="btn-icon"
-          aria-label="New Chat"
-        >
-          <UserPlus className="w-5 h-5" />
         </button>
         {onSearch && (
           <button
@@ -230,10 +247,6 @@ export function ChatSidebar({
             preferredHeight={420}
             autoFocusFirst={menuFromKeyboard}
           >
-            <button role="menuitem" onClick={menuFire(() => setShowNewGroup(true))} className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2.5 min-h-[44px]">
-                  <Users className="w-4 h-4 text-primary" />
-                  New group
-                </button>
                 {onNotifications && (
                   <button role="menuitem" onClick={menuFire(onNotifications)} className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2.5 min-h-[44px]">
                     <Bell className="w-4 h-4 text-primary" />
@@ -365,7 +378,7 @@ export function ChatSidebar({
         {showContacts ? (
           <ContactsPanel onClose={() => setShowContacts(false)} onChat={handleStartChat} onShare={(u: any) => setShareContact(u)} onSelectConversation={(cid: number) => { setCurrent(cid); fetchMessages(cid); setShowContacts(false); onMobileViewChange('chat') }} />
         ) : showSaved ? (
-          <SavedMessagesPanel onClose={() => setShowSaved(false)} onJump={(cid: number) => { setCurrent(cid); fetchMessages(cid); setShowSaved(false); onMobileViewChange('chat') }} />
+          <SavedMessagesPanel onClose={() => setShowSaved(false)} onJump={(cid: number, mid?: number) => { if (mid) useChatStore.getState().jumpToMessageId(cid, mid); else { setCurrent(cid); fetchMessages(cid) } setShowSaved(false); onMobileViewChange('chat') }} />
         ) : showBroadcasts ? (
           <BroadcastPanel onClose={() => setShowBroadcasts(false)} onOpenChat={(cid: number) => { setCurrent(cid); fetchMessages(cid); setShowBroadcasts(false); onMobileViewChange('chat') }} />
         ) : showMemories ? (
@@ -438,7 +451,7 @@ export function ChatSidebar({
                     ? 'Try a different search.'
                     : 'Groups you join or create will live here. Start one to bring people together.',
                   actionLabel: search ? undefined : 'New group',
-                  onAction: search ? undefined : () => setShowNewGroup(true),
+                  onAction: search ? undefined : openNewGroup,
                 } : undefined}
               />
             </div>
@@ -487,6 +500,13 @@ export function ChatSidebar({
           </div>
         )}
       </div>
+      {!showContacts && !showSaved && !showBroadcasts && !showMemories && !showCatchUp && !showPredictions && (
+        <AssistiveBall
+          onNewChat={openNewChat}
+          onNewGroup={openNewGroup}
+          onKronAgent={onKronAgent}
+        />
+      )}
     </aside>
   )
 }

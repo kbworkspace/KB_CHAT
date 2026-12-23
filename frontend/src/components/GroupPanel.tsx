@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { convApi, extendedApi, blockApi, groupInviteApi, uploadApi, santaApi, usersApi } from '../services/api'
+import { convApi, extendedApi, blockApi, groupInviteApi, uploadApi, usersApi } from '../services/api'
 import { Conversation } from '../types'
 import { useAuthStore } from '../store/auth'
 import { X, Users, UserPlus, Trash2, LogOut, FileDown, Eraser, Shield, Ban, Link2, Copy, RefreshCw, Check, Share2, Camera, Sparkles, MessageCircle, Phone, Video, Search, Flag, Image as ImageIcon } from 'lucide-react'
@@ -86,9 +86,6 @@ export function GroupPanel({ conversation, onClose, onUpdated, onCall, onSearch,
   const [uploadingPhoto, setUploadingPhoto] = useState(false)
   const [showArt, setShowArt] = useState(false)
   const [nick, setNick] = useState(() => useNicknameStore.getState().get(conversation.id) || '')
-  const [santa, setSanta] = useState<any | null>(null)
-  const [santaBusy, setSantaBusy] = useState(false)
-  const [budget, setBudget] = useState('')
   // Phase 18: every destructive/irreversible action goes through the
   // shared ConfirmDialog (named item, Cancel focused first, Escape
   // closes only it) instead of the native browser confirm.
@@ -101,58 +98,6 @@ export function GroupPanel({ conversation, onClose, onUpdated, onCall, onSearch,
   const [confirmBusy, setConfirmBusy] = useState(false)
   const groupName = conversation.title || (conversation.is_group ? 'this group' : 'this chat')
 
-  const loadSanta = async () => {
-    if (!conversation.is_group) return
-    try {
-      const r = await santaApi.status(conversation.id)
-      if (r?.success) setSanta(r.data)
-    } catch {}
-  }
-  useEffect(() => { void loadSanta() }, [conversation.id])
-
-  const handleDraw = () => {
-    if (!canManage) return
-    setPendingConfirm({
-      title: 'Shuffle Secret Santa?',
-      body: `Everyone in ${groupName} gets a secret DM with their match. Shuffling again replaces the current matches.`,
-      confirmLabel: 'Shuffle matches',
-      run: doDraw,
-    })
-  }
-  const doDraw = async () => {
-    setSantaBusy(true)
-    try {
-      const r = await santaApi.draw(conversation.id, budget.trim() || undefined)
-      if (r?.success) {
-        setSanta(r.data)
-        setMsg(r.message || 'Draw complete — matches sent')
-        onUpdated()
-      } else setMsg(r?.message || 'Draw failed')
-    } catch (e: any) { setMsg(e.response?.data?.detail || 'Draw failed') }
-    finally { setSantaBusy(false) }
-  }
-
-  const handleReveal = () => {
-    if (!canManage) return
-    setPendingConfirm({
-      title: 'Reveal all matches?',
-      body: `Every Secret Santa match in ${groupName} becomes visible to the whole group. This cannot be undone.`,
-      confirmLabel: 'Reveal matches',
-      run: doReveal,
-    })
-  }
-  const doReveal = async () => {
-    setSantaBusy(true)
-    try {
-      const r = await santaApi.reveal(conversation.id)
-      if (r?.success) {
-        setSanta(null)
-        setMsg('Matches revealed 🎅')
-        onUpdated()
-      } else setMsg(r?.message || 'Reveal failed')
-    } catch (e: any) { setMsg(e.response?.data?.detail || 'Reveal failed') }
-    finally { setSantaBusy(false) }
-  }
   useEffect(() => {
     setNick(useNicknameStore.getState().get(conversation.id) || '')
   }, [conversation.id])
@@ -567,7 +512,7 @@ export function GroupPanel({ conversation, onClose, onUpdated, onCall, onSearch,
           <p className="text-[11px] text-muted-foreground">Empty + Save clears it.</p>
         </InfoSection>
 
-        {/* ── Group-only: edit, invite, permissions, slow mode, pet, santa ── */}
+        {/* ── Group-only: edit, invite, permissions, slow mode, pet ── */}
         {isGroup && (
           <InfoSection title="Group details">
             <div>
@@ -647,47 +592,6 @@ export function GroupPanel({ conversation, onClose, onUpdated, onCall, onSearch,
             )}
           </InfoSection>
         )}
-        {isGroup && (
-          <InfoSection title="🎅 Secret Santa">
-            {santa ? (
-              <>
-                <p className="kz29-input flex items-center flex-wrap gap-x-1 px-3 py-2.5 text-xs">
-                  {santa.player_count} players
-                  {santa.budget ? ` • Budget: ${santa.budget}` : ''}
-                  {santa.my_receiver_name ? (
-                    <> • <span className="font-semibold">You gift {santa.my_receiver_name}</span> 🤫</>
-                  ) : null}
-                </p>
-                {canManage && (
-                  <button onClick={handleReveal} disabled={santaBusy} className="kz29-cta w-full text-sm">
-                    {santaBusy ? 'Working…' : 'Reveal all matches'}
-                  </button>
-                )}
-                {!canManage && !santa.my_receiver_name && (
-                  <p className="text-[11px] text-muted-foreground">Check your DMs for your match.</p>
-                )}
-              </>
-            ) : canManage ? (
-              <>
-                <input
-                  value={budget}
-                  onChange={e=>setBudget(e.target.value)}
-                  placeholder="Budget (optional, e.g. ₹500)"
-                  aria-label="Secret Santa budget"
-                  maxLength={200}
-                  className="kz29-input w-full px-3 text-base"
-                />
-                <button onClick={handleDraw} disabled={santaBusy} className="kz29-cta w-full text-sm">
-                  {santaBusy ? 'Shuffling…' : 'Start draw'}
-                </button>
-                <p className="text-[11px] text-muted-foreground">Everyone gets a secret DM. Needs 3+ players.</p>
-              </>
-            ) : (
-              <p className="kz29-empty text-xs text-muted-foreground" style={{ padding: '18px 16px' }}>No active draw — admins start it here.</p>
-            )}
-          </InfoSection>
-        )}
-
         {/* ── Members (group only — never on a 1:1 contact page) ── */}
         {isGroup && (
           <InfoSection title={plural(members.length, 'member')}>

@@ -1,130 +1,198 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { savedApi } from '../services/api'
-import { Bookmark, Trash2, X } from 'lucide-react'
+import { Bookmark, BookmarkX, Search, X } from 'lucide-react'
 import { formatTime } from '../utils/format'
+import { prettyPreview } from '../utils/messageEffects'
 import { useToastStore } from '../store/toast'
+import './phase32-panels.css'
 
 function isCancel(err: any): boolean {
   return !!err && (err.code === 'ERR_CANCELED' || err.name === 'CanceledError' || err.name === 'AbortError')
 }
 
+function bodyOf(it: any): string {
+  if (it.is_deleted) return 'Message deleted'
+  const text = prettyPreview(it.content)
+  if (typeof text === 'string' && text.trim()) return text
+  if (it.message_type && it.message_type !== 'text') return `${it.message_type[0].toUpperCase()}${it.message_type.slice(1)} message`
+  return 'Saved message'
+}
+
 /**
- * Saved Messages manager (PE-2C). Renders the REAL backend-backed list
- * (`GET /api/saved-messages`, `saved_at DESC`, no pagination) and reuses
- * the existing save/unsave endpoints. Conversation titles come from the
- * already-loaded conversation list (the API returns only
+ * Saved Messages manager (PE-2C + Phase 32). Renders the REAL
+ * backend-backed list (`GET /api/saved-messages`, `saved_at DESC`) and
+ * reuses the existing save/unsave endpoints. Conversation titles come
+ * from the already-loaded conversation list (the API returns only
  * `conversation_id`); unknown conversations fall back to "Chat".
- * Row taps call `onJump(cid, mid)` with BOTH ids so the shell can perform
- * the exact PE-2A `jumpToMessageId` scroll+flash instead of dropping `mid`
- * (the old P1-5 gap).
+ * Row taps call `onJump(cid, mid)` with BOTH ids so the shell can
+ * perform the exact jump-to-message scroll+flash. Search is
+ * client-side over the loaded list (content, sender, chat title).
+ * Unsave only removes the row + toasts after the API confirms success.
  */
 export function SavedMessagesPanel({ onClose, onJump, onUnsave, conversations }: {
-  onClose:()=>void
-  onJump:(cid:number, mid:number)=>void
-  onUnsave?:(mid:number)=>void
+  onClose: () => void
+  onJump: (cid: number, mid: number) => void
+  onUnsave?: (mid: number) => void
   conversations?: any[]
 }) {
-  const [items, setItems]=useState<any[]>([])
-  const [loading, setLoading]=useState(true)
-  const [error, setError]=useState(false)
-  const [retryTick, setRetryTick]=useState(0)
+  const [items, setItems] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
+  const [retryTick, setRetryTick] = useState(0)
+  const [query, setQuery] = useState('')
+  const [unsaving, setUnsaving] = useState<Set<number>>(new Set())
   const toast = useToastStore((s) => s.push)
 
-  useEffect(()=>{
+  useEffect(() => {
     const ctrl = new AbortController()
     let live = true
     setLoading(true)
     setError(false)
-    savedApi.list(ctrl.signal).then((res:any)=>{
+    savedApi.list(ctrl.signal).then((res: any) => {
       if (!live || ctrl.signal.aborted) return
       if (res?.success && Array.isArray(res.data)) setItems(res.data)
       else if (!res?.success) setError(true)
-    }).catch((e)=>{
+    }).catch((e) => {
       if (!live || ctrl.signal.aborted || isCancel(e)) return
       setError(true)
-    }).finally(()=>{
+    }).finally(() => {
       if (live && !ctrl.signal.aborted) setLoading(false)
     })
-    return ()=>{ live = false; ctrl.abort() }
+    return () => { live = false; ctrl.abort() }
   }, [retryTick])
 
-  const titleOf = (cid:number) =>
-    (conversations || []).find((c:any)=> c.id === cid)?.title || 'Chat'
+  const titleOf = (cid: number) =>
+    (conversations || []).find((c: any) => c.id === cid)?.title || 'Chat'
 
-  const handleUnsave=async (mid:number)=>{
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    if (!q) return items
+    return items.filter((it) =>
+      `${bodyOf(it)} ${it.sender_display_name || ''} ${it.sender_username || ''} ${titleOf(it.conversation_id)}`
+        .toLowerCase()
+        .includes(q),
+    )
+    // titleOf reads the conversations prop; re-filter when it changes too.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, query, conversations])
+
+  const handleUnsave = async (mid: number) => {
+    if (unsaving.has(mid)) return
+    setUnsaving((prev) => new Set(prev).add(mid))
     try {
-      await savedApi.unsave(mid)
+      const res = await savedApi.unsave(mid)
+      if (res && res.success === false) throw new Error('unsave failed')
     } catch {
       toast('Could not remove it. Try again.', 'error')
+      setUnsaving((prev) => { const next = new Set(prev); next.delete(mid); return next })
       return
     }
-    setItems(prev=> prev.filter(i=> i.message_id!==mid))
+    setItems((prev) => prev.filter((i) => i.message_id !== mid))
+    setUnsaving((prev) => { const next = new Set(prev); next.delete(mid); return next })
     try { onUnsave?.(mid) } catch {}
     toast('Removed from saved', 'success')
   }
 
   return (
-    <div className="h-full flex flex-col bg-card" role="dialog" aria-label="Saved messages">
-      <div className="flex items-center justify-between p-4 border-b border-border shrink-0">
-        <h2 className="font-semibold flex items-center gap-2"><Bookmark className="w-4 h-4" aria-hidden="true" /> Saved Messages</h2>
-        <button
-          onClick={onClose}
-          aria-label="Close saved messages"
-          className="panel-nav-btn"
-        >
-          <X className="panel-nav-icon" aria-hidden="true" />
+    <div className="kz32-panel" role="dialog" aria-label="Saved messages">
+      <div className="kz32-header">
+        <div className="kz32-heading">
+          <h2 className="kz32-title">
+            <Bookmark aria-hidden="true" /> Saved Messages
+            {items.length > 0 && <span className="kz32-count">{items.length}</span>}
+          </h2>
+          <p className="kz32-subtitle">Bookmarks you kept, newest first</p>
+        </div>
+        <button onClick={onClose} aria-label="Close saved messages" className="kz32-icon-btn">
+          <X aria-hidden="true" />
         </button>
       </div>
-      <div className="flex-1 overflow-y-auto p-3 space-y-2 min-h-0">
+
+      <div className="kz32-scroll">
+        {!loading && !error && items.length > 0 && (
+          <div className="kz32-search">
+            <Search aria-hidden="true" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search saved messages"
+              aria-label="Search saved messages"
+              type="search"
+            />
+            {query && (
+              <button aria-label="Clear saved search" onClick={() => setQuery('')} className="kz32-icon-btn">
+                <X aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        )}
+
         {loading ? (
-          <div aria-label="Loading saved messages" aria-busy="true">
+          <div aria-label="Loading saved messages" aria-busy="true" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {[0, 1, 2].map((i) => (
-              <div key={i} className="p-3 rounded-xl bg-muted border border-border animate-pulse">
-                <div className="h-3 w-32 rounded bg-elevated" />
-                <div className="h-3 w-full rounded bg-elevated mt-2" />
-              </div>
+              <div key={i} className="kz32-skeleton" />
             ))}
           </div>
         ) : error ? (
-          <div className="p-8 text-center">
-            <p className="text-sm font-semibold">Could not load saved messages</p>
-            <p className="text-xs text-muted-foreground mt-1">Check your connection and try again.</p>
-            <button
-              onClick={() => setRetryTick((n) => n + 1)}
-              className="mt-3 px-4 py-2.5 rounded-xl btn-primary text-sm font-bold min-h-[44px]"
-            >
+          <div className="kz32-empty">
+            <BookmarkX aria-hidden="true" />
+            <p className="kz32-empty-title">Could not load saved messages</p>
+            <p>Check your connection and try again.</p>
+            <button onClick={() => setRetryTick((n) => n + 1)} className="kz32-cta is-inline">
               Retry
             </button>
           </div>
-        ) : items.length===0 ? (
-          <div className="p-8 text-center">
-            <Bookmark className="w-8 h-8 mx-auto mb-2 opacity-30" aria-hidden="true" />
-            <p className="text-sm font-semibold">No saved messages yet</p>
-            <p className="text-xs text-muted-foreground mt-1">Tap bookmark on any message to save it.</p>
+        ) : items.length === 0 ? (
+          <div className="kz32-empty">
+            <Bookmark aria-hidden="true" />
+            <p className="kz32-empty-title">No saved messages yet</p>
+            <p>Tap bookmark on any message to save it.</p>
           </div>
-        ) : items.map(it=> (
-          <div key={it.id} className="p-3 rounded-xl bg-muted border border-border flex justify-between gap-2">
-            <button
-              onClick={()=> onJump(it.conversation_id, it.message_id)}
-              aria-label={`Open saved message from ${it.sender_display_name || it.sender_username || 'unknown'} in ${titleOf(it.conversation_id)}`}
-              className="flex-1 text-left min-w-0 min-h-[44px]"
-            >
-              <p className="text-xs text-muted-foreground truncate">
-                <span className="text-primary font-medium">{it.sender_display_name || it.sender_username || 'Unknown'}</span>
-                {' in '}{titleOf(it.conversation_id)}
-                {it.created_at ? ` • ${formatTime(it.created_at)}` : ''}
-              </p>
-              <p className="text-sm line-clamp-2 break-words">{it.content}</p>
-            </button>
-            <button
-              onClick={()=> handleUnsave(it.message_id)}
-              aria-label={`Remove saved message from ${it.sender_display_name || it.sender_username || 'unknown'}`}
-              className="w-11 h-11 rounded-full flex items-center justify-center text-muted-foreground hover:bg-background hover:text-destructive shrink-0"
-            >
-              <Trash2 className="w-4 h-4" />
+        ) : visible.length === 0 ? (
+          <div className="kz32-empty">
+            <Search aria-hidden="true" />
+            <p className="kz32-empty-title">Nothing matches</p>
+            <p>No saved message matches “{query.trim()}”.</p>
+            <button className="kz32-ghost" onClick={() => setQuery('')}>
+              Show all saved
             </button>
           </div>
-        ))}
+        ) : (
+          visible.map((it) => (
+            <div key={it.id} className="kz32-card" style={{ display: 'flex', gap: 8, padding: 12, alignItems: 'flex-start' }}>
+              <button
+                onClick={() => onJump(it.conversation_id, it.message_id)}
+                aria-label={`Open saved message from ${it.sender_display_name || it.sender_username || 'unknown'} in ${titleOf(it.conversation_id)}`}
+                style={{ flex: 1, textAlign: 'left', minWidth: 0, minHeight: 44, color: 'inherit', cursor: 'pointer' }}
+              >
+                <span className="truncate" style={{ display: 'block', fontSize: 12, color: 'var(--text-tertiary)' }}>
+                  <span className="kz32-gold">{it.sender_display_name || it.sender_username || 'Unknown'}</span>
+                  {' in '}{titleOf(it.conversation_id)}
+                  {it.created_at ? ` • ${formatTime(it.created_at)}` : ''}
+                </span>
+                <span
+                  className="line-clamp-2"
+                  style={{ display: '-webkit-box', fontSize: 14, lineHeight: 1.45, marginTop: 3, overflowWrap: 'anywhere' }}
+                >
+                  {bodyOf(it)}
+                </span>
+                {it.saved_at && (
+                  <span className="kz32-meta" style={{ display: 'block', marginTop: 4 }}>
+                    Saved {formatTime(it.saved_at)} · Tap to jump to message
+                  </span>
+                )}
+              </button>
+              <button
+                onClick={() => void handleUnsave(it.message_id)}
+                disabled={unsaving.has(it.message_id)}
+                aria-label={`Remove saved message from ${it.sender_display_name || it.sender_username || 'unknown'}`}
+                className="kz32-icon-btn is-danger"
+              >
+                <BookmarkX aria-hidden="true" />
+              </button>
+            </div>
+          ))
+        )}
       </div>
     </div>
   )

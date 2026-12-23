@@ -710,6 +710,7 @@ export default function ChatPage() {
             onHighlights={() => { closeAllPanels(); setShowHighlights(true) }}
             onSettings={() => { closeAllPanels(); setShowSettings(true) }}
             onSearch={() => setShowSearch(true)}
+            onKronAgent={() => { closeAllPanels(); setShowAgentPanel(true) }}
           />
         )}
 

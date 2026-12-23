@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Star, Trash2, X, Plus, Image as ImageIcon } from 'lucide-react'
-import { PanelHeader, CloseButton } from './PanelHeader'
+import { Star, Trash2, X, Plus, Play, Search, Image as ImageIcon } from 'lucide-react'
+import './phase32-panels.css'
 import { statusApi } from '../services/api'
 import { useAuthStore } from '../store/auth'
 import { useToastStore } from '../store/toast'
 import { ConfirmDialog } from './ConfirmDialog'
+import { PanelHeader, CloseButton } from './PanelHeader'
 
 function isCancel(err: any): boolean {
   return !!err && (err.code === 'ERR_CANCELED' || err.name === 'CanceledError' || err.name === 'AbortError')
@@ -36,6 +37,8 @@ export function HighlightsPanel({ onClose, onViewer }: {
   const [busy, setBusy] = useState(false)
   const [adderError, setAdderError] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<any | null>(null)
+  const [query, setQuery] = useState('')
+  const [removing, setRemoving] = useState<Set<string>>(new Set())
   const toast = useToastStore((s) => s.push)
   const user = useAuthStore((s) => s.user)
 
@@ -96,7 +99,8 @@ export function HighlightsPanel({ onClose, onViewer }: {
 
   const doDelete = async (hid: number) => {
     try {
-      await statusApi.highlights.delete(hid)
+      const res = await statusApi.highlights.delete(hid)
+      if (res && res.success === false) throw new Error('delete failed')
     } catch {
       toast('Could not delete it. Try again.', 'error')
       return
@@ -144,16 +148,22 @@ export function HighlightsPanel({ onClose, onViewer }: {
   }
 
   const handleRemoveItem = async (hid: number, sid: number) => {
+    const key = `${hid}:${sid}`
+    if (removing.has(key)) return
+    setRemoving((prev) => new Set(prev).add(key))
     try {
       const res = await statusApi.highlights.removeItem(hid, sid)
       if (res?.success) {
         const data = await refresh()
         if (data) toast('Removed from highlight', 'success')
+        else toast('Removed, but the list could not refresh.', 'error')
       } else {
         toast('Could not remove it. Try again.', 'error')
       }
     } catch {
       toast('Could not remove it. Try again.', 'error')
+    } finally {
+      setRemoving((prev) => { const next = new Set(prev); next.delete(key); return next })
     }
   }
 
@@ -169,16 +179,30 @@ export function HighlightsPanel({ onClose, onViewer }: {
       is_own: true,
     }))
 
+  const q = query.trim().toLowerCase()
+  const visible = q
+    ? items.filter((h: any) =>
+        `${h.title || ''} ${(h.statuses || []).map((s: any) => s.content || s.caption || '').join(' ')}`
+          .toLowerCase()
+          .includes(q),
+      )
+    : items
+  // Backend cover can be a text status's content, not a URL — only
+  // render it as an image when it actually looks like one.
+  const coverUrl = (h: any) =>
+    typeof h.cover === 'string' && /^(https?:\/\/|\/)/.test(h.cover) ? h.cover : null
+
   return (
-    <div className="status-panel" role="dialog" aria-label="Highlights">
+    <div className="kz32-panel" role="dialog" aria-label="Highlights">
       <PanelHeader
         heading="h2"
         title="Highlights"
         description="Statuses you keep beyond 24 hours"
+        meta={items.length > 0 ? <span className="kz32-count">{items.length}</span> : undefined}
         actions={<CloseButton label="Close highlights" onClick={onClose} />}
       />
-      <div className="flex-1 overflow-y-auto p-3 space-y-2 min-h-0">
-        <div className="flex gap-2">
+      <div className="kz32-scroll">
+        <div style={{ display: 'flex', gap: 8 }}>
           <input
             value={newTitle}
             onChange={(e) => setNewTitle(e.target.value)}
@@ -186,111 +210,133 @@ export function HighlightsPanel({ onClose, onViewer }: {
             placeholder="New highlight title"
             aria-label="New highlight title"
             maxLength={50}
-            className="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-muted border border-border outline-none text-sm min-h-[44px]"
+            className="kz32-input" style={{ flex: 1, minWidth: 0 }}
           />
           <button
             onClick={() => void handleCreate()}
             disabled={!newTitle.trim() || creating}
             aria-label="Create highlight"
-            className="px-4 rounded-xl btn-primary text-sm font-bold min-h-[44px] min-w-[44px] disabled:opacity-40 flex items-center justify-center gap-1"
+            className="kz32-cta is-inline" style={{ minHeight: 48 }}
           >
             <Plus className="w-4 h-4" aria-hidden="true" />
             New
           </button>
         </div>
 
+        {!loading && !error && items.length > 0 && (
+          <div className="kz32-search">
+            <Search aria-hidden="true" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search highlights"
+              aria-label="Search highlights"
+              type="search"
+            />
+            {query && (
+              <button aria-label="Clear highlight search" onClick={() => setQuery('')} className="kz32-icon-btn">
+                <X aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        )}
+
         {loading ? (
-          <div aria-label="Loading highlights" aria-busy="true" className="space-y-2">
+          <div aria-label="Loading highlights" aria-busy="true" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {[0, 1, 2].map((i) => (
-              <div key={i} className="p-3 rounded-xl bg-muted border border-border animate-pulse">
-                <div className="h-3 w-32 rounded bg-elevated" />
-                <div className="h-3 w-full rounded bg-elevated mt-2" />
-              </div>
+              <div key={i} className="kz32-skeleton" />
             ))}
           </div>
         ) : error ? (
-          <div className="p-8 text-center">
-            <p className="text-sm font-semibold">Could not load highlights</p>
-            <p className="text-xs text-muted-foreground mt-1">Check your connection and try again.</p>
-            <button
-              onClick={() => setRetryTick((n) => n + 1)}
-              className="mt-3 px-4 py-2.5 rounded-xl btn-primary text-sm font-bold min-h-[44px]"
-            >
+          <div className="kz32-empty">
+            <Star aria-hidden="true" />
+            <p className="kz32-empty-title">Could not load highlights</p>
+            <p>Check your connection and try again.</p>
+            <button onClick={() => setRetryTick((n) => n + 1)} className="kz32-cta is-inline">
               Retry
             </button>
           </div>
         ) : items.length === 0 ? (
-          <div className="p-8 text-center">
-            <Star className="w-8 h-8 mx-auto mb-2 opacity-30" aria-hidden="true" />
-            <p className="text-sm font-semibold">No highlights yet</p>
-            <p className="text-xs text-muted-foreground mt-1">
-              Create one above, then add your statuses to keep them forever.
-            </p>
+          <div className="kz32-empty">
+            <Star aria-hidden="true" />
+            <p className="kz32-empty-title">No highlights yet</p>
+            <p>Create one above, then add your statuses to keep them forever.</p>
+          </div>
+        ) : visible.length === 0 ? (
+          <div className="kz32-empty">
+            <Search aria-hidden="true" />
+            <p className="kz32-empty-title">Nothing matches</p>
+            <p>No highlight matches “{query.trim()}”.</p>
+            <button className="kz32-ghost" onClick={() => setQuery('')}>
+              Show all highlights
+            </button>
           </div>
         ) : (
-          items.map((h: any) => {
+          visible.map((h: any) => {
             const isOpen = expanded === h.id
             const inIds = new Set((h.statuses || []).map((s: any) => s.id))
             return (
-              <div key={h.id} className="status-mine-item" style={{ padding: 0, overflow: "hidden" }}>
-                <div className="flex items-center gap-2.5 p-3">
+              <div key={h.id} className="kz32-card" style={{ padding: 0, overflow: "hidden" }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: 12 }}>
                   <button
                     onClick={() => setExpanded(isOpen ? null : h.id)}
                     aria-expanded={isOpen}
                     aria-label={`${isOpen ? 'Collapse' : 'Expand'} highlight ${h.title}`}
-                    className="flex-1 flex items-center gap-3 text-left min-w-0 min-h-[44px]"
+                    style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 12, textAlign: 'left', minWidth: 0, minHeight: 44, color: 'inherit', cursor: 'pointer' }}
                   >
-                    <span className="w-10 h-10 rounded-full overflow-hidden bg-background flex items-center justify-center shrink-0" aria-hidden="true">
-                      {h.cover ? (
-                        <img src={h.cover} alt="" loading="lazy" className="w-full h-full object-cover" />
-                      ) : (
-                        <Star className="w-4 h-4 text-primary" />
-                      )}
+                    <span className="kz32-icon-tile is-round" aria-hidden="true">
+                      {coverUrl(h) ? <img src={coverUrl(h)} alt="" loading="lazy" /> : <Star aria-hidden="true" />}
                     </span>
-                    <span className="flex-1 min-w-0">
-                      <span className="block text-sm font-semibold truncate">{h.title}</span>
-                      <span className="block text-xs text-muted-foreground">
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <span className="truncate" style={{ display: 'block', fontSize: 14, fontWeight: 700 }}>{h.title}</span>
+                      <span className="kz32-meta" style={{ display: 'block', marginTop: 1 }}>
                         {h.status_count ?? (h.statuses || []).length} item{((h.status_count ?? (h.statuses || []).length) === 1) ? '' : 's'}
                       </span>
                     </span>
                   </button>
+                  {(h.statuses || []).length > 0 && (
+                    <button
+                      onClick={() => onViewer(viewable(h.statuses), 0)}
+                      aria-label={`View highlight ${h.title}`}
+                      className="kz32-icon-btn"
+                    >
+                      <Play aria-hidden="true" />
+                    </button>
+                  )}
                   <button
                     onClick={() => handleDelete(h)}
                     aria-label={`Delete highlight ${h.title}`}
-                    className="w-11 h-11 rounded-full flex items-center justify-center text-muted-foreground hover:bg-background hover:text-destructive shrink-0"
+                    className="kz32-icon-btn is-danger"
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <Trash2 aria-hidden="true" />
                   </button>
                 </div>
                 {isOpen && (
-                  <div className="px-3 pb-3 space-y-2 border-t border-border pt-2">
+                  <div style={{ padding: '10px 12px 12px', display: 'flex', flexDirection: 'column', gap: 8, borderTop: '1px solid var(--kz-card-border, rgba(255,255,255,.1))' }}>
                     {(h.statuses || []).length === 0 ? (
-                      <p className="text-xs text-muted-foreground py-1">Nothing here yet — add a status below.</p>
+                      <p className="kz32-meta" style={{ padding: '4px 0' }}>Nothing here yet — add a status below.</p>
                     ) : (
                       (h.statuses || []).map((s: any, i: number) => (
-                        <div key={s.id} className="flex items-center gap-2.5 p-2 rounded-xl bg-background border border-border">
+                        <div key={s.id} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: 8, borderRadius: 16, background: 'var(--kz-tile, rgba(255,255,255,.055))', border: '1px solid var(--kz-card-border, rgba(255,255,255,.1))' }}>
                           <button
                             onClick={() => onViewer(viewable(h.statuses), i)}
                             aria-label={`View highlight item ${i + 1} in ${h.title}`}
-                            className="flex-1 flex items-center gap-2.5 text-left min-w-0 min-h-[44px]"
+                            style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 10, textAlign: 'left', minWidth: 0, minHeight: 44, color: 'inherit', cursor: 'pointer' }}
                           >
-                            <span className="w-9 h-9 rounded-lg overflow-hidden bg-muted flex items-center justify-center shrink-0" aria-hidden="true">
-                              {s.media_url ? (
-                                <img src={s.media_url} alt="" loading="lazy" className="w-full h-full object-cover" />
-                              ) : (
-                                <ImageIcon className="w-4 h-4 text-muted-foreground" />
-                              )}
+                            <span className="kz32-icon-tile" style={{ width: 38, height: 38, flexBasis: 38 }} aria-hidden="true">
+                              {s.media_url ? <img src={s.media_url} alt="" loading="lazy" /> : <ImageIcon aria-hidden="true" />}
                             </span>
-                            <span className="flex-1 min-w-0 text-xs truncate">
+                            <span className="truncate" style={{ flex: 1, minWidth: 0, fontSize: 12.5 }}>
                               {s.media_type === 'text' ? (s.content || '').slice(0, 80) : (s.content || s.caption || s.media_type || 'Status')}
                             </span>
                           </button>
                           <button
                             onClick={() => void handleRemoveItem(h.id, s.id)}
+                            disabled={removing.has(`${h.id}:${s.id}`)}
                             aria-label={`Remove item from highlight ${h.title}`}
-                            className="w-11 h-11 rounded-full flex items-center justify-center text-muted-foreground hover:bg-muted hover:text-destructive shrink-0"
+                            className="kz32-icon-btn is-danger"
                           >
-                            <X className="w-4 h-4" />
+                            <X aria-hidden="true" />
                           </button>
                         </div>
                       ))
@@ -299,29 +345,29 @@ export function HighlightsPanel({ onClose, onViewer }: {
                       onClick={() => void openAdder(h.id)}
                       aria-expanded={addingTo === h.id}
                       aria-label={`Add a status to highlight ${h.title}`}
-                      className="w-full py-2.5 rounded-xl bg-background border border-dashed border-border text-xs font-semibold text-muted-foreground hover:text-foreground min-h-[44px] flex items-center justify-center gap-1.5"
+                      className="kz32-ghost" style={{ width: '100%' }}
                     >
                       <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                       Add from my statuses
                     </button>
                     {addingTo === h.id && (
-                      <div className="space-y-1 max-h-52 overflow-y-auto">
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 224, overflowY: 'auto', overscrollBehavior: 'contain' }}>
                         {adderError ? (
                           <div className="py-1" role="alert">
-                            <p className="text-xs text-destructive">Could not load your statuses.</p>
-                            <button onClick={() => void loadMyStatuses()} className="mt-1 px-3 min-h-[44px] rounded-lg bg-muted text-xs font-medium">Retry</button>
+                            <p role="alert" className="kz32-alert">Could not load your statuses.</p>
+                            <button onClick={() => void loadMyStatuses()} className="kz32-ghost" style={{ marginTop: 8 }}>Retry</button>
                           </div>
                         ) : myStatuses === null ? (
-                          <p className="text-xs text-muted-foreground py-1">Loading…</p>
+                          <p className="kz32-meta" style={{ padding: '4px 0' }}>Loading…</p>
                         ) : myStatuses.length === 0 ? (
-                          <p className="text-xs text-muted-foreground py-1">No statuses to add — post one first.</p>
+                          <p className="kz32-meta" style={{ padding: '4px 0' }}>No statuses to add — post one first.</p>
                         ) : (
                           myStatuses.map((s: any) => (
                             <button
                               key={s.id}
                               disabled={inIds.has(s.id) || busy}
                               onClick={() => void handleAddItem(h.id, s.id)}
-                              className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-background border border-transparent hover:border-border text-xs min-h-[44px] disabled:opacity-40 truncate"
+                              className="truncate" style={{ width: '100%', textAlign: 'left', padding: '10px 12px', borderRadius: 12, fontSize: 12.5, minHeight: 44, color: 'inherit', cursor: 'pointer', opacity: inIds.has(s.id) || busy ? 0.4 : 1 }}
                             >
                               {inIds.has(s.id) ? '✓ ' : ''}
                               {(s.content || s.caption || s.media_type || 'Status').slice(0, 80)}

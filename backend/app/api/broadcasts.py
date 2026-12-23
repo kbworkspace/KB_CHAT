@@ -122,6 +122,27 @@ def create_broadcast(
     return success_response(_list_to_dict(bl), "Broadcast list created")
 
 
+@router.patch("/{list_id}")
+def rename_broadcast(
+    list_id: int,
+    payload: dict,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    # Phase 32: rename was the one missing edit — owner-scoped like
+    # delete/send, same 100-char cap as create.
+    bl = db.query(BroadcastList).filter_by(id=list_id, owner_id=current_user.id).first()
+    if not bl:
+        raise HTTPException(status_code=404, detail="Broadcast list not found")
+    name = (payload.get("name") or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="List name required")
+    bl.name = name[:100]
+    db.commit()
+    db.refresh(bl)
+    return success_response(_list_to_dict(bl), "Broadcast list renamed")
+
+
 @router.delete("/{list_id}")
 def delete_broadcast(
     list_id: int,

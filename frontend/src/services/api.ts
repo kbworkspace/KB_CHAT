@@ -248,7 +248,9 @@ export const usersApi = {
   // username as confirmation (the server checks whichever applies).
   deleteMe: (data:{password?:string|null, confirmation:string}) =>
     api.delete('/api/users/me', { data }).then(r=>r.data),
-  leaderboard: (scope: 'global' | 'friends' = 'global', period: 'weekly' | 'monthly' | 'all' = 'weekly') => api.get(`/api/users/leaderboard?scope=${scope}&period=${period}`).then(r=>r.data),
+  leaderboard: (scope: 'global' | 'friends' = 'global', period: 'weekly' | 'monthly' | 'all' = 'weekly', category: 'messages' | 'reactions' = 'messages') =>
+    api.get(`/api/users/leaderboard?scope=${scope}&period=${period}&category=${category}`).then(r=>r.data),
+  setLeaderboardHidden: (hidden: boolean) => api.patch('/api/users/leaderboard/visibility', { hidden }).then(r=>r.data),
 }
 
 export const convApi = {
@@ -288,6 +290,7 @@ export const broadcastApi = {
   list: (signal?:AbortSignal) => api.get(`/api/broadcasts`, { signal }).then(r=>r.data),
   create: (data:{name:string, member_usernames?:string[]}) => api.post(`/api/broadcasts`, data).then(r=>r.data),
   remove: (id:number) => api.delete(`/api/broadcasts/${id}`).then(r=>r.data),
+  rename: (id:number, name:string) => api.patch(`/api/broadcasts/${id}`, {name}).then(r=>r.data),
   send: (id:number, content:string) => api.post(`/api/broadcasts/${id}/send`, {content}).then(r=>r.data),
   members: (id:number, signal?:AbortSignal) => api.get(`/api/broadcasts/${id}/members`, { signal }).then(r=>r.data),
   addMember: (id:number, data:{user_id?:number, username?:string}) => api.post(`/api/broadcasts/${id}/members`, data).then(r=>r.data),
@@ -648,12 +651,6 @@ export const feedbackApi = {
   send: (data:{category:string, message:string, app_version?:string, image_url?:string}) => api.post('/api/feedback', data).then(r=>r.data),
   list: (status='new') => api.get('/api/feedback', { params: { status } }).then(r=>r.data),
   markReviewed: (id:number, reviewed=true) => api.post(`/api/feedback/${id}/reviewed`, { reviewed }).then(r=>r.data),
-}
-
-export const santaApi = {
-  draw: (gid:number, budget?:string) => api.post(`/api/groups/${gid}/secret-santa/draw`, { budget }).then(r=>r.data),
-  status: (gid:number) => api.get(`/api/groups/${gid}/secret-santa`).then(r=>r.data),
-  reveal: (gid:number) => api.post(`/api/groups/${gid}/secret-santa/reveal`).then(r=>r.data),
 }
 
 export const predictionsApi = {

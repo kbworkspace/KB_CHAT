@@ -47,7 +47,6 @@ vi.mock('../../services/api', () => ({
     create: vi.fn(), disable: vi.fn(),
   },
   uploadApi: { upload: vi.fn() },
-  santaApi: { status: vi.fn(async () => ({ success: true, data: null })), draw: vi.fn(), reveal: vi.fn() },
   moderationApi: { report: api.report },
   authApi: { me: vi.fn() },
 }))

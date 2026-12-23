@@ -71,118 +71,265 @@ def search_users(
     return success_response(result)
 
 
+class LeaderboardVisibilityRequest(BaseModel):
+    hidden: bool
+
+
+@router.patch("/leaderboard/visibility")
+def set_leaderboard_visibility(
+    payload: LeaderboardVisibilityRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Phase 32 opt-out: hide ME from every leaderboard (self only).
+
+    There is no target parameter, so this can never hide another user.
+    Stored on user_settings.leaderboard_hidden (additive column; the
+    online migration in create_tables adds it to existing DBs).
+    """
+    from app.models.settings import UserSettings
+
+    row = db.query(UserSettings).filter_by(user_id=current_user.id).first()
+    if row is None:
+        row = UserSettings(user_id=current_user.id)
+        db.add(row)
+    row.leaderboard_hidden = bool(payload.hidden)
+    db.commit()
+    return success_response(
+        {"hidden": bool(payload.hidden)},
+        "Hidden from leaderboard" if payload.hidden else "Visible on leaderboard",
+    )
+
+
 @router.get("/leaderboard")
 def get_leaderboard(
     limit: int = 50,
     scope: str = Query("global", description="global or friends"),
-    period: str = Query("all", description="weekly, monthly, all"),
+    period: str = Query("weekly", description="weekly, monthly, all"),
+    category: str = Query("messages", description="messages or reactions"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    from app.models.message import Message
-    from app.models.conversation import ConversationMember
-    from sqlalchemy import func
-    from datetime import datetime, timedelta, timezone
+    """Phase 32 leaderboard — real counts only, privacy-masked.
+
+    Scoring (also explained in the UI): category=messages counts the
+    user's non-deleted, non-system messages sent in the period;
+    category=reactions counts reactions OTHER people left on the user's
+    non-deleted messages in the period (self-reactions never count).
+    Ties share a rank (competition ranking 1,2,2,4); ordering inside a
+    tie is by user id so it is stable. Periods are UTC: weekly = Mon
+    00:00 UTC to next Mon, monthly = calendar month, all = everything.
+
+    Privacy: users who opted out (leaderboard_hidden) never appear in
+    anyone's list — including their own; they get their counts back in
+    ``me`` with rank=None. Users in a block relationship with the viewer
+    (either direction) are excluded from the viewer's list. Presence is
+    masked by presence_for_viewers (online/last-seen scopes) and the
+    avatar honours the profile-photo visibility gate, same as search.
+    """
+    from app.models.message import Message, MessageReaction
+    from app.models.settings import UserSettings
+
+    if scope not in ("global", "friends"):
+        raise HTTPException(status_code=400, detail="scope must be global or friends")
+    if period not in ("weekly", "monthly", "all"):
+        raise HTTPException(
+            status_code=400, detail="period must be weekly, monthly or all"
+        )
+    if category not in ("messages", "reactions"):
+        raise HTTPException(
+            status_code=400, detail="category must be messages or reactions"
+        )
+    limit = max(1, min(int(limit or 50), 100))
 
     now = datetime.now(timezone.utc)
-
-    # Current-week bounds are always returned — the frontend countdown and
-    # "messages this week" labels depend on them.
-    days_since_monday = now.weekday()
-    week_start = (now - timedelta(days=days_since_monday)).replace(
+    week_start = (now - timedelta(days=now.weekday())).replace(
         hour=0, minute=0, second=0, microsecond=0
     )
     week_end = week_start + timedelta(days=7)
-
     if period == "weekly":
-        time_filter = (Message.created_at >= week_start) & (
-            Message.created_at < week_end
-        )
+        period_start, period_end = week_start, week_end
     elif period == "monthly":
-        month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        period_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
         if now.month == 12:
-            month_end = now.replace(year=now.year + 1, month=1, day=1)
+            period_end = period_start.replace(year=now.year + 1, month=1)
         else:
-            month_end = now.replace(month=now.month + 1, day=1)
-        time_filter = (Message.created_at >= month_start) & (
-            Message.created_at < month_end
-        )
-    else:  # all-time
-        time_filter = Message.id.isnot(None)
+            period_end = period_start.replace(month=now.month + 1)
+    else:
+        period_start = period_end = None
 
-    base_q = db.query(Message).filter(
-        Message.is_deleted == False,
-        Message.sender_id.isnot(None),
-        time_filter,
-    )
+    def _in_period(col):
+        if period_start is None:
+            return col.isnot(None)
+        return (col >= period_start) & (col < period_end)
 
-    friend_ids = None
+    # Scope: friends = people sharing any conversation with me (+ me).
+    allowed_ids = None
     if scope == "friends":
         my_conv_ids = [
-            m.conversation_id
-            for m in db.query(ConversationMember)
+            c[0]
+            for c in db.query(ConversationMember.conversation_id)
             .filter_by(user_id=current_user.id)
             .all()
         ]
-        friend_ids = list(
-            set(
-                m.user_id
-                for m in db.query(ConversationMember)
-                .filter(
-                    ConversationMember.conversation_id.in_(my_conv_ids),
-                    ConversationMember.user_id != current_user.id,
-                )
+        allowed_ids = {current_user.id}
+        if my_conv_ids:
+            allowed_ids |= {
+                c[0]
+                for c in db.query(ConversationMember.user_id)
+                .filter(ConversationMember.conversation_id.in_(my_conv_ids))
                 .all()
-            )
-        )
-        friend_ids.append(current_user.id)
-        base_q = base_q.filter(Message.sender_id.in_(friend_ids))
+            }
 
-    message_counts = (
-        base_q.with_entities(
-            Message.sender_id, func.count(Message.id).label("message_count")
-        )
-        .group_by(Message.sender_id)
-        .order_by(func.count(Message.id).desc())
-        .limit(limit)
-        .all()
+    # Both real counts for everyone in scope (grouped; one row per user).
+    msg_q = db.query(Message.sender_id, func.count(Message.id)).filter(
+        Message.is_deleted == False,  # noqa: E712
+        Message.sender_id.isnot(None),
+        Message.message_type != "system",
+        _in_period(Message.created_at),
     )
+    react_q = (
+        db.query(Message.sender_id, func.count(MessageReaction.id))
+        .join(MessageReaction, MessageReaction.message_id == Message.id)
+        .filter(
+            Message.is_deleted == False,  # noqa: E712
+            Message.sender_id.isnot(None),
+            MessageReaction.user_id != Message.sender_id,
+            _in_period(MessageReaction.created_at),
+        )
+    )
+    if allowed_ids is not None:
+        msg_q = msg_q.filter(Message.sender_id.in_(allowed_ids))
+        react_q = react_q.filter(Message.sender_id.in_(allowed_ids))
+    message_counts = dict(msg_q.group_by(Message.sender_id).all())
+    reaction_counts = dict(react_q.group_by(Message.sender_id).all())
 
-    sender_ids = [sender_id for sender_id, _ in message_counts]
+    primary = message_counts if category == "messages" else reaction_counts
+    candidate_ids = {uid for uid, n in primary.items() if n > 0}
+
+    # Exclusions: opt-outs + block relationships with the viewer.
+    hidden_ids = {
+        c[0]
+        for c in db.query(UserSettings.user_id)
+        .filter(UserSettings.leaderboard_hidden == True)  # noqa: E712
+        .all()
+    }
+    blocked_ids = {
+        c[0]
+        for c in db.query(BlockedUser.blocked_id)
+        .filter_by(blocker_id=current_user.id)
+        .all()
+    } | {
+        c[0]
+        for c in db.query(BlockedUser.blocker_id)
+        .filter_by(blocked_id=current_user.id)
+        .all()
+    }
+    ranked_ids = candidate_ids - hidden_ids - blocked_ids
+
+    ordered = sorted(ranked_ids, key=lambda uid: (-primary[uid], uid))
+    ranks = {}
+    for i, uid in enumerate(ordered):
+        if i and primary[uid] == primary[ordered[i - 1]]:
+            ranks[uid] = ranks[ordered[i - 1]]
+        else:
+            ranks[uid] = i + 1
+
+    top_ids = ordered[:limit]
     users_by_id = (
-        {u.id: u for u in db.query(User).filter(User.id.in_(sender_ids)).all()}
-        if sender_ids
+        {u.id: u for u in db.query(User).filter(User.id.in_(top_ids)).all()}
+        if top_ids
         else {}
     )
     presences = presence_for_viewers(
         db, viewer_id=current_user.id, targets=list(users_by_id.values())
     )
+    # Batched profile-photo gate (same rule as profile_photo_visible:
+    # photo scope, else profile_visibility; contacts = shared chat).
+    settings_by_id = (
+        {
+            s.user_id: s
+            for s in db.query(UserSettings)
+            .filter(UserSettings.user_id.in_(top_ids))
+            .all()
+        }
+        if top_ids
+        else {}
+    )
+    my_conv_ids = [
+        c[0]
+        for c in db.query(ConversationMember.conversation_id)
+        .filter_by(user_id=current_user.id)
+        .all()
+    ]
+    contact_ids = set()
+    if my_conv_ids and top_ids:
+        contact_ids = {
+            c[0]
+            for c in db.query(ConversationMember.user_id)
+            .filter(
+                ConversationMember.conversation_id.in_(my_conv_ids),
+                ConversationMember.user_id.in_(top_ids),
+            )
+            .all()
+        }
+
+    def _photo_visible(u) -> bool:
+        if u.id == current_user.id:
+            return True
+        s = settings_by_id.get(u.id)
+        scope_val = None
+        if s is not None:
+            scope_val = s.profile_photo_visibility or s.profile_visibility
+        scope_val = (scope_val or "everyone").lower()
+        if scope_val == "nobody":
+            return False
+        if scope_val == "contacts":
+            return u.id in contact_ids
+        return True
+
     result = []
-    rank = 1
-    for sender_id, count in message_counts:
-        u = users_by_id.get(sender_id)
+    for uid in top_ids:
+        u = users_by_id.get(uid)
         if not u:
             continue
         result.append(
             {
-                "rank": rank,
+                "rank": ranks[uid],
                 "user_id": u.id,
                 "username": u.username,
                 "display_name": u.display_name,
-                "avatar_url": u.avatar_url,
+                "avatar_url": u.avatar_url if _photo_visible(u) else None,
                 "is_online": presences[u.id]["is_online"],
                 "last_seen": presences[u.id]["last_seen"],
-                "message_count": count,
+                "message_count": int(message_counts.get(uid, 0)),
+                "reaction_count": int(reaction_counts.get(uid, 0)),
+                "count": int(primary.get(uid, 0)),
                 "is_current_user": u.id == current_user.id,
             }
         )
-        rank += 1
+
+    me_hidden = current_user.id in hidden_ids
+    me = {
+        "rank": ranks.get(current_user.id),
+        "message_count": int(message_counts.get(current_user.id, 0)),
+        "reaction_count": int(reaction_counts.get(current_user.id, 0)),
+        "count": int(primary.get(current_user.id, 0)),
+        "hidden": me_hidden,
+        "in_scope": allowed_ids is None or current_user.id in allowed_ids,
+    }
 
     return success_response(
         {
             "users": result,
+            "me": me,
+            "total_ranked": len(ordered),
             "period": period,
             "scope": scope,
+            "category": category,
+            "period_start": period_start.isoformat() if period_start else None,
+            "period_end": period_end.isoformat() if period_end else None,
+            # Kept for older clients that read the week bounds.
             "week_start": week_start.isoformat(),
             "week_end": week_end.isoformat(),
         }

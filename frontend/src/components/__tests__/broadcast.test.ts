@@ -187,6 +187,10 @@ describe('BroadcastPanel', () => {
       host.querySelector('button[aria-label="Send broadcast to Family 1"]')!
         .dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
+    await act(async () => {
+      host.querySelector('.confirm-primary')!
+        .dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
     expect(bSend).toHaveBeenCalledWith(1, 'hello all')
     expect(host.textContent).toContain('Sent to 2 chats')
     expect((host.querySelector('#broadcast-draft-1') as HTMLInputElement).value).toBe('')
@@ -201,6 +205,10 @@ describe('BroadcastPanel', () => {
     setField(input, 'ping')
     await act(async () => {
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+    await act(async () => {
+      host.querySelector('.confirm-primary')!
+        .dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
     expect(bSend).toHaveBeenCalledWith(1, 'ping')
   })

@@ -11,6 +11,7 @@ export function ConfirmDialog({
   body,
   confirmLabel,
   busy,
+  tone = 'danger',
   onCancel,
   onConfirm,
 }: {
@@ -18,6 +19,7 @@ export function ConfirmDialog({
   body: string
   confirmLabel: string
   busy?: boolean
+  tone?: 'danger' | 'primary'
   onCancel: () => void
   onConfirm: () => void
 }) {
@@ -42,7 +44,7 @@ export function ConfirmDialog({
           <button type="button" autoFocus disabled={busy} onClick={onCancel} className="confirm-cancel">
             Cancel
           </button>
-          <button type="button" disabled={busy} onClick={onConfirm} className="confirm-danger">
+          <button type="button" disabled={busy} onClick={onConfirm} className={tone === 'primary' ? 'confirm-primary' : 'confirm-danger'}>
             {busy ? 'Working…' : confirmLabel}
           </button>
         </div>

@@ -1,0 +1,180 @@
+/* Phase 32 — Leaderboard podium (origami ink / gold / aurora).
+   Scoped to .kz32-lb-* so no other panel is affected. Uses the Phase 29
+   tokens (--kz-gold, --kz-aurora, --kz-card*) which already adapt to
+   light/dark, accent picker and high contrast. */
+
+.kz32-lb-podium {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: 26px;
+  border: 1px solid var(--kz-card-border);
+  box-shadow: var(--kz-shadow);
+  padding: 20px 14px 0;
+  background: var(--kz-card);
+}
+.kz32-lb-podium::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background: var(--kz-aurora);
+  opacity: 0.42;
+}
+.kz32-lb-podium::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    var(--kz-facets),
+    linear-gradient(180deg, transparent 26%, color-mix(in srgb, var(--bg-secondary, #0b0b10) 90%, transparent));
+}
+html[data-theme="light"] .kz32-lb-podium::after {
+  background:
+    var(--kz-facets),
+    linear-gradient(180deg, transparent 22%, rgba(244, 243, 248, 0.95));
+}
+
+.kz32-lb-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  flex: 1 1 0;
+  text-align: center;
+}
+.kz32-lb-plinth {
+  width: 100%;
+  margin-top: 10px;
+  border-radius: 14px 14px 0 0;
+  border: 1px solid var(--kz-card-border);
+  border-bottom: none;
+  background: linear-gradient(180deg, rgba(var(--kz-gold-rgb), 0.16), rgba(var(--kz-gold-rgb), 0.03));
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 8px;
+  font-weight: 850;
+  letter-spacing: -0.02em;
+  color: var(--kz-gold-2);
+}
+.kz32-lb-plinth-1 { height: 64px; font-size: 26px; background: linear-gradient(180deg, rgba(var(--kz-gold-rgb), 0.34), rgba(var(--kz-gold-rgb), 0.05)); }
+.kz32-lb-plinth-2 { height: 44px; font-size: 20px; }
+.kz32-lb-plinth-3 { height: 32px; font-size: 18px; }
+
+.kz32-lb-avatar {
+  position: relative;
+  border-radius: 9999px;
+  padding: 3px;
+  background: conic-gradient(from 210deg, var(--kz-gold-2), var(--accent-primary), var(--cyan, #22d3ee), var(--kz-gold-2));
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35), 0 0 0 4px rgba(var(--kz-gold-rgb), 0.12);
+}
+.kz32-lb-avatar > span,
+.kz32-lb-avatar > img {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  object-fit: cover;
+  font-weight: 800;
+  color: #fff;
+  background: linear-gradient(145deg, var(--kz-ink, #07070c), rgba(var(--accent-rgb), 0.75));
+}
+html[data-theme="light"] .kz32-lb-avatar > span {
+  background: linear-gradient(145deg, #2a2440, rgba(var(--accent-rgb), 0.85));
+}
+
+.kz32-lb-tab {
+  min-height: 44px;
+  flex: 1 1 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-secondary, inherit);
+  border: 1px solid transparent;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+.kz32-lb-tab[aria-selected="true"] {
+  color: #fff;
+  background: linear-gradient(120deg, var(--accent-primary), var(--accent-secondary) 60%, var(--kz-gold));
+  border-color: rgba(var(--kz-gold-rgb), 0.45);
+  box-shadow: 0 8px 22px rgba(var(--accent-rgb), 0.3);
+}
+.kz32-lb-tab:focus-visible,
+.kz32-lb-switch:focus-visible {
+  outline: 2px solid var(--kz-gold);
+  outline-offset: 2px;
+}
+
+.kz32-lb-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 8px 12px;
+  border-radius: var(--kz-radius-sm, 14px);
+  border: 1px solid var(--kz-card-border);
+  background: var(--kz-card);
+}
+.kz32-lb-row[data-me="true"] {
+  border-color: rgba(var(--kz-gold-rgb), 0.55);
+  box-shadow: 0 0 0 1px rgba(var(--kz-gold-rgb), 0.3), var(--kz-shadow);
+}
+
+.kz32-lb-switch {
+  position: relative;
+  width: 52px;
+  height: 44px;
+  flex: 0 0 52px;
+  border-radius: 999px;
+  background: transparent;
+}
+.kz32-lb-switch::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  top: 50%;
+  height: 28px;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: var(--kz-tile);
+  border: 1px solid var(--kz-card-border);
+  transition: background 0.18s ease;
+}
+.kz32-lb-switch::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 50%;
+  width: 22px;
+  height: 22px;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: var(--text-secondary, #9ca3af);
+  transition: transform 0.18s ease, background 0.18s ease;
+}
+.kz32-lb-switch[aria-checked="true"]::before {
+  background: linear-gradient(120deg, var(--accent-primary), var(--kz-gold));
+  border-color: rgba(var(--kz-gold-rgb), 0.5);
+}
+.kz32-lb-switch[aria-checked="true"]::after {
+  transform: translate(22px, -50%);
+  background: #fff;
+}
+.kz32-lb-switch:disabled { opacity: 0.5; }
+
+@media (prefers-reduced-motion: reduce) {
+  .kz32-lb-tab, .kz32-lb-switch::before, .kz32-lb-switch::after { transition: none; }
+}
+html[data-reduce-motion="true"] :is(.kz32-lb-tab, .kz32-lb-switch::before, .kz32-lb-switch::after) { transition: none; }
+@media (forced-colors: active) {
+  .kz32-lb-podium, .kz32-lb-row, .kz32-lb-plinth { border: 1px solid CanvasText; box-shadow: none; }
+  .kz32-lb-tab[aria-selected="true"] { background: Highlight; color: HighlightText; }
+}

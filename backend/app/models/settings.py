@@ -82,6 +82,10 @@ class UserSettings(Base):
     # the device before upload; "original" sends them untouched. Legacy
     # rows read NULL after the online migration -> treated as "standard".
     media_upload_quality = Column(String(20), default="standard")
+    # Phase 32: leaderboard opt-out. True hides the user from every
+    # leaderboard (they still see their own counts). Nullable so the
+    # online migration adds it to existing rows; NULL reads as False.
+    leaderboard_hidden = Column(Boolean, default=False, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

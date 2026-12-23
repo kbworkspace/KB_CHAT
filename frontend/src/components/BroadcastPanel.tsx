@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Megaphone, Plus, Send, Trash2, X, Users, Check, CheckCheck, MessageCircle } from 'lucide-react'
+import { Megaphone, Pencil, Plus, Search, Send, Trash2, X, Users, Check, CheckCheck, MessageCircle } from 'lucide-react'
+import './phase32-panels.css'
 import { broadcastApi, msgApi } from '../services/api'
 import { ConfirmDialog } from './ConfirmDialog'
 
@@ -38,6 +39,13 @@ export function BroadcastPanel({ onClose, onOpenChat }: {
   const [drafts, setDrafts] = useState<Record<number, string>>({})
   const [sendingId, setSendingId] = useState<number | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
+  const [msgKind, setMsgKind] = useState<'ok' | 'error'>('ok')
+  const [query, setQuery] = useState('')
+  // Phase 32 rename (PATCH /api/broadcasts/{id}, owner-scoped).
+  const [editingId, setEditingId] = useState<number | null>(null)
+  const [editName, setEditName] = useState('')
+  const [renaming, setRenaming] = useState(false)
+  const say = (text: string, kind: 'ok' | 'error' = 'ok') => { setMsg(text); setMsgKind(kind) }
   // PE-2G membership: per-list expand + member cache + add inputs.
   const [expanded, setExpanded] = useState<Record<number, boolean>>({})
   const [members, setMembers] = useState<Record<number, { loading: boolean; error: boolean; items: any[] }>>({})
@@ -52,6 +60,7 @@ export function BroadcastPanel({ onClose, onOpenChat }: {
   const [confirmAction, setConfirmAction] = useState<
     | { kind: 'list'; id: number; name: string }
     | { kind: 'member'; id: number; userId: number; username: string }
+    | { kind: 'send'; id: number; name: string; count: number; content: string }
     | null
   >(null)
   const [delivery, setDelivery] = useState<null | {
@@ -82,24 +91,30 @@ export function BroadcastPanel({ onClose, onOpenChat }: {
   }, [retryTick])
 
   const create = async () => {
-    if (!name.trim()) return setMsg('Name your list first')
+    if (!name.trim()) return say('Name your list first', 'error')
     const member_usernames = usernames
       .split(/[\s,]+/)
       .map((u) => u.replace(/^@/, '').trim())
       .filter(Boolean)
-    if (member_usernames.length === 0) return setMsg('Add at least one @username')
+    if (member_usernames.length === 0) return say('Add at least one @username', 'error')
     setCreating(true)
     try {
       const r = await broadcastApi.create({ name: name.trim(), member_usernames })
       if (r?.success) {
         setLists((l) => [r.data, ...l])
+        setQuery('')
         setName('')
         setUsernames('')
         setShowCreate(false)
-        setMsg('Broadcast list created')
-      } else setMsg(r?.message || 'Failed')
+        const added = r.data?.member_count ?? (r.data?.member_ids || []).length
+        say(
+          added < member_usernames.length
+            ? `Broadcast list created with ${added} of ${member_usernames.length} people — some usernames were not found`
+            : 'Broadcast list created',
+        )
+      } else say(r?.message || 'Failed', 'error')
     } catch (e: any) {
-      setMsg(e.response?.data?.message || e.response?.data?.detail || 'Failed')
+      say(e.response?.data?.message || e.response?.data?.detail || 'Failed', 'error')
     } finally {
       setCreating(false)
     }
@@ -109,23 +124,33 @@ export function BroadcastPanel({ onClose, onOpenChat }: {
 
   const doRemove = async (id: number) => {
     try {
-      await broadcastApi.remove(id)
+      const r = await broadcastApi.remove(id)
+      if (r && r.success === false) throw new Error(r.message || 'Failed')
       setLists((l) => l.filter((x) => x.id !== id))
+      if (editingId === id) setEditingId(null)
       if (lastSend?.listId === id) { setLastSend(null); setDelivery(null); setShowDelivery(false) }
+      say('Broadcast list deleted')
     } catch (e: any) {
-      setMsg(e.response?.data?.message || e.response?.data?.detail || 'Failed')
+      say(e.response?.data?.message || e.response?.data?.detail || e.message || 'Failed', 'error')
     }
   }
 
-  const send = async (id: number, listName: string) => {
+  // Phase 32: sending fans out irreversibly to every member, so it is
+  // confirmed first, naming the list and its real recipient count.
+  const send = (id: number, listName: string, count: number) => {
     const content = (drafts[id] || '').trim()
-    if (!content || sendingId) return
+    if (!content || sendingId || count === 0) return
+    setConfirmAction({ kind: 'send', id, name: listName, count, content })
+  }
+
+  const doSend = async (id: number, listName: string, content: string) => {
+    if (sendingId) return
     setSendingId(id)
     try {
       const r = await broadcastApi.send(id, content)
       if (r?.success) {
         setDrafts((d) => ({ ...d, [id]: '' }))
-        setMsg(`Sent to ${r.data?.sent_to?.length ?? 0} chats`)
+        say(`Sent to ${r.data?.sent_to?.length ?? 0} chats`)
         const entries = Array.isArray(r.data?.sent) ? r.data.sent : []
         if (entries.length > 0) {
           setLastSend({ listId: id, listName, at: Date.now(), entries })
@@ -135,11 +160,30 @@ export function BroadcastPanel({ onClose, onOpenChat }: {
           setLastSend(null)
           setDelivery(null)
         }
-      } else setMsg(r?.message || 'Failed')
+      } else say(r?.message || 'Failed', 'error')
     } catch (e: any) {
-      setMsg(e.response?.data?.message || e.response?.data?.detail || 'Failed')
+      say(e.response?.data?.message || e.response?.data?.detail || 'Failed', 'error')
     } finally {
       setSendingId(null)
+    }
+  }
+
+  const rename = async (id: number) => {
+    const next = editName.trim()
+    if (!next || renaming) return
+    setRenaming(true)
+    try {
+      const r = await broadcastApi.rename(id, next)
+      if (r?.success && r.data) {
+        setLists((l) => l.map((x) => (x.id === id ? r.data : x)))
+        setEditingId(null)
+        setQuery('') // renamed list must not vanish under an old-name search
+        say('Broadcast list renamed')
+      } else say(r?.message || 'Could not rename it. Try again.', 'error')
+    } catch (e: any) {
+      say(e.response?.data?.detail || e.response?.data?.message || 'Could not rename it. Try again.', 'error')
+    } finally {
+      setRenaming(false)
     }
   }
 
@@ -196,14 +240,14 @@ export function BroadcastPanel({ onClose, onOpenChat }: {
       if (r?.success) {
         setLists((l) => l.map((x) => (x.id === id ? r.data : x)))
         setAddName((a) => ({ ...a, [id]: '' }))
-        setMsg(r?.message || 'Added to list')
+        say(r?.message || 'Added to list')
         if (expanded[id]) await toggleMembersRefresh(id)
         else setMembers((m) => ({ ...m, [id]: undefined as any }))
       } else {
-        setMsg(r?.message || 'Failed')
+        say(r?.message || 'Failed', 'error')
       }
     } catch (e: any) {
-      setMsg(e.response?.data?.detail || e.response?.data?.message || 'Failed')
+      say(e.response?.data?.detail || e.response?.data?.message || 'Failed', 'error')
     } finally {
       setAddingId(null)
     }
@@ -222,43 +266,49 @@ export function BroadcastPanel({ onClose, onOpenChat }: {
           if (!cur) return m
           return { ...m, [id]: { ...cur, items: cur.items.filter((u: any) => u.id !== userId) } }
         })
-        setMsg(r?.message || 'Removed from list')
+        say(r?.message || 'Removed from list')
       } else {
-        setMsg(r?.message || 'Failed')
+        say(r?.message || 'Failed', 'error')
       }
     } catch (e: any) {
-      setMsg(e.response?.data?.detail || e.response?.data?.message || 'Failed')
+      say(e.response?.data?.detail || e.response?.data?.message || 'Failed', 'error')
     }
   }
 
+  const q = query.trim().toLowerCase()
+  const visibleLists = q ? lists.filter((l) => String(l.name || '').toLowerCase().includes(q)) : lists
+
   return (
-    <div className="h-full flex flex-col bg-card" role="dialog" aria-label="Broadcast lists">
-      <div className="flex items-center justify-between p-4 border-b border-[var(--k-border)] shrink-0">
-        <h2 className="font-semibold tracking-tight flex items-center gap-2">
-          <Megaphone className="w-4 h-4 text-primary" aria-hidden="true" />
-          Broadcast lists
-        </h2>
-        <div className="flex items-center gap-1">
+    <div className="kz32-panel" role="dialog" aria-label="Broadcast lists">
+      <div className="kz32-header">
+        <div className="kz32-heading">
+          <h2 className="kz32-title">
+            <Megaphone aria-hidden="true" /> Broadcast lists
+            {lists.length > 0 && <span className="kz32-count">{lists.length}</span>}
+          </h2>
+          <p className="kz32-subtitle">One message, private 1-1 chats</p>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
           <button
             onClick={() => setShowCreate((v) => !v)}
             aria-expanded={showCreate}
             aria-label="New broadcast list"
-            className="w-11 h-11 rounded-full hover:bg-muted transition-colors flex items-center justify-center text-muted-foreground hover:text-foreground shrink-0"
+            className="kz32-icon-btn"
           >
-            <Plus className="w-4 h-4" />
+            <Plus aria-hidden="true" />
           </button>
           <button
             onClick={onClose}
             aria-label="Close broadcast lists"
-            className="panel-nav-btn"
+            className="kz32-icon-btn"
           >
-            <X className="panel-nav-icon" aria-hidden="true" />
+            <X aria-hidden="true" />
           </button>
         </div>
       </div>
-      <div className="flex-1 overflow-y-auto p-4 space-y-3 min-h-0">
+      <div className="kz32-scroll">
         {showCreate && (
-          <div className="rounded-2xl border border-border p-3 space-y-2 bg-muted/40">
+          <div className="kz32-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <label htmlFor="broadcast-name" className="sr-only">List name</label>
             <input
               id="broadcast-name"
@@ -267,7 +317,7 @@ export function BroadcastPanel({ onClose, onOpenChat }: {
               onKeyDown={(e) => { if (e.key === 'Enter') void create() }}
               placeholder="List name (e.g. Family)"
               maxLength={100}
-              className="w-full px-3 py-2.5 rounded-xl bg-background border border-transparent focus:border-primary outline-none text-sm min-h-[44px]"
+              className="kz32-input"
             />
             <label htmlFor="broadcast-members" className="sr-only">Member usernames</label>
             <input
@@ -276,16 +326,37 @@ export function BroadcastPanel({ onClose, onOpenChat }: {
               onChange={(e) => setUsernames(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') void create() }}
               placeholder="@usernames, comma separated"
-              className="w-full px-3 py-2.5 rounded-xl bg-background border border-transparent focus:border-primary outline-none text-sm min-h-[44px]"
+              className="kz32-input"
             />
-            <button onClick={create} disabled={creating} className="w-full py-2.5 rounded-xl bg-primary text-primary-foreground text-sm font-medium disabled:opacity-50 min-h-[44px]">
+            <button onClick={create} disabled={creating} className="kz32-cta">
               {creating ? 'Creating…' : 'Create list'}
             </button>
           </div>
         )}
-        {msg && <p className="text-xs text-center p-1.5 rounded-lg bg-muted">{msg}</p>}
+        {msg && (
+          <p role={msgKind === 'error' ? 'alert' : 'status'} className={msgKind === 'error' ? 'kz32-alert' : 'kz32-note'} style={{ textAlign: 'center' }}>
+            {msg}
+          </p>
+        )}
+        {!loading && !loadError && lists.length > 0 && (
+          <div className="kz32-search">
+            <Search aria-hidden="true" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search broadcast lists"
+              aria-label="Search broadcast lists"
+              type="search"
+            />
+            {query && (
+              <button aria-label="Clear broadcast search" onClick={() => setQuery('')} className="kz32-icon-btn">
+                <X aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        )}
         {lastSend && (
-          <div className="rounded-2xl border border-border p-3 space-y-2 bg-muted/40">
+          <div className="kz32-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <button
               onClick={() => {
                 const next = !showDelivery
@@ -294,36 +365,33 @@ export function BroadcastPanel({ onClose, onOpenChat }: {
               }}
               aria-expanded={showDelivery}
               aria-label={`${showDelivery ? 'Hide' : 'Show'} delivery status for the last broadcast to ${lastSend.listName}`}
-              className="w-full flex items-center gap-2 text-left min-h-[44px]"
+              style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, textAlign: 'left', minHeight: 44, color: 'inherit', cursor: 'pointer' }}
             >
-              <CheckCheck className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
-              <span className="flex-1 min-w-0">
-                <span className="block text-[13px] font-semibold truncate">
+              <span className="kz32-icon-tile" style={{ width: 38, height: 38, flexBasis: 38 }} aria-hidden="true"><CheckCheck /></span>
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span className="truncate" style={{ display: 'block', fontSize: 13, fontWeight: 700 }}>
                   Delivery · {lastSend.listName} · {lastSend.entries.length} sent
                 </span>
-                <span className="block text-[11px] text-muted-foreground">Just now — statuses update as recipients arrive</span>
+                <span className="kz32-meta" style={{ display: 'block' }}>Just now — statuses update as recipients arrive</span>
               </span>
             </button>
             {showDelivery && (
-              <div className="border-t border-border pt-2 space-y-1">
+              <div style={{ borderTop: '1px solid var(--kz-card-border, rgba(255,255,255,.1))', paddingTop: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {!delivery || delivery.loading ? (
-                  <p className="text-xs text-muted-foreground py-1" aria-label="Loading delivery status">Loading…</p>
+                  <p className="kz32-meta" aria-label="Loading delivery status">Loading…</p>
                 ) : delivery.error ? (
-                  <div className="flex items-center gap-2">
-                    <p className="text-xs text-muted-foreground flex-1">Couldn&apos;t load statuses.</p>
-                    <button
-                      onClick={() => void loadDelivery()}
-                      className="px-3 py-2 rounded-xl bg-muted text-xs font-semibold min-h-[44px]"
-                    >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <p className="kz32-meta" style={{ flex: 1 }}>Couldn&apos;t load statuses.</p>
+                    <button onClick={() => void loadDelivery()} className="kz32-ghost">
                       Retry
                     </button>
                   </div>
                 ) : (
                   <>
                     {delivery.rows.map((row) => (
-                      <div key={row.user_id} className="flex items-center gap-2.5">
-                        <span className="flex-1 min-w-0 text-[13px] truncate">{row.name}</span>
-                        <span className="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground shrink-0" aria-label={`${row.name}: ${row.status}`}>
+                      <div key={row.user_id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <span className="truncate" style={{ flex: 1, minWidth: 0, fontSize: 13 }}>{row.name}</span>
+                        <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 700, color: 'var(--text-tertiary)', flexShrink: 0 }} aria-label={`${row.name}: ${row.status}`}>
                           {row.status === 'Read' ? <CheckCheck className="w-3.5 h-3.5 text-sky-500" aria-hidden="true" />
                             : row.status === 'Delivered' ? <CheckCheck className="w-3.5 h-3.5" aria-hidden="true" />
                             : <Check className="w-3.5 h-3.5" aria-hidden="true" />}
@@ -333,16 +401,17 @@ export function BroadcastPanel({ onClose, onOpenChat }: {
                           <button
                             onClick={() => onOpenChat(row.conversation_id)}
                             aria-label={`Open chat with ${row.name}`}
-                            className="w-11 h-11 rounded-full flex items-center justify-center text-muted-foreground hover:bg-background hover:text-primary shrink-0"
+                            className="kz32-icon-btn"
                           >
-                            <MessageCircle className="w-4 h-4" />
+                            <MessageCircle aria-hidden="true" />
                           </button>
                         )}
                       </div>
                     ))}
                     <button
                       onClick={() => void loadDelivery()}
-                      className="w-full py-2 rounded-xl bg-muted text-xs font-semibold min-h-[44px]"
+                      className="kz32-ghost"
+                      style={{ width: '100%' }}
                       aria-label="Refresh delivery status"
                     >
                       Refresh
@@ -354,74 +423,114 @@ export function BroadcastPanel({ onClose, onOpenChat }: {
           </div>
         )}
         {loading ? (
-          <div aria-label="Loading broadcast lists" aria-busy="true" className="space-y-3">
+          <div aria-label="Loading broadcast lists" aria-busy="true" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {[0, 1].map((i) => (
-              <div key={i} className="rounded-2xl border border-border p-3 space-y-2 animate-pulse">
-                <div className="h-3.5 w-1/2 rounded bg-elevated" />
-                <div className="h-9 w-full rounded-xl bg-elevated" />
-              </div>
+              <div key={i} className="kz32-skeleton" style={{ height: 118 }} />
             ))}
           </div>
         ) : loadError ? (
-          <div className="py-8 text-center px-8">
-            <p className="text-sm font-semibold">Couldn&apos;t load broadcast lists</p>
-            <p className="text-xs text-muted-foreground mt-1">Check your connection and try again.</p>
-            <button
-              onClick={() => setRetryTick((n) => n + 1)}
-              className="mt-3 px-4 py-2.5 rounded-xl btn-primary text-sm font-bold min-h-[44px]"
-            >
+          <div className="kz32-empty">
+            <Megaphone aria-hidden="true" />
+            <p className="kz32-empty-title">Couldn&apos;t load broadcast lists</p>
+            <p>Check your connection and try again.</p>
+            <button onClick={() => setRetryTick((n) => n + 1)} className="kz32-cta is-inline">
               Retry
             </button>
           </div>
         ) : lists.length === 0 && !showCreate ? (
-          <div className="text-center py-8 space-y-2">
-            <Megaphone className="w-8 h-8 mx-auto text-muted-foreground" aria-hidden="true" />
-            <p className="text-sm font-semibold">No broadcast lists yet</p>
-            <p className="text-xs text-muted-foreground px-6">
-              Message many people at once — each gets it as a private 1-1 chat.
-            </p>
+          <div className="kz32-empty">
+            <Megaphone aria-hidden="true" />
+            <p className="kz32-empty-title">No broadcast lists yet</p>
+            <p>Message many people at once — each gets it as a private 1-1 chat.</p>
+            <button className="kz32-cta is-inline" onClick={() => setShowCreate(true)}>
+              <Plus aria-hidden="true" /> New list
+            </button>
+          </div>
+        ) : visibleLists.length === 0 ? (
+          <div className="kz32-empty">
+            <Search aria-hidden="true" />
+            <p className="kz32-empty-title">Nothing matches</p>
+            <p>No broadcast list matches “{query.trim()}”.</p>
+            <button className="kz32-ghost" onClick={() => setQuery('')}>
+              Show all lists
+            </button>
           </div>
         ) : (
-          lists.map((l) => (
-            <div key={l.id} className="rounded-2xl border border-border p-3 space-y-2 bg-muted/40">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-sm font-semibold truncate flex items-center gap-1.5 min-w-0">
-                  <Users className="w-3.5 h-3.5 text-muted-foreground shrink-0" aria-hidden="true" />
-                  <span className="truncate">{l.name}</span>
-                </p>
-                <div className="flex items-center gap-1 shrink-0">
+          visibleLists.map((l) => (
+            <div key={l.id} className="kz32-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                <span className="kz32-icon-tile" aria-hidden="true"><Users /></span>
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <span className="truncate" style={{ display: 'block', fontSize: 14.5, fontWeight: 750 }}>{l.name}</span>
+                  <span className="kz32-meta" style={{ display: 'block' }}>
+                    {l.member_count ?? (l.member_ids || []).length} recipient{(l.member_count ?? (l.member_ids || []).length) === 1 ? '' : 's'} · private 1-1 chats
+                  </span>
+                </span>
+                <div style={{ display: 'flex', alignItems: 'center', flexShrink: 0 }}>
                   <button
                     onClick={() => void toggleMembers(l.id)}
                     aria-expanded={!!expanded[l.id]}
                     aria-label={`${expanded[l.id] ? 'Hide' : 'Show'} members of ${l.name}`}
-                    className="text-[11px] text-muted-foreground hover:text-foreground underline-offset-2 hover:underline min-h-[44px] px-1"
+                    className="kz32-ghost" style={{ minHeight: 44, padding: '8px 12px', fontSize: 12 }}
                   >
                     {l.member_count ?? (l.member_ids || []).length} people
                   </button>
                   <button
+                    onClick={() => { setEditingId(editingId === l.id ? null : l.id); setEditName(l.name) }}
+                    aria-expanded={editingId === l.id}
+                    aria-label={`Rename broadcast list ${l.name}`}
+                    className="kz32-icon-btn"
+                  >
+                    <Pencil aria-hidden="true" />
+                  </button>
+                  <button
                     onClick={() => void remove(l.id, l.name)}
                     aria-label={`Delete broadcast list ${l.name}`}
-                    className="w-11 h-11 rounded-full hover:bg-background text-muted-foreground hover:text-destructive flex items-center justify-center shrink-0"
+                    className="kz32-icon-btn is-danger"
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <Trash2 aria-hidden="true" />
                   </button>
                 </div>
               </div>
+              {editingId === l.id && (
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <label htmlFor={`broadcast-rename-${l.id}`} className="sr-only">Rename {l.name}</label>
+                  <input
+                    id={`broadcast-rename-${l.id}`}
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') void rename(l.id) }}
+                    placeholder="List name"
+                    maxLength={100}
+                    autoFocus
+                    className="kz32-input"
+                    style={{ flex: 1, minWidth: 0 }}
+                  />
+                  <button
+                    onClick={() => void rename(l.id)}
+                    disabled={renaming || !editName.trim() || editName.trim() === l.name}
+                    className="kz32-cta is-inline"
+                    aria-label={`Save name for ${l.name}`}
+                  >
+                    {renaming ? 'Saving…' : 'Save'}
+                  </button>
+                  <button onClick={() => setEditingId(null)} className="kz32-ghost" aria-label={`Cancel renaming ${l.name}`}>
+                    Cancel
+                  </button>
+                </div>
+              )}
               {expanded[l.id] && (
-                <div className="border-t border-border pt-2 space-y-2">
+                <div style={{ borderTop: '1px solid var(--kz-card-border, rgba(255,255,255,.1))', paddingTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {(() => {
                     const st = members[l.id]
                     if (!st || st.loading) {
-                      return <p className="text-xs text-muted-foreground py-1" aria-label="Loading members">Loading…</p>
+                      return <p className="kz32-meta" aria-label="Loading members">Loading…</p>
                     }
                     if (st.error) {
                       return (
-                        <div className="flex items-center gap-2">
-                          <p className="text-xs text-muted-foreground flex-1">Couldn&apos;t load members.</p>
-                          <button
-                            onClick={() => void toggleMembersRefresh(l.id)}
-                            className="px-3 py-2 rounded-xl bg-muted text-xs font-semibold min-h-[44px]"
-                          >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <p className="kz32-meta" style={{ flex: 1 }}>Couldn&apos;t load members.</p>
+                          <button onClick={() => void toggleMembersRefresh(l.id)} className="kz32-ghost">
                             Retry
                           </button>
                         </div>
@@ -430,28 +539,28 @@ export function BroadcastPanel({ onClose, onOpenChat }: {
                     return (
                       <>
                         {st.items.length === 0 ? (
-                          <p className="text-xs text-muted-foreground py-1">No members — add one below.</p>
+                          <p className="kz32-meta">No members — add one below.</p>
                         ) : (
                           st.items.map((u: any) => (
-                            <div key={u.id} className="flex items-center gap-2.5">
-                              <span className="w-8 h-8 rounded-full kryzen-accent-gradient text-white flex items-center justify-center text-xs font-bold shrink-0" aria-hidden="true">
-                                {(u.display_name || u.username || '?')[0]?.toUpperCase()}
+                            <div key={u.id} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                              <span className="kz32-icon-tile is-round" style={{ width: 36, height: 36, flexBasis: 36, fontSize: 13 }} aria-hidden="true">
+                                {u.avatar_url ? <img src={u.avatar_url} alt="" loading="lazy" /> : (u.display_name || u.username || '?')[0]?.toUpperCase()}
                               </span>
-                              <span className="flex-1 min-w-0">
-                                <span className="block text-[13px] font-medium truncate">{u.display_name || u.username}</span>
-                                <span className="block text-[11px] text-muted-foreground truncate">@{u.username}</span>
+                              <span style={{ flex: 1, minWidth: 0 }}>
+                                <span className="truncate" style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>{u.display_name || u.username}</span>
+                                <span className="kz32-meta truncate" style={{ display: 'block' }}>@{u.username}</span>
                               </span>
                               <button
                                 onClick={() => void removeMember(l.id, u.id, u.username)}
                                 aria-label={`Remove @${u.username} from ${l.name}`}
-                                className="w-11 h-11 rounded-full flex items-center justify-center text-muted-foreground hover:bg-background hover:text-destructive shrink-0"
+                                className="kz32-icon-btn is-danger"
                               >
-                                <X className="panel-nav-icon" aria-hidden="true" />
+                                <X aria-hidden="true" />
                               </button>
                             </div>
                           ))
                         )}
-                        <div className="flex gap-2">
+                        <div style={{ display: 'flex', gap: 8 }}>
                           <label htmlFor={`broadcast-add-${l.id}`} className="sr-only">Add member to {l.name}</label>
                           <input
                             id={`broadcast-add-${l.id}`}
@@ -459,12 +568,12 @@ export function BroadcastPanel({ onClose, onOpenChat }: {
                             onChange={(e) => setAddName((a) => ({ ...a, [l.id]: e.target.value }))}
                             onKeyDown={(e) => { if (e.key === 'Enter') void addMember(l.id) }}
                             placeholder="@username to add"
-                            className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-background border border-transparent focus:border-primary outline-none text-xs min-h-[44px]"
+                            className="kz32-input" style={{ flex: 1, minWidth: 0, minHeight: 44 }}
                           />
                           <button
                             onClick={() => void addMember(l.id)}
                             disabled={addingId === l.id || !(addName[l.id] || '').trim()}
-                            className="px-3 rounded-xl bg-muted text-xs font-semibold disabled:opacity-40 shrink-0 min-h-[44px] min-w-[44px]"
+                            className="kz32-ghost" style={{ flexShrink: 0 }}
                             aria-label={`Add member to ${l.name}`}
                           >
                             {addingId === l.id ? '…' : 'Add'}
@@ -475,7 +584,7 @@ export function BroadcastPanel({ onClose, onOpenChat }: {
                   })()}
                 </div>
               )}
-              <div className="flex gap-2">
+              <div style={{ display: 'flex', gap: 8 }}>
                 <label htmlFor={`broadcast-draft-${l.id}`} className="sr-only">Message to {l.name}</label>
                 <input
                   id={`broadcast-draft-${l.id}`}
@@ -484,40 +593,54 @@ export function BroadcastPanel({ onClose, onOpenChat }: {
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && !e.shiftKey) {
                       e.preventDefault()
-                      void send(l.id, l.name)
+                      send(l.id, l.name, l.member_count ?? (l.member_ids || []).length)
                     }
                   }}
                   placeholder={`Broadcast to ${l.name}…`}
                   maxLength={4000}
-                  className="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-background border border-transparent focus:border-primary outline-none text-sm min-h-[44px]"
+                  className="kz32-input" style={{ flex: 1, minWidth: 0 }}
                 />
                 <button
-                  onClick={() => void send(l.id, l.name)}
-                  disabled={sendingId === l.id || !(drafts[l.id] || '').trim()}
-                  className="px-3 rounded-xl bg-primary text-primary-foreground disabled:opacity-40 shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center"
+                  onClick={() => send(l.id, l.name, l.member_count ?? (l.member_ids || []).length)}
+                  disabled={sendingId === l.id || !(drafts[l.id] || '').trim() || (l.member_count ?? (l.member_ids || []).length) === 0}
+                  className="kz32-cta is-inline"
+                  style={{ minHeight: 48, flexShrink: 0 }}
                   aria-label={`Send broadcast to ${l.name}`}
                 >
-                  <Send className="w-4 h-4" />
+                  <Send aria-hidden="true" />
                 </button>
               </div>
+              {(l.member_count ?? (l.member_ids || []).length) === 0 && (
+                <p className="kz32-meta">Add people to this list before sending.</p>
+              )}
             </div>
           ))
         )}
       </div>
       {confirmAction && (
         <ConfirmDialog
-          title={confirmAction.kind === 'list' ? 'Delete broadcast list?' : 'Remove from this list?'}
+          title={
+            confirmAction.kind === 'list'
+              ? 'Delete broadcast list?'
+              : confirmAction.kind === 'send'
+                ? 'Send this broadcast?'
+                : 'Remove from this list?'
+          }
           body={
             confirmAction.kind === 'list'
               ? `"${confirmAction.name}" will be deleted. Chats already sent stay.`
-              : `@${confirmAction.username} will no longer receive broadcasts from this list.`
+              : confirmAction.kind === 'send'
+                ? `"${confirmAction.content.length > 120 ? `${confirmAction.content.slice(0, 120)}…` : confirmAction.content}" will go to ${confirmAction.count} ${confirmAction.count === 1 ? 'person' : 'people'} in "${confirmAction.name}", each as a private 1-1 chat. Anyone who blocked you or deleted their account is skipped.`
+                : `@${confirmAction.username} will no longer receive broadcasts from this list.`
           }
-          confirmLabel={confirmAction.kind === 'list' ? 'Delete' : 'Remove'}
+          confirmLabel={confirmAction.kind === 'list' ? 'Delete' : confirmAction.kind === 'send' ? 'Send' : 'Remove'}
+          tone={confirmAction.kind === 'send' ? 'primary' : 'danger'}
           onCancel={() => setConfirmAction(null)}
           onConfirm={() => {
             const action = confirmAction
             setConfirmAction(null)
             if (action.kind === 'list') void doRemove(action.id)
+            else if (action.kind === 'send') void doSend(action.id, action.name, action.content)
             else void doRemoveMember(action.id, action.userId)
           }}
         />
