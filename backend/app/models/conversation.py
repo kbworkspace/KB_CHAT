@@ -78,6 +78,9 @@ class ConversationMember(Base):
     # Per-user "clear chat": messages at or below this id are hidden for this
     # member only (nothing is deleted for anyone else).
     cleared_before_id = Column(Integer, nullable=True)
+    # Phase 31: same per-user clear watermark for polls (poll ids are a
+    # separate sequence from message ids). Nullable; online migration adds it.
+    cleared_polls_before_id = Column(Integer, nullable=True)
     is_muted = Column(Boolean, default=False)
     muted_until = Column(DateTime(timezone=True), nullable=True)
     is_pinned = Column(Boolean, default=False)

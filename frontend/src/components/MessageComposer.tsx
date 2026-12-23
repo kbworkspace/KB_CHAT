@@ -1,9 +1,8 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
-import { Send, Smile, Sticker, Paperclip, X, Eye, Sparkles, Gamepad2, Plus, Camera, Navigation, Video, Pencil, Wand2, Undo2, Plane } from 'lucide-react'
+import { Send, Smile, Sticker, Paperclip, X, Eye, Sparkles, Gamepad2, Plus, Camera, Navigation, Video, Wand2, Undo2, Plane } from 'lucide-react'
 import { MemeMaker } from './MemeMaker'
 import { CameraModal } from './CameraModal'
 import { VideoNoteRecorder } from './VideoNoteRecorder'
-import { DoodlePad } from './DoodlePad'
 import { HuntBuilder } from './HuntBuilder'
 import { MediaSheet, type MediaTab } from './MediaSheet'
 import { fireEffect, withFxMarker, EFFECT_OPTIONS, type EffectKind } from '../utils/messageEffects'
@@ -44,7 +43,6 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
   const [memeFile, setMemeFile] = useState<File | null>(null)
   const [showCamera, setShowCamera] = useState(false)
   const [showVideoNote, setShowVideoNote] = useState(false)
-  const [showDoodle, setShowDoodle] = useState(false)
   const [showRewrite, setShowRewrite] = useState(false)
   const [rewriteBusy, setRewriteBusy] = useState(false)
   const [canUndoRewrite, setCanUndoRewrite] = useState(false)
@@ -428,10 +426,6 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
         <Video className="w-5 h-5" />
         <span className="composer-more-label">Video</span>
       </button>
-      <button onClick={() => { setShowDoodle(true); setShowMedia(false); closeSubPopups(); setShowMore(false) }} className="composer-action-btn" aria-label="Draw a doodle" title="Draw a doodle">
-        <Pencil className="w-5 h-5" />
-        <span className="composer-more-label">Doodle</span>
-      </button>
     </>
   )
   // Ref mirror: state updates are async, so a fast double-Enter would read
@@ -721,37 +715,13 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
     } finally { setUploading(false) }
   }
 
-  const handleDoodleSend = async (file: File) => {
-    setShowDoodle(false)
-    setUploading(true)
-    setProgress(0)
-    setUploadError(null)
-    abortRef.current = new AbortController()
-    try {
-      const res = await uploadApi.upload(file, (p) => setProgress(p), abortRef.current.signal)
-      if (res.success) {
-        const att = res.data
-        onSend(text || 'Doodle', [att.id], 'image' as any, undefined)
-        setText('')
-      } else {
-        setUploadError('Doodle upload failed')
-      }
-    } catch (err: any) {
-      if (err.name === 'CanceledError' || err.code === 'ERR_CANCELED') setUploadError('Upload cancelled')
-      else setUploadError(err.response?.data?.message || err.message || 'Doodle upload failed')
-    } finally {
-      setUploading(false)
-      setProgress(0)
-    }
-  }
-
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (enterToSend) {
       if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend() }
     } else {
       if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); handleSend() }
     }
-    if (e.key === 'Escape') { e.stopPropagation(); onCancelReply(); setShowMedia(false); closeSubPopups(); setShowMore(false); setShowCamera(false); setShowVideoNote(false); setShowDoodle(false); setShowHunt(false) }
+    if (e.key === 'Escape') { e.stopPropagation(); onCancelReply(); setShowMedia(false); closeSubPopups(); setShowMore(false); setShowCamera(false); setShowVideoNote(false); setShowHunt(false) }
   }
 
   return (
@@ -911,11 +881,6 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
       {/* Round video messages */}
       {showVideoNote && (
         <VideoNoteRecorder onClose={() => setShowVideoNote(false)} onSend={handleVideoNoteSend} />
-      )}
-
-      {/* Hand-drawn doodles */}
-      {showDoodle && (
-        <DoodlePad onClose={() => setShowDoodle(false)} onSend={handleDoodleSend} />
       )}
 
       {/* Treasure-hunt builder */}

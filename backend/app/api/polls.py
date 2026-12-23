@@ -51,6 +51,17 @@ def _is_member(db: Session, conv_id: int, user_id: int) -> bool:
     )
 
 
+def _cleared_polls_before(db: Session, conv_id: int, user_id) -> int:
+    if not user_id:
+        return 0
+    m = (
+        db.query(ConversationMember)
+        .filter_by(conversation_id=conv_id, user_id=user_id)
+        .first()
+    )
+    return (getattr(m, "cleared_polls_before_id", None) or 0) if m else 0
+
+
 def _member_ids(db: Session, conv_id: int):
     return [
         m.user_id
@@ -224,9 +235,12 @@ def list_polls(
 
 def _batched_polls(db: Session, conv_id: int, viewer_id=None):
     """All polls for a conversation in a fixed handful of queries."""
+    # Phase 31: respect the viewer's clear-chat watermark for polls.
+    cleared = _cleared_polls_before(db, conv_id, viewer_id)
     polls = (
         db.query(Poll)
         .filter_by(conversation_id=conv_id)
+        .filter(Poll.id > cleared)
         .order_by(desc(Poll.created_at))
         .limit(50)
         .all()
@@ -307,6 +321,9 @@ def vote_poll(
         raise HTTPException(status_code=404, detail="Poll not found")
     if not _is_member(db, poll.conversation_id, current_user.id):
         raise HTTPException(status_code=403, detail="Not a member")
+    if poll.id <= _cleared_polls_before(db, poll.conversation_id, current_user.id):
+        # Cleared for this user: stale UI must not resurrect it by voting.
+        raise HTTPException(status_code=404, detail="Poll not found")
     if poll.closes_at and poll.closes_at < datetime.now(timezone.utc):
         raise HTTPException(status_code=400, detail="Poll is closed")
     option_ids = payload.get("option_ids", [])

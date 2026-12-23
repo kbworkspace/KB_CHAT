@@ -106,3 +106,12 @@ export function stopLiveTracking(sessionId: number): void {
   if (t.expiryTimer) clearTimeout(t.expiryTimer)
   tracks.delete(sessionId)
 }
+
+/** Honest card status: live only while active; stopped vs expired differ. */
+export function liveSessionStatus(s: { active?: boolean; stopped_at?: string | null; expires_at?: string | null } | null): 'live' | 'ended' | 'expired' | 'unavailable' {
+  if (!s) return 'unavailable'
+  if (s.active) return 'live'
+  if (s.stopped_at) return 'ended'
+  if (s.expires_at && new Date(s.expires_at).getTime() <= Date.now()) return 'expired'
+  return 'ended'
+}

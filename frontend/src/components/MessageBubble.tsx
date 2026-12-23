@@ -1,6 +1,6 @@
 import { Message } from '../types'
 import { formatTime } from '../utils/format'
-import { Check, CheckCheck, Clock, Trash2, Edit3, Copy, Forward, Bookmark, MoreHorizontal, Flag, Pin, Sparkles, Languages, FileText, Mic, Play, Pause, RotateCcw, AlertTriangle, Download, Smile, SmilePlus, Info, MapPin, Navigation, Volume2, VolumeX, Reply, Heart, BellRing } from 'lucide-react'
+import { Check, CheckCheck, Clock, Trash2, Edit3, Copy, Forward, Bookmark, MoreHorizontal, Flag, Pin, Sparkles, Languages, FileText, Mic, Play, Pause, RotateCcw, AlertTriangle, Download, Smile, SmilePlus, Info, MapPin, Navigation, Volume2, VolumeX, Reply, Heart, BellRing, Maximize2, ImageOff } from 'lucide-react'
 import { scheduleMessageReminder, formatFireAt } from '../utils/reminders'
 import { MessageInfo } from './MessageInfo'
 import type { Theme as EmojiTheme } from 'emoji-picker-react'
@@ -421,7 +421,10 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
 }) {
   const content = msg.is_deleted ? 'Message deleted' : prettyPreview(msg.content)
   const contact = (msg as any).message_type === 'contact' && !msg.is_deleted ? parseContactCard(msg.content) : null
-  const liveSessionId = (msg as any).message_type === 'live_location' && !msg.is_deleted ? parseLiveSessionId(content) : null
+  // Phase 31: parse from RAW content — prettyPreview() strips the
+  // [live:id] marker, so parsing `content` always returned null and the
+  // card never mounted. Marker alone is enough (older rows may be 'text').
+  const liveSessionId = !msg.is_deleted ? parseLiveSessionId(msg.content) : null
   const location = !msg.is_deleted && liveSessionId == null ? parseLocationCard(content) : null
   const isChallenge = !msg.is_deleted && isTTTChallenge(msg.content)
   const isRps = !msg.is_deleted && isRpsChallenge(msg.content)
@@ -800,9 +803,16 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
 
   const allImages = imgAtts.map(a=> ({ url: resolveAttUrl(a), name: a.original_filename }))
   // Full viewer list: images first, then videos (indices stay stable for images).
+  const mediaCaption = content && !/^(Voice|Video) \d+:\d\d$/.test(content.trim()) ? content.trim() : ''
+  const viewerMeta = {
+    caption: mediaCaption || undefined,
+    sender: msg.sender_display_name || (msg as any).sender_username || undefined,
+    time: formatTime(msg.created_at),
+    noDownload: !!(msg as any).view_once,
+  }
   const allViewerMedia = [
-    ...imgAtts.map(a=> ({ url: resolveAttUrl(a), name: a.original_filename, type: a.mime_type })),
-    ...videoAtts.map(a=> ({ url: resolveAttUrl(a), name: a.original_filename, type: a.mime_type })),
+    ...imgAtts.map(a=> ({ url: resolveAttUrl(a), name: a.original_filename, type: a.mime_type, ...viewerMeta })),
+    ...videoAtts.map(a=> ({ url: resolveAttUrl(a), name: a.original_filename, type: a.mime_type, ...viewerMeta })),
   ]
 
   // Stickers (and pasted single-image links) arrive as a lone image URL in
@@ -820,6 +830,7 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
   const autoDownload = autoDownloadPref && !dataSaver
   const showLinkPreviews = useSettingsStore(s => s.link_previews)
   const [mediaRevealed, setMediaRevealed] = useState(false)
+  const [failedMedia, setFailedMedia] = useState<Record<number, number>>({})
   const mediaGated = !autoDownload && !mediaRevealed && !msg.is_deleted
     && (imgAtts.length > 0 || videoAtts.length > 0 || !!loneImageUrl)
 
@@ -857,9 +868,15 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
                 {imgAtts.map((img,i)=> {
                 const url = resolveAttUrl(img)
                 return (
-                  <button key={img.id} type="button" aria-label={`Open image ${img.original_filename || ''}`.trim()} className="block w-full min-w-0 rounded-xl overflow-hidden" onClick={(e)=>{ e.stopPropagation(); safeImageClick(url, img.original_filename, allViewerMedia, i) }}>
-                    <img src={url} alt="" loading="lazy" decoding="async" className="rounded-xl max-h-64 w-full max-w-full min-w-0 object-cover" />
+                  failedMedia[img.id] ? (
+                    <button key={img.id} type="button" aria-label="Retry loading image" className="flex min-h-[120px] w-full flex-col items-center justify-center gap-1 rounded-xl bg-black/25 text-xs" onClick={(e)=>{ e.stopPropagation(); setFailedMedia(m=>{ const n={...m}; delete n[img.id]; return n }) }}>
+                      <ImageOff className="w-5 h-5 opacity-70" /> Image didn't load — tap to retry
+                    </button>
+                  ) : (
+                  <button key={img.id} type="button" aria-label={`Open image ${img.original_filename || ''}`.trim()} className="block w-full min-w-0 rounded-xl overflow-hidden bg-black/20" onClick={(e)=>{ e.stopPropagation(); safeImageClick(url, img.original_filename, allViewerMedia, i) }}>
+                    <img src={url} alt="" loading="lazy" decoding="async" onError={()=>setFailedMedia(m=>({...m,[img.id]:1}))} className={imgAtts.length>1 ? "rounded-xl aspect-square w-full max-w-full min-w-0 object-cover" : "rounded-xl max-h-[min(420px,60dvh)] w-auto max-w-full min-w-0 object-contain mx-auto"} />
                   </button>
+                  )
                 )
               })}
             </div>
@@ -877,14 +894,20 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
               {videoAtts.map((v, vi) => {
                 const url = resolveAttUrl(v)
                 return (
-                  <video
-                    key={v.id}
-                    src={url}
-                    controls
-                    playsInline
-                    preload="metadata"
-                    className="rounded-xl max-h-64 w-full max-w-full min-w-0 bg-black object-contain"
-                  />
+                  <div key={v.id} className="relative min-w-0 max-w-full">
+                    <video
+                      src={url}
+                      controls
+                      playsInline
+                      preload="metadata"
+                      onError={()=>setFailedMedia(m=>({...m,[v.id]:1}))}
+                      className="rounded-xl max-h-[min(420px,60dvh)] w-full max-w-full min-w-0 bg-black object-contain"
+                    />
+                    <button type="button" aria-label="Open video full screen" className="absolute top-1.5 right-1.5 w-11 h-11 flex items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80" onClick={(e)=>{ e.stopPropagation(); safeImageClick(url, v.original_filename, allViewerMedia, imgAtts.length + vi) }}>
+                      <Maximize2 className="w-4 h-4" />
+                    </button>
+                    {failedMedia[v.id] && <p className="mt-1 text-xs opacity-80">Video didn't load — check connection and reopen the chat.</p>}
+                  </div>
                 )
               })}
             </div>

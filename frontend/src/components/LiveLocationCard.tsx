@@ -5,6 +5,7 @@ import { geolocationPermissionError, requestCurrentPosition } from '../utils/per
 import { liveLocationApi } from '../services/api'
 import {
   osmEmbedUrl,
+  liveSessionStatus,
   isTrackingLive,
   startLiveTracking,
   stopLiveTracking,
@@ -58,12 +59,14 @@ export function LiveLocationCard({
   const mine = isOwn || (myId != null && sharerId != null && myId === sharerId)
   const tracking = isTrackingLive(sessionId)
 
+  const [retryNonce, setRetryNonce] = useState(0)
   useEffect(() => {
     let cancelled = false
+    setLoadError(false)
     liveLocationApi
       .get(sessionId)
       .then((r: any) => {
-        if (!cancelled && r?.success) setSession(r.data)
+        if (!cancelled && r?.success && r.data) setSession(r.data)
         else if (!cancelled) setLoadError(true)
       })
       .catch(() => {
@@ -98,7 +101,7 @@ export function LiveLocationCard({
       clearInterval(poll)
       clearInterval(clock)
     }
-  }, [sessionId])
+  }, [sessionId, retryNonce])
 
   const handleStop = async () => {
     if (stopping) return
@@ -131,9 +134,10 @@ export function LiveLocationCard({
 
   if (loadError && !session) {
     return (
-      <p className="text-xs italic opacity-70 min-w-[210px] max-w-[260px]">
-        📍 Live location (unavailable)
-      </p>
+      <div className="min-w-[210px] max-w-[260px]">
+        <p className="text-xs italic opacity-70">📍 Live location unavailable</p>
+        <button onClick={(e) => { e.stopPropagation(); setRetryNonce((n) => n + 1) }} className="mt-1 min-h-[44px] px-3 rounded-lg bg-muted hover:bg-accent text-xs font-medium">Retry</button>
+      </div>
     )
   }
   if (!session) {
@@ -145,7 +149,8 @@ export function LiveLocationCard({
     )
   }
 
-  const live = !!session.active
+  const status = liveSessionStatus(session)
+  const live = status === 'live'
   const url = `https://www.openstreetmap.org/?mlat=${session.lat}&mlon=${session.lon}#map=16/${session.lat}/${session.lon}`
   const dirs = `https://www.google.com/maps/dir/?api=1&destination=${session.lat}%2C${session.lon}`
 
@@ -165,7 +170,7 @@ export function LiveLocationCard({
           </span>
         ) : (
           <span className="flex items-center gap-1 opacity-70">
-            <MapPin className="w-3.5 h-3.5" /> Ended
+            <MapPin className="w-3.5 h-3.5" /> {status === 'expired' ? 'Expired' : 'Ended'}
           </span>
         )}
         <span className="truncate font-normal opacity-80">
@@ -183,7 +188,7 @@ export function LiveLocationCard({
           title={`Live map ${session.lat},${session.lon}`}
           src={osmEmbedUrl(session.lat, session.lon)}
           loading="lazy"
-          className={`w-full h-36 ${live ? '' : 'pointer-events-none grayscale-[35%]'}`}
+          className={`w-full h-36 pointer-events-none ${live ? '' : 'grayscale-[35%]'}`}
         />
       </a>
       <div className="flex gap-1.5 p-1.5">

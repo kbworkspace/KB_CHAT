@@ -240,32 +240,45 @@ def clear_chat(
     )
     if not membership:
         raise HTTPException(status_code=403, detail="Not a member")
+    # Owner gate BEFORE any mutation (scope=all in groups).
+    conv = db.query(Conversation).filter_by(id=conv_id).first()
+    if scope == "all" and conv and conv.is_group and membership.role != "owner":
+        raise HTTPException(
+            status_code=403, detail="Only group owner can clear all messages"
+        )
     from sqlalchemy import func as _func
+    from app.models.poll import Poll
 
     max_id = (
         db.query(_func.max(Message.id)).filter_by(conversation_id=conv_id).scalar() or 0
     )
+    max_poll_id = (
+        db.query(_func.max(Poll.id)).filter_by(conversation_id=conv_id).scalar() or 0
+    )
     # Per-user clear: hide everything up to now FOR ME (no data deleted for
-    # anyone else) and drop phantom unreads.
+    # anyone else) and drop phantom unreads. Phase 31: polls too — clearing
+    # the chat must not leave its old polls behind in the Polls panel.
     membership.cleared_before_id = max_id
+    membership.cleared_polls_before_id = max_poll_id
     if (membership.last_read_message_id or 0) < max_id:
         membership.last_read_message_id = max_id
     deleted_count = 0
+    deleted_polls = 0
     if scope == "all":
-        # "all" additionally soft-deletes for everyone; owner-gated in groups.
-        conv = db.query(Conversation).filter_by(id=conv_id).first()
-        if conv and conv.is_group and membership and membership.role != "owner":
-            raise HTTPException(
-                status_code=403, detail="Only group owner can clear all messages"
-            )
+        # "all" additionally deletes for everyone (owner-gated above):
+        # messages soft-delete as before; polls are removed outright
+        # (options/votes cascade), matching "clear for everyone".
         deleted_count = (
             db.query(Message)
             .filter_by(conversation_id=conv_id)
             .update({"is_deleted": True})
         )
+        for _poll in db.query(Poll).filter_by(conversation_id=conv_id).all():
+            db.delete(_poll)
+            deleted_polls += 1
     db.commit()
     return success_response(
-        {"cleared_before_id": max_id, "deleted_count": deleted_count}, "Chat cleared"
+        {"cleared_before_id": max_id, "cleared_polls_before_id": max_poll_id, "deleted_count": deleted_count, "deleted_polls": deleted_polls}, "Chat cleared"
     )
 
 
