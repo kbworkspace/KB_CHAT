@@ -1,12 +1,16 @@
 import { Conversation } from '../types'
 import { formatLastSeen, initials } from '../utils/format'
-import { Users, ArrowLeft, Phone, Video, Search, Sparkles, MoreVertical, Bot, Palette, Settings, BarChart3, CalendarDays, Pin, Clock3, Lightbulb, Info, Image, Lock, Unlock, Dices, Languages } from 'lucide-react'
+import { Users, ArrowLeft, Phone, Video, Search, Sparkles, MoreVertical, Settings, BarChart3, CalendarDays, Clock3, Lightbulb, Info, Image, Lock, Unlock, Dices } from 'lucide-react'
 import { useLockStore } from '../store/lock'
 import { useDisplayTitle } from '../utils/nicknames'
 import { useRef, useState } from 'react'
 import { AnchoredMenu } from './AnchoredMenu'
 import { useProfileViewStore } from '../store/profileView'
 
+// Phase 30: 'pinned' + 'autotranslate' stay in the union so existing
+// handlers/types keep compiling, but neither is offered in this menu
+// any more — pins live in the WhatsApp-style bar under the header, and
+// auto-translate (if already on) keeps working with an off chip there.
 export type ExtrasKey = 'polls' | 'events' | 'pinned' | 'schedule' | 'insights' | 'export' | 'wallpaper' | 'lock' | 'timer' | 'archive' | 'draw' | 'autoreply' | 'autotranslate'
 
 export function ChatHeader({
@@ -21,10 +25,8 @@ export function ChatHeader({
   handleRefresh,
   onAi,
   onAgent,
-  onTheme,
   onSettings,
   onExtras,
-  autoTranslateOn,
 }: {
   conv: Conversation | null
   currentUserId?: number
@@ -48,20 +50,18 @@ export function ChatHeader({
   const close = () => setShowMenu(false)
   const fire = (fn?: () => void) => () => { close(); fn?.() }
 
+  // Phase 30: no Theme entry here (theme lives in Settings / ThemePicker).
   const menuItems: { label: string; icon: any; run?: () => void; danger?: boolean }[] = [
     ...(onAi ? [{ label: 'AI Assistant', icon: Sparkles, run: onAi }] : []),
-    ...(onTheme ? [{ label: 'Theme', icon: Palette, run: onTheme }] : []),
     ...(onSettings ? [{ label: 'Settings', icon: Settings, run: onSettings }] : []),
   ]
   const chatLocked = useLockStore((s) => (conv ? s.lockedIds.includes(conv.id) : false))
   const extrasItems: { key: ExtrasKey; label: string; icon: any }[] = onExtras ? [
     { key: 'polls', label: 'Polls', icon: BarChart3 },
     { key: 'events', label: 'Events', icon: CalendarDays },
-    { key: 'pinned', label: 'Pinned messages', icon: Pin },
     { key: 'schedule', label: 'Scheduled', icon: Clock3 },
     { key: 'insights', label: 'Insights', icon: Lightbulb },
     { key: 'draw', label: 'Lucky draw', icon: Dices },
-    { key: 'autotranslate', label: autoTranslateOn ? 'Auto-translate on' : 'Auto-translate', icon: Languages },
     { key: 'wallpaper', label: 'Chat wallpaper', icon: Image },
     { key: 'lock', label: chatLocked ? 'Unlock chat' : 'Lock chat', icon: chatLocked ? Unlock : Lock },
   ] : []

@@ -8,7 +8,7 @@ const modal = read('src/components/CallModal.tsx')
 const group = read('src/components/GroupCallModal.tsx')
 const page = read('src/pages/ChatPage.tsx')
 const css = read('src/index.css')
-const phase8 = css.slice(css.indexOf('PHASE 8'))
+const phase8 = css.slice(css.indexOf('PHASE 8'), css.indexOf('Phase 30')) // Phase 30 scroll section legitimately targets .status-panel
 
 describe('Phase 8 Calls redesign contracts', () => {
   it('calls home has search, filters, grouping, retry and call-back actions', () => {

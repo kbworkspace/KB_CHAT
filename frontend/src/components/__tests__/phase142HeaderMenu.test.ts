@@ -1,7 +1,7 @@
 /**
  * Phase 14.2 — header/list menu containment.
  *
- * Live at 1295x809 the conversation-header More menu (13 items) ran past
+ * Live at 1295x809 the conversation-header More menu (10 items since Phase 30 removed Theme/Auto-translate/Pinned) ran past
  * the viewport bottom with no internal scroll, End after Tab never
  * reached the last item, and Escape returned no visible focus. The
  * conversation-list Actions menu needed two Escapes to close. These
@@ -119,7 +119,7 @@ describe('phase 14.2 conversation header menu', () => {
     const menu = menuEl()!
     expect(menu).not.toBeNull()
     expect(host.contains(menu)).toBe(false) // portalled to body
-    expect(menuItems()).toHaveLength(13)
+    expect(menuItems()).toHaveLength(10)
     const top = parseFloat(menu.style.top)
     expect(top).toBe(62) // trigger bottom 54 + 8 gap
     // jsdom's CSSOM re-serializes min()/calc(); the source formula
@@ -161,7 +161,7 @@ describe('phase 14.2 conversation header menu', () => {
     pressKey('Home')
     expect(document.activeElement?.textContent).toContain('AI Assistant')
     pressKey('ArrowDown')
-    expect(document.activeElement?.textContent).toContain('Theme')
+    expect(document.activeElement?.textContent).toContain('Settings')
 
     const shellEscape = vi.fn()
     window.addEventListener('keydown', shellEscape)

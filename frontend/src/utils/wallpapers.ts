@@ -361,8 +361,9 @@ export const THEME_PACKS: ThemePack[] = [
   },
 ]
 
-/** Per-conversation wallpaper overrides: { [convId]: wallpaperId | 'default' }.
- * 'default' (or missing) means follow the global theme wallpaper. */
+/** Per-conversation wallpaper overrides: { [convId]: wallpaperId }.
+ * Missing means follow the global theme wallpaper; 'default' is an
+ * explicit plain (no-pattern) override for that chat (Phase 30). */
 const CONV_WALLPAPER_KEY = 'kb_wallpaper_conv'
 
 function readConvMap(): Record<string, string> {
@@ -377,14 +378,15 @@ function readConvMap(): Record<string, string> {
 
 export function getConvWallpaper(convId: number | null | undefined): string | null {
   if (convId == null) return null
-  const v = readConvMap()[String(convId)]
-  return v && v !== 'default' ? v : null
+  // Phase 30: 'default' is a real per-chat choice (plain, no pattern)
+  // that overrides a patterned global; only a missing entry follows global.
+  return readConvMap()[String(convId)] || null
 }
 
 export function setConvWallpaper(convId: number, wallpaperId: string): void {
   try {
     const map = readConvMap()
-    if (!wallpaperId || wallpaperId === 'default') delete map[String(convId)]
+    if (!wallpaperId) delete map[String(convId)]
     else map[String(convId)] = wallpaperId
     localStorage.setItem(CONV_WALLPAPER_KEY, JSON.stringify(map))
   } catch {}

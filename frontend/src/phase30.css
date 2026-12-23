@@ -1,0 +1,567 @@
+/* Phase 30 (part B) — pinned bar, wallpaper sheet, scheduled polish.
+   Imported after index.css in main.tsx; kz30-* only, theme tokens only
+   so light / dark / high-contrast follow the app. */
+
+/* ── Pinned bar (WhatsApp-style, under the chat header) ───────────── */
+.kz30-pinned {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 6px 8px 6px 12px;
+  background: color-mix(in srgb, var(--bg-secondary) 88%, var(--accent-primary) 12%);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.kz30-pinned-segments {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  width: 4px;
+  flex-shrink: 0;
+}
+.kz30-pinned-segments span {
+  flex: 1;
+  min-height: 4px;
+  max-height: 18px;
+  border-radius: 999px;
+  background: hsl(var(--muted-foreground) / 0.35);
+  transition: background 0.2s ease;
+}
+.kz30-pinned-segments span.is-active {
+  background: var(--accent-primary);
+}
+.kz30-pinned-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  padding: 4px 6px;
+  border-radius: 12px;
+  color: var(--text-primary);
+}
+.kz30-pinned-main:active { background: hsl(var(--muted) / 0.6); }
+.kz30-pinned-icon {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  color: var(--accent-primary);
+  transform: rotate(45deg);
+}
+.kz30-pinned-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+.kz30-pinned-sender {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kz30-pinned-count {
+  margin-left: 6px;
+  font-weight: 600;
+  color: hsl(var(--muted-foreground));
+}
+.kz30-pinned-preview {
+  font-size: 13px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kz30-pinned-unpin {
+  flex-shrink: 0;
+  width: 44px;
+  min-height: 44px;
+  align-self: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  color: hsl(var(--muted-foreground));
+}
+.kz30-pinned-unpin svg { width: 18px; height: 18px; }
+.kz30-pinned-unpin:active { background: hsl(var(--muted)); }
+
+/* Auto-translate still-on chip (menu entry removed in Phase 30; this
+   keeps an honest off switch for chats where it was already on). */
+.kz30-autotr {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 4px 8px 4px 14px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--bg-secondary) 90%, var(--accent-primary) 10%);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.kz30-autotr span { flex: 1; min-width: 0; }
+.kz30-autotr button {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-weight: 700;
+  color: var(--accent-primary);
+}
+
+/* ── Wallpaper full sheet ─────────────────────────────────────────── */
+.kz30-wall {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  animation: kz30-rise 0.24s ease both;
+}
+@keyframes kz30-rise {
+  from { transform: translateY(14px); opacity: 0.4; }
+  to { transform: none; opacity: 1; }
+}
+.kz30-wall-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-secondary);
+}
+.kz30-wall-back {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  color: var(--text-primary);
+}
+.kz30-wall-back svg { width: 21px; height: 21px; }
+.kz30-wall-back:active { background: hsl(var(--muted)); }
+.kz30-wall-heading { flex: 1; min-width: 0; }
+.kz30-wall-heading h2 { font-size: 17px; font-weight: 800; line-height: 1.2; }
+.kz30-wall-heading p {
+  font-size: 12px;
+  color: hsl(var(--muted-foreground));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kz30-wall-reset {
+  min-height: 44px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border-medium);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.kz30-wall-reset svg { width: 15px; height: 15px; }
+
+.kz30-wall-preview-wrap {
+  flex-shrink: 0;
+  padding: 14px 16px 4px;
+  max-width: 640px;
+  width: 100%;
+  margin: 0 auto;
+}
+.kz30-wall-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 16px 14px;
+  border-radius: 20px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-secondary);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+}
+.kz30-wall-bubble {
+  max-width: 78%;
+  padding: 8px 12px;
+  border-radius: 16px;
+  font-size: 13.5px;
+  line-height: 1.35;
+  box-shadow: var(--shadow-sm);
+}
+.kz30-wall-bubble.is-in {
+  align-self: flex-start;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  border-bottom-left-radius: 5px;
+}
+.kz30-wall-bubble.is-out {
+  align-self: flex-end;
+  background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
+  color: #fff;
+  border-bottom-right-radius: 5px;
+}
+.kz30-wall-bubble.is-short { max-width: 45%; }
+
+.kz30-wall-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 10px 16px calc(20px + var(--safe-bottom, 0px));
+  max-width: 640px;
+  width: 100%;
+  margin: 0 auto;
+}
+.kz30-wall-section {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: hsl(var(--muted-foreground));
+  margin: 16px 0 10px;
+}
+.kz30-wall-hint { font-size: 12.5px; color: hsl(var(--muted-foreground)); margin: -6px 0 10px; }
+.kz30-wall-error { font-size: 13px; color: var(--error); margin-top: 10px; }
+.kz30-wall-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 10px;
+}
+.kz30-wall-swatch {
+  position: relative;
+  min-height: 92px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 1px;
+  padding: 10px;
+  border-radius: 16px;
+  border: 2px solid var(--border-subtle);
+  background-color: var(--bg-secondary);
+  color: var(--text-primary);
+  text-align: left;
+  overflow: hidden;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+.kz30-wall-swatch:active { transform: scale(0.97); }
+.kz30-wall-swatch.is-selected {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-primary) 45%, transparent);
+}
+.kz30-wall-swatch--ai {
+  background: linear-gradient(135deg, var(--accent-primary), var(--pink, #f472b6) 60%, var(--cyan, #22d3ee));
+  color: #fff;
+}
+.kz30-wall-swatch-icon { width: 20px; height: 20px; margin-bottom: auto; opacity: 0.9; }
+.kz30-wall-swatch-label {
+  font-size: 13px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--bg-primary) 72%, transparent);
+}
+.kz30-wall-swatch--ai .kz30-wall-swatch-label { background: rgba(0, 0, 0, 0.28); }
+.kz30-wall-swatch-sub {
+  font-size: 11px;
+  padding: 0 7px;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--bg-primary) 60%, transparent);
+}
+.kz30-wall-swatch--ai .kz30-wall-swatch-sub { color: #fff; background: rgba(0, 0, 0, 0.22); }
+.kz30-wall-check {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--accent-primary);
+  color: #fff;
+  box-shadow: var(--shadow-sm);
+}
+.kz30-wall-check svg { width: 14px; height: 14px; stroke-width: 3; }
+.kz30-wall-remove {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 10px;
+  padding: 0 10px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--error);
+}
+.kz30-wall-remove svg { width: 16px; height: 16px; }
+
+.kz30-wall-accents {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.kz30-wall-accent-global {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 2px solid var(--border-medium);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.kz30-wall-accent-global svg { width: 15px; height: 15px; }
+.kz30-wall-accent-global.is-selected {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-primary) 40%, transparent);
+}
+.kz30-wall-accent-dot {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+.kz30-wall-accent-dot svg { width: 18px; height: 18px; stroke-width: 3; }
+.kz30-wall-accent-dot.is-selected {
+  border-color: var(--text-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-primary) 55%, transparent);
+}
+.kz30-wall-foot {
+  margin-top: 22px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: hsl(var(--muted-foreground));
+}
+
+/* ── Scheduled ────────────────────────────────────────────────────── */
+.kz30-sched {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  gap: 12px;
+  padding: 14px 14px calc(14px + var(--safe-bottom, 0px));
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  max-width: 640px;
+  width: 100%;
+  margin: 0 auto;
+}
+.kz30-sched-form {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 20px;
+  border: 1px solid var(--border-subtle);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--bg-secondary) 88%, var(--accent-primary) 12%), var(--bg-secondary));
+  box-shadow: var(--shadow-md);
+}
+.kz30-sched-form-head { display: flex; align-items: flex-start; gap: 11px; }
+.kz30-sched-form-head > div { flex: 1; min-width: 0; }
+.kz30-sched-form-head h3 { font-size: 15.5px; font-weight: 800; color: var(--text-primary); }
+.kz30-sched-form-head p { font-size: 12.5px; line-height: 1.45; color: hsl(var(--muted-foreground)); margin-top: 2px; }
+.kz30-sched-form-icon {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 13px;
+  background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
+  color: #fff;
+}
+.kz30-sched-form-icon svg { width: 20px; height: 20px; }
+.kz30-sched-icon-btn {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  color: hsl(var(--muted-foreground));
+}
+.kz30-sched-icon-btn svg { width: 18px; height: 18px; }
+.kz30-sched-textarea,
+.kz30-sched-datetime {
+  width: 100%;
+  min-height: 44px;
+  padding: 11px 13px;
+  border-radius: 14px;
+  border: 1px solid var(--border-medium);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: 16px; /* avoids iOS focus zoom */
+  outline: none;
+}
+.kz30-sched-textarea { resize: vertical; line-height: 1.45; }
+.kz30-sched-textarea:focus,
+.kz30-sched-datetime:focus {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-primary) 30%, transparent);
+}
+.kz30-sched-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.kz30-sched-chips button {
+  min-height: 44px;
+  padding: 0 15px;
+  border-radius: 999px;
+  border: 1px solid var(--border-medium);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+  background: var(--bg-primary);
+}
+.kz30-sched-chips button.is-active {
+  border-color: var(--accent-primary);
+  background: color-mix(in srgb, var(--accent-primary) 18%, var(--bg-primary));
+  color: var(--accent-primary);
+}
+.kz30-sched-when-preview { font-size: 12.5px; font-weight: 600; color: var(--accent-primary); }
+.kz30-sched-error { font-size: 13px; font-weight: 600; color: var(--error); }
+.kz30-sched-submit {
+  min-height: 50px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 15px;
+  background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
+  color: #fff;
+  font-size: 15px;
+  font-weight: 800;
+  box-shadow: var(--shadow-glow, var(--shadow-md));
+}
+.kz30-sched-submit svg { width: 18px; height: 18px; }
+.kz30-sched-submit:disabled { opacity: 0.6; }
+.kz30-sched-submit:active { transform: scale(0.99); }
+
+.kz30-sched-list { display: flex; flex-direction: column; gap: 10px; }
+.kz30-sched-count {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: hsl(var(--muted-foreground));
+}
+.kz30-sched-card {
+  padding: 14px 16px;
+  border-radius: 18px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-secondary);
+  box-shadow: var(--shadow-sm);
+}
+.kz30-sched-card.is-editing {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-primary) 40%, transparent);
+}
+.kz30-sched-card-when { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.kz30-sched-day {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #fff;
+  background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
+}
+.kz30-sched-time { font-size: 13px; font-weight: 700; color: var(--text-primary); }
+.kz30-sched-relative { font-size: 12px; font-weight: 600; color: hsl(var(--muted-foreground)); }
+.kz30-sched-card-text {
+  margin-top: 9px;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.kz30-sched-card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.kz30-sched-card-actions button {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 15px;
+  border-radius: 999px;
+  border: 1px solid var(--border-medium);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.kz30-sched-card-actions button svg { width: 15px; height: 15px; }
+.kz30-sched-card-actions button.is-danger { color: var(--error); border-color: color-mix(in srgb, var(--error) 45%, transparent); }
+.kz30-sched-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 36px 24px;
+  text-align: center;
+  border-radius: 18px;
+  border: 1px dashed var(--border-medium);
+  color: hsl(var(--muted-foreground));
+  font-size: 13px;
+  line-height: 1.55;
+}
+.kz30-sched-empty > svg { width: 34px; height: 34px; color: var(--accent-primary); opacity: 0.85; }
+.kz30-sched-empty-title { font-size: 15px; font-weight: 800; color: var(--text-primary); }
+.kz30-sched-retry {
+  min-height: 44px;
+  margin-top: 8px;
+  padding: 0 20px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
+  color: #fff;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+/* High contrast: solid edges, no translucent washes doing the work. */
+html[data-high-contrast="true"] .kz30-pinned,
+html[data-high-contrast="true"] .kz30-autotr,
+html[data-high-contrast="true"] .kz30-wall-header,
+html[data-high-contrast="true"] .kz30-wall-preview,
+html[data-high-contrast="true"] .kz30-wall-swatch,
+html[data-high-contrast="true"] .kz30-sched-form,
+html[data-high-contrast="true"] .kz30-sched-card,
+html[data-high-contrast="true"] .kz30-sched-empty {
+  border-color: var(--text-primary);
+}
+html[data-high-contrast="true"] .kz30-pinned-preview,
+html[data-high-contrast="true"] .kz30-wall-heading p,
+html[data-high-contrast="true"] .kz30-sched-relative,
+html[data-high-contrast="true"] .kz30-sched-form-head p {
+  color: var(--text-primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kz30-wall { animation: none; }
+  .kz30-wall-swatch,
+  .kz30-pinned-segments span { transition: none; }
+  .kz30-wall-swatch:active,
+  .kz30-sched-submit:active { transform: none; }
+}

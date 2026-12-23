@@ -148,6 +148,8 @@ export function ChatPanels({
       {showCalls && <PanelSuspense label="Calls" onClose={onClose}><CallsPanel onClose={onClose} onCallBack={onCallBack} onMessage={(cid: number) => { onClose(); onJump(cid) }} /></PanelSuspense>}
       {showStatus && <PanelSuspense label="Status" onClose={onClose}><StatusPanel onClose={onClose} onViewer={onStatusViewer || (() => {})} /></PanelSuspense>}
       {showPolls && currentConv && <PanelSuspense label="Polls" bare><PollPanel conversationId={currentConv.id} onClose={() => setShowPolls(false)} /></PanelSuspense>}
+      {/* Phase 30: pinned panel kept but unreachable from the chat menu —
+          the WhatsApp-style PinnedBar under the header replaced it. */}
       {showPinned && (
         <div className="kz29-panel flex flex-col h-full">
           <div className="kz29-header flex items-center justify-between p-3 shrink-0">
@@ -183,7 +185,8 @@ export function ChatPanels({
             <h3 className="kz29-title">Scheduled</h3>
             <button aria-label="Close scheduled messages" title="Close scheduled messages" onClick={() => setShowSchedule(false)} className="p-2 rounded-lg hover:bg-muted transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center"><X className="w-5 h-5" /></button>
           </div>
-          <div className="flex-1 overflow-y-auto">
+          {/* Phase 30: ScheduleMessage owns its scroll (full sheet). */}
+          <div className="flex-1 min-h-0 flex flex-col">
             <PanelSuspense label="Scheduled messages" bare><ScheduleMessage convId={currentConv.id} /></PanelSuspense>
           </div>
         </div>

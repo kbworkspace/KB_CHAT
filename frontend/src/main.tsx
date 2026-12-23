@@ -7,6 +7,7 @@ import App from './App'
 // tokens win any ties and the mobile view stays pixel-identical.
 import 'bootstrap/dist/css/bootstrap-grid.min.css'
 import './index.css'
+import './phase30.css'
 import { registerAppSW } from './utils/pwa'
 import { initSentry } from './lib/sentry'
 import { clearChunkRecoveryMarker, installChunkRecoveryHandlers } from './utils/chunkRecovery'

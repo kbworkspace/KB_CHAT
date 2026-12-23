@@ -9,7 +9,7 @@ import { resolve } from 'node:path'
 
 const read = (p: string) => readFileSync(resolve(process.cwd(), p), 'utf8')
 const css = read('src/index.css')
-const block = css.slice(css.indexOf('Phase 12'))
+const block = css.slice(css.indexOf('Phase 12'), css.indexOf('Phase 30')) // Phase 30 scroll section legitimately targets .chat-* panels
 const header = read('src/components/PanelHeader.tsx')
 const status = read('src/components/StatusPanel.tsx')
 const highlights = read('src/components/HighlightsPanel.tsx')

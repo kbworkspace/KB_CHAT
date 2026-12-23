@@ -4,12 +4,13 @@ import { useChatStore } from '../store/chat'
 import { useGroupCallStore } from '../store/groupCall'
 import { useSettingsStore, getAccentVars, getConvAccent, setConvAccent, resolveTheme } from '../store/settings'
 import { useLockStore } from '../store/lock'
-import { ACCENTS } from './settings/shared'
 import { useToastStore } from '../store/toast'
 import { hapticTick, pinchFontStep } from '../utils/motion'
 import { MessageBubble } from './MessageBubble'
 import { MessageComposer } from './MessageComposer'
 import { ChatHeader } from './ChatHeader'
+import { PinnedBar } from './PinnedBar'
+import { WallpaperPanel } from './WallpaperPanel'
 import { BrandLogo } from './BrandLogo'
 import { DragDropZone } from './DragDropZone'
 import { PollCard } from './PollPanel'
@@ -17,7 +18,7 @@ import { EventCard } from './EventPanel'
 import { pollApi, eventApi, extrasApi, convApi } from '../services/api'
 import wsService from '../services/websocket'
 import { formatTime } from '../utils/format'
-import { WALLPAPERS, getConvWallpaper, setConvWallpaper, getConvCustomUrl, setConvCustomUrl, convWallpaperView, imageFileToWallpaper, isSlideshowOn, nextSlideshowId } from '../utils/wallpapers'
+import { getConvWallpaper, setConvWallpaper, getConvCustomUrl, setConvCustomUrl, convWallpaperView, imageFileToWallpaper, isSlideshowOn, nextSlideshowId } from '../utils/wallpapers'
 import { fireEffect, effectForText, parseFxMarker, prettyPreview, isGameMoveMsg } from '../utils/messageEffects'
 import { replyTargetForMessage } from '../utils/messageReply'
 import { computeWeather } from '../utils/chatWeather'
@@ -230,7 +231,6 @@ export function ChatView({
     })
   }, [pendingJump, currentConversationId])
   const hiddenTick = useChatStore((s: any) => s.hiddenTick)
-  const convWpFileRef = useRef<HTMLInputElement>(null)
   const [showNewIndicator, setShowNewIndicator] = useState(false)
   const [showRefresh, setShowRefresh] = useState(false)
   // In-conversation message search.
@@ -703,7 +703,6 @@ export function ChatView({
     } catch (e: any) {
       setConvWpMsg(e?.message || 'Could not use image')
     }
-    if (convWpFileRef.current) convWpFileRef.current.value = ''
   }
 
   const removeConvCustom = () => {
@@ -715,7 +714,7 @@ export function ChatView({
       return
     }
     if (convWp === 'custom') {
-      setConvWallpaper(currentConversationId, 'default')
+      setConvWallpaper(currentConversationId, '')
       setConvWp(null)
     }
   }
@@ -910,9 +909,7 @@ export function ChatView({
           handleRefresh={handleRefresh}
           onAi={() => setAiPanelOpen(!aiPanelOpen)}
           onAgent={onAgent}
-          onTheme={onTheme}
           onSettings={onSettings}
-          autoTranslateOn={!!autoTrLang}
           onExtras={(key: string) => {
             if (key === 'polls') setShowPolls(true)
             else if (key === 'events') setShowEvents(true)
@@ -923,12 +920,35 @@ export function ChatView({
             else if (key === 'autoreply') setShowAutoReply((v) => !v)
             else if (key === 'autotranslate') toggleAutoTr()
             else if (key === 'export') exportChat()
-            else if (key === 'wallpaper') setShowWallpaper((v) => !v)
+            else if (key === 'wallpaper') setShowWallpaper(true)
             else if (key === 'lock') toggleChatLock()
             else if (key === 'timer') setShowTimer((v) => !v)
             else if (key === 'archive') toggleArchive()
           }}
         />
+
+        {/* Phase 30: WhatsApp-style pinned bar (menu entry removed).
+            Jump uses the store's guarded jump + flash; unpin goes through
+            the same onPin toggle as the message menu. */}
+        <PinnedBar
+          messages={(Array.isArray(pinnedMessages) ? pinnedMessages : []).filter(
+            (m: any) => !m?.conversation_id || m.conversation_id === currentConversationId,
+          )}
+          currentUserId={user?.id}
+          onJump={(m: any) => {
+            if (currentConversationId) void useChatStore.getState().jumpToMessageId(currentConversationId, m.id)
+          }}
+          onUnpin={(m: any) => onPin?.({ ...m, is_pinned: true })}
+        />
+
+        {/* Auto-translate menu entry removed (Phase 30); if it was already
+            on for this chat it keeps working, with an honest off switch. */}
+        {autoTrLang && (
+          <div className="kz30-autotr">
+            <span>Auto-translate on · incoming messages shown in {autoTrLang}</span>
+            <button type="button" onClick={toggleAutoTr}>Turn off</button>
+          </div>
+        )}
 
         {!!(currentConv as any)?.is_group && groupRoom && groupRoom.id !== groupJoinedId && (
           <button
@@ -942,75 +962,28 @@ export function ChatView({
         )}
 
         {showWallpaper && currentConversationId && (
-          <div className="px-3 py-2 border-b border-border shrink-0">
-            <p className="text-xs text-muted-foreground">Chat wallpaper — this conversation only</p>
-            <div className="flex gap-2 overflow-x-auto mt-2 pb-1">
-              <button
-                onClick={() => { setConvWallpaper(currentConversationId, 'default'); setConvWp(null) }}
-                aria-pressed={!convWp}
-                className={`shrink-0 h-12 min-w-[72px] px-2 rounded-xl border text-xs bg-muted hover:bg-accent transition ${!convWp ? 'border-primary ring-2 ring-primary/40' : 'border-transparent'}`}
-              >
-                Global
-              </button>
-              {WALLPAPERS.map((w) => (
-                <button
-                  key={w.id}
-                  onClick={() => { setConvWallpaper(currentConversationId, w.id); setConvWp(w.id) }}
-                  aria-label={`${w.label} wallpaper`}
-                  aria-pressed={convWp === w.id}
-                  className={`shrink-0 settings-wallpaper-btn h-12 min-w-[72px] p-1.5 ${w.className ?? ''} ${convWp === w.id ? 'active' : ''}`}
-                  style={w.css}
-                  title={w.label}
-                >
-                  <span className="text-[11px] bg-card/80 px-1.5 py-0.5 rounded">{w.label}</span>
-                </button>
-              ))}
-              <button
-                onClick={() => convWpFileRef.current?.click()}
-                className={`shrink-0 settings-wallpaper-btn h-12 min-w-[72px] p-1.5 overflow-hidden ${convWp === 'custom' ? 'active' : ''}`}
-                style={getConvCustomUrl(currentConversationId) ? { backgroundImage: `url(${getConvCustomUrl(currentConversationId)})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}
-                title="Upload a custom wallpaper for this chat"
-              >
-                <span className="text-[11px] bg-card/80 px-1.5 py-0.5 rounded">Custom</span>
-              </button>
-              <button
-                onClick={() => setShowArt(true)}
-                className="shrink-0 settings-wallpaper-btn h-12 min-w-[72px] p-1.5 gradient-primary"
-                title="Generate an AI wallpaper for this chat"
-              >
-                <span className="text-[11px] text-white px-1.5 py-0.5 rounded">✨ AI art</span>
-              </button>
-            </div>
-            <input ref={convWpFileRef} type="file" accept="image/*" className="hidden" onChange={(e) => handleConvCustomFile(e.target.files?.[0])} />
-            <div className="flex items-center gap-2 mt-1.5">
-              {getConvCustomUrl(currentConversationId) && (
-                <button onClick={removeConvCustom} className="min-h-[44px] px-2 -ml-2 text-[11px] text-muted-foreground hover:text-destructive">
-                  Remove custom
-                </button>
-              )}
-              {convWpMsg && <span className="text-[11px] text-destructive">{convWpMsg}</span>}
-            </div>
-            <p className="text-xs text-muted-foreground mt-2">Chat accent — this conversation only</p>
-            <div className="flex gap-2 overflow-x-auto mt-1.5 pb-1 items-center">
-              <button
-                onClick={() => { setConvAccent(currentConversationId, null); setConvAccentState(null) }}
-                aria-pressed={!convAccent}
-                className={`shrink-0 px-3 min-h-[44px] rounded-xl border text-xs bg-muted hover:bg-accent transition ${!convAccent ? 'border-primary ring-2 ring-primary/40' : 'border-transparent'}`}
-              >
-                Global
-              </button>
-              {ACCENTS.map((a) => (
-                <button
-                  key={a.id}
-                  onClick={() => { setConvAccent(currentConversationId, a.id); setConvAccentState(a.id) }}
-                  aria-label={`${a.id} accent`}
-                  aria-pressed={convAccent === a.id}
-                  className={`settings-accent-dot shrink-0 ${a.color} ${convAccent === a.id ? 'active' : ''}`}
-                  title={a.id}
-                />
-              ))}
-            </div>
-          </div>
+          <WallpaperPanel
+            convId={currentConversationId}
+            convTitle={(currentConv as any)?.title}
+            convWp={convWp}
+            convAccent={convAccent}
+            globalWallpaperId={(settings as any)?.chat_wallpaper}
+            customUrl={getConvCustomUrl(currentConversationId)}
+            message={convWpMsg}
+            onClose={() => setShowWallpaper(false)}
+            onSelect={(id) => {
+              setConvWpMsg(null)
+              setConvWallpaper(currentConversationId, id ?? '')
+              setConvWp(id)
+            }}
+            onSelectAccent={(id) => {
+              setConvAccent(currentConversationId, id)
+              setConvAccentState(id)
+            }}
+            onUploadFile={(f) => void handleConvCustomFile(f)}
+            onRemoveCustom={removeConvCustom}
+            onAiArt={() => setShowArt(true)}
+          />
         )}
 
         {(currentConv as any)?.disappearing_seconds ? (

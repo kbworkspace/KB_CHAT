@@ -37,7 +37,17 @@ export function ProfilePanel({ onClose }: { onClose:()=>void }) {
       try { URL.revokeObjectURL(previewUrlRef.current) } catch {}
     }
   }, [])
-  const [fit, setFit]=useState<'cover'|'contain'>('cover')
+  // Phase 30: vertical photo position (object-position). The backend
+  // stores only the photo URL, so this is saved on THIS device only
+  // (localStorage, per user) and labelled as such in the preview;
+  // everyone else sees the standard centered crop.
+  const [photoPosY, setPhotoPosY]=useState<number>(()=>{
+    try{ const v=Number(localStorage.getItem(`kronizen:avatar-pos:${user?.id ?? 'me'}`)); return Number.isFinite(v)&&v>=0&&v<=100?v:50 }catch{ return 50 }
+  })
+  const updatePhotoPosY=(v:number)=>{
+    setPhotoPosY(v)
+    try{ localStorage.setItem(`kronizen:avatar-pos:${user?.id ?? 'me'}`, String(v)) }catch{}
+  }
   const [removing, setRemoving]=useState(false)
   const [confirm, setConfirm]=useState<'remove-photo'|'logout'|null>(null)
   const [loggingOut, setLoggingOut]=useState(false)
@@ -145,12 +155,12 @@ export function ProfilePanel({ onClose }: { onClose:()=>void }) {
         actions={<CloseButton label="Close profile" onClick={onClose} />}
       />
 
-      <div className="profile-scroll flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
+      <div className="profile-scroll flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain">
         {/* Identity block below the cover */}
         <div className="profile-identity kz29-hero flex flex-col items-center text-center" style={{ width: 'calc(100% - 32px)', marginTop: 16 }}>
           <div className="relative w-fit kz29-avatar-ring">
             <div className="kryzen-avatar-material profile-avatar w-24 h-24 rounded-full overflow-hidden flex items-center justify-center text-white text-xl font-bold ring-2 ring-white/30">
-              {avatarSrc ? <img src={avatarSrc} alt="" className={`w-full h-full ${fit==='cover'?'object-cover':'object-contain bg-muted'}`} /> : initials(user.display_name)}
+              {avatarSrc ? <img src={avatarSrc} alt="" className="profile-avatar-img" style={{ objectPosition: `50% ${photoPosY}%` }} /> : initials(user.display_name)}
             </div>
             <button type="button" disabled={uploading} onClick={() => avatarInputRef.current?.click()} className="absolute bottom-0 right-0 w-11 h-11 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-md ring-2 ring-card transition active:scale-95 disabled:opacity-60 hover:bg-primary/90" aria-label="Change profile photo" title="Change profile photo">
               <Camera className="w-5 h-5"/>
@@ -296,10 +306,19 @@ export function ProfilePanel({ onClose }: { onClose:()=>void }) {
               <DialogHeader titleId="photo-preview-title" title="Photo preview" closeLabel="Close photo preview" onClose={() => setShowPreview(false)} />
             </div>
             <div className="p-4 flex items-center justify-center bg-muted/30">
-              <img src={avatarSrc} alt="Your profile photo" className={`max-h-[360px] w-auto rounded-xl shadow ${fit==='cover'?'object-cover':'object-contain'}`} />
+              <div className="profile-photo-preview">
+                <img src={avatarSrc} alt="Your profile photo" style={{ objectPosition: `50% ${photoPosY}%` }} />
+              </div>
             </div>
-            <div className="kz29-panel p-3 flex gap-2 border-t border-border">
-              <button onClick={()=> setFit(f=> f==='cover'?'contain':'cover')} style={{ minHeight: 48 }} className="kz29-chip justify-center flex-1 text-sm">Toggle fit ({fit})</button>
+            <div className="kz29-panel p-4 border-t border-border">
+              <label htmlFor="profile-photo-pos" className="text-sm font-medium">Photo position</label>
+              <input id="profile-photo-pos" type="range" min={0} max={100} step={1} value={photoPosY}
+                onChange={e=> updatePhotoPosY(Number(e.target.value))}
+                aria-label="Photo vertical position" className="profile-photo-pos" />
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] text-muted-foreground">Square crop, as your avatar shows. Position is saved on this device only — other people see the centered photo.</p>
+                <button type="button" onClick={()=> updatePhotoPosY(50)} style={{ minHeight: 44 }} className="kz29-chip justify-center text-sm px-3 shrink-0">Center</button>
+              </div>
             </div>
           </div>
         </div>

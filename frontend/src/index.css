@@ -8774,3 +8774,132 @@ html[data-high-contrast="true"] :is(.kz29-card,.kz29-stat,.kz29-poll-option,.kz2
 html[data-high-contrast="true"] .kz29-stat b{background:none;color:var(--text-primary)}
 @media (forced-colors:active){.kz29-card,.kz29-stat,.kz29-hero,.kz29-menu,.kz29-poll-option{border:1px solid CanvasText;box-shadow:none}
   .kz29-stat b{background:none;color:CanvasText}.kz29-bar>i{background:Highlight}}
+
+/* ═══ Phase 30 — phone scrolling everywhere + avatar fit ═══
+   Krishna on his phone: "can't scroll some pages incl Settings",
+   profile photo not fitting properly.
+
+   ROOT CAUSE (scroll): .chat-panels-sheet is a fixed flex column,
+   but panel roots (.status-panel/.calls-panel/Polls/Contacts/…)
+   are flex items with the default min-height:auto and no
+   overflow:hidden, so a tall panel GROWS past the sheet instead
+   of shrinking to it. The inner overflow-y:auto region then has
+   no bounded height to scroll within, and the page behind can't
+   scroll either (.app-layout is 100dvh + overflow:hidden). Result:
+   content below the fold is simply unreachable. Several inner
+   scrollers also lacked min-height:0 (.calls-scroll, Tailwind
+   flex-1 overflow-y-auto regions), and no pan-y was declared on
+   most scroll regions/rows, so swipes starting on a button/row
+   (touch-action:manipulation) were unreliable in WebViews.
+   Fix: bound the sheet and every direct panel root, give every
+   scroll region min-height:0 + momentum + contained overscroll
+   + pan-y (children included), keep horizontal rows pan-x pan-y.
+   Chat message list and chat home are deliberately untouched. */
+.chat-panels-sheet{
+  min-height:0;max-height:100dvh;overflow:hidden;touch-action:pan-y;
+}
+.chat-panels-sheet>*{
+  flex:1 1 auto;min-height:0;min-width:0;max-height:100%;
+}
+/* Panel roots: never taller than the sheet, one scroll column inside. */
+:where(.status-panel,.calls-panel,.communities-panel,.channels-panel,
+  .profile-panel,.settings13,.agent-panel,.panel-sheet){
+  min-height:0;max-height:100%;
+}
+:where(.status-panel,.calls-panel){overflow:hidden}
+/* Every vertical scroll region in panels/dialogs/AI/settings page. */
+:where(.chat-panels-sheet .overflow-y-auto,.mobile-body,.settings-scroll,
+  .profile-scroll,.status-scroll,.calls-scroll,.communities-scroll,
+  .channels-scroll,.channels-detail-scroll,.ai-scroll,.ai-panel-scroll,
+  .bottom-sheet,.communities-dialog,.channels-dialog,.ai-dialog,
+  .settings13-link-dialog,.kz29-menu,.status-contact-list,
+  .communities-picker-list,.gif-grid){
+  min-height:0;
+  -webkit-overflow-scrolling:touch;
+  overscroll-behavior:contain;
+  touch-action:pan-y;
+  scroll-padding-bottom:calc(20px + env(safe-area-inset-bottom,0px));
+}
+/* A swipe starting on a row/button/link inside a panel must scroll
+   the panel. (Range sliders keep horizontal drag: pan-y hands
+   vertical pans to the browser and horizontal moves to the thumb.) */
+.chat-panels-sheet :where(button,a,[role="button"],input,select,textarea,label),
+:where(.settings-scroll,.profile-scroll,.status-scroll,.calls-scroll,
+  .communities-scroll,.channels-scroll) :where(button,a,[role="button"]){
+  touch-action:pan-y;
+}
+/* Horizontal chip/card rows: sideways swipe AND vertical page scroll. */
+:where(.overflow-x-auto,.channels-category-row,.channels-chip-row,
+  .calls-recents,.channel-card-row,.channel-filter-row,.mood-status-row,
+  .communities-annchat-thread){
+  -webkit-overflow-scrolling:touch;
+  overscroll-behavior-x:contain;
+  touch-action:pan-x pan-y;
+}
+.chat-panels-sheet :where(.overflow-x-auto) :where(button,a,[role="button"]){
+  touch-action:pan-x pan-y;
+}
+/* Bottom clearance: last row clears safe-area (sheet already sits
+   above the bottom nav; full-height in-conversation sheets clear
+   the composer zone via their existing pb-24 + this padding). */
+:where(.settings-scroll,.profile-scroll,.status-scroll,.calls-scroll,
+  .communities-scroll,.channels-scroll){
+  padding-bottom:calc(28px + env(safe-area-inset-bottom,0px));
+}
+/* Settings as a standalone page: dvh (100vh overshoots under mobile
+   browser chrome) + nav/safe-area clearance, body scrolls as one. */
+.settings13-page,.settings-page-scroll{min-height:100dvh}
+.settings-page-scroll{
+  padding-bottom:calc(var(--bottom-nav-height,64px) + 24px + env(safe-area-inset-bottom,0px));
+  touch-action:pan-y;
+}
+@media (min-width:1024px){
+  .settings-page-scroll{padding-bottom:calc(40px + env(safe-area-inset-bottom,0px))}
+}
+/* Sticky panel headers stay pinned without eating scroll gestures. */
+.chat-panels-sheet :where(.kz29-header,.panel-header,.settings-topbar){
+  flex:0 0 auto;touch-action:pan-y;
+}
+
+/* ── Avatar fit: one rule for every avatar surface ──
+   Photos filled unevenly because .kz29-avatar-ring used padding
+   (border-box shrank the img inside its fixed-size box), avatar
+   imgs were inline (baseline gap) with no object-position, and
+   some wrappers could flex-shrink into ovals. Now: square box,
+   no shrink, img block-fills it cover/center, ring is box-shadow
+   (never clips or insets the photo). Initials fallbacks unchanged. */
+:where(.conv-avatar,.chat-header-avatar,.profile-avatar,.profile-avatar-large,
+  .status-avatar,.calls-avatar,.communities-avatar,.channels-avatar,
+  .channels-admin-avatar,.call-avatar,.call-hero-avatar,.call-tile-avatar,
+  .communities-cluster-item,.settings13-avatar,.profile-skeleton-avatar){
+  flex-shrink:0;aspect-ratio:1/1;
+}
+:where(.conv-avatar,.chat-header-avatar,.profile-avatar,.profile-avatar-large,
+  .status-avatar,.calls-avatar,.communities-avatar,.channels-avatar,
+  .channels-admin-avatar,.call-avatar,.call-hero-avatar,.call-tile-avatar,
+  .communities-cluster-item) img,
+img:where(.settings13-avatar,.calls-avatar-img,.kryzen-avatar-tiny,.profile-avatar-img){
+  display:block;width:100%;height:100%;
+  object-fit:cover;object-position:center;
+  border-radius:inherit;
+}
+img:where(.settings13-avatar,.calls-avatar-img){aspect-ratio:1/1;flex-shrink:0}
+.kz29-avatar-ring{
+  padding:0;flex-shrink:0;aspect-ratio:1/1;
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--kz-gold,#d9a94f) 82%,transparent),
+    0 0 0 4px rgba(var(--kz-gold-rgb,217,169,79),.14),
+    0 10px 28px rgba(0,0,0,.38);
+}
+/* Profile photo preview: true square crop, as avatars render. */
+.profile-photo-preview{
+  width:min(320px,100%);aspect-ratio:1/1;border-radius:28px;overflow:hidden;
+  box-shadow:0 16px 44px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.14);
+}
+.profile-photo-preview img{
+  display:block;width:100%;height:100%;object-fit:cover;object-position:center;
+}
+.profile-photo-pos{width:100%;min-height:44px;accent-color:var(--accent-primary);touch-action:pan-y}
+@media (forced-colors:active){
+  .kz29-avatar-ring{box-shadow:0 0 0 2px CanvasText}
+  .profile-photo-preview{border:1px solid CanvasText;box-shadow:none}
+}
