@@ -74,9 +74,10 @@ export default function EventPanel({ convId, userId }: { convId: number; userId:
 
   return (
     <div className="kz29-panel flex flex-col h-full">
-      <div className="kz29-header p-3 flex items-center justify-between">
-        <h3 className="kz29-title">Events</h3>
-        <button onClick={() => setShowCreate(!showCreate)} aria-expanded={showCreate} className="kz29-cta text-sm px-4">+ New</button>
+      {/* Phase 29.1: no second "Events" heading — ChatPanels already
+          renders the panel title + close above this. */}
+      <div className="flex items-center justify-end px-3 pt-3">
+        <button onClick={() => setShowCreate(!showCreate)} aria-expanded={showCreate} aria-label="New event" className="kz29-cta text-sm px-4">+ New</button>
       </div>
       {showCreate && (
         <div className="kz29-card mx-3 mt-3 space-y-2">

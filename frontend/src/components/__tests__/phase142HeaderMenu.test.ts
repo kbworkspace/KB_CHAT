@@ -281,7 +281,7 @@ describe('phase 14.2 similar header/sidebar menus (contracts)', () => {
     expect(anchored).toContain('useEscapeKey(closeAndRestoreFocus, open)')
     expect(anchored).toContain('focusVisible: true')
     expect(anchored).toContain('preventScroll: true')
-    expect(anchored).toContain('calc(100dvh - ${pos.top}px - 12px)')
+    expect(anchored).toContain('calc(100dvh - ${pos.top}px - 12px - env(safe-area-inset-bottom, 0px))')
     expect(anchored).toContain('createPortal(')
   })
 

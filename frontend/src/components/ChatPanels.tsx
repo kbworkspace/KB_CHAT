@@ -37,7 +37,8 @@ const UserProfilePanel = lazy(() => import('./UserProfilePanel').then(m => ({ de
  * a working Close control (Escape also still closes via ChatPage's
  * closeTopMost, which keys off the same open flags), so a slow chunk can
  * never trap the user in an empty sheet. `bare` is for panels whose
- * header/close already render in ChatPanels (Events/Scheduled/Insights):
+ * header/close already render in ChatPanels (Events/Scheduled/Insights),
+or in the panel itself (Polls — Phase 29.1, so its heading never duplicates):
  * only the skeleton body is needed there.
  */
 function PanelFallback({ label, onClose, bare }: { label: string; onClose?: () => void; bare?: boolean }) {
@@ -146,7 +147,7 @@ export function ChatPanels({
       {showChannels && <PanelSuspense label="Channels" onClose={onClose}><ChannelsPanel onClose={onClose} /></PanelSuspense>}
       {showCalls && <PanelSuspense label="Calls" onClose={onClose}><CallsPanel onClose={onClose} onCallBack={onCallBack} onMessage={(cid: number) => { onClose(); onJump(cid) }} /></PanelSuspense>}
       {showStatus && <PanelSuspense label="Status" onClose={onClose}><StatusPanel onClose={onClose} onViewer={onStatusViewer || (() => {})} /></PanelSuspense>}
-      {showPolls && currentConv && <PanelSuspense label="Polls" onClose={() => setShowPolls(false)}><PollPanel conversationId={currentConv.id} onClose={() => setShowPolls(false)} /></PanelSuspense>}
+      {showPolls && currentConv && <PanelSuspense label="Polls" bare><PollPanel conversationId={currentConv.id} onClose={() => setShowPolls(false)} /></PanelSuspense>}
       {showPinned && (
         <div className="kz29-panel flex flex-col h-full">
           <div className="kz29-header flex items-center justify-between p-3 shrink-0">

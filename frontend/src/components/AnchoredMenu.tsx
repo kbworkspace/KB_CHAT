@@ -209,7 +209,7 @@ export function AnchoredMenu({
                 // Never past the viewport bottom: the pixel cap from the
                 // anchor math, expressed against dvh so a browser-chrome
                 // resize cannot push the bottom edge off-screen either.
-                maxHeight: `min(${pos.maxHeight}px, calc(100dvh - ${pos.top}px - 12px))`,
+                maxHeight: `min(${pos.maxHeight}px, calc(100dvh - ${pos.top}px - 12px - env(safe-area-inset-bottom, 0px)))`,
               }
             : { top: 12, left: 12, width: menuWidth, visibility: 'hidden' as const }
         }

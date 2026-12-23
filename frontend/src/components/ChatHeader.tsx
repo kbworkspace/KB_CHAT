@@ -170,7 +170,7 @@ export function ChatHeader({
             ariaLabel="Conversation options"
             menuWidth={252}
             className="kz29-menu"
-            preferredHeight={640}
+            preferredHeight={680}
             autoFocusFirst={menuFromKeyboard}
           >
             {onSearch && (
