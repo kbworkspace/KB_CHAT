@@ -61,6 +61,10 @@ class ChannelFollow(Base):
     # Per-follower mute (Phase 17). Nullable so the online migration adds
     # it safely to existing rows; NULL reads as False.
     is_muted = Column(Boolean, default=False, nullable=True)
+    # Unread tracking (Phase 23): highest post id this follower has seen.
+    # NULL on legacy rows reads as "all caught up" so old followers are
+    # not suddenly badged for history; new follows set a baseline.
+    last_read_post_id = Column(Integer, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (
@@ -110,7 +114,41 @@ class ChannelPost(Base):
     )
     content = Column(Text, nullable=False)
     message_type = Column(String(20), nullable=False, default="text")
+    # Phase 23: pin + edit. Nullable so the online migration adds them
+    # safely; NULL pinned reads as False, NULL edited_at = never edited.
+    is_pinned = Column(Boolean, default=False, nullable=True)
+    edited_at = Column(DateTime(timezone=True), nullable=True)
+    # Phase 23.1: real forwards into chats/groups. Nullable so the
+    # online migration adds it safely; NULL reads as 0. Only an actual
+    # forward action increments it — never seeded or estimated.
+    forward_count = Column(Integer, default=0, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class ChannelAdmin(Base):
+    """Phase 23: owner-appointed admin who can post/poll/pin.
+
+    Admins are not followers (they do not inflate follower_count);
+    the owner alone edits/deletes the channel and manages admins.
+    """
+
+    __tablename__ = "channel_admins"
+
+    id = Column(Integer, primary_key=True, index=True)
+    channel_id = Column(
+        Integer,
+        ForeignKey("channels.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("channel_id", "user_id", name="uq_channel_admin"),
+    )
 
 
 class ChannelPoll(Base):

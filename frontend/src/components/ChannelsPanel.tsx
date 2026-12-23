@@ -8,34 +8,46 @@ import {
   Bell,
   BellOff,
   Check,
+  ChevronDown,
   ChevronRight,
+  ChevronsDown,
   Forward,
   ImagePlus,
+  Copy,
+  Link2,
   MoreVertical,
   Paperclip,
   Pencil,
+  Pin,
+  PinOff,
   Play,
   Plus,
   Radio,
   Search,
   Send,
+  Share2,
+  ShieldCheck,
   SlidersHorizontal,
+  SmilePlus,
   Trash2,
   X,
 } from 'lucide-react'
 import { PollCard } from './PollPanel'
 import { PanelHeader, BackButton, CloseButton, DialogHeader } from './PanelHeader'
-import { channelApi, uploadApi } from '../services/api'
+import { channelApi, convApi, uploadApi, usersApi } from '../services/api'
+import wsService from '../services/websocket'
 import { useAuthStore } from '../store/auth'
 import { useToastStore } from '../store/toast'
 import { useFocusTrap } from '../hooks/useDismiss'
-import { compactPlural } from '../utils/format'
+import { compact, compactPlural } from '../utils/format'
 import {
   CHANNEL_CATEGORIES,
   CHANNEL_DESC_MAX,
   CHANNEL_NAME_MAX,
   CHANNEL_POST_MAX,
+  canPostToChannel,
   categoryLabel,
+  channelDayLabel,
   channelRole,
   extractChannelMedia,
   groupChannels,
@@ -45,6 +57,7 @@ import {
   postImages,
   postText,
   postVideos,
+  summarizeReactions,
   validateChannelForm,
   validatePollForm,
   type Channel,
@@ -52,14 +65,19 @@ import {
 } from '../utils/channels'
 
 /**
- * Channels — Phase 10 premium redesign.
+ * Channels — Phase 10 premium redesign, Phase 23 section upgrade,
+ * Phase 23.1 WhatsApp-channel appearance (Krishna's screenshot):
+ * avatar/name/followers header, wallpaper post stream, wide bubbles
+ * with time inside, reaction + real-forward pills overlapping the
+ * bubble edge, date pills, scroll-to-latest button.
  *
  * Backend truth: public discovery list with real follower/post counts;
- * only the owner posts or creates polls; owner/followers read, react,
- * and vote. No views, comments, admins, verified badges, notifications,
- * or trending ranking exist, so none are presented. Phase 17: mute is
- * stored on the server (channel.muted) so it syncs across devices;
- * channel notifications are not sent yet, and the copy says so.
+ * owner/admins post and create polls; owner/admins/followers read,
+ * react, and vote. Posts can be edited (labelled) and pinned; unread
+ * counts track new posts since last visit; share links open the
+ * channel; new posts notify unmuted followers (mute is server-side,
+ * Phase 17). No views, comments, verified badges, or trending ranking
+ * exist, so none are presented.
  */
 
 /** Channel row plus the server-side mute flag (Phase 17). */
@@ -110,9 +128,11 @@ interface FormState {
 }
 
 interface ConfirmState {
-  kind: 'deleteChannel' | 'deletePost' | 'deletePoll' | 'closePoll' | 'unfollow'
+  kind: 'deleteChannel' | 'deletePost' | 'deletePoll' | 'closePoll' | 'unfollow' | 'removeAdmin'
   postId?: number
   pollId?: number
+  adminId?: number
+  adminName?: string
   error: string | null
   busy: boolean
 }
@@ -175,7 +195,25 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
   const [pollForm, setPollForm] = useState<null | { question: string; options: string[]; error: string | null; busy: boolean }>(null)
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null)
   const [busyFollowId, setBusyFollowId] = useState<number | null>(null)
+  const [postQuery, setPostQuery] = useState('')
+  const [editingPost, setEditingPost] = useState<null | { id: number; text: string; busy: boolean; error: string | null }>(null)
+  const [shareOpen, setShareOpen] = useState(false)
+  const [shareQr, setShareQr] = useState<{ size: number; path: string } | null>(null)
+  const [admins, setAdmins] = useState<any[] | null>(null)
+  const [insights, setInsights] = useState<any | null>(null)
+  const [adminQuery, setAdminQuery] = useState('')
+  const [adminResults, setAdminResults] = useState<any[]>([])
+  const [adminBusy, setAdminBusy] = useState(false)
   const [uploadingImage, setUploadingImage] = useState<'avatar' | 'cover' | null>(null)
+  /* Phase 23.1: post chevron menu, forward picker, jump-to-latest. */
+  const [postMenuFor, setPostMenuFor] = useState<number | null>(null)
+  const [forwardFor, setForwardFor] = useState<any | null>(null)
+  const [forwardChats, setForwardChats] = useState<any[]>([])
+  const [forwardLoading, setForwardLoading] = useState(false)
+  const [forwardSelected, setForwardSelected] = useState<number[]>([])
+  const [forwardBusy, setForwardBusy] = useState(false)
+  const [forwardError, setForwardError] = useState<string | null>(null)
+  const [showJump, setShowJump] = useState(false)
 
   const loadSeq = useRef(0)
   const feedSeq = useRef(0)
@@ -184,6 +222,9 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
   const formRef = useRef<HTMLDivElement | null>(null)
   const pollRef = useRef<HTMLDivElement | null>(null)
   const confirmRef = useRef<HTMLDivElement | null>(null)
+  const shareRef = useRef<HTMLDivElement | null>(null)
+  const shareOpenerRef = useRef<HTMLElement | null>(null)
+  const openIdRef = useRef<number | null>(null)
   const formOpenerRef = useRef<HTMLElement | null>(null)
   const pollOpenerRef = useRef<HTMLElement | null>(null)
   const confirmOpenerRef = useRef<HTMLElement | null>(null)
@@ -191,9 +232,16 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
   const fileRef = useRef<HTMLInputElement | null>(null)
   const avatarFileRef = useRef<HTMLInputElement | null>(null)
   const coverFileRef = useRef<HTMLInputElement | null>(null)
+  const forwardRef = useRef<HTMLDivElement | null>(null)
+  const forwardOpenerRef = useRef<HTMLElement | null>(null)
+  const postMenuBtnRef = useRef<HTMLButtonElement | null>(null)
+  const detailScrollRef = useRef<HTMLDivElement | null>(null)
+  const pendingBottomRef = useRef(false)
   useFocusTrap(formRef, !!form)
   useFocusTrap(pollRef, !!pollForm)
   useFocusTrap(confirmRef, !!confirmState)
+  useFocusTrap(shareRef, shareOpen)
+  useFocusTrap(forwardRef, !!forwardFor)
 
   const restoreFocus = (opener: HTMLElement | null) => {
     requestAnimationFrame(() => {
@@ -213,7 +261,25 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
         const mutedById = new Map<number, boolean>(
           (Array.isArray(r.data) ? r.data : []).map((row: any) => [Number(row?.id), row?.muted === true]),
         )
-        setChannels(normalizeChannels(r.data).map((c) => ({ ...c, muted: mutedById.get(c.id) === true })))
+        const rows = normalizeChannels(r.data).map((c) => ({ ...c, muted: mutedById.get(c.id) === true }))
+        setChannels(rows)
+        /* Share-link landing (Phase 23): /channel/:id stashes the id,
+           we open it once the list (and its real role flags) loads. */
+        try {
+          const pending = Number(localStorage.getItem('kb_open_channel'))
+          if (pending) {
+            localStorage.removeItem('kb_open_channel')
+            const target = rows.find((c) => c.id === pending)
+            if (target && (canPostToChannel(target) || target.followed)) {
+              openerIdRef.current = target.id
+              pendingBottomRef.current = true
+              setOpenId(target.id)
+              setDetailTab('posts')
+              void loadFeed(target.id)
+              void channelApi.markRead?.(target.id)?.catch?.(() => {})
+            }
+          }
+        } catch {}
         setLoadError(false)
         setRefreshError(false)
       } else if (refresh) setRefreshError(true)
@@ -277,19 +343,39 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
   }
 
   const open = (c: Channel) => {
-    if (!c.is_owner && !c.followed) return
+    if (!canPostToChannel(c) && !c.followed) return
     openerIdRef.current = c.id
     setOpenId(c.id)
     setDetailTab('posts')
     setMenuOpen(false)
     setReactFor(null)
+    setPostMenuFor(null)
+    setForwardFor(null)
+    setShowJump(false)
+    pendingBottomRef.current = true
     setPosts([])
     setPolls([])
+    setPostQuery('')
+    setEditingPost(null)
+    setAdmins(null)
+    setInsights(null)
+    setAdminQuery('')
+    setAdminResults([])
+    if (c.unread_count > 0) {
+      setChannels((list) => list.map((x) => (x.id === c.id ? { ...x, unread_count: 0 } : x)))
+    }
+    void channelApi.markRead?.(c.id)?.catch?.(() => {})
     void loadFeed(c.id)
   }
 
   const backToList = () => {
     setOpenId(null)
+    setShareOpen(false)
+    setForwardFor(null)
+    setPostMenuFor(null)
+    setShowJump(false)
+    pendingBottomRef.current = false
+    setEditingPost(null)
     setPosts([])
     setPolls([])
     setDraft('')
@@ -321,9 +407,23 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
         if (pollForm.busy) return
         e.preventDefault(); e.stopPropagation()
         setPollForm(null); restoreFocus(pollOpenerRef.current)
+      } else if (shareOpen) {
+        e.preventDefault(); e.stopPropagation()
+        setShareOpen(false); restoreFocus(shareOpenerRef.current)
+      } else if (forwardFor) {
+        if (forwardBusy) return
+        e.preventDefault(); e.stopPropagation()
+        setForwardFor(null); restoreFocus(forwardOpenerRef.current)
+      } else if (editingPost) {
+        if (editingPost.busy) return
+        e.preventDefault(); e.stopPropagation()
+        setEditingPost(null)
       } else if (menuOpen) {
         e.preventDefault(); e.stopPropagation()
         setMenuOpen(false); restoreFocus(menuBtnRef.current)
+      } else if (postMenuFor != null) {
+        e.preventDefault(); e.stopPropagation()
+        setPostMenuFor(null); restoreFocus(postMenuBtnRef.current)
       } else if (reactFor != null) {
         e.preventDefault(); e.stopPropagation()
         setReactFor(null)
@@ -335,7 +435,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [confirmState, form, pollForm, menuOpen, reactFor, openId])
+  }, [confirmState, form, pollForm, menuOpen, reactFor, openId, shareOpen, editingPost, forwardFor, forwardBusy, postMenuFor])
 
   const toggleMute = async (id: number) => {
     const channel = channels.find((c) => c.id === id)
@@ -351,8 +451,8 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
       setChannels((list) => list.map((c) => (c.id === id ? { ...c, muted: savedMuted } : c)))
       toast(
         savedMuted
-          ? 'Muted — syncs across your devices. Channel notifications are not sent yet.'
-          : 'Unmuted — syncs across your devices.',
+          ? 'Muted — no notifications for new posts. Syncs across your devices.'
+          : 'Unmuted — you will be notified about new posts.',
         'success',
       )
     } catch {
@@ -474,6 +574,12 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
         if (r && r.success === false) throw new Error(r.message || 'Failed')
         setPolls((list) => list.filter((x: any) => x.id !== pollId))
         setConfirmState(null); restoreFocus(confirmOpenerRef.current)
+      } else if (kind === 'removeAdmin' && confirmState.adminId != null) {
+        const r = await channelApi.removeAdmin(openChannel.id, confirmState.adminId)
+        if (r && r.success === false) throw new Error(r.message || 'Failed')
+        setAdmins((list) => (list || []).filter((a: any) => a.user_id !== confirmState.adminId))
+        setChannels((list) => list.map((x) => x.id === openChannel.id ? { ...x, admin_count: Math.max(0, x.admin_count - 1) } : x))
+        setConfirmState(null); restoreFocus(confirmOpenerRef.current)
       } else if (kind === 'closePoll' && pollId != null) {
         const r = await channelApi.closePoll(openChannel.id, pollId)
         if (r?.success && r.data) setPolls((list) => list.map((x: any) => (x.id === pollId ? r.data : x)))
@@ -485,7 +591,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
   }
 
   const post = async (contentOverride?: string) => {
-    if (!openChannel?.is_owner || sending) return
+    if (!openChannel || !canPostToChannel(openChannel) || sending) return
     const content = (contentOverride ?? draft).trim()
     if (!content) return
     setSending(true)
@@ -571,8 +677,90 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
     } catch {}
   }
 
+  /* ─── Phase 23.1: stream scroll + real forwarding ─── */
+  const scrollStreamToBottom = (smooth: boolean) => {
+    const el = detailScrollRef.current
+    if (!el) return
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    try {
+      el.scrollTo({ top: el.scrollHeight, behavior: smooth && !reduced ? 'smooth' : 'auto' })
+    } catch {
+      el.scrollTop = el.scrollHeight
+    }
+    setShowJump(false)
+  }
+  const onDetailScroll = () => {
+    const el = detailScrollRef.current
+    if (!el) return
+    setShowJump(el.scrollHeight - el.scrollTop - el.clientHeight > 600)
+  }
+  /* Opening a channel lands on the latest post, like the screenshot;
+     a live arrival while already at the bottom follows it down. */
+  useEffect(() => {
+    if (openId == null || feedLoading || detailTab !== 'posts' || postQuery.trim()) return
+    if (pendingBottomRef.current) {
+      pendingBottomRef.current = false
+      requestAnimationFrame(() => scrollStreamToBottom(false))
+    } else if (!showJump) {
+      requestAnimationFrame(() => scrollStreamToBottom(false))
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [posts, polls, feedLoading, openId, detailTab])
+
+  const openForward = async (p: any, opener: HTMLElement | null) => {
+    forwardOpenerRef.current = opener
+    setPostMenuFor(null)
+    setForwardFor(p)
+    setForwardSelected([])
+    setForwardError(null)
+    setForwardLoading(true)
+    try {
+      const r = await convApi.list()
+      const rows = Array.isArray(r?.data) ? r.data : []
+      setForwardChats(rows.filter((row: any) => Number.isFinite(Number(row?.id))))
+    } catch {
+      setForwardChats([])
+      setForwardError('Could not load your chats. Try again.')
+    } finally {
+      setForwardLoading(false)
+    }
+  }
+
+  const submitForward = async () => {
+    if (!openChannel || !forwardFor || forwardBusy) return
+    if (forwardSelected.length === 0) {
+      setForwardError('Choose at least one chat.')
+      return
+    }
+    setForwardBusy(true)
+    setForwardError(null)
+    try {
+      const r = await channelApi.forwardPost(openChannel.id, forwardFor.id, forwardSelected)
+      if (r?.success && r.data) {
+        const count = Number(r.data.forward_count)
+        setPosts((list) =>
+          list.map((x: any) =>
+            x.id === forwardFor.id && Number.isFinite(count)
+              ? { ...x, forward_count: count }
+              : x,
+          ),
+        )
+        const n = Array.isArray(r.data.forwarded_to) ? r.data.forwarded_to.length : forwardSelected.length
+        setForwardFor(null)
+        restoreFocus(forwardOpenerRef.current)
+        toast(`Forwarded to ${n} ${n === 1 ? 'chat' : 'chats'}`, 'success')
+      } else {
+        setForwardError(r?.message || 'Forward failed. Try again.')
+      }
+    } catch (e: any) {
+      setForwardError(errorText(e, 'Forward failed. Try again.'))
+    } finally {
+      setForwardBusy(false)
+    }
+  }
+
   const submitPoll = async () => {
-    if (!openChannel?.is_owner || !pollForm || pollForm.busy) return
+    if (!openChannel || !canPostToChannel(openChannel) || !pollForm || pollForm.busy) return
     const invalid = validatePollForm(pollForm.question, pollForm.options)
     if (invalid) {
       setPollForm({ ...pollForm, error: invalid })
@@ -608,6 +796,163 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
     }
   }
 
+
+  /* ─── Phase 23: edit/pin/search/share/admins/insights/live ─── */
+  const saveEditPost = async () => {
+    if (!openChannel || !editingPost || editingPost.busy) return
+    const text = editingPost.text.trim()
+    if (!text) {
+      setEditingPost({ ...editingPost, error: 'Post text required.' })
+      return
+    }
+    setEditingPost({ ...editingPost, busy: true, error: null })
+    try {
+      const r = await channelApi.editPost(openChannel.id, editingPost.id, text.slice(0, CHANNEL_POST_MAX))
+      if (r?.success && r.data) {
+        setPosts((list) => list.map((x: any) => (x.id === editingPost.id ? r.data : x)))
+        setEditingPost(null)
+        setNotice({ kind: 'status', text: 'Post updated.' })
+      } else {
+        setEditingPost((cur) => cur ? { ...cur, busy: false, error: r?.message || 'Could not edit this post.' } : cur)
+      }
+    } catch (e: any) {
+      setEditingPost((cur) => cur ? { ...cur, busy: false, error: errorText(e, 'Could not edit this post.') } : cur)
+    }
+  }
+
+  const togglePin = async (postRow: any) => {
+    if (!openChannel) return
+    try {
+      const r = await channelApi.pinPost(openChannel.id, postRow.id, !postRow.is_pinned)
+      if (r?.success && r.data) {
+        setPosts((list) => list.map((x: any) => (x.id === postRow.id ? r.data : x)))
+        setNotice({ kind: 'status', text: r.data.is_pinned ? 'Post pinned.' : 'Post unpinned.' })
+      } else setNotice({ kind: 'alert', text: r?.message || 'Could not pin this post.' })
+    } catch (e: any) {
+      setNotice({ kind: 'alert', text: errorText(e, 'Could not pin this post.') })
+    }
+  }
+
+  const searchPosts = async (value: string) => {
+    setPostQuery(value)
+    if (!openChannel) return
+    const seq = ++feedSeq.current
+    try {
+      const r = await channelApi.posts(openChannel.id, value.trim() || undefined)
+      if (seq !== feedSeq.current) return
+      if (r?.success) {
+        setPosts(Array.isArray(r.data) ? r.data : [])
+        setFeedError(false)
+      }
+    } catch {
+      if (seq === feedSeq.current) setNotice({ kind: 'alert', text: 'Post search failed. Try again.' })
+    }
+  }
+
+  const shareLink = openChannel ? `${window.location.origin}/channel/${openChannel.id}` : ''
+  useEffect(() => {
+    let cancelled = false
+    setShareQr(null)
+    if (!shareOpen || !shareLink) return
+    import('uqr')
+      .then(({ encode }) => {
+        if (cancelled) return
+        const result = encode(shareLink, { ecc: 'M', border: 4 })
+        let path = ''
+        result.data.forEach((row: boolean[], y: number) => {
+          row.forEach((dark: boolean, x: number) => {
+            if (dark) path += `M${x} ${y}h1v1h-1z`
+          })
+        })
+        if (path) setShareQr({ size: result.size, path })
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [shareOpen, shareLink])
+
+  const openShare = (opener: HTMLElement | null) => {
+    shareOpenerRef.current = opener
+    setMenuOpen(false)
+    setShareOpen(true)
+  }
+
+  const copyShareLink = async () => {
+    try {
+      await navigator.clipboard.writeText(shareLink)
+      setNotice({ kind: 'status', text: 'Channel link copied.' })
+    } catch {
+      setNotice({ kind: 'alert', text: 'Could not copy the link.' })
+    }
+  }
+
+  const loadAboutExtras = async (c: Channel) => {
+    if (admins == null && channelApi.admins) {
+      try {
+        const r = await channelApi.admins(c.id)
+        if (r?.success) setAdmins(Array.isArray(r.data) ? r.data : [])
+      } catch {}
+    }
+    if (insights == null && canPostToChannel(c) && channelApi.insights) {
+      try {
+        const r = await channelApi.insights(c.id)
+        if (r?.success) setInsights(r.data)
+      } catch {}
+    }
+  }
+
+  const searchAdminCandidates = async (value: string) => {
+    setAdminQuery(value)
+    const q = value.trim().replace(/^@/, '')
+    if (q.length < 2 || !usersApi?.search) {
+      setAdminResults([])
+      return
+    }
+    try {
+      const r = await usersApi.search(q)
+      if (r?.success) {
+        const taken = new Set((admins || []).map((a: any) => a.user_id))
+        setAdminResults((Array.isArray(r.data) ? r.data : []).filter((u: any) => !taken.has(u.id)))
+      }
+    } catch {}
+  }
+
+  const addAdmin = async (candidate: any) => {
+    if (!openChannel || adminBusy) return
+    setAdminBusy(true)
+    try {
+      const r = await channelApi.addAdmin(openChannel.id, candidate.username)
+      if (r?.success && r.data) {
+        setAdmins((list) => [...(list || []), r.data])
+        setChannels((list) => list.map((x) => x.id === openChannel.id ? { ...x, admin_count: x.admin_count + 1 } : x))
+        setAdminQuery('')
+        setAdminResults([])
+        setNotice({ kind: 'status', text: `${candidate.display_name || candidate.username} can now post as admin.` })
+      } else setNotice({ kind: 'alert', text: r?.message || 'Could not add this admin.' })
+    } catch (e: any) {
+      setNotice({ kind: 'alert', text: errorText(e, 'Could not add this admin.') })
+    } finally {
+      setAdminBusy(false)
+    }
+  }
+
+  /* Live: a new post/poll in the open channel refreshes the feed;
+     anywhere else it refreshes unread badges. */
+  useEffect(() => { openIdRef.current = openId }, [openId])
+  useEffect(() => {
+    const onChannelPost = (payload: any) => {
+      if (payload?.channel_id == null) return
+      if (payload.channel_id === openIdRef.current) {
+        void loadFeed(payload.channel_id)
+        void channelApi.markRead?.(payload.channel_id)?.catch?.(() => {})
+      } else {
+        void load(true)
+      }
+    }
+    wsService.on('channel.post', onChannelPost)
+    return () => wsService.off('channel.post', onChannelPost)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   const avatar = (c: Channel, size: 'sm' | 'md' | 'lg') => (
     <span
       className={`channels-avatar channels-avatar-${size}`}
@@ -621,6 +966,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
   const rolePill = (c: Channel) => {
     const role = channelRole(c)
     if (role === 'owner') return <span className="channels-pill">Owner</span>
+    if (role === 'admin') return <span className="channels-pill">Admin</span>
     if (role === 'following') return <span className="channels-pill channels-pill-quiet">Following</span>
     return null
   }
@@ -637,7 +983,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
   }
 
   const channelCard = (c: Channel & { muted?: boolean }) => {
-    const canOpen = c.is_owner || c.followed
+    const canOpen = canPostToChannel(c) || c.followed
     return (
       <li key={c.id}>
         <LongPressable
@@ -651,7 +997,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
               type="button"
               className="channels-card-main"
               data-channel-open={c.id}
-              aria-label={`Open ${c.name}`}
+              aria-label={`Open ${c.name}${c.unread_count > 0 ? `, ${c.unread_count} new ${c.unread_count === 1 ? 'post' : 'posts'}` : ''}`}
               onClick={() => open(c)}
             >
               {avatar(c, 'md')}
@@ -660,6 +1006,9 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                 {c.description && <span className="channels-card-desc">{c.description}</span>}
                 <span className="channels-card-meta">{metaLine(c)}</span>
               </span>
+              {c.unread_count > 0 && (
+                <span className="channels-unread-badge" aria-hidden="true">{c.unread_count > 99 ? '99+' : c.unread_count}</span>
+              )}
               <ChevronRight className="channels-chevron" aria-hidden="true" />
             </button>
           ) : (
@@ -726,6 +1075,12 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
         return { title: 'Delete this poll?', body: 'The poll and its votes will be removed. This cannot be undone.', action: 'Delete poll' }
       case 'closePoll':
         return { title: 'Close this poll?', body: 'No more votes will be accepted. Results stay visible.', action: 'Close poll' }
+      case 'removeAdmin':
+        return {
+          title: `Remove ${confirmState.adminName || 'this admin'}?`,
+          body: 'They will no longer be able to post in this channel. Their past posts stay.',
+          action: 'Remove admin',
+        }
     }
   }
 
@@ -829,7 +1184,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
               <input ref={coverFileRef} type="file" accept="image/*" hidden aria-hidden="true" tabIndex={-1} onChange={(e) => { void uploadFormImage(e.target.files?.[0], 'cover'); e.target.value = '' }} />
             </div>
             <p id="channel-form-hint" className="channels-hint" aria-live="polite">
-              {form.error || (!form.name.trim() ? 'Add a name to continue.' : 'Only you can post. Anyone can discover and follow.')}
+              {form.error || (!form.name.trim() ? 'Add a name to continue.' : 'You and your admins can post. Anyone can discover and follow.')}
             </p>
             <div className="channels-dialog-actions">
               <button type="button" className="channels-secondary-btn" disabled={form.busy} onClick={() => { setForm(null); restoreFocus(formOpenerRef.current) }}>Cancel</button>
@@ -897,6 +1252,115 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
           </div>
         </div>
       )}
+
+      {shareOpen && openChannel && (
+        <div className="channels-dialog-scrim" onClick={() => { setShareOpen(false); restoreFocus(shareOpenerRef.current) }}>
+          <div ref={shareRef} className="channels-dialog channels-dialog-small" role="dialog" aria-modal="true" aria-labelledby="share-channel-title" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
+            <DialogHeader
+              titleId="share-channel-title"
+              title={`Share ${openChannel.name}`}
+              closeLabel="Close share"
+              onClose={() => { setShareOpen(false); restoreFocus(shareOpenerRef.current) }}
+            />
+            <p className="channels-hint">Anyone with this link can preview the channel and follow it. They need a Kronizen account to read posts.</p>
+            {shareQr && (
+              <svg
+                className="channels-share-qr"
+                viewBox={`0 0 ${shareQr.size} ${shareQr.size}`}
+                role="img"
+                aria-label={`QR code linking to ${openChannel.name}`}
+              >
+                <rect width={shareQr.size} height={shareQr.size} fill="#ffffff" />
+                <path d={shareQr.path} fill="#111111" />
+              </svg>
+            )}
+            <div className="channels-share-link">
+              <Link2 aria-hidden="true" />
+              <span>{shareLink}</span>
+            </div>
+            <div className="channels-dialog-actions">
+              <button type="button" className="channels-secondary-btn" onClick={() => void copyShareLink()}>
+                <Copy aria-hidden="true" /> Copy link
+              </button>
+              {typeof navigator !== 'undefined' && 'share' in navigator && (
+                <button
+                  type="button"
+                  className="channels-primary-btn"
+                  onClick={() => { void navigator.share({ title: openChannel.name, text: `Follow ${openChannel.name} on Kronizen`, url: shareLink }).catch(() => {}) }}
+                >
+                  <Share2 aria-hidden="true" /> Share…
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {forwardFor && openChannel && (
+        <div className="channels-dialog-scrim" onClick={() => !forwardBusy && (setForwardFor(null), restoreFocus(forwardOpenerRef.current))}>
+          <div ref={forwardRef} className="channels-dialog channels-dialog-small" role="dialog" aria-modal="true" aria-labelledby="forward-post-title" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
+            <DialogHeader
+              titleId="forward-post-title"
+              title="Forward post"
+              closeLabel="Close forward"
+              closeDisabled={forwardBusy}
+              onClose={() => { setForwardFor(null); restoreFocus(forwardOpenerRef.current) }}
+            />
+            <p className="channels-forward-preview">
+              {postText(forwardFor.content || '') || 'Media post'} · from {openChannel.name}
+            </p>
+            {forwardLoading ? (
+              <p className="channels-hint" role="status">Loading your chats…</p>
+            ) : forwardChats.length === 0 ? (
+              <p className="channels-hint">No chats yet. Start a chat or group first, then forward here.</p>
+            ) : (
+              <ul className="channels-forward-list" aria-label="Choose chats to forward to">
+                {forwardChats.map((row: any) => {
+                  const id = Number(row.id)
+                  const checked = forwardSelected.includes(id)
+                  const title = row.title || 'Chat'
+                  return (
+                    <li key={id}>
+                      <label className="channels-forward-row">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          disabled={forwardBusy}
+                          aria-label={`Forward to ${title}`}
+                          onChange={() =>
+                            setForwardSelected((list) =>
+                              checked ? list.filter((x) => x !== id) : [...list, id],
+                            )
+                          }
+                        />
+                        <span className="channels-admin-avatar" aria-hidden="true">
+                          {row.avatar_url ? <img src={row.avatar_url} alt="" /> : String(title)[0]}
+                        </span>
+                        <span className="channels-admin-text">
+                          <strong>{title}</strong>
+                          <small>{row.is_group ? 'Group' : 'Chat'}</small>
+                        </span>
+                      </label>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+            {forwardError && <p className="channels-hint channels-hint-alert" role="alert">{forwardError}</p>}
+            <div className="channels-dialog-actions">
+              <button type="button" className="channels-secondary-btn" disabled={forwardBusy} onClick={() => { setForwardFor(null); restoreFocus(forwardOpenerRef.current) }}>Cancel</button>
+              <button
+                type="button"
+                className="channels-primary-btn"
+                disabled={forwardBusy || forwardLoading || forwardSelected.length === 0}
+                onClick={() => void submitForward()}
+              >
+                {forwardBusy ? 'Forwarding…' : forwardSelected.length > 1 ? `Forward to ${forwardSelected.length} chats` : 'Forward'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   )
 
@@ -913,83 +1377,226 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
     // Media tab: post media only. The channel photo/cover are identity
     // images and get their own labelled tiles, never stretched banners.
     const mediaItems = extractChannelMedia(posts, [c.avatar_url, c.cover_url])
-    const dayGroups: { label: string; items: typeof visibleFeed }[] = []
+    const dayGroups: { label: string; key: string; items: typeof visibleFeed }[] = []
     for (const item of visibleFeed) {
-      const label = fmtDay(item.at)
+      const key = fmtDay(item.at)
       const last = dayGroups[dayGroups.length - 1]
-      if (last && last.label === label) last.items.push(item)
-      else dayGroups.push({ label, items: [item] })
+      if (last && last.key === key) last.items.push(item)
+      else dayGroups.push({ label: channelDayLabel(item.at), key, items: [item] })
     }
 
     const renderPost = (p: any) => {
       const imgs = postImages(p.content || '')
       const vids = postVideos(p.content || '')
       const text = postText(p.content || '')
+      const mine = user?.id != null && p.sender_id === user.id
+      const editing = editingPost?.id === p.id ? editingPost : null
+      const canManage = c.is_owner || mine
+      const summary = summarizeReactions(p.reactions)
+      const forwardCount = Math.max(0, Number(p.forward_count) || 0)
+      const byline =
+        p.sender_display_name && p.sender_id !== c.owner_id
+          ? `by ${p.sender_display_name}`
+          : null
+      const menuOpenForPost = postMenuFor === p.id
+      const closePostMenu = () => {
+        setPostMenuFor(null)
+        restoreFocus(postMenuBtnRef.current)
+      }
       return (
-        <article key={p.id} className="channels-post">
-          <header>
-            {avatar(c, 'sm')}
-            <span>
-              <strong>{c.name}</strong>
-              <small>{fmtTime(p.created_at)}</small>
-            </span>
-            {c.is_owner && (
+        <article key={p.id} className="channels-post" data-channel-post={p.id}>
+          <LongPressable
+            className="channels-bubble-wrap"
+            onLongPress={() => { if (!editing) setReactFor(p.id) }}
+          >
+            <div className="channels-bubble">
+              {(byline || p.is_pinned) && (
+                <p className="channels-bubble-byline">
+                  {p.is_pinned && <Pin aria-hidden="true" />}
+                  <span>{[p.is_pinned ? 'Pinned' : null, byline].filter(Boolean).join(' · ')}</span>
+                </p>
+              )}
               <button
+                ref={menuOpenForPost ? postMenuBtnRef : undefined}
                 type="button"
-                className="channels-icon-btn"
-                aria-label="Delete post"
-                onClick={(e) => openConfirm({ kind: 'deletePost', postId: p.id, error: null, busy: false }, e.currentTarget)}
+                className="channels-bubble-chevron"
+                aria-label="Post actions"
+                aria-haspopup="menu"
+                aria-expanded={menuOpenForPost}
+                onClick={(e) => {
+                  postMenuBtnRef.current = e.currentTarget
+                  setPostMenuFor((cur) => (cur === p.id ? null : p.id))
+                }}
               >
-                <Trash2 aria-hidden="true" />
+                <ChevronDown aria-hidden="true" />
               </button>
-            )}
-          </header>
-          {text && <p className="channels-post-text">{text}</p>}
-          {imgs.map((u) => (
-            <a key={u} href={u} target="_blank" rel="noreferrer" className="channels-post-media" aria-label="Open full image">
-              <img src={u} alt="" loading="lazy" decoding="async" />
-            </a>
-          ))}
-          {vids.map((u) => (
-            <video key={u} src={u} controls playsInline preload="metadata" className="channels-post-video" />
-          ))}
-          <footer>
+              {menuOpenForPost && (
+                <>
+                  <div className="channels-menu-scrim" onClick={closePostMenu} />
+                  <div
+                    className="channels-post-menu kryzen-menu-popover"
+                    role="menu"
+                    aria-label="Post actions"
+                    onKeyDown={handleMenuKeyDown}
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => { setPostMenuFor(null); setReactFor(p.id) }}
+                    >
+                      <SmilePlus aria-hidden="true" /> React
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={(e) => void openForward(p, postMenuBtnRef.current || e.currentTarget)}
+                    >
+                      <Forward aria-hidden="true" /> Forward
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => { closePostMenu(); void sharePost(p) }}
+                    >
+                      <Share2 aria-hidden="true" /> Share outside Kronizen
+                    </button>
+                    {canPostToChannel(c) && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        aria-label={p.is_pinned ? 'Unpin post' : 'Pin post'}
+                        aria-pressed={!!p.is_pinned}
+                        onClick={() => { closePostMenu(); void togglePin(p) }}
+                      >
+                        {p.is_pinned ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
+                        {p.is_pinned ? 'Unpin post' : 'Pin post'}
+                      </button>
+                    )}
+                    {canManage && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        aria-label="Edit post"
+                        onClick={() => {
+                          setPostMenuFor(null)
+                          setEditingPost({ id: p.id, text: p.content || '', busy: false, error: null })
+                        }}
+                      >
+                        <Pencil aria-hidden="true" /> Edit post
+                      </button>
+                    )}
+                    {canManage && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="channels-menu-danger"
+                        aria-label="Delete post"
+                        onClick={() =>
+                          openConfirm(
+                            { kind: 'deletePost', postId: p.id, error: null, busy: false },
+                            postMenuBtnRef.current,
+                          )
+                        }
+                      >
+                        <Trash2 aria-hidden="true" /> Delete post
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
+              {editing ? (
+                <div className="channels-edit-post">
+                  <label className="channels-field">
+                    <span>Edit post</span>
+                    <textarea
+                      value={editing.text}
+                      maxLength={CHANNEL_POST_MAX}
+                      rows={3}
+                      autoFocus
+                      aria-label="Edit post text"
+                      onChange={(e) => setEditingPost({ ...editing, text: e.target.value, error: null })}
+                    />
+                  </label>
+                  {editing.error && <p className="channels-hint channels-hint-alert" role="alert">{editing.error}</p>}
+                  <div className="channels-dialog-actions">
+                    <button type="button" className="channels-secondary-btn" disabled={editing.busy} onClick={() => setEditingPost(null)}>Cancel</button>
+                    <button type="button" className="channels-primary-btn" disabled={editing.busy || !editing.text.trim()} onClick={() => void saveEditPost()}>
+                      {editing.busy ? 'Saving…' : 'Save'}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {imgs.map((u) => (
+                    <a key={u} href={u} target="_blank" rel="noreferrer" className="channels-post-media" aria-label="Open full image">
+                      <img src={u} alt="" loading="lazy" decoding="async" />
+                    </a>
+                  ))}
+                  {vids.map((u) => (
+                    <video key={u} src={u} controls playsInline preload="metadata" className="channels-post-video" />
+                  ))}
+                  {text && <p className="channels-post-text">{text}</p>}
+                </>
+              )}
+              <p className="channels-bubble-meta">
+                {p.edited_at && <span>edited</span>}
+                <time dateTime={p.created_at || undefined}>{fmtTime(p.created_at)}</time>
+              </p>
+            </div>
+          </LongPressable>
+          <div className="channels-post-pills">
             <button
               type="button"
-              className="channels-reaction-btn"
-              aria-label="React to post"
+              className={summary.mine ? 'channels-reaction-pill channels-reaction-mine' : 'channels-reaction-pill'}
+              aria-label={
+                summary.total > 0
+                  ? `Reactions: ${summary.total}. React to post`
+                  : 'React to post'
+              }
               aria-expanded={reactFor === p.id}
               onClick={() => setReactFor((cur) => (cur === p.id ? null : p.id))}
             >
-              <span aria-hidden="true">❤️</span> React
+              {summary.total > 0 ? (
+                <>
+                  <span className="channels-reaction-emojis" aria-hidden="true">
+                    {summary.emojis.map((emoji) => (
+                      <span key={emoji}>{emoji}</span>
+                    ))}
+                  </span>
+                  <span aria-hidden="true">{compact(summary.total)}</span>
+                </>
+              ) : (
+                <>
+                  <SmilePlus aria-hidden="true" />
+                  <span>React</span>
+                </>
+              )}
             </button>
-            {(p.reactions || []).map((r: any) => (
-              <button
-                key={r.emoji}
-                type="button"
-                className={r.mine ? 'channels-reaction-btn channels-reaction-mine' : 'channels-reaction-btn'}
-                aria-label={`${r.mine ? 'Remove' : 'Add'} ${r.emoji} reaction`}
-                aria-pressed={!!r.mine}
-                onClick={() => void reactPost(p, r.emoji)}
-              >
-                <span aria-hidden="true">{r.emoji}</span> {r.count}
-              </button>
-            ))}
-            <button type="button" className="channels-reaction-btn" aria-label="Share post" onClick={() => void sharePost(p)}>
-              <Forward aria-hidden="true" /> Share
+            <button
+              type="button"
+              className="channels-forward-pill"
+              aria-label={
+                forwardCount > 0
+                  ? `Forward post, forwarded ${forwardCount} ${forwardCount === 1 ? 'time' : 'times'}`
+                  : 'Forward post'
+              }
+              onClick={(e) => void openForward(p, e.currentTarget)}
+            >
+              <Forward aria-hidden="true" />
+              {forwardCount > 0 && <span aria-hidden="true">{compact(forwardCount)}</span>}
             </button>
-          </footer>
+          </div>
           {reactFor === p.id && (
             <div className="channels-react-row" role="group" aria-label="Choose a reaction">
               {REACT_EMOJIS.map((emoji) => {
-                const mine = (p.reactions || []).some((r: any) => r.emoji === emoji && r.mine)
+                const reacted = (p.reactions || []).some((r: any) => r.emoji === emoji && r.mine)
                 return (
                   <button
                     key={emoji}
                     type="button"
                     aria-label={`React ${emoji}`}
-                    aria-pressed={mine}
-                    className={mine ? 'channels-react-choice channels-react-choice-active' : 'channels-react-choice'}
+                    aria-pressed={reacted}
+                    className={reacted ? 'channels-react-choice channels-react-choice-active' : 'channels-react-choice'}
                     onClick={() => { void reactPost(p, emoji); setReactFor(null) }}
                   >
                     {emoji}
@@ -1003,12 +1610,35 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
     }
 
     return (
-      <section className="channels-panel" aria-label={`Channel ${c.name}`}>
+      <section className="channels-panel channels-panel-detail" aria-label={`Channel ${c.name}`}>
         <PanelHeader
-          title={c.name}
+          className="channels-channel-header"
+          title={
+            <span className="channels-detail-title">
+              {avatar(c, 'sm')}
+              <span className="channels-detail-title-text">
+                <span className="channels-detail-name">{c.name}</span>
+                <small>{compactPlural(c.follower_count, 'follower')}</small>
+              </span>
+            </span>
+          }
           description="Channel"
           leading={<BackButton label="Back to channels" onClick={backToList} />}
           actions={
+          <>
+          {!c.is_owner && c.followed && (
+            <button
+              type="button"
+              className="channels-mute-btn"
+              aria-pressed={c.muted}
+              aria-label={c.muted ? 'Unmute channel' : 'Mute channel'}
+              disabled={busyMuteId === c.id}
+              onClick={() => void toggleMute(c.id)}
+            >
+              {c.muted ? <BellOff aria-hidden="true" /> : <Bell aria-hidden="true" />}
+              <span>{c.muted ? 'Muted' : 'Mute'}</span>
+            </button>
+          )}
           <div className="channels-menu-wrap">
             <button
               ref={menuBtnRef}
@@ -1025,12 +1655,15 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
               <>
                 <div className="channels-menu-scrim" onClick={() => setMenuOpen(false)} />
                 <div className="channels-menu kryzen-menu-popover" role="menu" aria-label="Channel actions" onKeyDown={handleMenuKeyDown}>
+                  <button type="button" role="menuitem" onClick={() => openShare(menuBtnRef.current)}>
+                    <Share2 aria-hidden="true" /> Share channel
+                  </button>
                   {c.is_owner && (
                     <button type="button" role="menuitem" onClick={(e) => openForm(editForm(c), menuBtnRef.current)}>
                       <Pencil aria-hidden="true" /> Edit channel
                     </button>
                   )}
-                  {!c.is_owner && (
+                  {!c.is_owner && c.followed && (
                     <button
                       type="button"
                       role="menuitem"
@@ -1056,48 +1689,46 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
               </>
             )}
           </div>
+          </>
           }
         />
 
         {noticeBar}
-        <div className="channels-scroll">
-          <div className="channels-hero channels-hero-compact">
+        <div
+          className="channels-scroll channels-detail-scroll"
+          ref={detailScrollRef}
+          onScroll={onDetailScroll}
+        >
+          <div className="channels-hero channels-hero-compact channels-hero-slim">
             {c.cover_url && <img className="channels-cover" src={c.cover_url} alt="" />}
             <div className="channels-hero-main">
-              {avatar(c, 'lg')}
               <div className="channels-hero-text">
-                <h1>{c.name}</h1>
-                <p>{metaLine(c)}{c.created_at ? ` · Created ${fmtDate(c.created_at)}` : ''}</p>
+                <p>
+                  {compactPlural(c.post_count, 'post')}
+                  {categoryLabel(c.category) ? ` · ${categoryLabel(c.category)}` : ''}
+                  {c.created_at ? ` · Created ${fmtDate(c.created_at)}` : ''}
+                </p>
               </div>
               {rolePill(c)}
             </div>
             {c.description && <p className="channels-hero-desc">{c.description}</p>}
             <div className="channels-hero-actions">
-              {c.is_owner ? (
+              <button type="button" className="channels-secondary-btn" onClick={(e) => openShare(e.currentTarget)}>
+                <Share2 aria-hidden="true" /> Share
+              </button>
+              {c.is_owner && (
                 <button type="button" className="channels-secondary-btn" onClick={(e) => openForm(editForm(c), e.currentTarget)}>
                   <Pencil aria-hidden="true" /> Edit channel
                 </button>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    className="channels-secondary-btn"
-                    aria-pressed={c.muted}
-                    aria-label={c.muted ? 'Unmute channel' : 'Mute channel'}
-                    disabled={busyMuteId === c.id}
-                    onClick={() => void toggleMute(c.id)}
-                  >
-                    {c.muted ? <BellOff aria-hidden="true" /> : <Bell aria-hidden="true" />}
-                    {c.muted ? 'Muted' : 'Mute'}
-                  </button>
-                  <button
-                    type="button"
-                    className="channels-secondary-btn"
-                    onClick={(e) => openConfirm({ kind: 'unfollow', error: null, busy: false }, e.currentTarget)}
-                  >
-                    <Check aria-hidden="true" /> Following
-                  </button>
-                </>
+              )}
+              {!c.is_owner && c.followed && (
+                <button
+                  type="button"
+                  className="channels-secondary-btn"
+                  onClick={(e) => openConfirm({ kind: 'unfollow', error: null, busy: false }, e.currentTarget)}
+                >
+                  <Check aria-hidden="true" /> Following
+                </button>
               )}
             </div>
           </div>
@@ -1131,29 +1762,154 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                 aria-controls={`channel-panel-${t.id}`}
                 tabIndex={detailTab === t.id ? 0 : -1}
                 className={detailTab === t.id ? 'channels-segment channels-segment-active' : 'channels-segment'}
-                onClick={() => setDetailTab(t.id)}
+                onClick={() => { setDetailTab(t.id); if (t.id === 'about') void loadAboutExtras(c) }}
               >
                 {t.label}
               </button>
             ))}
           </div>
 
+          {detailTab === 'posts' && posts.some((p: any) => p.is_pinned) && !postQuery.trim() && (
+            <div className="channels-pinned-banner" aria-label="Pinned posts">
+              {posts.filter((p: any) => p.is_pinned).map((p: any) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className="channels-pinned-item"
+                  aria-label={`Go to pinned post: ${(postText(p.content || '') || 'media post').slice(0, 80)}`}
+                  onClick={() => {
+                    const el = document.querySelector(`[data-channel-post="${p.id}"]`)
+                    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+                    el?.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' })
+                  }}
+                >
+                  <Pin aria-hidden="true" />
+                  <span>{postText(p.content || '') || 'Pinned media post'}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {detailTab === 'posts' && (
+            <div className="channels-search channels-post-search">
+              <Search aria-hidden="true" />
+              <input
+                value={postQuery}
+                aria-label="Search posts in this channel"
+                placeholder="Search posts"
+                onChange={(e) => void searchPosts(e.target.value)}
+              />
+              {postQuery && (
+                <button type="button" aria-label="Clear post search" onClick={() => void searchPosts('')}><X aria-hidden="true" /></button>
+              )}
+            </div>
+          )}
           <div role="tabpanel" id={`channel-panel-${detailTab}`} aria-labelledby={`channel-tab-${detailTab}`}>
             {detailTab === 'about' ? (
               <div className="channels-about">
                 <h2>About</h2>
                 <p>{c.description || 'No description yet.'}</p>
                 <dl>
-                  <div><dt>Your role</dt><dd>{c.is_owner ? 'Owner — only you can post' : 'Follower — you can read, react, and vote'}</dd></div>
+                  <div><dt>Your role</dt><dd>{c.is_owner ? 'Owner — you and your admins can post' : c.is_admin ? 'Admin — you can post and pin' : 'Follower — you can read, react, and vote'}</dd></div>
                   <div><dt>Followers</dt><dd>{c.follower_count}</dd></div>
                   <div><dt>Posts</dt><dd>{c.post_count}</dd></div>
+                  <div><dt>Admins</dt><dd>{c.admin_count}</dd></div>
                   {categoryLabel(c.category) && <div><dt>Category</dt><dd>{categoryLabel(c.category)}</dd></div>}
                   {c.created_at && <div><dt>Created</dt><dd>{fmtDate(c.created_at)}</dd></div>}
-                  <div><dt>Visibility</dt><dd>Public — anyone can discover and follow. Posts are visible to the owner and followers.</dd></div>
-                  {!c.is_owner && (
-                    <div><dt>Mute</dt><dd>{c.muted ? 'Muted' : 'Not muted'} — syncs across your devices. Channel notifications are not sent yet.</dd></div>
+                  <div><dt>Visibility</dt><dd>Public — anyone can discover and follow. Posts are visible to the owner, admins, and followers.</dd></div>
+                  {!c.is_owner && c.followed && (
+                    <div><dt>Notifications</dt><dd>{c.muted ? 'Muted — no notifications for new posts' : 'On — notified about new posts'} · syncs across your devices</dd></div>
                   )}
                 </dl>
+
+                <h2 className="channels-about-subhead"><ShieldCheck aria-hidden="true" /> Admins</h2>
+                {admins == null ? (
+                  <p className="channels-hint">Loading admins…</p>
+                ) : admins.length === 0 ? (
+                  <p className="channels-hint">No admins yet. Only the owner can post.</p>
+                ) : (
+                  <ul className="channels-admin-list">
+                    {admins.map((a: any) => (
+                      <li key={a.user_id}>
+                        <span className="channels-admin-avatar" aria-hidden="true">
+                          {a.avatar_url ? <img src={a.avatar_url} alt="" /> : (a.display_name || a.username || '?')[0]}
+                        </span>
+                        <span className="channels-admin-text">
+                          <strong>{a.display_name || a.username}</strong>
+                          <small>@{a.username}</small>
+                        </span>
+                        {c.is_owner && (
+                          <button
+                            type="button"
+                            className="channels-secondary-btn"
+                            aria-label={`Remove admin ${a.display_name || a.username}`}
+                            onClick={(e) => openConfirm({ kind: 'removeAdmin', adminId: a.user_id, adminName: a.display_name || a.username, error: null, busy: false }, e.currentTarget)}
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {c.is_owner && (
+                  <div className="channels-admin-add">
+                    <label className="channels-field">
+                      <span>Add an admin by name or username</span>
+                      <input
+                        value={adminQuery}
+                        aria-label="Search people to make admin"
+                        placeholder="Search people…"
+                        onChange={(e) => void searchAdminCandidates(e.target.value)}
+                      />
+                    </label>
+                    {adminResults.length > 0 && (
+                      <ul className="channels-admin-list">
+                        {adminResults.map((u: any) => (
+                          <li key={u.id}>
+                            <span className="channels-admin-avatar" aria-hidden="true">
+                              {u.avatar_url ? <img src={u.avatar_url} alt="" /> : (u.display_name || u.username || '?')[0]}
+                            </span>
+                            <span className="channels-admin-text">
+                              <strong>{u.display_name || u.username}</strong>
+                              <small>@{u.username}</small>
+                            </span>
+                            <button
+                              type="button"
+                              className="channels-primary-btn"
+                              disabled={adminBusy}
+                              aria-label={`Make ${u.display_name || u.username} an admin`}
+                              onClick={() => void addAdmin(u)}
+                            >
+                              Make admin
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <p className="channels-hint">Admins can post, create polls, and pin posts. Only you can edit or delete the channel and manage admins.</p>
+                  </div>
+                )}
+
+                {canPostToChannel(c) && (
+                  <>
+                    <h2 className="channels-about-subhead"><BarChart3 aria-hidden="true" /> Insights</h2>
+                    {insights == null ? (
+                      <p className="channels-hint">Loading insights…</p>
+                    ) : (
+                      <dl>
+                        <div><dt>Followers</dt><dd>{insights.followers} ({insights.new_followers_7d} new in 7 days)</dd></div>
+                        <div><dt>Posts</dt><dd>{insights.posts} ({insights.posts_7d} in 7 days)</dd></div>
+                        <div><dt>Reactions</dt><dd>{insights.reactions}</dd></div>
+                        <div><dt>Forwards</dt><dd>{insights.forwards ?? 0}</dd></div>
+                        <div><dt>Poll votes</dt><dd>{insights.poll_votes} across {insights.polls} {insights.polls === 1 ? 'poll' : 'polls'}</dd></div>
+                        {insights.top_post && (
+                          <div><dt>Most reacted post</dt><dd>{insights.top_post.snippet} · {insights.top_post.reactions} reactions</dd></div>
+                        )}
+                      </dl>
+                    )}
+                    <p className="channels-hint">Real counts only — Kronizen does not track post views.</p>
+                  </>
+                )}
               </div>
             ) : feedLoading ? (
               <div className="channels-skeleton" role="status" aria-label="Loading posts">
@@ -1219,46 +1975,68 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
                 </section>
               </div>
             ) : visibleFeed.length === 0 ? (
-              emptyState(
-                'No posts yet',
-                c.is_owner ? 'Share the first update with your followers.' : 'New updates will appear here.',
-                c.is_owner && detailTab === 'posts' ? (
-                  <button type="button" className="channels-primary-btn" onClick={() => composerRef.current?.focus()}>Write a post</button>
-                ) : undefined,
-              )
+              <div className="channels-stream">
+                {postQuery.trim() && detailTab === 'posts' ? (
+                  emptyState(
+                    'No posts match',
+                    `Nothing matches “${postQuery.trim()}” in this channel.`,
+                    <button type="button" className="channels-secondary-btn" onClick={() => void searchPosts('')}>Clear search</button>,
+                  )
+                ) : emptyState(
+                  'No posts yet',
+                  canPostToChannel(c) ? 'Share the first update with your followers.' : 'New updates will appear here.',
+                  canPostToChannel(c) && detailTab === 'posts' ? (
+                    <button type="button" className="channels-primary-btn" onClick={() => composerRef.current?.focus()}>Write a post</button>
+                  ) : undefined,
+                )}
+              </div>
             ) : (
-              dayGroups.map((g) => (
-                <div key={g.label} className="channels-day">
-                  <h2 className="channels-day-label">{g.label}</h2>
-                  <div className="channels-feed">
-                    {g.items.map((item) =>
-                      item.kind === 'poll' ? (
-                        <article key={`poll-${item.pl.id}`} className="channels-post">
-                          <header>
-                            {avatar(c, 'sm')}
-                            <span>
-                              <strong>{c.name}</strong>
-                              <small>Poll · {fmtTime(item.pl.created_at)}</small>
-                            </span>
-                          </header>
-                          <PollCard
-                            poll={item.pl}
-                            userId={user?.id}
-                            onVote={(id, opts) => void votePoll(id, opts)}
-                            onDelete={(id) => openConfirm({ kind: 'deletePoll', pollId: id, error: null, busy: false }, document.activeElement as HTMLElement)}
-                            onClosePoll={c.is_owner ? (id) => openConfirm({ kind: 'closePoll', pollId: id, error: null, busy: false }, document.activeElement as HTMLElement) : undefined}
-                          />
-                        </article>
-                      ) : renderPost(item.p),
-                    )}
+              <div className="channels-stream">
+                {dayGroups.map((g) => (
+                  <div key={g.key} className="channels-day">
+                    <h2 className="channels-day-label"><span>{g.label}</span></h2>
+                    <div className="channels-feed">
+                      {g.items.map((item) =>
+                        item.kind === 'poll' ? (
+                          <article key={`poll-${item.pl.id}`} className="channels-post">
+                            <div className="channels-bubble channels-bubble-poll">
+                              <p className="channels-bubble-byline">
+                                <BarChart3 aria-hidden="true" />
+                                <span>Poll</span>
+                              </p>
+                              <PollCard
+                                poll={item.pl}
+                                userId={user?.id}
+                                onVote={(id, opts) => void votePoll(id, opts)}
+                                onDelete={(id) => openConfirm({ kind: 'deletePoll', pollId: id, error: null, busy: false }, document.activeElement as HTMLElement)}
+                                onClosePoll={c.is_owner || item.pl.creator_id === user?.id ? (id) => openConfirm({ kind: 'closePoll', pollId: id, error: null, busy: false }, document.activeElement as HTMLElement) : undefined}
+                              />
+                              <p className="channels-bubble-meta">
+                                <time dateTime={item.pl.created_at || undefined}>{fmtTime(item.pl.created_at)}</time>
+                              </p>
+                            </div>
+                          </article>
+                        ) : renderPost(item.p),
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))
+                ))}
+              </div>
             )}
           </div>
         </div>
 
-        {c.is_owner ? (
+        {showJump && detailTab === 'posts' && (
+          <button
+            type="button"
+            className="channels-jump-btn"
+            aria-label="Scroll to latest post"
+            onClick={() => scrollStreamToBottom(true)}
+          >
+            <ChevronsDown aria-hidden="true" />
+          </button>
+        )}
+        {canPostToChannel(c) ? (
           <div className="channels-composer">
             <textarea
               ref={composerRef}
@@ -1299,7 +2077,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
             <input ref={fileRef} type="file" accept="image/*,video/*" hidden aria-hidden="true" tabIndex={-1} onChange={(e) => { void handleFile(e.target.files?.[0]); e.target.value = '' }} />
           </div>
         ) : (
-          <p className="channels-readonly">Only the channel owner can post. You can react and vote in polls.</p>
+          <p className="channels-readonly">Only the owner and admins can post. You can react and vote in polls.</p>
         )}
         {dialogs}
       </section>

@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.models.channel import (
     Channel,
+    ChannelAdmin,
     ChannelFollow,
     ChannelPost,
     ChannelPostReaction,
@@ -19,6 +20,25 @@ from app.models.channel import (
     ChannelPollVote,
 )
 from app.services.errors import MISSING, bad_request, forbidden, not_found
+
+
+def is_admin(db: Session, c: Channel, user_id: int) -> bool:
+    return (
+        db.query(ChannelAdmin)
+        .filter_by(channel_id=c.id, user_id=user_id)
+        .first()
+        is not None
+    )
+
+
+def can_post(db: Session, c: Channel, user_id: int) -> bool:
+    """Owner or appointed admin may post/poll/pin (Phase 23)."""
+    return c.owner_id == user_id or is_admin(db, c, user_id)
+
+
+def _require_poster(db: Session, c: Channel, actor_id: int, action: str) -> None:
+    if not can_post(db, c, actor_id):
+        raise forbidden(f"Only the owner or an admin can {action}")
 
 
 def get_channel(db: Session, channel_id: int) -> Channel:
@@ -30,7 +50,7 @@ def get_channel(db: Session, channel_id: int) -> Channel:
 
 def require_reader(db: Session, c: Channel, user_id: int) -> None:
     """Owner or follower may read the feed; anyone may discover channels."""
-    if c.owner_id == user_id:
+    if c.owner_id == user_id or is_admin(db, c, user_id):
         return
     followed = (
         db.query(ChannelFollow).filter_by(channel_id=c.id, user_id=user_id).first()
@@ -127,8 +147,30 @@ def update_channel(
 def delete_channel(db: Session, *, channel_id: int, actor_id: int) -> None:
     c = get_channel(db, channel_id)
     _require_owner(c, actor_id, "delete")
+    post_ids = [r[0] for r in db.query(ChannelPost.id).filter_by(channel_id=c.id).all()]
+    if post_ids:
+        db.query(ChannelPostReaction).filter(
+            ChannelPostReaction.post_id.in_(post_ids)
+        ).delete(synchronize_session=False)
+    poll_ids = [r[0] for r in db.query(ChannelPoll.id).filter_by(channel_id=c.id).all()]
+    if poll_ids:
+        opt_ids = [
+            r[0]
+            for r in db.query(ChannelPollOption.id)
+            .filter(ChannelPollOption.poll_id.in_(poll_ids))
+            .all()
+        ]
+        if opt_ids:
+            db.query(ChannelPollVote).filter(
+                ChannelPollVote.poll_option_id.in_(opt_ids)
+            ).delete(synchronize_session=False)
+            db.query(ChannelPollOption).filter(
+                ChannelPollOption.poll_id.in_(poll_ids)
+            ).delete(synchronize_session=False)
+        db.query(ChannelPoll).filter_by(channel_id=c.id).delete()
     db.query(ChannelPost).filter_by(channel_id=c.id).delete()
     db.query(ChannelFollow).filter_by(channel_id=c.id).delete()
+    db.query(ChannelAdmin).filter_by(channel_id=c.id).delete()
     db.delete(c)
     db.commit()
 
@@ -137,7 +179,19 @@ def follow_channel(db: Session, *, channel_id: int, user_id: int) -> Channel:
     c = get_channel(db, channel_id)
     exists = db.query(ChannelFollow).filter_by(channel_id=c.id, user_id=user_id).first()
     if not exists:
-        db.add(ChannelFollow(channel_id=c.id, user_id=user_id))
+        latest = (
+            db.query(ChannelPost.id)
+            .filter_by(channel_id=c.id)
+            .order_by(ChannelPost.id.desc())
+            .first()
+        )
+        db.add(
+            ChannelFollow(
+                channel_id=c.id,
+                user_id=user_id,
+                last_read_post_id=latest[0] if latest else 0,
+            )
+        )
         db.commit()
     db.refresh(c)
     return c
@@ -168,22 +222,62 @@ def set_channel_muted(
     return c
 
 
-def list_posts(db: Session, *, channel_id: int, user_id: int) -> list:
+def list_posts(db: Session, *, channel_id: int, user_id: int, q=None) -> list:
     c = get_channel(db, channel_id)
     require_reader(db, c, user_id)
+    query = db.query(ChannelPost).filter_by(channel_id=c.id)
+    clean_q = str(q or "").strip()
+    if clean_q:
+        query = query.filter(ChannelPost.content.ilike(f"%{clean_q[:200]}%"))
+    return query.order_by(ChannelPost.id.desc()).limit(100).all()
+
+
+def unread_count(db: Session, c: Channel, user_id: int) -> int:
+    """New posts since this follower last opened the channel.
+
+    Legacy follows (NULL baseline) read as caught up; owner/admins
+    never badge their own channel.
+    """
+    if c.owner_id == user_id or is_admin(db, c, user_id):
+        return 0
+    follow = (
+        db.query(ChannelFollow).filter_by(channel_id=c.id, user_id=user_id).first()
+    )
+    if not follow or follow.last_read_post_id is None:
+        return 0
     return (
         db.query(ChannelPost)
-        .filter_by(channel_id=c.id)
-        .order_by(ChannelPost.id.desc())
-        .limit(100)
-        .all()
+        .filter(
+            ChannelPost.channel_id == c.id,
+            ChannelPost.id > follow.last_read_post_id,
+        )
+        .count()
     )
 
 
-def create_post(db: Session, *, channel_id: int, sender_id: int, content: str):
-    """Only the owner posts — channels are one-way, like announcements."""
+def mark_read(db: Session, *, channel_id: int, user_id: int) -> Channel:
     c = get_channel(db, channel_id)
-    _require_owner(c, sender_id, "post")
+    require_reader(db, c, user_id)
+    follow = (
+        db.query(ChannelFollow).filter_by(channel_id=c.id, user_id=user_id).first()
+    )
+    if follow:
+        latest = (
+            db.query(ChannelPost.id)
+            .filter_by(channel_id=c.id)
+            .order_by(ChannelPost.id.desc())
+            .first()
+        )
+        follow.last_read_post_id = latest[0] if latest else 0
+        db.commit()
+    db.refresh(c)
+    return c
+
+
+def create_post(db: Session, *, channel_id: int, sender_id: int, content: str):
+    """Owner/admin posts — channels stay one-way for followers."""
+    c = get_channel(db, channel_id)
+    _require_poster(db, c, sender_id, "post")
     clean = (content or "").strip()
     if not clean:
         raise bad_request("Post text required")
@@ -201,13 +295,56 @@ def create_post(db: Session, *, channel_id: int, sender_id: int, content: str):
     return p
 
 
-def delete_post(db: Session, *, channel_id: int, post_id: int, actor_id: int) -> None:
-    """Owner-only post delete."""
-    c = get_channel(db, channel_id)
-    _require_owner(c, actor_id, "delete posts in")
+def _get_post(db: Session, c: Channel, post_id: int) -> ChannelPost:
     p = db.query(ChannelPost).filter_by(id=post_id, channel_id=c.id).first()
     if not p:
         raise not_found("Post not found")
+    return p
+
+
+def _require_post_manager(c: Channel, p: ChannelPost, actor_id: int, action: str):
+    """The post's author, or the channel owner, manages a post."""
+    if actor_id != c.owner_id and actor_id != p.sender_id:
+        raise forbidden(f"Only the author or the owner can {action}")
+
+
+def edit_post(
+    db: Session, *, channel_id: int, post_id: int, actor_id: int, content: str
+) -> ChannelPost:
+    from datetime import datetime, timezone
+
+    c = get_channel(db, channel_id)
+    p = _get_post(db, c, post_id)
+    _require_post_manager(c, p, actor_id, "edit this post")
+    clean = (content or "").strip()
+    if not clean:
+        raise bad_request("Post text required")
+    if len(clean) > 2000:
+        raise bad_request("Post too long")
+    p.content = clean
+    p.edited_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(p)
+    return p
+
+
+def set_post_pinned(
+    db: Session, *, channel_id: int, post_id: int, actor_id: int, pinned: bool
+) -> ChannelPost:
+    c = get_channel(db, channel_id)
+    _require_poster(db, c, actor_id, "pin posts in this channel")
+    p = _get_post(db, c, post_id)
+    p.is_pinned = bool(pinned)
+    db.commit()
+    db.refresh(p)
+    return p
+
+
+def delete_post(db: Session, *, channel_id: int, post_id: int, actor_id: int) -> None:
+    """Author or owner deletes a post."""
+    c = get_channel(db, channel_id)
+    p = _get_post(db, c, post_id)
+    _require_post_manager(c, p, actor_id, "delete this post")
     # Explicit cleanup alongside FK cascade (SQLite ignores ON DELETE CASCADE).
     db.query(ChannelPostReaction).filter_by(post_id=p.id).delete()
     db.delete(p)
@@ -258,6 +395,93 @@ def toggle_post_reaction(
     }
 
 
+MAX_FORWARD_TARGETS = 20
+
+
+def forward_post(
+    db: Session,
+    *,
+    channel_id: int,
+    post_id: int,
+    actor_id: int,
+    conversation_ids,
+) -> dict:
+    """Forward a channel post into chats/groups the actor belongs to.
+
+    Phase 23.1: the forward pill count is real — it increments once per
+    conversation a message was actually created in, and only then.
+    Readers only (owner/admin/follower); targets the actor is not a
+    member of are skipped, and if none are usable nothing is created
+    and the count does not move. The forwarded message carries an
+    honest "Forwarded from <channel>" label; media URLs stay in the
+    content so the chat renders/links them as usual.
+    """
+    from datetime import datetime, timezone
+
+    from app.models.conversation import Conversation, ConversationMember
+    from app.models.message import Message
+
+    c = get_channel(db, channel_id)
+    require_reader(db, c, actor_id)
+    p = _get_post(db, c, post_id)
+    if not isinstance(conversation_ids, (list, tuple)) or not conversation_ids:
+        raise bad_request("Choose at least one chat")
+    targets = []
+    for raw in conversation_ids:
+        if isinstance(raw, bool) or not isinstance(raw, int):
+            raise bad_request("Invalid chat")
+        if raw not in targets:
+            targets.append(raw)
+    if len(targets) > MAX_FORWARD_TARGETS:
+        raise bad_request(f"Forward to at most {MAX_FORWARD_TARGETS} chats at once")
+    label = " ".join(str(c.name or "Channel").split())[:100]
+    content = f"↪ Forwarded from {label}\n\n{p.content}"
+    created = []
+    for cid in targets:
+        member = (
+            db.query(ConversationMember)
+            .filter_by(conversation_id=cid, user_id=actor_id)
+            .first()
+        )
+        if not member:
+            continue
+        msg = Message(
+            conversation_id=cid,
+            sender_id=actor_id,
+            content=content,
+            message_type="text",
+        )
+        db.add(msg)
+        db.flush()
+        conv = db.query(Conversation).filter_by(id=cid).first()
+        if conv:
+            conv.updated_at = datetime.now(timezone.utc)
+        member_ids = [
+            m.user_id
+            for m in db.query(ConversationMember).filter_by(conversation_id=cid).all()
+        ]
+        created.append(
+            {
+                "message_id": msg.id,
+                "conversation_id": cid,
+                "content": content,
+                "created_at": msg.created_at.isoformat() if msg.created_at else None,
+                "member_ids": member_ids,
+            }
+        )
+    if not created:
+        db.rollback()
+        raise forbidden("Choose a chat you are in")
+    p.forward_count = (p.forward_count or 0) + len(created)
+    db.commit()
+    return {
+        "post_id": p.id,
+        "forwarded_to": [row["conversation_id"] for row in created],
+        "forward_count": p.forward_count,
+        "messages": created,
+    }
+
+
 def _get_channel_poll(db: Session, channel_id: int, poll_id: int) -> ChannelPoll:
     poll = db.query(ChannelPoll).filter_by(id=poll_id, channel_id=channel_id).first()
     if not poll:
@@ -268,9 +492,9 @@ def _get_channel_poll(db: Session, channel_id: int, poll_id: int) -> ChannelPoll
 def create_channel_poll(
     db: Session, *, channel_id: int, owner_id: int, question: str, options: list
 ) -> ChannelPoll:
-    """Only the channel owner creates polls."""
+    """Owner/admin creates polls."""
     c = get_channel(db, channel_id)
-    _require_owner(c, owner_id, "create polls in")
+    _require_poster(db, c, owner_id, "create polls in this channel")
     clean_q = str(question or "").strip()
     if not clean_q:
         raise bad_request("Question required")
@@ -336,8 +560,9 @@ def close_channel_poll(
     from datetime import datetime, timezone
 
     c = get_channel(db, channel_id)
-    _require_owner(c, actor_id, "close polls in")
     poll = _get_channel_poll(db, c.id, poll_id)
+    if actor_id != c.owner_id and actor_id != poll.creator_id:
+        raise forbidden("Only the poll creator or the owner can close this poll")
     poll.closes_at = datetime.now(timezone.utc)
     db.commit()
     db.refresh(poll)
@@ -348,8 +573,9 @@ def delete_channel_poll(
     db: Session, *, channel_id: int, poll_id: int, actor_id: int
 ) -> None:
     c = get_channel(db, channel_id)
-    _require_owner(c, actor_id, "delete polls in")
     poll = _get_channel_poll(db, c.id, poll_id)
+    if actor_id != c.owner_id and actor_id != poll.creator_id:
+        raise forbidden("Only the poll creator or the owner can delete this poll")
     opt_ids = [
         o.id for o in db.query(ChannelPollOption).filter_by(poll_id=poll.id).all()
     ]
@@ -360,3 +586,163 @@ def delete_channel_poll(
         db.query(ChannelPollOption).filter_by(poll_id=poll.id).delete()
     db.delete(poll)
     db.commit()
+
+
+def list_admins(db: Session, *, channel_id: int, user_id: int) -> list:
+    """Readers may see who can post; transparency over secrecy."""
+    from app.models.user import User
+
+    c = get_channel(db, channel_id)
+    require_reader(db, c, user_id)
+    rows = (
+        db.query(ChannelAdmin)
+        .filter_by(channel_id=c.id)
+        .order_by(ChannelAdmin.id)
+        .all()
+    )
+    out = []
+    for row in rows:
+        u = db.query(User).filter_by(id=row.user_id).first()
+        if u:
+            out.append(
+                {
+                    "user_id": u.id,
+                    "username": u.username,
+                    "display_name": u.display_name,
+                    "avatar_url": u.avatar_url,
+                }
+            )
+    return out
+
+
+def add_admin(db: Session, *, channel_id: int, actor_id: int, username: str) -> dict:
+    from app.models.user import User
+
+    c = get_channel(db, channel_id)
+    _require_owner(c, actor_id, "manage admins")
+    clean = str(username or "").strip().lstrip("@")
+    if not clean:
+        raise bad_request("Username required")
+    target = db.query(User).filter(User.username.ilike(clean)).first()
+    if not target:
+        raise not_found("No user with that username")
+    if target.id == c.owner_id:
+        raise bad_request("The owner is already in charge")
+    if is_admin(db, c, target.id):
+        raise bad_request("Already an admin")
+    db.add(ChannelAdmin(channel_id=c.id, user_id=target.id))
+    db.commit()
+    return {
+        "user_id": target.id,
+        "username": target.username,
+        "display_name": target.display_name,
+        "avatar_url": target.avatar_url,
+    }
+
+
+def remove_admin(db: Session, *, channel_id: int, actor_id: int, user_id: int) -> None:
+    c = get_channel(db, channel_id)
+    _require_owner(c, actor_id, "manage admins")
+    row = (
+        db.query(ChannelAdmin).filter_by(channel_id=c.id, user_id=user_id).first()
+    )
+    if not row:
+        raise not_found("Admin not found")
+    db.delete(row)
+    db.commit()
+
+
+def channel_insights(db: Session, *, channel_id: int, user_id: int) -> dict:
+    """Real counts only — no views exist, so none are reported."""
+    from datetime import datetime, timedelta, timezone
+
+    c = get_channel(db, channel_id)
+    if not can_post(db, c, user_id):
+        raise forbidden("Only the owner or an admin can see insights")
+    since = datetime.now(timezone.utc) - timedelta(days=7)
+    post_ids = [r[0] for r in db.query(ChannelPost.id).filter_by(channel_id=c.id).all()]
+    poll_ids = [r[0] for r in db.query(ChannelPoll.id).filter_by(channel_id=c.id).all()]
+    reactions = (
+        db.query(ChannelPostReaction)
+        .filter(ChannelPostReaction.post_id.in_(post_ids))
+        .count()
+        if post_ids
+        else 0
+    )
+    opt_ids = (
+        [
+            r[0]
+            for r in db.query(ChannelPollOption.id)
+            .filter(ChannelPollOption.poll_id.in_(poll_ids))
+            .all()
+        ]
+        if poll_ids
+        else []
+    )
+    poll_votes = (
+        db.query(ChannelPollVote)
+        .filter(ChannelPollVote.poll_option_id.in_(opt_ids))
+        .count()
+        if opt_ids
+        else 0
+    )
+    top_post = None
+    if post_ids:
+        counts = {}
+        for r in (
+            db.query(ChannelPostReaction)
+            .filter(ChannelPostReaction.post_id.in_(post_ids))
+            .all()
+        ):
+            counts[r.post_id] = counts.get(r.post_id, 0) + 1
+        if counts:
+            best_id, best_n = max(counts.items(), key=lambda kv: kv[1])
+            best = db.query(ChannelPost).filter_by(id=best_id).first()
+            if best:
+                top_post = {
+                    "post_id": best.id,
+                    "snippet": best.content[:140],
+                    "reactions": best_n,
+                }
+    return {
+        "followers": db.query(ChannelFollow).filter_by(channel_id=c.id).count(),
+        "new_followers_7d": db.query(ChannelFollow)
+        .filter(ChannelFollow.channel_id == c.id, ChannelFollow.created_at >= since)
+        .count(),
+        "posts": len(post_ids),
+        "posts_7d": db.query(ChannelPost)
+        .filter(ChannelPost.channel_id == c.id, ChannelPost.created_at >= since)
+        .count(),
+        "polls": len(poll_ids),
+        "poll_votes": poll_votes,
+        "reactions": reactions,
+        "forwards": sum(
+            (row[0] or 0)
+            for row in db.query(ChannelPost.forward_count)
+            .filter_by(channel_id=c.id)
+            .all()
+        ),
+        "admins": db.query(ChannelAdmin).filter_by(channel_id=c.id).count(),
+        "top_post": top_post,
+    }
+
+
+def notification_targets(db: Session, c: Channel, sender_id: int) -> list:
+    """Followers (unmuted) + admins, each once, except the sender."""
+    targets = {
+        r[0]
+        for r in db.query(ChannelFollow.user_id)
+        .filter(
+            ChannelFollow.channel_id == c.id,
+            (ChannelFollow.is_muted.is_(None)) | (ChannelFollow.is_muted.is_(False)),
+        )
+        .all()
+    }
+    targets |= {
+        r[0]
+        for r in db.query(ChannelAdmin.user_id).filter_by(channel_id=c.id).all()
+    }
+    if c.owner_id:
+        targets.add(c.owner_id)
+    targets.discard(sender_id)
+    return sorted(targets)

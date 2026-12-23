@@ -27,7 +27,9 @@ vi.mock('../../services/api', () => ({
     closePoll: vi.fn(),
     deletePoll: vi.fn(),
   },
+  convApi: { list: vi.fn() },
   uploadApi: { upload: vi.fn() },
+  usersApi: { search: vi.fn() },
 }))
 
 import { ChannelsPanel } from '../ChannelsPanel'
@@ -131,7 +133,7 @@ describe('Channels home honesty', () => {
     await settle()
     expect(api.follow).toHaveBeenCalledWith(3)
     expect(host.querySelector('[aria-label="Channel Discoverable"]')).not.toBeNull()
-    expect(host.textContent).toContain('Only the channel owner can post')
+    expect(host.textContent).toContain('Only the owner and admins can post')
   })
 
   it('load failure is an honest error with retry, not an empty state', async () => {

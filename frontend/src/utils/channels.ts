@@ -2,12 +2,13 @@
  * Channels data helpers (Phase 10).
  *
  * Backend truth: GET /api/channels returns up to 200 public channels
- * (newest first) with real follower/post counts, followed/is_owner flags,
- * and optional category/icon/cover/avatar fields. Only the owner posts or
- * creates polls; owner/followers read posts and polls, react, and vote.
- * There is no views, comments, admin, verified, notification, or
- * activity-ranking API — nothing here invents one. "Most followed" is a
- * plain sort by the real follower count, never "trending".
+ * (newest first) with real follower/post counts, followed/is_owner/
+ * is_admin flags, unread counts, and optional category/icon/cover/
+ * avatar fields. Owner/admins post and create polls; owner/admins/
+ * followers read posts and polls, react, and vote (Phase 23). There
+ * is no views, comments, verified, or activity-ranking API — nothing
+ * here invents one. "Most followed" is a plain sort by the real
+ * follower count, never "trending".
  */
 
 export interface Channel {
@@ -16,6 +17,9 @@ export interface Channel {
   description: string | null
   owner_id: number | null
   is_owner: boolean
+  is_admin: boolean
+  admin_count: number
+  unread_count: number
   followed: boolean
   follower_count: number
   post_count: number
@@ -29,7 +33,7 @@ export interface Channel {
 }
 
 export type ChannelTab = 'discover' | 'following' | 'yours'
-export type ChannelRole = 'owner' | 'following' | 'discover'
+export type ChannelRole = 'owner' | 'admin' | 'following' | 'discover'
 
 export const CHANNEL_CATEGORIES = [
   { id: 'tech', label: 'Technology' },
@@ -65,6 +69,9 @@ export function normalizeChannel(raw: any): Channel | null {
     description: cleanOrNull(raw?.description),
     owner_id: Number.isFinite(ownerId) ? ownerId : null,
     is_owner: raw?.is_owner === true,
+    is_admin: raw?.is_admin === true,
+    admin_count: finiteCount(raw?.admin_count),
+    unread_count: finiteCount(raw?.unread_count),
     followed: raw?.followed === true,
     follower_count: finiteCount(raw?.follower_count),
     post_count: finiteCount(raw?.post_count),
@@ -94,8 +101,14 @@ export function normalizeChannels(raw: unknown): Channel[] {
 
 export function channelRole(c: Channel): ChannelRole {
   if (c.is_owner) return 'owner'
+  if (c.is_admin) return 'admin'
   if (c.followed) return 'following'
   return 'discover'
+}
+
+/** Owner or appointed admin may post/poll/pin (Phase 23). */
+export function canPostToChannel(c: Channel): boolean {
+  return c.is_owner || c.is_admin
 }
 
 export function categoryLabel(id: string | null): string | null {
@@ -115,9 +128,9 @@ export interface ChannelGroups {
 }
 
 /**
- * Group channels truthfully. Discover = public channels you neither own
- * nor follow; Following = followed (owned channels live in Yours, never
- * double-counted); mostFollowed = discover sorted by real follower
+ * Group channels truthfully. Discover = public channels you neither own,
+ * admin, nor follow; Following = followed (owned/admin channels live in
+ * Yours, never double-counted); mostFollowed = discover sorted by real follower
  * count, ties broken by post count then name. Search matches name,
  * description, and stored category label. Category filter uses the
  * stored category only.
@@ -142,9 +155,9 @@ export function groupChannels(
   const byName = (a: Channel, b: Channel) => a.name.localeCompare(b.name)
   const order = (list: Channel[]) => (sortAz ? [...list].sort(byName) : list)
 
-  const yours = order(visible.filter((c) => c.is_owner))
-  const following = order(visible.filter((c) => !c.is_owner && c.followed))
-  const discover = order(visible.filter((c) => !c.is_owner && !c.followed))
+  const yours = order(visible.filter((c) => canPostToChannel(c)))
+  const following = order(visible.filter((c) => !canPostToChannel(c) && c.followed))
+  const discover = order(visible.filter((c) => !canPostToChannel(c) && !c.followed))
   const mostFollowed = [...discover]
     .filter((c) => c.follower_count > 0)
     .sort(
@@ -156,9 +169,9 @@ export function groupChannels(
     .slice(0, 5)
 
   const totals = {
-    discover: channels.filter((c) => !c.is_owner && !c.followed).length,
-    following: channels.filter((c) => !c.is_owner && c.followed).length,
-    yours: channels.filter((c) => c.is_owner).length,
+    discover: channels.filter((c) => !canPostToChannel(c) && !c.followed).length,
+    following: channels.filter((c) => !canPostToChannel(c) && c.followed).length,
+    yours: channels.filter((c) => canPostToChannel(c)).length,
   }
   const visibleCounts = {
     discover: discover.length,
@@ -216,6 +229,54 @@ export function postText(content: string): string {
   text = text.replace(/\n{3,}/g, '\n\n').trim()
   if (/^\.\w{2,5}$/.test(text)) return ''
   return text || (media.length ? '' : (content || '').trim())
+}
+
+export interface ReactionSummary {
+  /** Top emojis by count (screenshot pill shows up to four). */
+  emojis: string[]
+  /** Real total across every emoji — never estimated. */
+  total: number
+  mine: boolean
+}
+
+/** Phase 23.1 reaction pill: top emojis + real total count. */
+export function summarizeReactions(
+  reactions: { emoji?: unknown; count?: unknown; mine?: unknown }[] | null | undefined,
+  max = 4,
+): ReactionSummary {
+  const rows = (Array.isArray(reactions) ? reactions : [])
+    .map((r) => ({
+      emoji: typeof r?.emoji === 'string' ? r.emoji : '',
+      count: finiteCount(r?.count),
+      mine: r?.mine === true,
+    }))
+    .filter((r) => r.emoji && r.count > 0)
+    .sort((a, b) => b.count - a.count)
+  return {
+    emojis: rows.slice(0, Math.max(0, max)).map((r) => r.emoji),
+    total: rows.reduce((sum, r) => sum + r.count, 0),
+    mine: rows.some((r) => r.mine),
+  }
+}
+
+/** Centre date pill label: Today / Yesterday / 12 Dec 2026. */
+export function channelDayLabel(
+  iso: string | null | undefined,
+  now: Date = new Date(),
+): string {
+  if (!iso) return 'Updates'
+  const normalized = /[zZ]|[+-]\d{2}:?\d{2}$/.test(iso) ? iso : `${iso}Z`
+  const d = new Date(normalized)
+  if (isNaN(d.getTime())) return 'Updates'
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
+  const diff = Math.round((day(now) - day(d)) / 86_400_000)
+  if (diff === 0) return 'Today'
+  if (diff === 1) return 'Yesterday'
+  return d.toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric',
+  })
 }
 
 export interface ChannelMediaItem {

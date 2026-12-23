@@ -54,7 +54,11 @@ describe('Phase 12.1 one-row geometry contracts', () => {
   })
 
   it('detail hero names are visible, compact, not sr-only', () => {
-    expect(channels).toContain('<h1>{c.name}</h1>')
+    // Phase 23.1: channel name + real follower count live in the
+    // PanelHeader title (rendered as the h1), visible like the
+    // screenshot header; communities keep their hero h1.
+    expect(channels).toContain('channels-detail-name')
+    expect(channels).toContain("compactPlural(c.follower_count, 'follower')")
     expect(communities).toContain('<h1>{c.name}</h1>')
     expect(channels).not.toContain('<h1 className="sr-only">{c.name}</h1>')
     expect(communities).not.toContain('<h1 className="sr-only">{c.name}</h1>')

@@ -82,7 +82,8 @@ describe('Phase 12 section headers', () => {
     expect(communities).toContain('communities-hero-compact')
     expect(channels).toContain('channels-hero-compact')
     expect(communities).toContain('<h1>{c.name}</h1>')
-    expect(channels).toContain('<h1>{c.name}</h1>')
+    // Phase 23.1: channels name is the PanelHeader h1 title content.
+    expect(channels).toContain('channels-detail-name')
   })
 
   it('Settings Back only + compact profile hero; Profile cover removed', () => {

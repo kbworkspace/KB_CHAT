@@ -87,6 +87,17 @@ export default function ChatPage() {
   const [showContacts, setShowContacts] = useState(false)
   const [showCommunities, setShowCommunities] = useState(false)
   const [showChannels, setShowChannels] = useState(false)
+  /* Channel share link (Phase 23): open Channels so the panel can
+     consume kb_open_channel and land on that channel. */
+  useEffect(() => {
+    try {
+      if (localStorage.getItem('kb_open_channel')) {
+        setShowChannels(true)
+        setNavTab('channels')
+      }
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const [showCalls, setShowCalls] = useState(false)
   const [showStatus, setShowStatus] = useState(false)
   const [showCommandPalette, setShowCommandPalette] = useState(false)

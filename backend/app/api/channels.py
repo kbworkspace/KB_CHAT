@@ -6,6 +6,7 @@ from app.auth.dependencies import get_current_user
 from app.models.user import User
 from app.models.channel import (
     Channel,
+    ChannelAdmin,
     ChannelFollow,
     ChannelPost,
     ChannelPoll,
@@ -35,6 +36,9 @@ def _channel_to_dict(db: Session, c: Channel, user_id: int):
         "description": c.description,
         "owner_id": c.owner_id,
         "is_owner": c.owner_id == user_id,
+        "is_admin": channel_service.is_admin(db, c, user_id),
+        "admin_count": db.query(ChannelAdmin).filter_by(channel_id=c.id).count(),
+        "unread_count": channel_service.unread_count(db, c, user_id),
         "followed": followed,
         "muted": bool(follow.is_muted) if follow else False,
         "follower_count": follower_count,
@@ -60,6 +64,11 @@ def _post_to_dict(db: Session, p: ChannelPost, user_id: int):
         "sender_avatar": sender.avatar_url if sender else None,
         "content": p.content,
         "message_type": p.message_type,
+        "is_pinned": bool(getattr(p, "is_pinned", False)),
+        "edited_at": p.edited_at.isoformat()
+        if getattr(p, "edited_at", None)
+        else None,
+        "forward_count": int(getattr(p, "forward_count", 0) or 0),
         "reactions": channel_service.post_reaction_summary(
             db, post_id=p.id, user_id=user_id
         ),
@@ -121,6 +130,62 @@ def _get_channel(db: Session, channel_id: int) -> Channel:
 def _require_reader(db: Session, c: Channel, user_id: int):
     """Owner or follower may read the feed; anyone may discover channels."""
     return channel_service.require_reader(db, c, user_id)
+
+
+def _notify_channel_update(db: Session, c: Channel, sender, text: str, kind: str):
+    """WS + offline push to unmuted followers/admins (Phase 23).
+
+    Channel mute finally gates real notifications. Fire-and-forget
+    push with its own session, mirroring community announcements.
+    """
+    targets = channel_service.notification_targets(db, c, sender.id)
+    if not targets:
+        return 0
+    event = {
+        "type": "channel.post",
+        "payload": {
+            "channel_id": c.id,
+            "channel_name": c.name,
+            "sender_id": sender.id,
+            "sender_display_name": sender.display_name,
+            "kind": kind,
+            "text": (text or "")[:200],
+        },
+    }
+    from app.api.messages import _broadcast_soon
+
+    _broadcast_soon(0, event, member_ids=targets)
+    try:
+        from app.websocket.manager import manager
+
+        offline = [uid for uid in targets if not manager.is_online(uid)]
+    except Exception:
+        offline = targets
+    if offline:
+        title = c.name[:120]
+        body = (text or "")[:140]
+        data = {"type": "channel_post", "channel_id": c.id}
+
+        async def _push():
+            from app.database.connection import SessionLocal
+            from app.utils.fcm import notify_user_tokens
+
+            pdb = SessionLocal()
+            try:
+                for uid in offline:
+                    await notify_user_tokens(pdb, uid, title, body, data=data)
+            except Exception as e:
+                print(f"[channels] post push failed: {e}")
+            finally:
+                pdb.close()
+
+        try:
+            from app.websocket.manager import manager
+
+            manager.spawn(_push())
+        except Exception:
+            pass
+    return len(targets)
 
 
 @router.get("")
@@ -252,11 +317,12 @@ def mute_channel(
 @service_route
 def list_posts(
     channel_id: int,
+    q: str = Query(None, max_length=200),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     posts = channel_service.list_posts(
-        db, channel_id=channel_id, user_id=current_user.id
+        db, channel_id=channel_id, user_id=current_user.id, q=q
     )
     return success_response(
         [_post_to_dict(db, p, current_user.id) for p in reversed(posts)]
@@ -271,12 +337,15 @@ def create_post(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Only the owner posts — channels are one-way, like announcements."""
+    """Owner/admin posts — one-way for followers."""
     p = channel_service.create_post(
         db,
         channel_id=channel_id,
         sender_id=current_user.id,
         content=payload.get("content"),
+    )
+    _notify_channel_update(
+        db, channel_service.get_channel(db, channel_id), current_user, p.content, "post"
     )
     return success_response(_post_to_dict(db, p, current_user.id), "Posted to channel")
 
@@ -289,7 +358,7 @@ def delete_post(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Owner-only: delete a channel post."""
+    """Author or owner: delete a channel post."""
     channel_service.delete_post(
         db,
         channel_id=channel_id,
@@ -322,13 +391,20 @@ def create_channel_poll(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Only the channel owner creates polls."""
+    """Owner/admin creates polls."""
     poll = channel_service.create_channel_poll(
         db,
         channel_id=channel_id,
         owner_id=current_user.id,
         question=payload.get("question"),
         options=payload.get("options", []),
+    )
+    _notify_channel_update(
+        db,
+        channel_service.get_channel(db, channel_id),
+        current_user,
+        f"Poll: {poll.question}",
+        "poll",
     )
     return success_response(
         _channel_poll_to_dict(db, poll, current_user.id), "Poll created"
@@ -410,3 +486,175 @@ def toggle_post_reaction(
         emoji=payload.get("emoji"),
     )
     return success_response(res, "Reaction updated")
+
+
+@router.patch("/{channel_id}/posts/{post_id}")
+@service_route
+def edit_post(
+    channel_id: int,
+    post_id: int,
+    payload: dict,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Author or owner edits a post; edited_at is shown honestly."""
+    p = channel_service.edit_post(
+        db,
+        channel_id=channel_id,
+        post_id=post_id,
+        actor_id=current_user.id,
+        content=payload.get("content"),
+    )
+    return success_response(_post_to_dict(db, p, current_user.id), "Post updated")
+
+
+@router.post("/{channel_id}/posts/{post_id}/pin")
+@service_route
+def pin_post(
+    channel_id: int,
+    post_id: int,
+    payload: dict,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    pinned = (payload or {}).get("pinned")
+    if not isinstance(pinned, bool):
+        from app.services.errors import bad_request
+
+        raise bad_request("pinned must be a boolean")
+    p = channel_service.set_post_pinned(
+        db,
+        channel_id=channel_id,
+        post_id=post_id,
+        actor_id=current_user.id,
+        pinned=pinned,
+    )
+    return success_response(
+        _post_to_dict(db, p, current_user.id),
+        "Post pinned" if pinned else "Post unpinned",
+    )
+
+
+@router.post("/{channel_id}/posts/{post_id}/forward")
+@service_route
+def forward_post(
+    channel_id: int,
+    post_id: int,
+    payload: dict,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Forward a post into chosen chats/groups (Phase 23.1).
+
+    The count increments only for conversations a message was actually
+    created in; each new message is broadcast live to its members.
+    """
+    res = channel_service.forward_post(
+        db,
+        channel_id=channel_id,
+        post_id=post_id,
+        actor_id=current_user.id,
+        conversation_ids=(payload or {}).get("conversation_ids"),
+    )
+    from app.api.messages import _broadcast_soon
+
+    for row in res.pop("messages", []):
+        _broadcast_soon(
+            row["conversation_id"],
+            {
+                "type": "message.new",
+                "payload": {
+                    "id": row["message_id"],
+                    "conversation_id": row["conversation_id"],
+                    "sender_id": current_user.id,
+                    "sender_username": current_user.username,
+                    "sender_display_name": current_user.display_name,
+                    "sender_avatar": current_user.avatar_url,
+                    "content": row["content"],
+                    "message_type": "text",
+                    "reply_to_id": None,
+                    "is_deleted": False,
+                    "is_edited": False,
+                    "created_at": row["created_at"],
+                    "attachments": [],
+                    "reactions": [],
+                    "status": "sent",
+                },
+            },
+            member_ids=row["member_ids"],
+        )
+    return success_response(
+        res, f"Forwarded to {len(res['forwarded_to'])} chats"
+    )
+
+
+@router.post("/{channel_id}/read")
+@service_route
+def mark_channel_read(
+    channel_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    c = channel_service.mark_read(
+        db, channel_id=channel_id, user_id=current_user.id
+    )
+    return success_response(_channel_to_dict(db, c, current_user.id), "Marked read")
+
+
+@router.get("/{channel_id}/admins")
+@service_route
+def list_channel_admins(
+    channel_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return success_response(
+        channel_service.list_admins(
+            db, channel_id=channel_id, user_id=current_user.id
+        )
+    )
+
+
+@router.post("/{channel_id}/admins")
+@service_route
+def add_channel_admin(
+    channel_id: int,
+    payload: dict,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    admin = channel_service.add_admin(
+        db,
+        channel_id=channel_id,
+        actor_id=current_user.id,
+        username=(payload or {}).get("username"),
+    )
+    return success_response(admin, "Admin added")
+
+
+@router.delete("/{channel_id}/admins/{user_id}")
+@service_route
+def remove_channel_admin(
+    channel_id: int,
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    channel_service.remove_admin(
+        db, channel_id=channel_id, actor_id=current_user.id, user_id=user_id
+    )
+    return success_response(None, "Admin removed")
+
+
+@router.get("/{channel_id}/insights")
+@service_route
+def channel_insights(
+    channel_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return success_response(
+        channel_service.channel_insights(
+            db, channel_id=channel_id, user_id=current_user.id
+        )
+    )

@@ -82,7 +82,7 @@ describe('Phase 17 server channel mute wording', () => {
     expect(channels).toContain("'Unmute' : 'Mute'")
     expect(channels).toContain("'Muted' : 'Mute'")
     expect(channels).toContain("'Unmute channel' : 'Mute channel'")
-    expect(channels).toContain('Muted — syncs across your devices. Channel notifications are not sent yet.')
+    expect(channels).toContain('Muted — no notifications for new posts. Syncs across your devices.')
     expect(channels).toContain("bits.push('Muted')")
   })
 })
