@@ -11,6 +11,10 @@ interface PrivacySettings {
   notification_previews: boolean
   silence_unknown_callers: boolean
   group_add_privacy: string
+  profile_photo_visibility: string | null
+  about_visibility: string | null
+  typing_indicators: boolean
+  status_default_audience: string
 }
 
 export default function PrivacyCenter() {
@@ -84,6 +88,10 @@ export default function PrivacyCenter() {
         <Select label="Online status" value={settings.online_status_visible} options={visOpts} onChange={v => update('online_status_visible', v)} />
         <Toggle label="Read receipts" value={settings.read_receipts} onChange={v => update('read_receipts', v)} />
         <Select label="Profile visibility" value={settings.profile_visibility} options={visOpts} onChange={v => update('profile_visibility', v)} />
+        <Select label="Profile photo" value={settings.profile_photo_visibility || settings.profile_visibility} options={visOpts} onChange={v => update('profile_photo_visibility', v)} />
+        <Select label="About" value={settings.about_visibility || settings.profile_visibility} options={visOpts} onChange={v => update('about_visibility', v)} />
+        <Toggle label="Typing indicators" value={settings.typing_indicators !== false} onChange={v => update('typing_indicators', v)} />
+        <Select label="Status default audience" value={settings.status_default_audience || 'contacts'} options={[{ v: 'contacts', l: 'My contacts' }, { v: 'close_friends', l: 'Close Friends' }, { v: 'selected', l: 'Selected people' }, { v: 'nobody', l: 'Only me' }]} onChange={v => update('status_default_audience', v)} />
         <p className="text-xs text-muted-foreground py-2">Status audience is chosen for each status when you post it.</p>
         <Select label="Who can contact you" value={settings.who_can_contact} options={visOpts} onChange={v => update('who_can_contact', v)} />
         <Select label="Who can add you to groups" value={settings.group_add_privacy || 'everyone'} options={visOpts} onChange={v => update('group_add_privacy', v)} />

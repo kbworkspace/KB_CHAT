@@ -173,7 +173,7 @@ def _notify_channel_update(db: Session, c: Channel, sender, text: str, kind: str
             pdb = SessionLocal()
             try:
                 for uid in offline:
-                    await notify_user_tokens(pdb, uid, title, body, data=data)
+                    await notify_user_tokens(pdb, uid, title, body, data=data, category="channel")
             except Exception as e:
                 print(f"[channels] post push failed: {e}")
             finally:

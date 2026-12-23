@@ -19,7 +19,8 @@ import { isAutoWriting, isThemeAutoOn, setThemeAutoOn } from '../utils/wallpaper
  *   vibrate_enabled     -> vibrateNewMessage() in same handler          (local)
  *   desktop_notifications -> Notification popup + push register/unreg   (server)
  *   is_muted (DND)      -> kills sound+vibrate+desktop in handler       (server)
- *   notification_previews -> popup body: "Name: text" vs "New message"  (server)
+ *   notification_previews -> popup body + offline push title/body     (server)
+ *   media_upload_quality  -> photo downscale in uploadApi.upload      (server)
  *  privacy (server; enforced backend-side in users/extended/WS receipts)
  *   online_status_visible, last_seen_visible, read_receipts,
  *   silence_unknown_callers (auto-decline in calls.py start),
@@ -75,6 +76,27 @@ export interface UserSettings {
   larger_text: boolean
   // Phase 15 motion intensity (device-only): calm / standard / expressive
   motion_intensity: 'calm' | 'standard' | 'expressive'
+  // Phase 26 (server): per-category notifications + quiet hours
+  notif_groups: boolean
+  notif_channels: boolean
+  notif_communities: boolean
+  notif_status: boolean
+  notif_calls: boolean
+  notif_mentions: boolean
+  quiet_hours_enabled: boolean
+  quiet_start: string
+  quiet_end: string
+  quiet_utc_offset: number
+  // Phase 26 (server): default status audience, split profile visibility
+  // (null = inherit profile_visibility), data saver
+  status_default_audience: string
+  profile_photo_visibility: Visibility | null
+  about_visibility: Visibility | null
+  data_saver: boolean
+  // Phase 26.1 (server): photo upload quality (standard downscales)
+  media_upload_quality: 'standard' | 'original'
+  // Phase 26 (device-only): high contrast
+  high_contrast: boolean
 }
 
 const defaults: UserSettings = {
@@ -108,6 +130,22 @@ const defaults: UserSettings = {
   reduce_transparency: false,
   larger_text: false,
   motion_intensity: 'standard',
+  notif_groups: true,
+  notif_channels: true,
+  notif_communities: true,
+  notif_status: true,
+  notif_calls: true,
+  notif_mentions: true,
+  quiet_hours_enabled: false,
+  quiet_start: '22:00',
+  quiet_end: '07:00',
+  quiet_utc_offset: 0,
+  status_default_audience: 'contacts',
+  profile_photo_visibility: null,
+  about_visibility: null,
+  data_saver: false,
+  media_upload_quality: 'standard',
+  high_contrast: false,
 }
 
 /** Keys with a backend column (sent to PATCH /api/settings). */
@@ -128,6 +166,24 @@ export const SERVER_KEYS = new Set<keyof UserSettings>([
   'enter_to_send',
   'media_auto_download',
   'default_disappearing',
+  // Phase 26: typing_indicators moved local -> server (server-enforced),
+  // plus category/quiet-hours/privacy/data-saver keys.
+  'typing_indicators',
+  'notif_groups',
+  'notif_channels',
+  'notif_communities',
+  'notif_status',
+  'notif_calls',
+  'notif_mentions',
+  'quiet_hours_enabled',
+  'quiet_start',
+  'quiet_end',
+  'quiet_utc_offset',
+  'status_default_audience',
+  'profile_photo_visibility',
+  'about_visibility',
+  'data_saver',
+  'media_upload_quality',
 ])
 
 const localKey = (k: keyof UserSettings) => `kb_setting_${k}`
@@ -308,6 +364,7 @@ export function applyAccessibilityPrefs(prefs: {
   reduce_motion: boolean
   reduce_transparency: boolean
   larger_text: boolean
+  high_contrast?: boolean
   // Phase 15 motion intensity (device-only): calm / standard / expressive
   motion_intensity: 'calm' | 'standard' | 'expressive'
 }) {
@@ -315,6 +372,7 @@ export function applyAccessibilityPrefs(prefs: {
   root.dataset.reduceMotion = String(!!prefs.reduce_motion)
   root.dataset.reduceTransparency = String(!!prefs.reduce_transparency)
   root.dataset.largerText = String(!!prefs.larger_text)
+  root.dataset.highContrast = String(!!prefs.high_contrast)
   root.dataset.motionIntensity = prefs.motion_intensity || 'standard'
 }
 
@@ -386,6 +444,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     if (Object.keys(cached).length) set(cached as any)
     applyTheme(get().theme, get().accent_color)
     applyAccessibilityPrefs(get())
+    if (get().app_language) document.documentElement.lang = get().app_language
 
     // 2. Server truth (only when logged in); server wins for server keys.
     try {
@@ -427,7 +486,10 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     }
     if (patch.theme) applyTheme(patch.theme, patch.accent_color ?? previous.accent_color)
     else if (patch.accent_color) applyAccent(patch.accent_color)
-    if ('reduce_motion' in patch || 'reduce_transparency' in patch || 'larger_text' in patch || 'motion_intensity' in patch) applyAccessibilityPrefs(get())
+    if ('reduce_motion' in patch || 'reduce_transparency' in patch || 'larger_text' in patch || 'motion_intensity' in patch || 'high_contrast' in patch) applyAccessibilityPrefs(get())
+    // Phase 26: app language drives the document language (Tamil Settings
+    // strings key off app_language in WhatsAppSettings).
+    if (patch.app_language) document.documentElement.lang = patch.app_language
     if (patch.desktop_notifications !== undefined) {
       applyDesktopPref(patch.desktop_notifications)
     }

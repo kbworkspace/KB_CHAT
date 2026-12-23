@@ -813,7 +813,10 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
 
   // Media auto-download: off => heavy inline media stays unloaded behind a
   // tap-to-load placeholder (files were always manual; voice streams on play).
-  const autoDownload = useSettingsStore(s => s.media_auto_download)
+  const autoDownloadPref = useSettingsStore(s => s.media_auto_download)
+  const dataSaver = useSettingsStore(s => s.data_saver)
+  // Phase 26 data saver wins over auto-download: media stays tap-to-load.
+  const autoDownload = autoDownloadPref && !dataSaver
   const showLinkPreviews = useSettingsStore(s => s.link_previews)
   const [mediaRevealed, setMediaRevealed] = useState(false)
   const mediaGated = !autoDownload && !mediaRevealed && !msg.is_deleted

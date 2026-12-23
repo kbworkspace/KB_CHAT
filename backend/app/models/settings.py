@@ -54,6 +54,34 @@ class UserSettings(Base):
     default_disappearing = Column(Integer, nullable=True)
     # Mute etc
     is_muted = Column(Boolean, default=False)
+    # Phase 26 per-category notification switches (offline push + in-app).
+    # message_notifications stays the master for 1-1/group/mention alerts.
+    notif_groups = Column(Boolean, default=True)
+    notif_channels = Column(Boolean, default=True)
+    notif_communities = Column(Boolean, default=True)
+    notif_status = Column(Boolean, default=True)
+    notif_calls = Column(Boolean, default=True)
+    notif_mentions = Column(Boolean, default=True)
+    # Phase 26 quiet hours: local HH:MM window + the device's UTC offset
+    # (minutes east of UTC) captured when the user sets it, so the server
+    # can evaluate the window without guessing a timezone.
+    quiet_hours_enabled = Column(Boolean, default=False)
+    quiet_start = Column(String(5), default="22:00")
+    quiet_end = Column(String(5), default="07:00")
+    quiet_utc_offset = Column(Integer, default=0)
+    # Phase 26 privacy: typing broadcast gate (server-enforced), default
+    # status audience for the composer, split photo/about visibility
+    # (NULL = inherit profile_visibility, the historic combined gate).
+    typing_indicators = Column(Boolean, default=True)
+    status_default_audience = Column(String(20), default="contacts")
+    profile_photo_visibility = Column(String(20), nullable=True)
+    about_visibility = Column(String(20), nullable=True)
+    # Phase 26 data saver: media stays tap-to-load even if auto-download on.
+    data_saver = Column(Boolean, default=False)
+    # Phase 26.1 media upload quality: "standard" downscales photos on
+    # the device before upload; "original" sends them untouched. Legacy
+    # rows read NULL after the online migration -> treated as "standard".
+    media_upload_quality = Column(String(20), default="standard")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

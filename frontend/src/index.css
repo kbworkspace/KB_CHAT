@@ -7226,6 +7226,23 @@ html[data-reduce-transparency="true"] .panel-sheet {
   -webkit-backdrop-filter: none !important;
 }
 html[data-larger-text="true"] { font-size: 112.5%; }
+/* Phase 26 high contrast (device toggle): stronger text/borders/focus in
+   both themes, on top of OS prefers-contrast which stays respected. */
+html[data-high-contrast="true"] {
+  --k-border: rgba(255, 255, 255, 0.45);
+}
+html[data-high-contrast="true"][data-theme="light"] {
+  --k-border: rgba(0, 0, 0, 0.5);
+}
+html[data-high-contrast="true"] .text-muted-foreground,
+html[data-high-contrast="true"] .text-tertiary {
+  color: var(--foreground, inherit) !important;
+  opacity: 0.92;
+}
+html[data-high-contrast="true"] :where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 3px solid currentColor !important;
+  outline-offset: 2px;
+}
 html[data-larger-text="true"] body { line-height: 1.55; }
 
 /* OS preferences always win independently of the in-app toggles. */

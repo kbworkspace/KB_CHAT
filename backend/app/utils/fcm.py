@@ -154,6 +154,19 @@ async def notify_new_message(db, conv_id: int, msg: dict, sender_id) -> int:
                     continue
             except Exception:
                 pass
+        # Phase 26: category = mention when this member is @mentioned in a
+        # group (alerts even with group alerts off), else group/message.
+        category = "group" if (conv is not None and conv.is_group) else "message"
+        if category == "group" and not msg.get("is_encrypted"):
+            content = msg.get("content") or ""
+            if "@" in content:
+                from app.models.user import User
+
+                uname = (
+                    db.query(User.username).filter_by(id=m.user_id).scalar() or ""
+                )
+                if uname and f"@{uname.lower()}" in content.lower():
+                    category = "mention"
         sent += await notify_user_tokens(
             db,
             m.user_id,
@@ -164,8 +177,27 @@ async def notify_new_message(db, conv_id: int, msg: dict, sender_id) -> int:
                 "conversation_id": conv_id,
                 "message_id": msg.get("id"),
             },
+            category=category,
         )
     return sent
+
+
+# Phase 26.1: generic push text used when the recipient turned message
+# previews off — sender name and message text must not reach the lock
+# screen. The data payload is unchanged so tapping still deep-links.
+GENERIC_PREVIEW_BODIES = {
+    "message": "New message",
+    "group": "New message",
+    "mention": "New message",
+    "call": "Incoming call",
+    "channel": "New update",
+    "community": "New update",
+    "status": "New update",
+}
+
+
+def generic_preview(category: Optional[str]) -> tuple[str, str]:
+    return "Kronizen", GENERIC_PREVIEW_BODIES.get(category or "", "New update")
 
 
 async def notify_user_tokens(
@@ -175,9 +207,45 @@ async def notify_user_tokens(
     body: str,
     data: Optional[dict] = None,
     high_priority: bool = False,
+    category: Optional[str] = None,
 ) -> int:
-    """Fan out to all of a user's devices. Returns accepted count."""
+    """Fan out to all of a user's devices. Returns accepted count.
+
+    Phase 26: when a category is given, the recipient's DND / master /
+    per-category / quiet-hours settings gate the push here, centrally,
+    so no callsite can forget. category=None keeps legacy behaviour
+    for internal/test sends.
+
+    Phase 26.1: notification_previews=False replaces title/body with
+    generic per-category text (data payload unchanged), so offline push
+    honours the same preview privacy as in-app popups. Default/True and
+    a missing settings row keep the real title/body; a DB error fails
+    open exactly like the category gate above.
+    """
     from app.models.push_token import DeviceToken
+
+    if category is not None:
+        try:
+            from app.utils.notifications import push_allowed
+
+            if not push_allowed(db, user_id, category):
+                return 0
+        except Exception as e:
+            print(f"[fcm] notification gate check failed, sending: {e}")
+
+    try:
+        from app.models.settings import UserSettings
+
+        recipient_settings = (
+            db.query(UserSettings).filter_by(user_id=user_id).first()
+        )
+        if (
+            recipient_settings is not None
+            and getattr(recipient_settings, "notification_previews", True) is False
+        ):
+            title, body = generic_preview(category)
+    except Exception as e:
+        print(f"[fcm] preview-privacy check failed, sending as-is: {e}")
 
     tokens = db.query(DeviceToken).filter_by(user_id=user_id).all()
     if tokens:

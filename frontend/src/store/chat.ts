@@ -642,13 +642,20 @@ export function initChatWS() {
     } catch {}
     // notify if not focused (honors the in-app notification prefs)
     if (document.hidden || useChatStore.getState().currentConversationId !== msg.conversation_id) {
-      try {
+      void (async () => { try {
         const prefs = useSettingsStore.getState()
         // Own messages (e.g. sent from another device) never notify.
         const me = useAuthStore.getState().user?.id
         if (me != null && msg.sender_id === me) return
-        // Do-not-disturb and the master switch silence everything.
-        if (prefs.is_muted || !prefs.message_notifications) return
+        // Phase 26: same category/quiet-hours rules as offline push.
+        const conv = useChatStore.getState().conversations.find((c: any) => c.id === msg.conversation_id)
+        const myName = (useAuthStore.getState().user as any)?.username
+        const text0 = typeof (msg as any).content === 'string' ? (msg as any).content : ''
+        const category = conv?.is_group
+          ? (myName && text0.toLowerCase().includes(`@${String(myName).toLowerCase()}`) ? 'mention' : 'group')
+          : 'message'
+        const { categoryAllowed } = await import('../utils/quietHours').catch(() => ({ categoryAllowed: null as any }))
+        if (categoryAllowed ? !categoryAllowed(prefs as any, category) : (prefs.is_muted || !prefs.message_notifications)) return
         if (prefs.sound_enabled || prefs.vibrate_enabled) {
           import('../utils/push').then(m => {
             if (prefs.sound_enabled) m.playPing((prefs as any).sound_tone)
@@ -664,7 +671,7 @@ export function initChatWS() {
             : 'New message'
           new Notification('Kronizen', { body })
         }
-      } catch {}
+      } catch {} })()
     }
   })
   wsService.on('message.updated', (p)=> useChatStore.getState().updateMessage(p as Message))

@@ -5,8 +5,12 @@ per-conversation text export":
 
 - GET /api/backup/export -> one JSON document with profile + settings +
   every conversation the user belongs to (members + messages + attachment
-  metadata). File blobs themselves are NOT embedded (only metadata +
-  Cloudinary URLs when present) - the export notes this honestly.
+  metadata), plus own-data sections (my statuses incl. archived, channels,
+  communities, call history). File blobs themselves are NOT embedded (only
+  metadata + Cloudinary URLs when present) - the export notes this honestly.
+  Phase 26.1 security: deleted messages and other people's view-once
+  messages export with content withheld (null) and no attachments, so an
+  export can never resurrect content the sender deleted or burned.
 - POST /api/backup/restore -> merge a previously exported document back:
   restores profile + settings, recreates missing 1-1 shells / owned groups,
   and re-inserts messages that are not already present (dedupe by
@@ -14,11 +18,13 @@ per-conversation text export":
   what is missing, so it is safe to run twice.
 """
 
+import re
+import time
 from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import desc
+from sqlalchemy import desc, func, or_
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import get_current_user
@@ -37,6 +43,10 @@ BACKUP_VERSION = 1
 MAX_CONVS = 500
 MAX_MSGS_PER_CONV = 5000
 
+# Phase 26.1: ALL current server settings fields (Phase 26 categories,
+# quiet hours, typing, status audience, split visibility, data saver,
+# media upload quality included) so export/restore round-trips the whole
+# Settings section, not a stale subset.
 SETTINGS_FIELDS = [
     "theme",
     "accent_color",
@@ -49,12 +59,86 @@ SETTINGS_FIELDS = [
     "online_status_visible",
     "read_receipts",
     "last_seen_visible",
+    "profile_visibility",
+    "status_visibility",
+    "who_can_contact",
     "enter_to_send",
     "media_auto_download",
     "default_disappearing",
     "silence_unknown_callers",
     "group_add_privacy",
+    "notif_groups",
+    "notif_channels",
+    "notif_communities",
+    "notif_status",
+    "notif_calls",
+    "notif_mentions",
+    "quiet_hours_enabled",
+    "quiet_start",
+    "quiet_end",
+    "quiet_utc_offset",
+    "typing_indicators",
+    "status_default_audience",
+    "profile_photo_visibility",
+    "about_visibility",
+    "data_saver",
+    "media_upload_quality",
 ]
+
+# Restore validation: booleans must really be booleans (a tampered "false"
+# string must not become truthy), free strings are length-capped, quiet
+# hours are strict HH:MM, the UTC offset is a bounded int. Enums reuse
+# ENUM_FIELD_ALLOWLISTS from settings.py. Invalid fields are skipped,
+# never the whole restore.
+BOOL_SETTINGS_FIELDS = {
+    "message_notifications",
+    "sound_enabled",
+    "desktop_notifications",
+    "is_muted",
+    "notification_previews",
+    "read_receipts",
+    "enter_to_send",
+    "media_auto_download",
+    "silence_unknown_callers",
+    "notif_groups",
+    "notif_channels",
+    "notif_communities",
+    "notif_status",
+    "notif_calls",
+    "notif_mentions",
+    "quiet_hours_enabled",
+    "typing_indicators",
+    "data_saver",
+}
+STRING_SETTINGS_FIELDS = {"accent_color": 20, "chat_wallpaper": 50}
+QUIET_HHMM_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+
+# Phase 26.1 own-data section caps (bounded, own data only).
+MAX_OWN_SECTION = 500
+
+# Phase 26.1 export rate guard: at most one export per user per 60s.
+# In-memory and therefore PER-PROCESS (each worker keeps its own map);
+# that is enough to stop accidental double-taps / hammering on the free
+# single-instance deploy without a new table. Tests reset it via
+# _reset_export_rate_guard() or monkeypatch EXPORT_MIN_INTERVAL_SECONDS.
+EXPORT_MIN_INTERVAL_SECONDS = 60
+_last_export_at: dict[int, float] = {}
+
+
+def _reset_export_rate_guard() -> None:
+    _last_export_at.clear()
+
+
+def _check_export_rate(user_id: int, now: float | None = None) -> None:
+    now = time.monotonic() if now is None else now
+    last = _last_export_at.get(user_id)
+    if last is not None and now - last < EXPORT_MIN_INTERVAL_SECONDS:
+        wait = max(1, int(EXPORT_MIN_INTERVAL_SECONDS - (now - last) + 0.999))
+        raise HTTPException(
+            status_code=429,
+            detail=f"Export already ran recently. Try again in {wait} seconds.",
+        )
+    _last_export_at[user_id] = now
 
 
 def _settings_to_dict(s: UserSettings | None) -> dict:
@@ -70,11 +154,193 @@ def _iso(dt) -> str | None:
         return None
 
 
+
+def _own_data_sections(db: Session, current_user: User) -> dict:
+    """Phase 26.1: bounded own-data sections for export.
+
+    Only the exporter's own rows; other people appear solely as
+    usernames/display names already visible in shared contexts (call
+    peers). Each list is capped at MAX_OWN_SECTION with a true total in
+    ``counts``. Restore ignores these sections (export-only record).
+    """
+    from app.models.call import CallHistory
+    from app.models.channel import Channel, ChannelAdmin, ChannelFollow
+    from app.models.community import Community, CommunityMember
+    from app.models.status import Status, StatusReaction, StatusViewer
+
+    uid = current_user.id
+    now = datetime.now(timezone.utc)
+
+    # My statuses, archived (expired, not deleted) included.
+    status_q = db.query(Status).filter_by(user_id=uid, is_deleted=False)
+    statuses_total = status_q.count()
+    status_rows = (
+        status_q.order_by(desc(Status.created_at), desc(Status.id))
+        .limit(MAX_OWN_SECTION)
+        .all()
+    )
+    sids = [st.id for st in status_rows]
+    view_counts: dict[int, int] = {}
+    reaction_counts: dict[int, int] = {}
+    if sids:
+        for sid, n in (
+            db.query(StatusViewer.status_id, func.count(StatusViewer.id))
+            .filter(StatusViewer.status_id.in_(sids))
+            .group_by(StatusViewer.status_id)
+            .all()
+        ):
+            view_counts[sid] = n
+        for sid, n in (
+            db.query(StatusReaction.status_id, func.count(StatusReaction.id))
+            .filter(StatusReaction.status_id.in_(sids))
+            .group_by(StatusReaction.status_id)
+            .all()
+        ):
+            reaction_counts[sid] = n
+    my_statuses = []
+    for st in status_rows:
+        expires = st.expires_at
+        if expires is not None and expires.tzinfo is None:
+            expires = expires.replace(tzinfo=timezone.utc)
+        my_statuses.append(
+            {
+                "content": st.content,
+                "caption": st.caption,
+                "media_url": st.media_url,
+                "media_type": st.media_type,
+                "background": st.background,
+                "privacy": st.privacy,
+                "link_url": st.link_url,
+                "font_style": st.font_style,
+                "created_at": _iso(st.created_at),
+                "expires_at": _iso(st.expires_at),
+                "archived": bool(expires is not None and expires <= now),
+                "view_count": view_counts.get(st.id, 0),
+                "reaction_count": reaction_counts.get(st.id, 0),
+            }
+        )
+
+    # Channels: owned + admin + followed, strongest role wins.
+    channel_roles: dict[int, str] = {}
+    channel_meta: dict[int, dict] = {}
+    for ch in db.query(Channel).filter_by(owner_id=uid).all():
+        channel_roles[ch.id] = "owner"
+    for adm in db.query(ChannelAdmin).filter_by(user_id=uid).all():
+        channel_roles.setdefault(adm.channel_id, "admin")
+    for fol in db.query(ChannelFollow).filter_by(user_id=uid).all():
+        channel_roles.setdefault(fol.channel_id, "follower")
+        channel_meta[fol.channel_id] = {
+            "is_muted": bool(fol.is_muted),
+            "followed_at": _iso(fol.created_at),
+        }
+    channels_total = len(channel_roles)
+    channels = []
+    if channel_roles:
+        rows = (
+            db.query(Channel)
+            .filter(Channel.id.in_(list(channel_roles)[:MAX_OWN_SECTION]))
+            .all()
+        )
+        for ch in rows:
+            channels.append(
+                {
+                    "name": ch.name,
+                    "description": ch.description,
+                    "category": ch.category,
+                    "role": channel_roles.get(ch.id),
+                    "created_at": _iso(ch.created_at),
+                    **channel_meta.get(ch.id, {}),
+                }
+            )
+
+    # Communities: owned (implicit member, no member row) + member rows.
+    community_roles: dict[int, dict] = {}
+    for cm in db.query(Community).filter_by(owner_id=uid).all():
+        community_roles[cm.id] = {"role": "owner", "status": "active", "joined_at": None}
+    for mem in db.query(CommunityMember).filter_by(user_id=uid).all():
+        community_roles.setdefault(
+            mem.community_id,
+            {
+                "role": mem.role,
+                "status": mem.status or "active",
+                "joined_at": _iso(mem.joined_at),
+            },
+        )
+    communities_total = len(community_roles)
+    communities = []
+    if community_roles:
+        rows = (
+            db.query(Community)
+            .filter(Community.id.in_(list(community_roles)[:MAX_OWN_SECTION]))
+            .all()
+        )
+        for cm in rows:
+            communities.append(
+                {
+                    "name": cm.name,
+                    "description": cm.description,
+                    "category": cm.category,
+                    "is_public": bool(cm.is_public),
+                    "created_at": _iso(cm.created_at),
+                    **community_roles.get(cm.id, {}),
+                }
+            )
+
+    # Call history: own calls only, peer shown by username/display name.
+    call_q = db.query(CallHistory).filter(
+        or_(CallHistory.caller_id == uid, CallHistory.callee_id == uid)
+    )
+    calls_total = call_q.count()
+    call_rows = (
+        call_q.order_by(desc(CallHistory.started_at), desc(CallHistory.id))
+        .limit(MAX_OWN_SECTION)
+        .all()
+    )
+    peer_ids = {
+        (c.callee_id if c.caller_id == uid else c.caller_id) for c in call_rows
+    }
+    peer_ids.discard(None)
+    peers = (
+        {u.id: u for u in db.query(User).filter(User.id.in_(list(peer_ids))).all()}
+        if peer_ids
+        else {}
+    )
+    call_history = []
+    for c in call_rows:
+        outgoing = c.caller_id == uid
+        peer = peers.get(c.callee_id if outgoing else c.caller_id)
+        call_history.append(
+            {
+                "peer_username": peer.username if peer else None,
+                "peer_display_name": peer.display_name if peer else None,
+                "direction": "outgoing" if outgoing else "incoming",
+                "call_type": c.call_type,
+                "status": c.status,
+                "started_at": _iso(c.started_at),
+                "ended_at": _iso(c.ended_at),
+                "duration_seconds": c.duration_seconds,
+            }
+        )
+
+    return {
+        "my_statuses": my_statuses,
+        "channels": channels,
+        "communities": communities,
+        "call_history": call_history,
+        "counts": {
+            "my_statuses": statuses_total,
+            "channels": channels_total,
+            "communities": communities_total,
+            "call_history": calls_total,
+        },
+    }
+
 @router.get("/export")
 def export_backup(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    _check_export_rate(current_user.id)
     memberships = db.query(ConversationMember).filter_by(user_id=current_user.id).all()
     conv_ids = [m.conversation_id for m in memberships[:MAX_CONVS]]
     convs = (
@@ -127,18 +393,39 @@ def export_backup(
         out_msgs = []
         for m in msgs:
             sender = users.get(m.sender_id) if m.sender_id else None
+            # Phase 26.1 SECURITY: deleted content must not leak through
+            # export (the row keeps it for moderation/audit), and another
+            # sender's view-once message is withheld whether unviewed or
+            # already burned. Own view-once keeps its content (it is the
+            # exporter's own data). Attachments of withheld messages are
+            # omitted too — a Cloudinary URL would defeat the withholding.
+            withheld = None
+            if m.is_deleted:
+                withheld = "deleted"
+            elif getattr(m, "view_once", False) and m.sender_id != current_user.id:
+                withheld = "view_once"
             out_msgs.append(
                 {
                     "sender_id": m.sender_id,
                     "sender_username": sender.username if sender else None,
                     "sender_display_name": sender.display_name if sender else None,
-                    "content": m.content,
+                    "content": None if withheld else m.content,
+                    "content_withheld": withheld,
                     "message_type": m.message_type,
                     "is_edited": bool(m.is_edited),
                     "is_deleted": bool(m.is_deleted),
                     "is_pinned": bool(m.is_pinned),
+                    "is_encrypted": bool(getattr(m, "is_encrypted", False)),
+                    # Ciphertext nonce (not secret) so the device key could
+                    # decrypt offline; without that key it stays unreadable.
+                    "nonce": getattr(m, "nonce", None)
+                    if getattr(m, "is_encrypted", False) and not withheld
+                    else None,
+                    "view_once": bool(getattr(m, "view_once", False)),
                     "created_at": _iso(m.created_at),
-                    "attachments": [
+                    "attachments": []
+                    if withheld
+                    else [
                         {
                             "original_filename": a.original_filename,
                             "mime_type": a.mime_type,
@@ -180,6 +467,7 @@ def export_backup(
             }
         )
 
+    own = _own_data_sections(db, current_user)
     settings = db.query(UserSettings).filter_by(user_id=current_user.id).first()
     blocked = db.query(BlockedUser).filter_by(blocker_id=current_user.id).all()
     blocked_usernames = []
@@ -204,13 +492,22 @@ def export_backup(
             "settings": _settings_to_dict(settings),
             "blocked_usernames": blocked_usernames,
             "conversations": out_convs,
+            # Phase 26.1 own-data sections (export-only; restore ignores).
+            "my_statuses": own["my_statuses"],
+            "channels": own["channels"],
+            "communities": own["communities"],
+            "call_history": own["call_history"],
             "counts": {
                 "conversations": len(out_convs),
                 "messages": total_messages,
+                **own["counts"],
             },
             "notes": [
                 "File blobs are not embedded; attachments carry metadata + Cloudinary URL when present.",
                 f"Capped at {MAX_CONVS} conversations / {MAX_MSGS_PER_CONV} messages per conversation; truncated flags mark cuts.",
+                "Deleted messages and other people's view-once messages are exported with content withheld (null) and no attachments.",
+                "Encrypted messages keep their ciphertext; they need the device key and are not readable in this export.",
+                f"My statuses, channels, communities and call history are capped at {MAX_OWN_SECTION} each (counts show true totals) and are an export-only record - restore does not recreate them.",
             ],
         }
     )
@@ -260,30 +557,53 @@ def restore_backup(
             s = UserSettings(user_id=current_user.id)
             db.add(s)
             db.flush()
+        # Phase 26.1: validate every field; skip invalid ones, keep the
+        # rest. New export-only sections (my_statuses / channels /
+        # communities / call_history) are simply not read here.
         for k in SETTINGS_FIELDS:
-            if k in sinfo and sinfo[k] is not None:
-                val = sinfo[k]
-                # Enum fields: same allowlists as settings.py. A tampered /
-                # hand-edited backup must not store an unknown scope (which
-                # would silently widen visibility) - skip just that field
-                # and keep restoring the rest instead of failing the restore.
-                allowed = ENUM_FIELD_ALLOWLISTS.get(k)
-                if allowed is not None:
-                    val = str(val).lower()
-                    if val not in allowed:
-                        continue
-                elif k == "default_disappearing":
-                    try:
-                        val = int(val)
-                    except (TypeError, ValueError):
-                        continue
-                    if val not in DEFAULT_DISAPPEARING_VALUES:
-                        continue
-                try:
-                    setattr(s, k, val)
-                    restored_settings = True
-                except Exception:
+            if k not in sinfo or sinfo[k] is None:
+                continue
+            val = sinfo[k]
+            # Enum fields: same allowlists as settings.py. A tampered /
+            # hand-edited backup must not store an unknown scope (which
+            # would silently widen visibility) - skip just that field
+            # and keep restoring the rest instead of failing the restore.
+            allowed = ENUM_FIELD_ALLOWLISTS.get(k)
+            if allowed is not None:
+                if not isinstance(val, str):
                     continue
+                val = val.lower()
+                if val not in allowed:
+                    continue
+            elif k in BOOL_SETTINGS_FIELDS:
+                if not isinstance(val, bool):
+                    continue
+            elif k in STRING_SETTINGS_FIELDS:
+                if not isinstance(val, str) or not val.strip():
+                    continue
+                val = val.strip()[: STRING_SETTINGS_FIELDS[k]]
+            elif k in ("quiet_start", "quiet_end"):
+                if not isinstance(val, str) or not QUIET_HHMM_RE.match(val):
+                    continue
+            elif k == "quiet_utc_offset":
+                if isinstance(val, bool) or not isinstance(val, int):
+                    continue
+                if not -720 <= val <= 840:
+                    continue
+            elif k == "default_disappearing":
+                if isinstance(val, bool):
+                    continue
+                try:
+                    val = int(val)
+                except (TypeError, ValueError):
+                    continue
+                if val not in DEFAULT_DISAPPEARING_VALUES:
+                    continue
+            try:
+                setattr(s, k, val)
+                restored_settings = True
+            except Exception:
+                continue
 
     # 3. Conversations + messages (merge-only, never delete).
     def _parse_dt(v: Any):

@@ -550,7 +550,13 @@ function StatusComposer({ onCreated, onClose }: { onCreated: () => void; onClose
   const [caption, setCaption] = useState('')
   const [bg, setBg] = useState(STATUS_BACKGROUNDS[1].className)
   const [file, setFile] = useState<File | null>(null)
-  const [privacy, setPrivacy] = useState<string>('contacts')
+  // Phase 26: composer starts at the user's saved default audience.
+  const [privacy, setPrivacy] = useState<string>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem('kb_setting_status_default_audience') || '"contacts"')
+      return ['contacts', 'close_friends', 'selected', 'nobody'].includes(v) ? v : 'contacts'
+    } catch { return 'contacts' }
+  })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [contacts, setContacts] = useState<any[]>([])

@@ -472,7 +472,7 @@ export function LanguagePicker() {
     <div>
       {APP_LANGUAGES.map((l) => {
         const selected = lang === l.id
-        const available = l.id === 'en'
+        const available = l.id === 'en' || l.id === 'ta'
         return (
           <button
             key={l.id}
@@ -499,7 +499,7 @@ export function LanguagePicker() {
         )
       })}
       <p className="text-xs text-muted-foreground mt-1">
-        Kronizen currently ships in English. More languages are coming soon.
+        Tamil covers Settings and the main navigation now; the rest of Kronizen is still English while translation continues. Other languages are coming soon.
       </p>
     </div>
   )
@@ -568,11 +568,77 @@ export function AppearanceSettings() {
   )
 }
 
+export function QuietHoursRow() {
+  const enabled = useSettingsStore((s) => s.quiet_hours_enabled)
+  const start = useSettingsStore((s) => s.quiet_start)
+  const end = useSettingsStore((s) => s.quiet_end)
+  const update = useSettingsStore((s) => s.update)
+  // Always send the device offset with the window so offline push (server)
+  // and in-app alerts use the same local times.
+  const save = (patch: Record<string, unknown>) => {
+    import('../../utils/quietHours').then((m) =>
+      update({ ...patch, quiet_utc_offset: m.deviceUtcOffsetMinutes() } as any),
+    )
+  }
+  return (
+    <div className="settings-section">
+      <label className="flex items-center justify-between cursor-pointer">
+        <div>
+          <p className="text-sm font-medium">Quiet hours</p>
+          <p className="text-xs text-muted-foreground">
+            Silence alerts on a schedule. Calls still ring; Do not disturb silences everything.
+          </p>
+        </div>
+        <input
+          type="checkbox"
+          checked={!!enabled}
+          onChange={(e) => save({ quiet_hours_enabled: e.target.checked })}
+          className="settings-toggle"
+          aria-label="Quiet hours"
+        />
+      </label>
+      {enabled && (
+        <div className="flex items-center gap-2 mt-2">
+          <label className="flex-1 text-xs text-muted-foreground">
+            From
+            <input
+              type="time"
+              value={start}
+              onChange={(e) => e.target.value && save({ quiet_start: e.target.value })}
+              className="mt-1 w-full min-h-[44px] px-3 py-2 rounded-lg border-[var(--k-border)] bg-background text-base outline-none focus:ring-2 focus:ring-ring"
+              aria-label="Quiet hours start"
+            />
+          </label>
+          <label className="flex-1 text-xs text-muted-foreground">
+            Until
+            <input
+              type="time"
+              value={end}
+              onChange={(e) => e.target.value && save({ quiet_end: e.target.value })}
+              className="mt-1 w-full min-h-[44px] px-3 py-2 rounded-lg border-[var(--k-border)] bg-background text-base outline-none focus:ring-2 focus:ring-ring"
+              aria-label="Quiet hours end"
+            />
+          </label>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function NotificationSettings() {
   return (
     <div className="space-y-2">
-      <ToggleRow k="is_muted" label="Do not disturb" desc="Silence all sounds, vibration and popups" />
-      <ToggleRow k="message_notifications" label="Message notifications" desc="Master switch for new-message alerts" />
+      <ToggleRow k="is_muted" label="Do not disturb" desc="Silence all alerts, calls included — in app and offline push" />
+      <QuietHoursRow />
+      <ToggleRow k="message_notifications" label="Message notifications" desc="Master switch for 1-1, group and mention alerts" />
+      <SectionLabel>Alert me about</SectionLabel>
+      <ToggleRow k="notif_groups" label="Groups" desc="Group messages (mentions below can still alert)" />
+      <ToggleRow k="notif_mentions" label="Mentions" desc="When someone @mentions you in a group" />
+      <ToggleRow k="notif_channels" label="Channels" desc="New posts in channels you follow" />
+      <ToggleRow k="notif_communities" label="Communities" desc="Community announcements" />
+      <ToggleRow k="notif_status" label="Status" desc="Status reactions, replies and mentions" />
+      <ToggleRow k="notif_calls" label="Calls" desc="Incoming call alerts when you're offline" />
+      <SectionLabel>How alerts arrive</SectionLabel>
       <ToggleRow k="sound_enabled" label="Sound" desc="Play a tone on new message" />
       <SelectRow
         k="sound_tone"
@@ -586,7 +652,7 @@ export function NotificationSettings() {
       />
       <ToggleRow k="vibrate_enabled" label="Vibration" desc="Short buzz on new message (mobile)" />
       <ToggleRow k="desktop_notifications" label="Desktop notifications" desc="Browser popup when chat is in background" />
-      <ToggleRow k="notification_previews" label="Show message previews" desc="Include sender + text in popups; off shows just “New message”" />
+      <ToggleRow k="notification_previews" label="Show message previews" desc="Include sender + text in popups and offline notifications; off shows just “New message”" />
       <NotificationPermissionRow />
     </div>
   )
@@ -731,6 +797,17 @@ export function PrivacyQuickSettings() {
       <SelectRow k="online_status_visible" label="Online status" desc="Who can see when you're online" options={VISIBILITY_OPTS} />
       <ToggleRow k="read_receipts" label="Read receipts" desc="Send blue ticks when you read messages" />
       <SelectRow k="last_seen_visible" label="Last seen" desc="Who can see your last active time" options={VISIBILITY_OPTS} />
+      <SelectRow
+        k="status_default_audience"
+        label="Status default audience"
+        desc="Who new statuses go to unless you change it while posting"
+        options={[
+          { id: 'contacts', label: 'My contacts' },
+          { id: 'close_friends', label: 'Close Friends' },
+          { id: 'selected', label: 'Selected people' },
+          { id: 'nobody', label: 'Only me' },
+        ]}
+      />
       {/* Default timer lives once, under Disappearing messages (Phase 13.1). */}
     </div>
   )

@@ -8,6 +8,7 @@ import {
   refreshAccessToken,
   setStoredRefreshToken,
 } from './session'
+import { maybeCompressForUpload } from '../utils/mediaQuality'
 
 // Production backend origin. The native Android shell (Capacitor) serves the
 // SPA from a local origin, so relative API URLs would resolve to the device
@@ -396,9 +397,14 @@ export const msgApi = {
 }
 
 export const uploadApi = {
-  upload: (file:File, onProgress?:(p:number)=>void, signal?:AbortSignal) => {
+  // Phase 26.1: media_upload_quality=standard downscales photos on the
+  // device first (utils/mediaQuality); original/GIF/video/files and any
+  // compression failure send the untouched file. Avatar is separate
+  // below and never compressed here.
+  upload: async (file:File, onProgress?:(p:number)=>void, signal?:AbortSignal) => {
+    const toSend = await maybeCompressForUpload(file)
     const fd = new FormData()
-    fd.append('file', file)
+    fd.append('file', toSend)
     return api.post('/api/uploads', fd, {
       headers: { 'Content-Type': 'multipart/form-data' },
       signal,

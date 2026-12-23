@@ -12,6 +12,8 @@ from app.utils.privacy import (
     presence_for_viewer,
     presence_for_viewers,
     profile_fields_visible,
+    profile_photo_visible,
+    about_visible,
 )
 from app.database.config import settings
 from app.services.errors import service_route
@@ -231,13 +233,16 @@ def get_user_by_username(
     # profile_visibility: about/avatar hidden from non-contacts under
     # "contacts", and from everyone else under "nobody"; self always sees.
     show_profile = profile_fields_visible(db, viewer_id=current_user.id, target=user)
+    # Phase 26: photo/about can each be stricter/looser than the combined gate.
+    show_photo = profile_photo_visible(db, viewer_id=current_user.id, target=user)
+    show_about = about_visible(db, viewer_id=current_user.id, target=user)
     return success_response(
         {
             "id": user.id,
             "username": user.username,
             "display_name": user.display_name,
-            "avatar_url": user.avatar_url if show_profile else None,
-            "about": user.about if show_profile else None,
+            "avatar_url": user.avatar_url if show_photo else None,
+            "about": user.about if show_about else None,
             "is_online": presence["is_online"],
             "last_seen": presence["last_seen"],
             "created_at": user.created_at.isoformat() if user.created_at else None,

@@ -1631,7 +1631,7 @@ def _notify_announcement(db, c, ann, sender):
             pdb = SessionLocal()
             try:
                 for uid in offline:
-                    await notify_user_tokens(pdb, uid, title, body, data=data)
+                    await notify_user_tokens(pdb, uid, title, body, data=data, category="community")
             except Exception as e:
                 print(f"[communities] announcement push failed: {e}")
             finally:

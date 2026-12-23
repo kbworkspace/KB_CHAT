@@ -79,6 +79,41 @@ import {
  * category, nothing is a dead mock.
  */
 
+/* Phase 26 Tamil: Settings chrome (groups, row titles/subtitles, search)
+ * is translated; Phase 26.1 adds the main navigation (utils/i18n).
+ * Detail bodies and the rest of the app remain English while translation
+ * continues — the Language row says exactly that. */
+const TA_CHROME: Record<string, string> = {
+  Settings: 'அமைப்புகள்',
+  'Search settings': 'அமைப்புகளைத் தேடு',
+  Account: 'கணக்கு',
+  'Privacy and safety': 'தனியுரிமை மற்றும் பாதுகாப்பு',
+  Notifications: 'அறிவிப்புகள்',
+  'Appearance and accessibility': 'தோற்றம் மற்றும் அணுகல்',
+  'Chats and media': 'அரட்டைகள் மற்றும் ஊடகம்',
+  'Storage and data': 'சேமிப்பு மற்றும் தரவு',
+  'Help and about': 'உதவி மற்றும் பற்றி',
+  'Linked devices': 'இணைக்கப்பட்ட சாதனங்கள்',
+  Privacy: 'தனியுரிமை',
+  Lists: 'பட்டியல்கள்',
+  Chats: 'அரட்டைகள்',
+  Appearance: 'தோற்றம்',
+  Broadcasts: 'ஒளிபரப்புகள்',
+  'Parental controls': 'பெற்றோர் கட்டுப்பாடுகள்',
+  Accessibility: 'அணுகல்',
+  'App language': 'செயலி மொழி',
+  'Help and feedback': 'உதவி மற்றும் கருத்து',
+  'Invite a friend': 'நண்பரை அழைக்கவும்',
+  'App updates': 'செயலி புதுப்பிப்புகள்',
+  'Install app': 'செயலியை நிறுவு',
+  'Accounts Centre': 'கணக்குகள் மையம்',
+  Edit: 'திருத்து',
+}
+function useChrome() {
+  const lang = useSettingsStore((s) => s.app_language)
+  return (s: string) => (lang === 'ta' ? TA_CHROME[s] || s : s)
+}
+
 const fieldStyle = {
   background: 'rgba(20,20,42,0.9)',
   borderColor: 'rgba(255,255,255,0.12)',
@@ -580,6 +615,7 @@ export function WhatsAppSettings({
   onOpenConversation: (convId: number) => void
 }) {
   const { user, logout } = useAuthStore() as any
+  const t = useChrome()
   const chatWallpaper = useSettingsStore((s) => s.chat_wallpaper)
   const setCurrent = useChatStore((s: any) => s.setCurrent)
   const fetchMessages = useChatStore((s: any) => s.fetchMessages)
@@ -649,7 +685,8 @@ export function WhatsAppSettings({
     deleteConfirmation === user.username &&
     (!deletePasswordRequired || deletePassword.length > 0)
   const [notice, setNotice] = useState<string | null>(null)
-  const [confirm, setConfirm] = useState<'logout'|'logout-others'|'clear-local'|null>(null)
+  const [confirm, setConfirm] = useState<'logout'|'logout-others'|'clear-local'|'clear-cache'|null>(null)
+  const [cacheMsg, setCacheMsg] = useState<string | null>(null)
   const [sessionsState, setSessionsState] = useState<'loading'|'ready'|'error'>('loading')
   const [storageState, setStorageState] = useState<'loading'|'ready'|'error'>('loading')
   const [blockedState, setBlockedState] = useState<'loading'|'ready'|'error'>('loading')
@@ -806,16 +843,16 @@ export function WhatsAppSettings({
   const ROW_KEYWORDS: Record<string, string> = {
     linked: 'devices sessions login browser qr pairing log out logout',
     account: 'password passkey security email username two step pin logout log out sign out remove',
-    privacy: 'blocked disappearing timer delete messages online last seen read receipts groups callers location app lock chat lock link previews',
+    privacy: 'blocked disappearing timer delete messages online last seen read receipts groups callers location app lock chat lock link previews typing profile photo about status audience close friends',
     lists: 'contacts people groups communities broadcast delete',
-    chats: 'enter send font typing backup archive transcript stickers media delete',
+    chats: 'enter send font typing backup export download my data archive transcript stickers media delete',
     appearance: 'theme light dark system accent colour color wallpaper ai model font bubble',
     broadcasts: 'broadcast list send many delete remove',
-    notifications: 'alerts sound tone vibration desktop previews do not disturb permission',
-    storage: 'data network download upload quality clear local cache size delete erase wipe',
+    notifications: 'alerts sound tone vibration desktop previews preview privacy lock screen do not disturb permission quiet hours schedule groups channels communities status calls mentions category',
+    storage: 'data network download upload quality photo compress smaller original clear local cache size delete erase wipe data saver by chat export',
     parental: 'family safety children app lock',
-    accessibility: 'contrast text size spacing animation large reduce motion transparency gestures haptics vibration motion intensity calm expressive shortcuts keyboard tutorial guide pinch swipe',
-    language: 'language english hindi tamil',
+    accessibility: 'contrast high contrast text size spacing animation large reduce motion transparency gestures haptics vibration motion intensity calm expressive shortcuts keyboard tutorial guide pinch swipe',
+    language: 'language english hindi tamil navigation nav menu labels translate translation',
     help: 'feedback support contact terms policy version debug',
     invite: 'invite friend share link contacts',
     moderation: 'admin reports safety',
@@ -1069,7 +1106,7 @@ export function WhatsAppSettings({
                   { id: 'large', label: 'Large' },
                 ]}
               />
-              <ToggleRow k="typing_indicators" label="Typing indicators" desc="Send and show “typing…” states" />
+              <ToggleRow k="typing_indicators" label="Typing indicators" desc="Others see when you type; off is enforced by the server" />
               <InfoRow title="Voice message transcripts" sub="Tap Transcribe under any voice message to read it as text." />
               <InfoRow title="Sticker suggestions" sub="Suggestions while typing aren't available yet." />
             </div>
@@ -1150,10 +1187,29 @@ export function WhatsAppSettings({
                 <div className="flex justify-between text-xs"><span>Audio</span><span>{(storage.audio/1024/1024).toFixed(1)} MB</span></div>
                 <div className="flex justify-between text-xs"><span>Files</span><span>{(storage.files/1024/1024).toFixed(1)} MB</span></div>
                 <div className="border-t border-[var(--k-border)]/40 pt-1.5 flex justify-between text-xs font-medium"><span>Total</span><span>{(storage.total/1024/1024).toFixed(1)} MB</span></div>
+                <p className="text-[11px] text-muted-foreground">Media you sent, stored on the server.</p>
+                {(storage.by_conversation || []).length > 0 && (
+                  <div className="border-t border-[var(--k-border)]/40 pt-1.5 space-y-1">
+                    <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">By chat</p>
+                    {(storage.by_conversation || []).map((c: any) => (
+                      <div key={c.conversation_id} className="flex justify-between text-xs gap-2">
+                        <span className="truncate">{c.title}</span>
+                        <span className="shrink-0 text-muted-foreground">{c.files} files · {(c.bytes/1024/1024).toFixed(1)} MB</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             ) : (
               <p role="status" className="text-xs text-muted-foreground mt-1">Measuring storage…</p>
             )}
+            <div className="mt-2">
+              <ToggleRow k="data_saver" label="Data saver" desc="Media stays tap-to-load even when auto-download is on" />
+            </div>
+            <button type="button" onClick={() => setConfirm('clear-cache')} className="mt-2 w-full flex items-center justify-center gap-2 min-h-[44px] rounded-lg bg-background border border-[var(--k-border)] hover:bg-muted transition-colors text-sm">
+              <Trash className="w-4 h-4" /> Clear cache (keeps you signed in)
+            </button>
+            {cacheMsg && <p role="status" aria-live="polite" className="text-xs text-center text-muted-foreground mt-1">{cacheMsg}</p>}
             <button type="button" onClick={() => setConfirm('clear-local')} className="mt-2 w-full flex items-center justify-center gap-2 min-h-[44px] rounded-lg bg-destructive/10 border border-destructive/20 text-destructive hover:bg-destructive/20 transition-colors text-sm">
               <Trash className="w-4 h-4" /> Clear local data (signs you out)
             </button>
@@ -1166,7 +1222,15 @@ export function WhatsAppSettings({
           </div>
           <div>
             <SectionLabel>Media upload quality</SectionLabel>
-            <InfoRow title="Media upload quality" value="Original" sub="Uploads always send at original quality." />
+            <SelectRow
+              k="media_upload_quality"
+              label="Media upload quality"
+              desc="Standard makes photos smaller and faster to send. Photos only — videos and files always send at original quality."
+              options={[
+                { id: 'standard', label: 'Standard (smaller, faster)' },
+                { id: 'original', label: 'Original' },
+              ]}
+            />
           </div>
           <div>
             <SectionLabel>Auto-download quality</SectionLabel>
@@ -1239,6 +1303,7 @@ export function WhatsAppSettings({
           <ToggleRow k="vibrate_enabled" label="Haptics" desc="Short buzz when a gesture completes (mobile)" />
           <ToggleRow k="reduce_transparency" label="Reduce transparency" desc="Solid panels instead of blurred glass on this device" />
           <ToggleRow k="larger_text" label="Larger text" desc="Bigger interface text on this device" />
+          <ToggleRow k="high_contrast" label="High contrast" desc="Stronger text, borders and focus rings on this device" />
           <div className="text-xs text-muted-foreground space-y-1.5">
             <p className="font-semibold text-foreground">Gesture guide</p>
             <p>Gestures always have a button alternative with the same action:</p>
@@ -1259,7 +1324,7 @@ export function WhatsAppSettings({
               <li>Arrow keys / Home / End — move inside menus and tabs</li>
               <li>Enter — send (Shift+Enter for a new line)</li>
             </ul>
-            <p>A dedicated high-contrast mode isn&apos;t here yet — system contrast and forced-colours settings are respected.</p>
+            <p>High contrast above works alongside your system contrast and forced-colours settings, which are always respected.</p>
           </div>
         </div>
       ),
@@ -1268,7 +1333,7 @@ export function WhatsAppSettings({
       id: 'language',
       icon: Globe,
       title: 'App language',
-      subtitle: "English (device's language)",
+      subtitle: undefined,
       body: <LanguagePicker />,
     },
     {
@@ -1448,7 +1513,7 @@ export function WhatsAppSettings({
       <div className={layout === 'page' ? 'settings-page-scroll max-w-3xl mx-auto flex flex-col min-h-screen' : 'flex flex-col h-full min-h-0'}>
         <PanelHeader
           className="settings-topbar sticky top-0 z-20 shrink-0"
-          title="Settings"
+          title={t('Settings')}
           leading={<BackButton label="Back to chats" onClick={onBack} />}
           actions={<>
             <button type="button" ref={shareBtnRef} onClick={() => setShowQr(true)} className="panel-nav-btn" aria-label="Share profile link" title="Share profile link">
@@ -1467,8 +1532,8 @@ export function WhatsAppSettings({
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search settings"
-                aria-label="Search settings"
+                placeholder={t('Search settings')}
+                aria-label={t('Search settings')}
               />
               {query && (
                 <button type="button" onClick={() => setQuery('')} aria-label="Clear settings search">
@@ -1504,7 +1569,7 @@ export function WhatsAppSettings({
                 </div>
                 {!editing && (
                   <button type="button" onClick={startEdit} className="settings13-edit-btn">
-                    <Pencil className="w-4 h-4" aria-hidden="true" /> Edit
+                    <Pencil className="w-4 h-4" aria-hidden="true" /> {t('Edit')}
                   </button>
                 )}
               </div>
@@ -1560,7 +1625,7 @@ export function WhatsAppSettings({
 
             {grouped.map(({ group, rows: groupRows }) => (
               <section key={group} className="settings13-group" aria-label={group}>
-                <h2 className="settings13-group-title">{group}</h2>
+                <h2 className="settings13-group-title">{t(group)}</h2>
                 <div className="settings13-card">
                   {groupRows.map((r) => {
                     const Icon = r.icon
@@ -1576,7 +1641,7 @@ export function WhatsAppSettings({
                         >
                           <span className="settings13-row-icon" aria-hidden="true"><Icon className="w-5 h-5" /></span>
                           <span className="settings13-row-text">
-                            <span className="settings13-row-title">{r.title}</span>
+                            <span className="settings13-row-title">{t(r.title)}</span>
                             {r.subtitle && <span className="settings13-row-sub">{r.subtitle}</span>}
                           </span>
                           <ChevronRight className={`settings13-chevron ${isOpen ? 'open' : ''}`} aria-hidden="true" />
@@ -1618,6 +1683,24 @@ export function WhatsAppSettings({
           confirmLabel="Log out others"
           onCancel={() => setConfirm(null)}
           onConfirm={handleLogoutOthers}
+        />
+      )}
+      {confirm === 'clear-cache' && (
+        <ConfirmDialog
+          title="Clear cache?"
+          body="Downloaded app files cached on this device are removed and fetched fresh next load. You stay signed in; chats, settings and your app-lock PIN are not touched."
+          confirmLabel="Clear cache"
+          onCancel={() => setConfirm(null)}
+          onConfirm={async () => {
+            setConfirm(null)
+            try {
+              const keys = 'caches' in window ? await caches.keys() : []
+              await Promise.all(keys.map((k) => caches.delete(k)))
+              setCacheMsg(keys.length ? `Cache cleared (${keys.length} cache${keys.length === 1 ? '' : 's'}).` : 'No cache stored on this device.')
+            } catch {
+              setCacheMsg('Cache could not be cleared in this browser.')
+            }
+          }}
         />
       )}
       {confirm === 'clear-local' && (

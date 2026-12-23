@@ -205,6 +205,14 @@ async def _handle_typing(user_id: int, payload: dict, is_typing: bool):
         )
         if not member:
             return
+        # Phase 26: typing privacy is server-enforced, not just a client
+        # preference — off means no typing.start ever leaves the server.
+        # typing.stop still passes so indicators never stick on.
+        if is_typing:
+            from app.utils.privacy import typing_allowed_for
+
+            if not typing_allowed_for(db, user_id):
+                return
         member_ids = [
             m.user_id
             for m in db.query(ConversationMember)

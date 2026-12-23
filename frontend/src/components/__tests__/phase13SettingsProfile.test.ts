@@ -35,7 +35,7 @@ describe('Phase 13 settings home', () => {
     expect(settings).toContain('theme light dark system accent')
     expect(settings).toContain('matching “{query.trim()}”')
     expect(settings).toContain('No settings match')
-    expect(settings).toContain('aria-label="Search settings"')
+    expect(settings).toContain("aria-label={t('Search settings')}") // Phase 26 Tamil chrome
   })
 
   it('compact profile summary card with counters and validation', () => {

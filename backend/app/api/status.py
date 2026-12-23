@@ -94,7 +94,7 @@ def _notify_status_users(db, target_ids, event_type, payload, title, body):
             pdb = SessionLocal()
             try:
                 for uid in offline:
-                    await notify_user_tokens(pdb, uid, title[:120], body[:140], data=data)
+                    await notify_user_tokens(pdb, uid, title[:120], body[:140], data=data, category="status")
             except Exception as e:
                 print(f"[status] push failed: {e}")
             finally:

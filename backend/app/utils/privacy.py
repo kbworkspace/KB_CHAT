@@ -187,6 +187,31 @@ def profile_fields_visible(db: Session, *, viewer_id: int, target) -> bool:
     return _scope_allows(scope, shares_conversation(db, viewer_id, target.id))
 
 
+def _field_visible(db, *, viewer_id, target, field) -> bool:
+    """Phase 26 split visibility: profile_photo_visibility / about_visibility
+    override the combined profile_visibility when set (NULL = inherit)."""
+    if viewer_id == target.id:
+        return True
+    s = get_settings(db, target.id)
+    scope = getattr(s, field, None) or s.profile_visibility
+    if (scope or "everyone").lower() == "everyone":
+        return True
+    return _scope_allows(scope, shares_conversation(db, viewer_id, target.id))
+
+
+def profile_photo_visible(db, *, viewer_id: int, target) -> bool:
+    return _field_visible(db, viewer_id=viewer_id, target=target, field="profile_photo_visibility")
+
+
+def about_visible(db, *, viewer_id: int, target) -> bool:
+    return _field_visible(db, viewer_id=viewer_id, target=target, field="about_visibility")
+
+
+def typing_allowed_for(db, user_id: int) -> bool:
+    """Phase 26: typing_indicators off => server never broadcasts typing."""
+    return get_settings(db, user_id).typing_indicators is not False
+
+
 def can_start_dm(db: Session, *, sender_id: int, target) -> bool:
     """May sender start a NEW 1-1 conversation with target?
 

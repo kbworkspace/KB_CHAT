@@ -194,6 +194,7 @@ async def start_call(
                     "caller_id": current_user.id,
                 },
                 high_priority=True,
+                category="call",
             )
     except Exception as e:
         print(f"[calls] incoming-call push failed: {e}")
@@ -605,6 +606,7 @@ async def join_call_link(
                     "caller_id": current_user.id,
                 },
                 high_priority=True,
+                category="call",
             )
     except Exception as e:
         print(f"[calls] call-link push failed: {e}")

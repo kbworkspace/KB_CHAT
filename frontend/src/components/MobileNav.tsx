@@ -3,6 +3,8 @@ import { MessageSquare, Radio, Phone, Network, Megaphone, Sparkles } from 'lucid
 import { swipeTabHandlers } from '../utils/motion'
 import { prefetchNavTab, scheduleIdlePanelPrefetch } from '../utils/prefetchPanels'
 import { BrandLogo } from './BrandLogo'
+import { useSettingsStore } from '../store/settings'
+import { mainNavigationLabel, navAriaLabel, navLabel } from '../utils/i18n'
 
 export type NavTab = 'chats' | 'status' | 'calls' | 'communities' | 'channels' | 'ai'
 
@@ -13,7 +15,10 @@ type NavProps = {
 }
 
 // One source of truth for the main sections: the mobile bottom bar and the
-// desktop rail render the same items, order, labels and badges. ChatPage
+// desktop rail render the same items, order, labels and badges. `label`
+// stays the English name; Phase 26.1 renders the visible label/aria/title
+// through utils/i18n so Tamil app_language translates the navigation.
+// ChatPage
 // mounts exactly one of them (desktop >= 1024px, bottom bar below that), so
 // no breakpoint ever exposes two main navigations.
 export const NAV_TABS: { id: NavTab; icon: typeof MessageSquare; label: string }[] = [
@@ -46,12 +51,13 @@ function badgeFor(tab: NavTab, unreadCounts?: Record<string, number>) {
 
 export function MobileNav({ active, onTabChange, unreadCounts }: NavProps) {
   useIdlePanelPrefetch()
+  const lang = useSettingsStore((s) => s.app_language)
   const activeIndex = Math.max(0, NAV_TABS.findIndex((t) => t.id === active))
   // Phase 15: swipe the bar left/right to move between sections.
   // Tapping a tab remains the primary control; swipe never wraps.
   const swipe = swipeTabHandlers(activeIndex, NAV_TABS.length, (i) => onTabChange(NAV_TABS[i].id))
   return (
-    <nav className="bottom-nav" aria-label="Main navigation" {...swipe}>
+    <nav className="bottom-nav" aria-label={mainNavigationLabel(lang)} {...swipe}>
       <div className="flex items-stretch" style={{ height: 'var(--bottom-nav-height)' }}>
         {NAV_TABS.map(tab => {
           const Icon = tab.icon
@@ -65,13 +71,13 @@ export function MobileNav({ active, onTabChange, unreadCounts }: NavProps) {
               onClick={() => onTabChange(tab.id)}
               {...prefetchHandlers(tab.id)}
               className={`bottom-nav-item ${isActive ? 'active' : ''}`}
-              aria-label={badge ? `${tab.label}, ${badge} unread` : tab.label}
+              aria-label={navAriaLabel(tab.id, badge, lang)}
               aria-current={isActive ? 'page' : undefined}
             >
               {isActive && <div className="bottom-nav-active-wash" aria-hidden="true" />}
               {isActive && <div className="bottom-nav-active-bar" aria-hidden="true" />}
               <Icon className="bottom-nav-icon" aria-hidden="true" />
-              <span>{tab.label}</span>
+              <span>{navLabel(tab.id, lang)}</span>
               {badge && (
                 <span key={badge} className="bottom-nav-badge phase15-badge-pop" aria-hidden="true">
                   {badge > 99 ? '99+' : badge}
@@ -90,8 +96,9 @@ export function MobileNav({ active, onTabChange, unreadCounts }: NavProps) {
 // Rendered only at >= 1024px by ChatPage, with CSS as a second guard.
 export function DesktopNav({ active, onTabChange, unreadCounts }: NavProps) {
   useIdlePanelPrefetch()
+  const lang = useSettingsStore((s) => s.app_language)
   return (
-    <nav className="desktop-nav" aria-label="Main navigation">
+    <nav className="desktop-nav" aria-label={mainNavigationLabel(lang)}>
       <div className="desktop-nav-brand" aria-hidden="true"><BrandLogo size={40} /></div>
       <div className="desktop-nav-list">
         {NAV_TABS.map(tab => {
@@ -106,12 +113,12 @@ export function DesktopNav({ active, onTabChange, unreadCounts }: NavProps) {
               onClick={() => onTabChange(tab.id)}
               {...prefetchHandlers(tab.id)}
               className={`desktop-nav-item ${isActive ? 'active' : ''}`}
-              title={tab.label}
-              aria-label={badge ? `${tab.label}, ${badge} unread` : tab.label}
+              title={navLabel(tab.id, lang)}
+              aria-label={navAriaLabel(tab.id, badge, lang)}
               aria-current={isActive ? 'page' : undefined}
             >
               <Icon className="desktop-nav-icon" aria-hidden="true" />
-              <span className="desktop-nav-label">{tab.label}</span>
+              <span className="desktop-nav-label">{navLabel(tab.id, lang)}</span>
               {badge && (
                 <span key={badge} className="desktop-nav-badge phase15-badge-pop" aria-hidden="true">
                   {badge > 99 ? '99+' : badge}

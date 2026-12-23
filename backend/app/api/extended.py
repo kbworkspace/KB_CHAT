@@ -772,6 +772,11 @@ def get_privacy_settings(
             ),
             "group_add_privacy": getattr(settings, "group_add_privacy", "everyone")
             or "everyone",
+            # Phase 26
+            "profile_photo_visibility": getattr(settings, "profile_photo_visibility", None),
+            "about_visibility": getattr(settings, "about_visibility", None),
+            "typing_indicators": getattr(settings, "typing_indicators", True) is not False,
+            "status_default_audience": getattr(settings, "status_default_audience", None) or "contacts",
         }
     )
 
@@ -803,6 +808,10 @@ def update_privacy_settings(
         "notification_previews",
         "silence_unknown_callers",
         "group_add_privacy",
+        "profile_photo_visibility",
+        "about_visibility",
+        "typing_indicators",
+        "status_default_audience",
     ]:
         if key in payload:
             v = payload[key]
@@ -832,7 +841,7 @@ def storage_dashboard(
     ]
     if not member_convs:
         return success_response(
-            {"images": 0, "videos": 0, "files": 0, "audio": 0, "total": 0}
+            {"images": 0, "videos": 0, "files": 0, "audio": 0, "total": 0, "by_conversation": []}
         )
     from sqlalchemy import func
 
@@ -847,7 +856,7 @@ def storage_dashboard(
     ]
     if not msg_ids:
         return success_response(
-            {"images": 0, "videos": 0, "files": 0, "audio": 0, "total": 0}
+            {"images": 0, "videos": 0, "files": 0, "audio": 0, "total": 0, "by_conversation": []}
         )
     cats = {}
     for mime, cat in [
@@ -873,4 +882,34 @@ def storage_dashboard(
     )
     cats["files"] = result or 0
     cats["total"] = sum(cats.values())
+    # Phase 26: same own-sent media, broken down by chat (largest first,
+    # top 20) so "what is using my storage" has a real answer.
+    rows = (
+        db.query(
+            Message.conversation_id,
+            func.sum(Attachment.file_size),
+            func.count(Attachment.id),
+        )
+        .join(Attachment, Attachment.message_id == Message.id)
+        .filter(Message.id.in_(msg_ids))
+        .group_by(Message.conversation_id)
+        .order_by(func.sum(Attachment.file_size).desc())
+        .limit(20)
+        .all()
+    )
+    titles = {}
+    if rows:
+        for c in db.query(Conversation).filter(
+            Conversation.id.in_([r[0] for r in rows])
+        ).all():
+            titles[c.id] = c.title
+    cats["by_conversation"] = [
+        {
+            "conversation_id": cid,
+            "title": titles.get(cid) or "Chat",
+            "bytes": int(total or 0),
+            "files": int(count or 0),
+        }
+        for cid, total, count in rows
+    ]
     return success_response(cats)
