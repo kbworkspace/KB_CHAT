@@ -486,6 +486,13 @@ export const statusApi = {
   unmuteUser: (userId:number) => api.delete(`/api/status/mute/${userId}`).then(r=>r.data),
   view: (id:number) => api.post(`/api/status/${id}/view`).then(r=>r.data),
   viewers: (id:number) => api.get(`/api/status/${id}/viewers`).then(r=>r.data),
+  // Phase 25: real reactions, quoted reply, Close Friends, archive.
+  react: (id:number, emoji:string) => api.post(`/api/status/${id}/react`, { emoji }).then(r=>r.data),
+  reply: (id:number, content:string) => api.post(`/api/status/${id}/reply`, { content }).then(r=>r.data),
+  closeFriends: () => api.get('/api/status/close-friends').then(r=>r.data),
+  saveCloseFriends: (friendIds:number[]) => api.put('/api/status/close-friends', { friend_ids: friendIds }).then(r=>r.data),
+  archive: () => api.get('/api/status/archive').then(r=>r.data),
+  repost: (id:number) => api.post(`/api/status/${id}/repost`).then(r=>r.data),
   highlights: {
     list: (signal?:AbortSignal) => api.get('/api/status/highlights', { signal }).then(r=>r.data),
     create: (title:string) => api.post('/api/status/highlights', {title}).then(r=>r.data),

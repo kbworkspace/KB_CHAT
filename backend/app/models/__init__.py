@@ -4,7 +4,7 @@ from app.models.message import Message, MessageReaction, Attachment
 from app.models.settings import UserSettings
 from app.models.saved import SavedMessage
 from app.models.call import CallHistory, CallLink
-from app.models.status import Status, StatusViewer
+from app.models.status import Status, StatusViewer, StatusReaction, StatusCloseFriend
 from app.models.poll import Poll, PollOption, PollVote
 from app.models.highlight import StatusHighlight, StatusHighlightItem
 from app.models.event import GroupEvent, EventResponse
@@ -28,6 +28,8 @@ __all__ = [
     "CallLink",
     "Status",
     "StatusViewer",
+    "StatusReaction",
+    "StatusCloseFriend",
     "Poll",
     "PollOption",
     "PollVote",

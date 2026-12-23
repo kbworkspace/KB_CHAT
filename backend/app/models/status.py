@@ -26,9 +26,15 @@ class Status(Base):
     media_type = Column(String(20), default="text")  # text, image, video
     background = Column(String(50), nullable=True)  # for text status
     caption = Column(Text, nullable=True)
-    privacy = Column(String(20), default="contacts")  # contacts, selected, nobody
-    # Explicit audience for privacy="selected": JSON list of user ids.
+    privacy = Column(String(20), default="contacts")  # contacts, selected, close_friends, nobody
+    # Explicit audience for privacy="selected"/"close_friends" (snapshot of
+    # the close-friends list at post time): JSON list of user ids.
     allowed_user_ids = Column(JSON, nullable=True)
+    # Phase 25: optional link sticker, text font style, mentioned people.
+    # Nullable so the online ALTER TABLE migration works on live rows.
+    link_url = Column(String(500), nullable=True)
+    font_style = Column(String(20), nullable=True)
+    mentioned_user_ids = Column(JSON, nullable=True)
     is_deleted = Column(Boolean, default=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), index=True)
     expires_at = Column(DateTime(timezone=True), nullable=True)
@@ -88,4 +94,47 @@ class StatusMute(Base):
 
     __table_args__ = (
         UniqueConstraint("user_id", "muted_user_id", name="uq_status_mute"),
+    )
+
+
+class StatusReaction(Base):
+    """Phase 25: one reaction per person per status (toggle/change)."""
+
+    __tablename__ = "status_reactions"
+    id = Column(Integer, primary_key=True, index=True)
+    status_id = Column(
+        Integer,
+        ForeignKey("statuses.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    emoji = Column(String(16), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    __table_args__ = (
+        UniqueConstraint("status_id", "user_id", name="uq_status_reaction"),
+    )
+
+
+class StatusCloseFriend(Base):
+    """Phase 25: owner's saved Close Friends list for status audience."""
+
+    __tablename__ = "status_close_friends"
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    friend_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "friend_id", name="uq_status_close_friend"),
     )

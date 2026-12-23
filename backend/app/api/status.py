@@ -6,12 +6,128 @@ from typing import Optional
 from app.database.connection import get_db
 from app.auth.dependencies import get_current_user
 from app.models.user import User
-from app.models.status import Status, StatusMute, StatusViewer
+from app.models.status import (
+    Status,
+    StatusCloseFriend,
+    StatusMute,
+    StatusReaction,
+    StatusViewer,
+)
 from app.schemas.common import success_response
 import os
 import uuid
 
 router = APIRouter(prefix="/api/status", tags=["status"])
+
+# Phase 25 constants: reaction whitelist mirrors the viewer's quick row.
+STATUS_REACTION_EMOJIS = ("❤️", "😂", "😮", "👏", "🔥", "😢", "🙏")
+STATUS_FONT_STYLES = ("classic", "bold", "serif", "mono")
+STATUS_PRIVACIES = ("contacts", "selected", "close_friends", "nobody")
+
+
+def _clean_link(raw):
+    """Only http(s) link stickers; anything else is dropped, never stored."""
+    url = (raw or "").strip()
+    if not url:
+        return None
+    if len(url) > 500 or not (url.startswith("https://") or url.startswith("http://")):
+        raise HTTPException(status_code=400, detail="Link must start with http:// or https://")
+    return url
+
+
+def _clean_font(raw):
+    return raw if raw in STATUS_FONT_STYLES else None
+
+
+def _close_friend_ids(db: Session, user_id: int) -> list:
+    return [
+        r[0]
+        for r in db.query(StatusCloseFriend.friend_id)
+        .filter_by(user_id=user_id)
+        .order_by(StatusCloseFriend.id)
+        .all()
+    ]
+
+
+def _resolve_audience(db, current_user, privacy, allowed_ids):
+    """Return (privacy, allowed snapshot). Close Friends snapshots the
+    saved list at post time, so later list edits never widen an old post."""
+    if privacy not in STATUS_PRIVACIES:
+        privacy = "contacts"
+    if privacy == "selected":
+        return privacy, _parse_allowed_ids(allowed_ids)
+    if privacy == "close_friends":
+        ids = _close_friend_ids(db, current_user.id)
+        if not ids:
+            raise HTTPException(
+                status_code=400,
+                detail="Your Close Friends list is empty. Add people first.",
+            )
+        return privacy, ids
+    return privacy, []
+
+
+def _notify_status_users(db, target_ids, event_type, payload, title, body):
+    """WS + offline push, mirroring channel-post notifications (Phase 23)."""
+    targets = [uid for uid in dict.fromkeys(target_ids) if uid]
+    if not targets:
+        return 0
+    try:
+        from app.api.messages import _broadcast_soon
+
+        _broadcast_soon(0, {"type": event_type, "payload": payload}, member_ids=targets)
+    except Exception:
+        pass
+    try:
+        from app.websocket.manager import manager
+
+        offline = [uid for uid in targets if not manager.is_online(uid)]
+    except Exception:
+        offline = targets
+    if offline:
+        data = {"type": event_type.replace(".", "_"), **{k: v for k, v in payload.items() if isinstance(v, (int, str))}}
+
+        async def _push():
+            from app.database.connection import SessionLocal
+            from app.utils.fcm import notify_user_tokens
+
+            pdb = SessionLocal()
+            try:
+                for uid in offline:
+                    await notify_user_tokens(pdb, uid, title[:120], body[:140], data=data)
+            except Exception as e:
+                print(f"[status] push failed: {e}")
+            finally:
+                pdb.close()
+
+        try:
+            from app.websocket.manager import manager
+
+            manager.spawn(_push())
+        except Exception:
+            pass
+    return len(targets)
+
+
+def _notify_mentions(db, s: Status, author):
+    """Notify mentioned people who can actually see this status."""
+    mentioned = [uid for uid in (s.mentioned_user_ids or []) if uid != author.id]
+    if not mentioned:
+        return
+    author_contacts = _contact_ids(db, author.id)
+    # can_view checks the *viewer's* contacts for the author; conversation
+    # sharing is symmetric, so the author's contact set answers it.
+    visible = [uid for uid in mentioned if can_view_status(s, uid, author_contacts | {author.id} if uid in author_contacts else set())]
+    name = author.display_name or author.username
+    _notify_status_users(
+        db,
+        visible,
+        "status.mention",
+        {"status_id": s.id, "author_id": author.id, "author_display_name": name},
+        f"{name} mentioned you",
+        "You were mentioned in a status",
+    )
+
 
 
 def _now_aware():
@@ -87,7 +203,7 @@ def can_view_status(s: Status, viewer_id: int, viewer_contacts: set) -> bool:
         return True
     if (s.privacy or "contacts") == "nobody":
         return False
-    if s.privacy == "selected":
+    if s.privacy in ("selected", "close_friends"):
         return viewer_id in (s.allowed_user_ids or [])
     # "contacts" (default): only conversation partners.
     return s.user_id in viewer_contacts
@@ -117,7 +233,18 @@ def statuses_to_dict(
     by_status: dict = {}
     for v in viewer_rows:
         by_status.setdefault(v.status_id, []).append(v)
-    viewer_ids = {v.viewer_id for v in viewer_rows}
+    reaction_rows = (
+        db.query(StatusReaction).filter(StatusReaction.status_id.in_(sids)).all()
+    )
+    reactions_by_status: dict = {}
+    for r in reaction_rows:
+        reactions_by_status.setdefault(r.status_id, []).append(r)
+    mention_ids = {
+        uid for s in rows for uid in (getattr(s, "mentioned_user_ids", None) or [])
+    }
+    viewer_ids = {v.viewer_id for v in viewer_rows} | mention_ids | {
+        r.user_id for r in reaction_rows
+    }
     viewers_by_id = (
         {u.id: u for u in db.query(User).filter(User.id.in_(viewer_ids)).all()}
         if viewer_ids
@@ -163,6 +290,51 @@ def statuses_to_dict(
             ]
         viewed = any(v.viewer_id == current_user_id for v in mine)
         is_own = s.user_id == current_user_id
+        my_reactions = reactions_by_status.get(s.id, [])
+        reaction_counts: dict = {}
+        for r in my_reactions:
+            reaction_counts[r.emoji] = reaction_counts.get(r.emoji, 0) + 1
+        # Reaction totals/who are owner-only, like view counts.
+        reactions_detail = None
+        if include_viewers and is_own:
+            reactions_detail = [
+                {
+                    "user_id": r.user_id,
+                    "display_name": (
+                        viewers_by_id.get(r.user_id).display_name
+                        if viewers_by_id.get(r.user_id)
+                        else None
+                    ),
+                    "username": (
+                        viewers_by_id.get(r.user_id).username
+                        if viewers_by_id.get(r.user_id)
+                        else None
+                    ),
+                    "avatar_url": (
+                        viewers_by_id.get(r.user_id).avatar_url
+                        if viewers_by_id.get(r.user_id)
+                        else None
+                    ),
+                    "emoji": r.emoji,
+                }
+                for r in sorted(my_reactions, key=lambda r: r.id or 0, reverse=True)
+            ]
+        mentions = [
+            {
+                "user_id": uid,
+                "display_name": (
+                    viewers_by_id.get(uid).display_name
+                    if viewers_by_id.get(uid)
+                    else None
+                ),
+                "username": (
+                    viewers_by_id.get(uid).username
+                    if viewers_by_id.get(uid)
+                    else None
+                ),
+            }
+            for uid in (getattr(s, "mentioned_user_ids", None) or [])
+        ]
         out.append(
             {
                 "id": s.id,
@@ -189,6 +361,16 @@ def statuses_to_dict(
                 # My-Status list).
                 "view_count": len(seen) if is_own else 0,
                 "viewers": viewers if include_viewers else None,
+                "link_url": getattr(s, "link_url", None),
+                "font_style": getattr(s, "font_style", None),
+                "mentions": mentions,
+                "my_reaction": next(
+                    (r.emoji for r in my_reactions if r.user_id == current_user_id),
+                    None,
+                ),
+                "reaction_counts": reaction_counts if is_own else {},
+                "reaction_count": len(my_reactions) if is_own else 0,
+                "reactions": reactions_detail,
             }
         )
     return out
@@ -207,15 +389,15 @@ def create_status(
     caption: Optional[str] = Form(None),
     privacy: str = Form("contacts"),
     allowed_ids: Optional[str] = Form(None),
+    link_url: Optional[str] = Form(None),
+    font_style: Optional[str] = Form(None),
+    mentioned_ids: Optional[str] = Form(None),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     if not content and media_type == "text":
         raise HTTPException(status_code=400, detail="Content required for text status")
-    # privacy validation
-    if privacy not in ("contacts", "selected", "nobody"):
-        privacy = "contacts"
-    allowed = _parse_allowed_ids(allowed_ids) if privacy == "selected" else []
+    privacy, allowed = _resolve_audience(db, current_user, privacy, allowed_ids)
     s = Status(
         user_id=current_user.id,
         content=content,
@@ -224,11 +406,15 @@ def create_status(
         caption=caption,
         privacy=privacy,
         allowed_user_ids=allowed,
+        link_url=_clean_link(link_url),
+        font_style=_clean_font(font_style),
+        mentioned_user_ids=_parse_allowed_ids(mentioned_ids)[:10],
         expires_at=datetime.now(timezone.utc) + timedelta(hours=24),
     )
     db.add(s)
     db.commit()
     db.refresh(s)
+    _notify_mentions(db, s, current_user)
     return success_response(status_to_dict(s, db, current_user.id), "Status created")
 
 
@@ -238,6 +424,8 @@ async def create_status_with_media(
     caption: Optional[str] = Form(None),
     privacy: str = Form("contacts"),
     allowed_ids: Optional[str] = Form(None),
+    link_url: Optional[str] = Form(None),
+    mentioned_ids: Optional[str] = Form(None),
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -291,6 +479,7 @@ async def create_status_with_media(
         print(f"[status] Cloudinary upload failed, using local file: {e}")
     # Whitelist media_type like create_status (plus "audio", which this
     # endpoint and the frontend explicitly support); never store raw input.
+    privacy, allowed = _resolve_audience(db, current_user, privacy, allowed_ids)
     s = Status(
         user_id=current_user.id,
         media_url=media_url,
@@ -298,17 +487,16 @@ async def create_status_with_media(
         if media_type in ("text", "image", "video", "audio")
         else "text",
         caption=caption,
-        privacy=privacy
-        if privacy in ("contacts", "selected", "nobody")
-        else "contacts",
-        allowed_user_ids=_parse_allowed_ids(allowed_ids)
-        if privacy == "selected"
-        else [],
+        privacy=privacy,
+        allowed_user_ids=allowed,
+        link_url=_clean_link(link_url),
+        mentioned_user_ids=_parse_allowed_ids(mentioned_ids)[:10],
         expires_at=datetime.now(timezone.utc) + timedelta(hours=24),
     )
     db.add(s)
     db.commit()
     db.refresh(s)
+    _notify_mentions(db, s, current_user)
     return success_response(status_to_dict(s, db, current_user.id), "Status created")
 
 
@@ -525,3 +713,306 @@ def get_viewers(
             }
         )
     return success_response(result)
+
+
+# ── Phase 25: reactions, quoted reply, Close Friends, archive ──────
+
+
+def _visible_status_or_404(db, status_id, current_user):
+    s = db.query(Status).filter_by(id=status_id).first()
+    if not s or s.is_deleted or is_expired(s):
+        raise HTTPException(status_code=404, detail="Not found")
+    if not can_view_status(s, current_user.id, _contact_ids(db, current_user.id)):
+        raise HTTPException(status_code=404, detail="Not found")
+    return s
+
+
+@router.post("/{status_id}/react")
+def react_status(
+    status_id: int,
+    payload: dict,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Toggle/change my reaction. Owner is notified (WS + offline push);
+    totals stay owner-only in serialization."""
+    emoji = (payload or {}).get("emoji")
+    if emoji not in STATUS_REACTION_EMOJIS:
+        raise HTTPException(status_code=400, detail="Unsupported reaction")
+    s = _visible_status_or_404(db, status_id, current_user)
+    if s.user_id == current_user.id:
+        raise HTTPException(status_code=400, detail="You cannot react to your own status")
+    existing = (
+        db.query(StatusReaction)
+        .filter_by(status_id=status_id, user_id=current_user.id)
+        .first()
+    )
+    if existing and existing.emoji == emoji:
+        db.delete(existing)
+        my_reaction = None
+    elif existing:
+        existing.emoji = emoji
+        my_reaction = emoji
+    else:
+        db.add(StatusReaction(status_id=status_id, user_id=current_user.id, emoji=emoji))
+        my_reaction = emoji
+    # Reacting implies viewing (same privacy gate already passed).
+    if not db.query(StatusViewer).filter_by(
+        status_id=status_id, viewer_id=current_user.id
+    ).first():
+        db.add(StatusViewer(status_id=status_id, viewer_id=current_user.id))
+    db.commit()
+    if my_reaction:
+        name = current_user.display_name or current_user.username
+        _notify_status_users(
+            db,
+            [s.user_id],
+            "status.reaction",
+            {
+                "status_id": s.id,
+                "author_id": s.user_id,
+                "reactor_id": current_user.id,
+                "reactor_display_name": name,
+                "emoji": emoji,
+            },
+            f"{name} reacted to your status",
+            f"{emoji} on your status",
+        )
+    return success_response(
+        {"status_id": status_id, "my_reaction": my_reaction}, "Reaction saved"
+    )
+
+
+@router.post("/{status_id}/reply")
+def reply_status(
+    status_id: int,
+    payload: dict,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Reply lands in the 1:1 chat with an honest quoted-status preview."""
+    text = ((payload or {}).get("content") or "").strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="Reply text required")
+    if len(text) > 2000:
+        raise HTTPException(status_code=400, detail="Reply too long")
+    s = _visible_status_or_404(db, status_id, current_user)
+    if s.user_id == current_user.id:
+        raise HTTPException(status_code=400, detail="You cannot reply to your own status")
+    from app.models.conversation import Conversation, ConversationMember
+    from app.models.message import Message
+    from app.models.user import BlockedUser
+
+    blocked = (
+        db.query(BlockedUser)
+        .filter(
+            (
+                (BlockedUser.blocker_id == current_user.id)
+                & (BlockedUser.blocked_id == s.user_id)
+            )
+            | (
+                (BlockedUser.blocker_id == s.user_id)
+                & (BlockedUser.blocked_id == current_user.id)
+            )
+        )
+        .first()
+    )
+    if blocked:
+        raise HTTPException(status_code=403, detail="You cannot start a chat with this user")
+    conv = None
+    candidates = (
+        db.query(Conversation)
+        .join(ConversationMember, Conversation.id == ConversationMember.conversation_id)
+        .filter(Conversation.is_group == False)  # noqa: E712
+        .filter(ConversationMember.user_id.in_([current_user.id, s.user_id]))
+        .all()
+    )
+    for c in candidates:
+        mids = {
+            m.user_id
+            for m in db.query(ConversationMember).filter_by(conversation_id=c.id).all()
+        }
+        if mids == {current_user.id, s.user_id}:
+            conv = c
+            break
+    if conv is None:
+        conv = Conversation(is_group=False, created_by=current_user.id)
+        db.add(conv)
+        db.flush()
+        db.add(ConversationMember(conversation_id=conv.id, user_id=current_user.id, role="member"))
+        db.add(ConversationMember(conversation_id=conv.id, user_id=s.user_id, role="member"))
+    preview = " ".join(str(s.caption or s.content or "").split())[:120]
+    if not preview:
+        preview = {"image": "Photo", "video": "Video", "audio": "Voice note"}.get(
+            s.media_type, "Status"
+        )
+    content = f"↩ Replied to your status: “{preview}”\n\n{text}"
+    msg = Message(
+        conversation_id=conv.id,
+        sender_id=current_user.id,
+        content=content,
+        message_type="text",
+    )
+    db.add(msg)
+    conv.updated_at = datetime.now(timezone.utc)
+    if not db.query(StatusViewer).filter_by(
+        status_id=status_id, viewer_id=current_user.id
+    ).first():
+        db.add(StatusViewer(status_id=status_id, viewer_id=current_user.id))
+    db.commit()
+    db.refresh(msg)
+    msg_dict = {
+        "id": msg.id,
+        "conversation_id": conv.id,
+        "sender_id": current_user.id,
+        "sender_username": current_user.username,
+        "sender_display_name": current_user.display_name,
+        "sender_avatar": current_user.avatar_url,
+        "content": content,
+        "message_type": "text",
+        "is_deleted": False,
+        "is_edited": False,
+        "is_pinned": False,
+        "reactions": [],
+        "attachments": [],
+        "status": "sent",
+        "created_at": msg.created_at.isoformat() if msg.created_at else None,
+    }
+    try:
+        from app.api.messages import _broadcast_soon
+
+        _broadcast_soon(
+            conv.id,
+            {"type": "message.new", "payload": msg_dict},
+            member_ids=[current_user.id, s.user_id],
+        )
+    except Exception:
+        pass
+    name = current_user.display_name or current_user.username
+    _notify_status_users(
+        db,
+        [s.user_id],
+        "status.reply",
+        {"status_id": s.id, "conversation_id": conv.id, "author_id": s.user_id},
+        name,
+        text[:140],
+    )
+    return success_response(
+        {"conversation_id": conv.id, "message_id": msg.id}, "Reply sent"
+    )
+
+
+@router.get("/close-friends")
+def get_close_friends(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    ids = _close_friend_ids(db, current_user.id)
+    users = (
+        {u.id: u for u in db.query(User).filter(User.id.in_(ids)).all()} if ids else {}
+    )
+    return success_response(
+        {
+            "friend_ids": ids,
+            "friends": [
+                {
+                    "user_id": uid,
+                    "display_name": users[uid].display_name if uid in users else None,
+                    "username": users[uid].username if uid in users else None,
+                    "avatar_url": users[uid].avatar_url if uid in users else None,
+                }
+                for uid in ids
+            ],
+        }
+    )
+
+
+@router.put("/close-friends")
+def put_close_friends(
+    payload: dict,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    raw = (payload or {}).get("friend_ids") or []
+    if not isinstance(raw, list) or len(raw) > 200:
+        raise HTTPException(status_code=400, detail="Invalid Close Friends list")
+    ids = []
+    for v in raw:
+        try:
+            uid = int(v)
+        except (TypeError, ValueError):
+            continue
+        if uid != current_user.id and uid not in ids:
+            ids.append(uid)
+    valid = {
+        u.id for u in db.query(User).filter(User.id.in_(ids)).all()
+    } if ids else set()
+    ids = [uid for uid in ids if uid in valid]
+    db.query(StatusCloseFriend).filter_by(user_id=current_user.id).delete(
+        synchronize_session=False
+    )
+    for uid in ids:
+        db.add(StatusCloseFriend(user_id=current_user.id, friend_id=uid))
+    db.commit()
+    return success_response({"friend_ids": ids}, "Close Friends saved")
+
+
+@router.get("/archive")
+def get_archive(
+    limit: int = Query(100, ge=1, le=200),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Own expired statuses (last 30 days), owner-only, with viewers."""
+    cutoff = datetime.now(timezone.utc) - timedelta(days=30)
+    rows = (
+        db.query(Status)
+        .filter_by(user_id=current_user.id, is_deleted=False)
+        .order_by(desc(Status.created_at))
+        .limit(limit)
+        .all()
+    )
+    kept = []
+    for s in rows:
+        created = _make_aware(s.created_at)
+        if is_expired(s) and created and created >= cutoff:
+            kept.append(s)
+    return success_response(
+        statuses_to_dict(kept, db, current_user.id, include_viewers=True)
+    )
+
+
+@router.post("/{status_id}/repost")
+def repost_status(
+    status_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Repost an own (usually archived) status for a fresh 24 hours.
+    Audience/mentions/link/font carry over; views and reactions do not."""
+    s = db.query(Status).filter_by(id=status_id).first()
+    if not s or s.is_deleted:
+        raise HTTPException(status_code=404, detail="Not found")
+    if s.user_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Not authorized")
+    clone = Status(
+        user_id=current_user.id,
+        content=s.content,
+        media_url=s.media_url,
+        media_type=s.media_type,
+        background=s.background,
+        caption=s.caption,
+        privacy=s.privacy,
+        allowed_user_ids=list(s.allowed_user_ids or []),
+        link_url=getattr(s, "link_url", None),
+        font_style=getattr(s, "font_style", None),
+        mentioned_user_ids=list(getattr(s, "mentioned_user_ids", None) or []),
+        expires_at=datetime.now(timezone.utc) + timedelta(hours=24),
+    )
+    db.add(clone)
+    db.commit()
+    db.refresh(clone)
+    _notify_mentions(db, clone, current_user)
+    return success_response(
+        status_to_dict(clone, db, current_user.id), "Status reposted"
+    )

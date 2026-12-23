@@ -4,12 +4,13 @@ import { formatTime } from '../utils/format'
 import {
   groupStatuses, firstUnseenIndex, STATUS_BACKGROUNDS, resolveStatusBackground,
   statusTextClass, privacyLabel, timeLeftLabel, statusTimeLabel, statusTitle,
+  STATUS_FONTS, statusFontClass, reactionSummary,
   type StatusGroup, type StatusLike,
 } from '../utils/status'
 import {
   Plus, Eye, Trash2, Image as ImageIcon, Video, Type, Send, Mic,
   Users, UserCheck, Lock, ChevronDown, RefreshCw, CircleDashed, Check, Search,
-  Bell, BellOff,
+  Bell, BellOff, Heart, Download, Archive, RotateCcw, Link2, AtSign,
 } from 'lucide-react'
 import { VoiceRecorder } from './VoiceRecorder'
 import { PanelHeader, CloseButton } from './PanelHeader'
@@ -78,6 +79,10 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
   const [deletingId, setDeletingId] = useState<number | null>(null)
   // Own statuses with full viewer lists (/my includes viewers with names).
   const [myFull, setMyFull] = useState<any[]>([])
+  // Phase 25: own expired statuses archive.
+  const [archive, setArchive] = useState<any[]>([])
+  const [archiveExpanded, setArchiveExpanded] = useState(false)
+  const [repostingId, setRepostingId] = useState<number | null>(null)
   const addBtnRef = useRef<HTMLButtonElement>(null)
   const { user } = useAuthStore()
   const toast = useToastStore((s) => s.push)
@@ -92,6 +97,10 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
       const m = await statusApi.my()
       if (m.success) setMyFull(m.data || [])
     } catch { /* feed copy still shows */ }
+    try {
+      const a = await statusApi.archive()
+      if (a.success) setArchive(a.data || [])
+    } catch { /* archive is optional */ }
   }
   const myList: StatusLike[] = myFull.length > 0 || !loading ? myFull : feed.my_status
   useEffect(() => { load() }, [])
@@ -158,6 +167,19 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
     } catch {
       toast('Could not delete it. Try again.', 'error')
     } finally { setDeletingId(null) }
+  }
+
+  const handleRepost = async (id: number) => {
+    if (repostingId != null) return
+    setRepostingId(id)
+    try {
+      const r: any = await statusApi.repost(id)
+      if (r?.success === false) throw new Error(r.message || 'repost failed')
+      toast('Status reposted for 24 hours', 'success')
+      load()
+    } catch {
+      toast('Could not repost it. Try again.', 'error')
+    } finally { setRepostingId(null) }
   }
 
   const openGroup = (g: StatusGroup) => onViewer(g.playable, firstUnseenIndex(g))
@@ -324,6 +346,19 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
                         <span>{views}</span>
                         <ChevronDown className={`w-3.5 h-3.5 status-chevron${expanded ? ' status-chevron-open' : ''}`} aria-hidden="true" />
                       </button>
+                      {s.media_url && (
+                        <a
+                          href={s.media_url}
+                          download
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label="Download this status"
+                          title="Download"
+                          className="status-icon-btn"
+                        >
+                          <Download className="w-4 h-4" aria-hidden="true" />
+                        </a>
+                      )}
                       <button
                         aria-label="Delete this status"
                         title="Delete status"
@@ -336,6 +371,15 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
                     </div>
                     {expanded && (
                       <div className="status-viewers">
+                        {reactionSummary(s.reaction_counts) && (
+                          <p className="status-reactions-summary25">
+                            <Heart className="w-4 h-4" aria-hidden="true" />
+                            {reactionSummary(s.reaction_counts)}
+                            {(s.reactions?.length || 0) > 0 && (
+                              <span> — {(s.reactions || []).map((r: any) => `${r.emoji} ${r.display_name || r.username || 'Someone'}`).join(', ')}</span>
+                            )}
+                          </p>
+                        )}
                         {(!s.viewers || s.viewers.length === 0) ? (
                           <p className="status-viewers-empty">No views yet. Views appear here as contacts watch.</p>
                         ) : (
@@ -412,6 +456,71 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
             )}
           </section>
         )}
+
+        {/* ── Archive (Phase 25, own expired, collapsed) ─────────── */}
+        {!loading && archive.length > 0 && (
+          <section aria-labelledby="status-archive-heading">
+            <h3 id="status-archive-heading" className="status-section-label">
+              <button
+                type="button"
+                className="status-muted-toggle17"
+                aria-expanded={archiveExpanded}
+                onClick={() => setArchiveExpanded((v) => !v)}
+              >
+                <Archive className="w-4 h-4" aria-hidden="true" /> Archive · {archive.length}
+                <ChevronDown className={`w-4 h-4 status-chevron${archiveExpanded ? ' status-chevron-open' : ''}`} aria-hidden="true" />
+              </button>
+            </h3>
+            {archiveExpanded && (
+              <>
+                <p className="status-quiet">Your expired statuses from the last 30 days. Only you can see these.</p>
+                <ul className="status-mine-list">
+                  {archive.map((s) => (
+                    <li key={s.id} className="status-mine-item">
+                      <div className="status-mine-row">
+                        <span className="status-thumb" aria-hidden="true">
+                          {s.media_url && s.media_type !== 'audio'
+                            ? <img src={s.media_url} alt="" loading="lazy" />
+                            : <span className={resolveStatusBackground(s.background)}>{statusTitle(s).slice(0, 1)}</span>}
+                        </span>
+                        <span className="status-person-text">
+                          <span className="status-mine-name">{statusTitle(s)}</span>
+                          <span className="status-person-meta">
+                            {statusTimeLabel(s.created_at)} · {s.view_count ?? 0} views
+                            {reactionSummary(s.reaction_counts) ? ` · ${reactionSummary(s.reaction_counts)}` : ''}
+                          </span>
+                        </span>
+                        {s.media_url && (
+                          <a href={s.media_url} download target="_blank" rel="noopener noreferrer" aria-label="Download archived status" title="Download" className="status-icon-btn">
+                            <Download className="w-4 h-4" aria-hidden="true" />
+                          </a>
+                        )}
+                        <button
+                          type="button"
+                          className="status-repost-btn25"
+                          disabled={repostingId === s.id}
+                          onClick={() => void handleRepost(s.id)}
+                          aria-label={`Repost status: ${statusTitle(s)}`}
+                        >
+                          <RotateCcw className="w-4 h-4" aria-hidden="true" /> Repost
+                        </button>
+                        <button
+                          aria-label="Delete archived status"
+                          title="Delete"
+                          disabled={deletingId === s.id}
+                          onClick={() => handleDelete(s.id)}
+                          className="status-icon-btn status-icon-btn-danger"
+                        >
+                          <Trash2 className="w-4 h-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </section>
+        )}
       </div>
     </div>
   )
@@ -430,6 +539,7 @@ const TABS: { id: ComposerTab; label: string; icon: typeof Type }[] = [
 
 const AUDIENCES = [
   { id: 'contacts', label: 'My contacts', hint: 'People you chat with can see it', icon: Users },
+  { id: 'close_friends', label: 'Close Friends', hint: 'Only your saved Close Friends list', icon: Heart },
   { id: 'selected', label: 'Selected people', hint: 'Only the people you pick', icon: UserCheck },
   { id: 'nobody', label: 'Only me', hint: 'Nobody else can see it', icon: Lock },
 ] as const
@@ -447,6 +557,15 @@ function StatusComposer({ onCreated, onClose }: { onCreated: () => void; onClose
   const [selectedIds, setSelectedIds] = useState<number[]>([])
   const [contactsLoading, setContactsLoading] = useState(false)
   const [contactQuery, setContactQuery] = useState('')
+  // Phase 25 composer extras.
+  const [linkUrl, setLinkUrl] = useState('')
+  const [fontStyle, setFontStyle] = useState<string>('classic')
+  const [mentionIds, setMentionIds] = useState<number[]>([])
+  const [mentionOpen, setMentionOpen] = useState(false)
+  const [closeFriendIds, setCloseFriendIds] = useState<number[] | null>(null)
+  const [cfDraft, setCfDraft] = useState<number[]>([])
+  const [cfEditing, setCfEditing] = useState(false)
+  const [cfSaving, setCfSaving] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const toast = useToastStore((s) => s.push)
 
@@ -454,16 +573,88 @@ function StatusComposer({ onCreated, onClose }: { onCreated: () => void; onClose
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl) }, [previewUrl])
 
   useEffect(() => {
-    if (privacy !== 'selected' || contacts.length > 0 || contactsLoading) return
+    if (closeFriendIds !== null) return
+    statusApi.closeFriends()
+      .then((r: any) => {
+        const ids = r?.data?.friend_ids || []
+        setCloseFriendIds(ids); setCfDraft(ids)
+      })
+      .catch(() => setCloseFriendIds([]))
+  }, [closeFriendIds])
+
+  useEffect(() => {
+    if ((privacy !== 'selected' && privacy !== 'close_friends' && !mentionOpen) || contacts.length > 0 || contactsLoading) return
     setContactsLoading(true)
     extendedApi.contacts()
       .then((r: any) => { if (r?.success) setContacts(r.data || []) })
       .catch(() => setError('Contacts could not be loaded. Check your connection and try again.'))
       .finally(() => setContactsLoading(false))
-  }, [privacy, contacts.length, contactsLoading])
+  }, [privacy, mentionOpen, contacts.length, contactsLoading])
 
   const toggleSelected = (id: number) =>
     setSelectedIds((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
+  const toggleIn = (setter: React.Dispatch<React.SetStateAction<number[]>>) => (id: number) =>
+    setter((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
+
+  const saveCloseFriends = async () => {
+    if (cfSaving) return
+    setCfSaving(true)
+    try {
+      const r: any = await statusApi.saveCloseFriends(cfDraft)
+      if (r?.success === false) throw new Error(r.message || 'save failed')
+      setCloseFriendIds(r?.data?.friend_ids || cfDraft)
+      setCfEditing(false)
+      toast('Close Friends saved', 'success')
+    } catch {
+      setError('Close Friends could not be saved. Try again.')
+    } finally { setCfSaving(false) }
+  }
+
+  const renderPeoplePicker = (
+    pickedIds: number[],
+    onToggle: (id: number) => void,
+    searchLabel: string,
+  ) => (
+    <div className="status-contacts">
+      <label className="status-contact-search">
+        <Search className="w-4 h-4" aria-hidden="true" />
+        <input
+          value={contactQuery}
+          onChange={(e) => setContactQuery(e.target.value)}
+          placeholder="Search people"
+          aria-label={searchLabel}
+        />
+      </label>
+      {contactsLoading ? (
+        <p className="status-contacts-note" aria-busy="true">Loading people…</p>
+      ) : contacts.length === 0 ? (
+        <p className="status-contacts-note">No contacts yet — chat with someone first.</p>
+      ) : visibleContacts.length === 0 ? (
+        <p className="status-contacts-note">Nobody matches “{contactQuery}”.</p>
+      ) : (
+        <ul className="status-contact-list">
+          {visibleContacts.map((c: any) => {
+            const picked = pickedIds.includes(c.id)
+            return (
+              <li key={c.id}>
+                <label className={`status-contact${picked ? ' status-contact-picked' : ''}`}>
+                  <input type="checkbox" checked={picked} onChange={() => onToggle(c.id)} className="sr-only" />
+                  <Avatar url={c.avatar_url} name={c.display_name || c.username} size={36} />
+                  <span className="status-contact-text">
+                    <span className="status-contact-name">{c.display_name || c.username}</span>
+                    <span className="status-contact-handle">@{c.username}</span>
+                  </span>
+                  <span className="status-contact-check" aria-hidden="true">
+                    {picked && <Check className="w-4 h-4" />}
+                  </span>
+                </label>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </div>
+  )
 
   const visibleContacts = contacts.filter((c) => {
     const q = contactQuery.trim().toLowerCase()
@@ -471,10 +662,13 @@ function StatusComposer({ onCreated, onClose }: { onCreated: () => void; onClose
     return `${c.display_name || ''} ${c.username || ''}`.toLowerCase().includes(q)
   })
 
+  const linkInvalid = linkUrl.trim().length > 0 && !/^https?:\/\//i.test(linkUrl.trim())
   const canPublish =
     !saving &&
+    !linkInvalid &&
     (tab === 'text' ? content.trim().length > 0 : !!file) &&
-    (privacy !== 'selected' || selectedIds.length > 0)
+    (privacy !== 'selected' || selectedIds.length > 0) &&
+    (privacy !== 'close_friends' || (closeFriendIds?.length || 0) > 0)
 
   const publishHint = saving
     ? 'Publishing…'
@@ -482,8 +676,12 @@ function StatusComposer({ onCreated, onClose }: { onCreated: () => void; onClose
       ? 'Write something first'
       : tab !== 'text' && !file
         ? tab === 'audio' ? 'Record a voice note first' : `Choose a ${tab === 'image' ? 'photo' : 'video'} first`
-        : privacy === 'selected' && selectedIds.length === 0
-          ? 'Pick at least one person'
+        : linkInvalid
+          ? 'Link must start with https://'
+          : privacy === 'close_friends' && (closeFriendIds?.length || 0) === 0
+            ? 'Add people to Close Friends first'
+            : privacy === 'selected' && selectedIds.length === 0
+              ? 'Pick at least one person'
           : `Visible to ${privacyLabel(privacy, selectedIds.length).toLowerCase()} · 24 hours`
 
   const handleCreate = async () => {
@@ -498,7 +696,10 @@ function StatusComposer({ onCreated, onClose }: { onCreated: () => void; onClose
         fd.append('media_type', 'text')
         fd.append('background', bg)
         fd.append('privacy', privacy)
+        fd.append('font_style', fontStyle)
         if (allowed) fd.append('allowed_ids', allowed)
+        if (linkUrl.trim()) fd.append('link_url', linkUrl.trim())
+        if (mentionIds.length > 0) fd.append('mentioned_ids', JSON.stringify(mentionIds))
         r = await statusApi.create(fd)
       } else {
         const fd = new FormData()
@@ -507,6 +708,8 @@ function StatusComposer({ onCreated, onClose }: { onCreated: () => void; onClose
         fd.append('caption', caption.trim())
         fd.append('privacy', privacy)
         if (allowed) fd.append('allowed_ids', allowed)
+        if (linkUrl.trim()) fd.append('link_url', linkUrl.trim())
+        if (mentionIds.length > 0) fd.append('mentioned_ids', JSON.stringify(mentionIds))
         r = await statusApi.createMedia(fd)
       }
       if (r?.success) {
@@ -544,7 +747,7 @@ function StatusComposer({ onCreated, onClose }: { onCreated: () => void; onClose
               value={content}
               onChange={(e) => setContent(e.target.value)}
               placeholder="Share a thought…"
-              className={`status-text-input ${statusTextClass(content)}`}
+              className={`status-text-input ${statusTextClass(content)} ${statusFontClass(fontStyle)}`}
               maxLength={200}
               rows={4}
             />
@@ -566,6 +769,19 @@ function StatusComposer({ onCreated, onClose }: { onCreated: () => void; onClose
             <span className="status-bg-name">
               {STATUS_BACKGROUNDS.find((b) => b.className === bg)?.label}
             </span>
+          </div>
+          <div className="status-font-row25" role="group" aria-label="Font style">
+            {STATUS_FONTS.map((font) => (
+              <button
+                key={font.id}
+                type="button"
+                aria-pressed={fontStyle === font.id}
+                onClick={() => setFontStyle(font.id)}
+                className={`status-font-btn25 ${font.className}${fontStyle === font.id ? ' status-font-btn-active25' : ''}`}
+              >
+                {font.label}
+              </button>
+            ))}
           </div>
         </>
       )}
@@ -634,6 +850,37 @@ function StatusComposer({ onCreated, onClose }: { onCreated: () => void; onClose
         />
       )}
 
+      <label className="status-link-row25">
+        <Link2 className="w-4 h-4" aria-hidden="true" />
+        <input
+          aria-label="Link sticker (optional)"
+          value={linkUrl}
+          onChange={(e) => setLinkUrl(e.target.value)}
+          placeholder="Add a link (optional) — https://…"
+          inputMode="url"
+          maxLength={500}
+        />
+      </label>
+      <div className="status-mention-block25">
+        <button
+          type="button"
+          className="status-mention-btn25"
+          aria-expanded={mentionOpen}
+          onClick={() => setMentionOpen((v) => !v)}
+        >
+          <AtSign className="w-4 h-4" aria-hidden="true" />
+          Mention people{mentionIds.length > 0 ? ` · ${mentionIds.length}` : ''}
+        </button>
+        {mentionOpen && (
+          <>
+            {renderPeoplePicker(mentionIds, toggleIn(setMentionIds), 'Search people to mention')}
+            <p className="status-contacts-note" role="status">
+              Mentioned people are notified and shown on your status.
+            </p>
+          </>
+        )}
+      </div>
+
       <fieldset className="status-audience">
         <legend className="status-audience-legend">Who can see this?</legend>
         {AUDIENCES.map(({ id, label, hint, icon: Icon }) => (
@@ -655,54 +902,45 @@ function StatusComposer({ onCreated, onClose }: { onCreated: () => void; onClose
           </label>
         ))}
         {privacy === 'selected' && (
-          <div className="status-contacts">
-            <label className="status-contact-search">
-              <Search className="w-4 h-4" aria-hidden="true" />
-              <input
-                value={contactQuery}
-                onChange={(e) => setContactQuery(e.target.value)}
-                placeholder="Search people"
-                aria-label="Search people who can see this status"
-              />
-            </label>
-            {contactsLoading ? (
-              <p className="status-contacts-note" aria-busy="true">Loading people…</p>
-            ) : contacts.length === 0 ? (
-              <p className="status-contacts-note">No contacts yet — chat with someone first.</p>
-            ) : visibleContacts.length === 0 ? (
-              <p className="status-contacts-note">Nobody matches “{contactQuery}”.</p>
-            ) : (
-              <ul className="status-contact-list">
-                {visibleContacts.map((c: any) => {
-                  const picked = selectedIds.includes(c.id)
-                  return (
-                    <li key={c.id}>
-                      <label className={`status-contact${picked ? ' status-contact-picked' : ''}`}>
-                        <input
-                          type="checkbox"
-                          checked={picked}
-                          onChange={() => toggleSelected(c.id)}
-                          className="sr-only"
-                        />
-                        <Avatar url={c.avatar_url} name={c.display_name || c.username} size={36} />
-                        <span className="status-contact-text">
-                          <span className="status-contact-name">{c.display_name || c.username}</span>
-                          <span className="status-contact-handle">@{c.username}</span>
-                        </span>
-                        <span className="status-contact-check" aria-hidden="true">
-                          {picked && <Check className="w-4 h-4" />}
-                        </span>
-                      </label>
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
+          <>
+            {renderPeoplePicker(selectedIds, toggleSelected, 'Search people who can see this status')}
             <p className="status-contacts-note" role="status">
               {selectedIds.length === 0
                 ? 'Pick at least one person.'
                 : `${selectedIds.length} ${selectedIds.length === 1 ? 'person' : 'people'} selected.`}
             </p>
+          </>
+        )}
+        {privacy === 'close_friends' && (
+          <div className="status-close-friends25">
+            <p className="status-contacts-note" role="status">
+              {closeFriendIds === null
+                ? 'Loading your Close Friends…'
+                : closeFriendIds.length === 0
+                  ? 'Your Close Friends list is empty.'
+                  : `${closeFriendIds.length} ${closeFriendIds.length === 1 ? 'person' : 'people'} on your Close Friends list.`}
+            </p>
+            <button
+              type="button"
+              className="status-mention-btn25"
+              aria-expanded={cfEditing}
+              onClick={() => { setCfDraft(closeFriendIds || []); setCfEditing((v) => !v) }}
+            >
+              <Heart className="w-4 h-4" aria-hidden="true" /> Edit Close Friends list
+            </button>
+            {cfEditing && (
+              <>
+                {renderPeoplePicker(cfDraft, toggleIn(setCfDraft), 'Search people for Close Friends')}
+                <button
+                  type="button"
+                  className="status-publish-btn"
+                  disabled={cfSaving}
+                  onClick={() => void saveCloseFriends()}
+                >
+                  {cfSaving ? 'Saving…' : 'Save Close Friends'}
+                </button>
+              </>
+            )}
           </div>
         )}
       </fieldset>

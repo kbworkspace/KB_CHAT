@@ -24,6 +24,13 @@ export interface StatusLike {
   is_own?: boolean
   view_count?: number
   viewers?: any[] | null
+  link_url?: string | null
+  font_style?: string | null
+  mentions?: { user_id: number; display_name?: string | null; username?: string | null }[]
+  my_reaction?: string | null
+  reaction_counts?: Record<string, number>
+  reaction_count?: number
+  reactions?: any[] | null
 }
 
 export interface StatusGroup {
@@ -139,6 +146,7 @@ export function statusTextClass(content?: string | null): string {
 
 export function privacyLabel(privacy?: string | null, selectedCount?: number): string {
   if (privacy === 'nobody') return 'Only you'
+  if (privacy === 'close_friends') return 'Close Friends'
   if (privacy === 'selected') {
     return selectedCount && selectedCount > 0
       ? `${selectedCount} selected ${selectedCount === 1 ? 'person' : 'people'}`
@@ -183,6 +191,34 @@ export function statusTitle(s: StatusLike): string {
   if (s.media_type === 'video') return 'Video'
   if (s.media_type === 'audio') return 'Voice note'
   return 'Status'
+}
+
+/* ── Phase 25: text font styles + reaction summary ─────────────── */
+export const STATUS_FONTS = [
+  { id: 'classic', label: 'Classic', className: 'status-font-classic' },
+  { id: 'bold', label: 'Bold', className: 'status-font-bold' },
+  { id: 'serif', label: 'Serif', className: 'status-font-serif' },
+  { id: 'mono', label: 'Typewriter', className: 'status-font-mono' },
+] as const
+
+export function statusFontClass(fontStyle?: string | null): string {
+  return STATUS_FONTS.find((f) => f.id === fontStyle)?.className || 'status-font-classic'
+}
+
+/** "❤️ 3 · 🔥 1" from owner-only counts; empty string when none. */
+export function reactionSummary(counts?: Record<string, number> | null): string {
+  if (!counts) return ''
+  return Object.entries(counts)
+    .filter(([, n]) => n > 0)
+    .sort((a, b) => b[1] - a[1])
+    .map(([emoji, n]) => `${emoji} ${n}`)
+    .join(' · ')
+}
+
+/** Hostname for a link sticker, honest fallback to the raw URL. */
+export function linkHost(url?: string | null): string {
+  if (!url) return ''
+  try { return new URL(url).hostname.replace(/^www\./, '') } catch { return url }
 }
 
 export const STATUS_REACTIONS = [

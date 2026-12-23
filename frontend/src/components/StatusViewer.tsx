@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Eye, Send, ChevronLeft, ChevronRight, Pause, Play, Mic } from 'lucide-react'
+import { Eye, Send, ChevronLeft, ChevronRight, Pause, Play, Mic, Link2, AtSign } from 'lucide-react'
 import { CloseButton } from './PanelHeader'
-import { statusApi, convApi, msgApi } from '../services/api'
+import { statusApi } from '../services/api'
 import { useFocusTrap } from '../hooks/useDismiss'
 import { pageSwipeDecision } from '../utils/motion'
 import {
   resolveStatusBackground, statusTextClass, statusTimeLabel, STATUS_REACTIONS,
+  statusFontClass, reactionSummary, linkHost,
 } from '../utils/status'
 
 /**
@@ -116,20 +117,20 @@ export function StatusViewer({ statuses, startIndex, onClose }: {
     if (cur && !cur.is_own) statusApi.view(cur.id).catch(() => {})
   }, [idx, cur])
 
-  const sendMessage = async (text: string) => {
-    const c = await convApi.create({ participant_id: cur.user_id })
-    const cid = c?.data?.id
-    if (!cid) throw new Error('no conversation')
-    await msgApi.send(cid, { content: text })
-  }
+  // Phase 25: reply is quoted in chat server-side; reactions are real
+  // (toggle/change, owner notified + aggregate), not emoji chat messages.
+  const [myReaction, setMyReaction] = useState<string | null>(null)
+  useEffect(() => { setMyReaction(cur?.my_reaction || null) }, [idx, cur?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const sendReply = async () => {
     const t = reply.trim()
     if (!t || !cur || replyState === 'sending') return
     setReplyState('sending')
     try {
-      await sendMessage(t)
+      const r: any = await statusApi.reply(cur.id, t)
+      if (r?.success === false) throw new Error(r.message || 'reply failed')
       setReply('')
+      setSentReaction('Reply sent')
       setReplyState('sent')
     } catch { setReplyState('error') }
   }
@@ -138,8 +139,11 @@ export function StatusViewer({ statuses, startIndex, onClose }: {
     if (!cur || cur.is_own || replyState === 'sending') return
     setReplyState('sending')
     try {
-      await sendMessage(emoji)
-      setSentReaction(label)
+      const r: any = await statusApi.react(cur.id, emoji)
+      if (r?.success === false) throw new Error(r.message || 'react failed')
+      const next = r?.data?.my_reaction ?? null
+      setMyReaction(next)
+      setSentReaction(next ? `${label} reaction sent` : 'Reaction removed')
       setReplyState('sent')
     } catch { setReplyState('error') }
   }
@@ -248,11 +252,19 @@ export function StatusViewer({ statuses, startIndex, onClose }: {
             if (holding.current) { holding.current = false; setPaused(wasPaused.current) }
             swipeRef.current = null
           }}
-          onClick={() => { if (!swipeConsumed.current) setPaused((p) => !p); swipeConsumed.current = false }}
-          title={paused ? 'Tap to play, hold to pause, swipe for next or previous person, swipe down to close' : 'Tap to pause, hold to pause, swipe for next or previous person, swipe down to close'}
+          onClick={(e) => {
+            if (swipeConsumed.current) { swipeConsumed.current = false; return }
+            // Phase 25 tap zones: left = previous, right = next, centre = pause/play.
+            const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
+            const x = rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0.5
+            if (x < 0.3) goPrev()
+            else if (x > 0.7) goNext()
+            else setPaused((p) => !p)
+          }}
+          title="Tap left or right for previous or next, centre to pause, hold to pause, swipe down to close"
         >
           {isText ? (
-            <p className={`status-stage-text ${statusTextClass(cur.content)}`}>{cur.content}</p>
+            <p className={`status-stage-text ${statusTextClass(cur.content)} ${statusFontClass(cur.font_style)}`}>{cur.content}</p>
           ) : cur.media_type === 'image' ? (
             <img
               src={cur.media_url}
@@ -279,6 +291,28 @@ export function StatusViewer({ statuses, startIndex, onClose }: {
           {!isText && cur.caption && (
             <p className="status-stage-caption">{cur.caption}</p>
           )}
+          {(cur.link_url || (cur.mentions && cur.mentions.length > 0)) && (
+            <div className="status-stage-stickers" onClick={(e) => e.stopPropagation()}>
+              {cur.link_url && (
+                <a
+                  className="status-link-sticker25"
+                  href={cur.link_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Open link ${linkHost(cur.link_url)}`}
+                >
+                  <Link2 className="w-4 h-4" aria-hidden="true" />
+                  <span>{linkHost(cur.link_url)}</span>
+                </a>
+              )}
+              {(cur.mentions || []).map((m: any) => (
+                <span key={m.user_id} className="status-mention-chip25">
+                  <AtSign className="w-3.5 h-3.5" aria-hidden="true" />
+                  {m.display_name || m.username || 'Someone'}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
 
         <button
@@ -294,7 +328,7 @@ export function StatusViewer({ statuses, startIndex, onClose }: {
       <div className="status-viewer-foot">
         {replyState === 'sent' && (
           <p role="status" className="status-reply-note status-reply-ok">
-            {sentReaction ? `${sentReaction} reaction sent` : 'Reply sent'}
+            {sentReaction || 'Reply sent'}
           </p>
         )}
         {replyState === 'error' && (
@@ -308,6 +342,9 @@ export function StatusViewer({ statuses, startIndex, onClose }: {
             {(cur.view_count ?? 0) === 0
               ? 'No views yet — views appear here and in My status.'
               : `${cur.view_count} ${cur.view_count === 1 ? 'person has' : 'people have'} seen this.`}
+            {reactionSummary(cur.reaction_counts) && (
+              <span className="status-own-reactions25"> · {reactionSummary(cur.reaction_counts)}</span>
+            )}
           </p>
         ) : (
           <>
@@ -316,10 +353,11 @@ export function StatusViewer({ statuses, startIndex, onClose }: {
                 <button
                   key={label}
                   aria-label={`React with ${label}`}
+                  aria-pressed={myReaction === emoji}
                   title={label}
                   disabled={replyState === 'sending'}
                   onClick={() => void sendReaction(emoji, label)}
-                  className={`status-reaction${sentReaction === label ? ' status-reaction-sent' : ''}`}
+                  className={`status-reaction${myReaction === emoji ? ' status-reaction-sent' : ''}`}
                 >
                   <span aria-hidden="true">{emoji}</span>
                 </button>
