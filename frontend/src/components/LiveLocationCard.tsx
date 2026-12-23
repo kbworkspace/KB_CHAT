@@ -3,8 +3,8 @@ import { MapPin, Navigation, Square } from 'lucide-react'
 import wsService from '../services/websocket'
 import { geolocationPermissionError, requestCurrentPosition } from '../utils/permissions'
 import { liveLocationApi } from '../services/api'
+import { MapEmbed } from './MapEmbed'
 import {
-  osmEmbedUrl,
   liveSessionStatus,
   isTrackingLive,
   startLiveTracking,
@@ -183,14 +183,13 @@ export function LiveLocationCard({
           </span>
         )}
       </div>
-      <a href={url} target="_blank" rel="noreferrer" className="block bg-black/20">
-        <iframe
-          title={`Live map ${session.lat},${session.lon}`}
-          src={osmEmbedUrl(session.lat, session.lon)}
-          loading="lazy"
-          className={`w-full h-36 pointer-events-none ${live ? '' : 'grayscale-[35%]'}`}
-        />
-      </a>
+      <MapEmbed
+        lat={session.lat}
+        lon={session.lon}
+        url={url}
+        title={`Live map ${session.lat},${session.lon}`}
+        grayscale={!live}
+      />
       <div className="flex gap-1.5 p-1.5">
         <a
           href={url}

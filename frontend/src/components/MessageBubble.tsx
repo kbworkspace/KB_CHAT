@@ -22,6 +22,7 @@ import { menuPositionForAnchor, type MenuPosition } from '../utils/menuPosition'
 import { hapticTick, swipeReactDecision, swipeReplyDecision } from '../utils/motion'
 import { useLongPress } from '../hooks/useDismiss'
 import { LiveLocationCard } from './LiveLocationCard'
+import { MapEmbed } from './MapEmbed'
 import { TicTacToeGame, isTTTChallenge } from './TicTacToeGame'
 import { RpsGame, isRpsChallenge, type RpsChoice } from './RockPaperScissors'
 import { ConnectFourGame, isC4Challenge } from './ConnectFour'
@@ -70,8 +71,6 @@ export function parseLocationCard(text: string | null | undefined): { lat: numbe
 }
 
 function LocationCard({ lat, lon, url, isOwn }: { lat: number; lon: number; url: string; isOwn: boolean }) {
-  const d = 0.008
-  const embed = `https://www.openstreetmap.org/export/embed.html?bbox=${lon - d}%2C${lat - d}%2C${lon + d}%2C${lat + d}&layer=mapnik&marker=${lat}%2C${lon}`
   const dirs = `https://www.google.com/maps/dir/?api=1&destination=${lat}%2C${lon}`
   return (
     <div className="mb-2 rounded-xl overflow-hidden border border-current/20 min-w-[230px] max-w-[280px]" onClick={(e) => e.stopPropagation()}>
@@ -80,14 +79,7 @@ function LocationCard({ lat, lon, url, isOwn }: { lat: number; lon: number; url:
         <span className="truncate">Shared location</span>
         <span className="ml-auto font-normal opacity-70 tabular-nums">{lat.toFixed(4)}, {lon.toFixed(4)}</span>
       </div>
-      <a href={url} target="_blank" rel="noreferrer" aria-label="Open shared location in maps" className="block bg-black/20">
-        <iframe
-          title={`Map ${lat},${lon}`}
-          src={embed}
-          loading="lazy"
-          className="w-full h-36 pointer-events-none"
-        />
-      </a>
+      <MapEmbed lat={lat} lon={lon} url={url} title={`Map ${lat},${lon}`} />
       <div className="flex gap-1.5 p-1.5">
         <a href={url} target="_blank" rel="noreferrer" className="flex-1 min-h-[44px] inline-flex items-center justify-center text-center text-xs font-medium px-2 py-1.5 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-colors">
           Open map

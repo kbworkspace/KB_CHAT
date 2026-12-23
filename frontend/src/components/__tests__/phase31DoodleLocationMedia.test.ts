@@ -40,7 +40,7 @@ describe('live location display', () => {
   it('card has retry, click-through map, stop/resume', () => {
     const card = src('LiveLocationCard.tsx')
     expect(card).toContain('Retry')
-    expect(card).toContain('pointer-events-none')
+    expect(card).toContain('<MapEmbed')
     expect(card).toContain('Stop sharing')
     expect(card).toContain('Resume live updates')
     expect(card).toContain('Open map')
