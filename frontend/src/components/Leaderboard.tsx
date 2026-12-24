@@ -176,14 +176,14 @@ export function Leaderboard({ onClose }: { onClose: () => void }) {
 
       <div className="shrink-0 px-4 pt-3 pb-2 space-y-2 max-w-2xl w-full mx-auto">
         {tabs('Period', PERIODS, period, setPeriod)}
-        <div className="flex gap-2 flex-wrap">
-          <div className="flex-1 min-w-[150px]">
+        <div className="kz32-lb-filter-row flex gap-2 flex-wrap">
+          <div className="kz32-lb-filter-group flex-1 min-w-[150px]">
             {tabs('Scope', [
               { id: 'global' as Scope, label: 'Global', icon: <Globe className="w-4 h-4" aria-hidden="true" /> },
               { id: 'friends' as Scope, label: 'Friends', icon: <Users className="w-4 h-4" aria-hidden="true" /> },
             ], scope, setScope)}
           </div>
-          <div className="flex-1 min-w-[170px]">
+          <div className="kz32-lb-filter-group flex-1 min-w-[170px]">
             {tabs('Category', [
               { id: 'messages' as Category, label: 'Messages', icon: <MessageCircle className="w-4 h-4" aria-hidden="true" /> },
               { id: 'reactions' as Category, label: 'Reactions', icon: <Heart className="w-4 h-4" aria-hidden="true" /> },

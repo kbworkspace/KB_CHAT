@@ -64,6 +64,12 @@ html[data-theme="light"] .kz32-lb-podium::after {
 .kz32-lb-plinth-3 { height: 32px; font-size: 18px; }
 
 .kz32-lb-avatar {
+  /* Block-level box: as an inline span the inline width/height were
+     ignored in list rows and the avatar squeezed to a sliver (Phase 33
+     phone-width check); podium flex items masked it. */
+  display: inline-flex;
+  flex: none;
+  box-sizing: border-box;
   position: relative;
   border-radius: 9999px;
   padding: 3px;
@@ -72,6 +78,8 @@ html[data-theme="light"] .kz32-lb-podium::after {
 }
 .kz32-lb-avatar > span,
 .kz32-lb-avatar > img {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -169,6 +177,15 @@ html[data-theme="light"] .kz32-lb-avatar > span {
   background: #fff;
 }
 .kz32-lb-switch:disabled { opacity: 0.5; }
+
+/* Phone width: Scope + Category side by side clipped Friends/Reactions
+   at 390px (Phase 33 check) — stack the two groups full-width instead. */
+@media (max-width: 480px) {
+  .kz32-lb-filter-row { flex-direction: column; flex-wrap: nowrap; }
+  .kz32-lb-filter-group { min-width: 0; width: 100%; }
+  .kz32-lb-tab { min-width: 0; white-space: nowrap; }
+  .kz32-lb-tab svg { width: 15px; height: 15px; flex: none; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .kz32-lb-tab, .kz32-lb-switch::before, .kz32-lb-switch::after { transition: none; }

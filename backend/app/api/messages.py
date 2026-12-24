@@ -1229,11 +1229,22 @@ def list_pinned_messages(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    if not _is_member(db, conv_id, current_user.id):
+    membership = (
+        db.query(ConversationMember)
+        .filter_by(conversation_id=conv_id, user_id=current_user.id)
+        .first()
+    )
+    if not membership:
         raise HTTPException(status_code=403, detail="Not a member")
+    # Phase 33: pins at/below the viewer's clear watermark (and deleted
+    # pins) stay hidden for the clearer; the pin itself is untouched, so
+    # other members still see it. Scope=all clear unpins for everyone.
+    cleared = membership.cleared_before_id or 0
     msgs = (
         _get_messages_query(db, conv_id)
-        .filter(Message.is_pinned == True)
+        .filter(Message.is_pinned == True)  # noqa: E712
+        .filter(Message.id > cleared)
+        .filter(Message.is_deleted == False)  # noqa: E712
         .order_by(desc(Message.pinned_at))
         .limit(50)
         .all()

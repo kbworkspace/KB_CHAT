@@ -619,6 +619,8 @@ def get_media_summary(
       in a media caption counts as a link as well as media, like
       WhatsApp's separate Media / Links tabs.
     - total_messages: every non-deleted message in the conversation.
+    Phase 33: all counts only include messages above the viewer's
+    clear-chat watermark (cleared_before_id).
     """
     from sqlalchemy import exists, not_
 
@@ -627,12 +629,21 @@ def get_media_summary(
     conv = db.query(Conversation).filter_by(id=conv_id).first()
     if not conv:
         raise HTTPException(status_code=404, detail="Conversation not found")
-    if not _is_member(db, conv_id, current_user.id):
+    membership = (
+        db.query(ConversationMember)
+        .filter_by(conversation_id=conv_id, user_id=current_user.id)
+        .first()
+    )
+    if not membership:
         raise HTTPException(status_code=403, detail="Not a member")
 
+    # Phase 33: counts respect the viewer's clear-chat watermark, so
+    # Contact Info does not report media/links/docs the viewer cleared.
+    cleared = membership.cleared_before_id or 0
     base = db.query(func.count(Message.id)).filter(
         Message.conversation_id == conv_id,
         Message.is_deleted == False,  # noqa: E712
+        Message.id > cleared,
     )
 
     def _attachment_exists(*mime_conds):

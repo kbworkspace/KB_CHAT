@@ -23,10 +23,16 @@ from app.api.polls import _batched_polls, _is_member as _poll_member
 router = APIRouter(prefix="/api", tags=["extras"])
 
 
-def _batched_events(db: Session, conv_id: int):
+def _batched_events(db: Session, conv_id: int, viewer_id=None):
+    # Phase 33: respect the viewer's clear-chat watermark for events,
+    # same contract as _batched_polls.
+    from app.api.events import _cleared_events_before
+
+    cleared = _cleared_events_before(db, conv_id, viewer_id)
     events = (
         db.query(GroupEvent)
         .filter_by(conversation_id=conv_id)
+        .filter(GroupEvent.id > cleared)
         .order_by(desc(GroupEvent.event_date))
         .limit(50)
         .all()
@@ -84,9 +90,19 @@ def conversation_extras(
     from app.api.messages import _get_messages_query, _message_to_dict
     from app.utils.receipts import receipt_map
 
+    # Phase 33: pinned bar must not leak cleared (or deleted) messages
+    # back into the clearer's view; other members are unaffected.
+    membership = (
+        db.query(ConversationMember)
+        .filter_by(conversation_id=conv_id, user_id=current_user.id)
+        .first()
+    )
+    cleared = (membership.cleared_before_id or 0) if membership else 0
     pinned = (
         _get_messages_query(db, conv_id)
         .filter(Message.is_pinned == True)  # noqa: E712
+        .filter(Message.id > cleared)
+        .filter(Message.is_deleted == False)  # noqa: E712
         .order_by(desc(Message.pinned_at))
         .limit(50)
         .all()
@@ -95,7 +111,7 @@ def conversation_extras(
     return success_response(
         {
             "polls": _batched_polls(db, conv_id, viewer_id=current_user.id),
-            "events": _batched_events(db, conv_id),
+            "events": _batched_events(db, conv_id, viewer_id=current_user.id),
             "pinned": [_message_to_dict(m, receipts, current_user.id) for m in pinned],
         }
     )

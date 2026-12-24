@@ -246,8 +246,12 @@ def clear_chat(
         raise HTTPException(
             status_code=403, detail="Only group owner can clear all messages"
         )
-    from sqlalchemy import func as _func
+    from sqlalchemy import func as _func, or_ as _or
+    from app.models.event import GroupEvent
     from app.models.poll import Poll
+    from app.models.prediction import Prediction
+    from app.models.reminder import MessageReminder
+    from app.models.saved import SavedMessage
 
     max_id = (
         db.query(_func.max(Message.id)).filter_by(conversation_id=conv_id).scalar() or 0
@@ -255,30 +259,135 @@ def clear_chat(
     max_poll_id = (
         db.query(_func.max(Poll.id)).filter_by(conversation_id=conv_id).scalar() or 0
     )
+    max_event_id = (
+        db.query(_func.max(GroupEvent.id))
+        .filter_by(conversation_id=conv_id)
+        .scalar()
+        or 0
+    )
+    max_prediction_id = (
+        db.query(_func.max(Prediction.id))
+        .filter_by(conversation_id=conv_id)
+        .scalar()
+        or 0
+    )
     # Per-user clear: hide everything up to now FOR ME (no data deleted for
     # anyone else) and drop phantom unreads. Phase 31: polls too — clearing
     # the chat must not leave its old polls behind in the Polls panel.
+    # Phase 33: events and predictions get the same watermark treatment
+    # (each record type has its own id sequence).
     membership.cleared_before_id = max_id
     membership.cleared_polls_before_id = max_poll_id
+    membership.cleared_events_before_id = max_event_id
+    membership.cleared_predictions_before_id = max_prediction_id
     if (membership.last_read_message_id or 0) < max_id:
         membership.last_read_message_id = max_id
+
+    # Phase 33: saved + pending reminders are per-user rows pointing at
+    # cleared history, so clear removes them (mine: only the clearer's;
+    # all: everyone's rows for this conversation). Fired reminders are
+    # history and stay. Unsent SCHEDULED messages deliberately survive
+    # both scopes: they are the sender's future intent in an own-only
+    # panel, not a leak of cleared history, and no UI copy promises
+    # clear cancels them — cancelling stays an explicit scheduled action.
+    conv_message_ids = db.query(Message.id).filter(
+        Message.conversation_id == conv_id
+    )
+    cleared_message_ids = conv_message_ids.filter(Message.id <= max_id)
+    if scope == "all":
+        deleted_saved = (
+            db.query(SavedMessage)
+            .filter(SavedMessage.message_id.in_(conv_message_ids))
+            .delete(synchronize_session=False)
+        )
+        # Pending reminders for this chat: conv-scoped rows (including
+        # message_id NULL — they still reference the cleared chat and
+        # would fire its snippet/title) plus rows pointing at one of
+        # this conversation's messages even if conversation_id is NULL.
+        deleted_reminders = (
+            db.query(MessageReminder)
+            .filter(
+                MessageReminder.fired == False,  # noqa: E712
+                _or(
+                    MessageReminder.conversation_id == conv_id,
+                    MessageReminder.message_id.in_(conv_message_ids),
+                ),
+            )
+            .delete(synchronize_session=False)
+        )
+    else:
+        deleted_saved = (
+            db.query(SavedMessage)
+            .filter(
+                SavedMessage.user_id == current_user.id,
+                SavedMessage.message_id.in_(cleared_message_ids),
+            )
+            .delete(synchronize_session=False)
+        )
+        deleted_reminders = (
+            db.query(MessageReminder)
+            .filter(
+                MessageReminder.user_id == current_user.id,
+                MessageReminder.fired == False,  # noqa: E712
+                _or(
+                    (
+                        (MessageReminder.conversation_id == conv_id)
+                        & _or(
+                            MessageReminder.message_id.is_(None),
+                            MessageReminder.message_id <= max_id,
+                        )
+                    ),
+                    MessageReminder.message_id.in_(cleared_message_ids),
+                ),
+            )
+            .delete(synchronize_session=False)
+        )
+
     deleted_count = 0
     deleted_polls = 0
+    deleted_events = 0
+    deleted_predictions = 0
+    unpinned_count = 0
     if scope == "all":
         # "all" additionally deletes for everyone (owner-gated above):
-        # messages soft-delete as before; polls are removed outright
-        # (options/votes cascade), matching "clear for everyone".
+        # messages soft-delete as before; polls/events/predictions are
+        # removed outright (options/votes/responses cascade), matching
+        # "clear for everyone". Pins come down for everyone too.
         deleted_count = (
             db.query(Message)
             .filter_by(conversation_id=conv_id)
             .update({"is_deleted": True})
         )
+        unpinned_count = (
+            db.query(Message)
+            .filter_by(conversation_id=conv_id, is_pinned=True)
+            .update({"is_pinned": False, "pinned_at": None})
+        )
         for _poll in db.query(Poll).filter_by(conversation_id=conv_id).all():
             db.delete(_poll)
             deleted_polls += 1
+        for _event in db.query(GroupEvent).filter_by(conversation_id=conv_id).all():
+            db.delete(_event)
+            deleted_events += 1
+        for _pred in db.query(Prediction).filter_by(conversation_id=conv_id).all():
+            db.delete(_pred)
+            deleted_predictions += 1
     db.commit()
     return success_response(
-        {"cleared_before_id": max_id, "cleared_polls_before_id": max_poll_id, "deleted_count": deleted_count, "deleted_polls": deleted_polls}, "Chat cleared"
+        {
+            "cleared_before_id": max_id,
+            "cleared_polls_before_id": max_poll_id,
+            "cleared_events_before_id": max_event_id,
+            "cleared_predictions_before_id": max_prediction_id,
+            "deleted_count": deleted_count,
+            "deleted_polls": deleted_polls,
+            "deleted_events": deleted_events,
+            "deleted_predictions": deleted_predictions,
+            "deleted_saved": deleted_saved,
+            "deleted_reminders": deleted_reminders,
+            "unpinned_count": unpinned_count,
+        },
+        "Chat cleared",
     )
 
 

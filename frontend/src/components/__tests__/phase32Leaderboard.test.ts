@@ -171,4 +171,13 @@ describe('phase32 Secret Santa removal', () => {
     expect(css).toContain('html[data-theme="light"]')
     expect(css).toContain('min-height: 44px')
   })
+
+  it('phone width: filter groups stack and row avatars keep their box (Phase 33)', () => {
+    const css = src('phase32-leaderboard.css')
+    expect(src('Leaderboard.tsx')).toContain('kz32-lb-filter-row')
+    expect(css).toContain('@media (max-width: 480px)')
+    expect(css).toContain('.kz32-lb-filter-group { min-width: 0; width: 100%; }')
+    // Inline span ignored width/height in rows -> sliver avatar.
+    expect(css).toMatch(/\.kz32-lb-avatar \{[^}]*display: inline-flex;/)
+  })
 })

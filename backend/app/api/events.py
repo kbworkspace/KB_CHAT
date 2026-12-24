@@ -20,6 +20,18 @@ def _is_member(db, cid, uid):
     )
 
 
+def _cleared_events_before(db: Session, conv_id: int, user_id) -> int:
+    """Phase 33: viewer's per-user clear-chat watermark for events."""
+    if not user_id:
+        return 0
+    m = (
+        db.query(ConversationMember)
+        .filter_by(conversation_id=conv_id, user_id=user_id)
+        .first()
+    )
+    return (getattr(m, "cleared_events_before_id", None) or 0) if m else 0
+
+
 def _event_to_dict(db, ev):
     responses = db.query(EventResponse).filter_by(event_id=ev.id).all()
     going = [r.user_id for r in responses if r.response == "going"]
@@ -107,9 +119,12 @@ def list_events(
 ):
     if not _is_member(db, conv_id, current_user.id):
         raise HTTPException(status_code=403, detail="Not a member")
+    # Phase 33: events at/below the viewer's clear watermark stay cleared.
+    cleared = _cleared_events_before(db, conv_id, current_user.id)
     events = (
         db.query(GroupEvent)
         .filter_by(conversation_id=conv_id)
+        .filter(GroupEvent.id > cleared)
         .order_by(desc(GroupEvent.event_date))
         .limit(50)
         .all()
@@ -129,6 +144,9 @@ def respond_event(
         raise HTTPException(status_code=404, detail="Event not found")
     if not _is_member(db, ev.conversation_id, current_user.id):
         raise HTTPException(status_code=403, detail="Not a member")
+    if ev.id <= _cleared_events_before(db, ev.conversation_id, current_user.id):
+        # Cleared for this user: stale UI must not resurrect it by responding.
+        raise HTTPException(status_code=404, detail="Event not found")
     response = payload.get("response", "going")
     if response not in ("going", "maybe", "cant_go"):
         raise HTTPException(status_code=400, detail="Invalid response")

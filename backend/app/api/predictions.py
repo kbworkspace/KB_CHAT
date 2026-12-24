@@ -39,6 +39,18 @@ def _as_aware(dt):
     return dt
 
 
+def _cleared_predictions_before(db: Session, conv_id: int, user_id) -> int:
+    """Phase 33: viewer's per-user clear-chat watermark for predictions."""
+    if not user_id:
+        return 0
+    m = (
+        db.query(ConversationMember)
+        .filter_by(conversation_id=conv_id, user_id=user_id)
+        .first()
+    )
+    return (getattr(m, "cleared_predictions_before_id", None) or 0) if m else 0
+
+
 def _require_member(db: Session, conv_id: int, user_id: int) -> Conversation:
     conv = db.query(Conversation).filter_by(id=conv_id).first()
     if not conv:
@@ -196,9 +208,12 @@ def list_predictions(
     current_user: User = Depends(get_current_user),
 ):
     _require_member(db, conv_id, current_user.id)
+    # Phase 33: predictions at/below the viewer's clear watermark stay cleared.
+    cleared = _cleared_predictions_before(db, conv_id, current_user.id)
     rows = (
         db.query(Prediction)
         .filter_by(conversation_id=conv_id)
+        .filter(Prediction.id > cleared)
         .order_by(desc(Prediction.id))
         .limit(20)
         .all()
@@ -218,6 +233,9 @@ def vote(
     if not p:
         raise HTTPException(status_code=404, detail="Prediction not found")
     _require_member(db, p.conversation_id, current_user.id)
+    if p.id <= _cleared_predictions_before(db, p.conversation_id, current_user.id):
+        # Cleared for this user: stale UI must not resurrect it by voting.
+        raise HTTPException(status_code=404, detail="Prediction not found")
     if _is_closed(p):
         raise HTTPException(status_code=410, detail="Voting closed")
     try:
@@ -255,6 +273,11 @@ def resolve(
     if not p:
         raise HTTPException(status_code=404, detail="Prediction not found")
     _require_member(db, p.conversation_id, current_user.id)
+    # Phase 33 decision: resolve is deliberately NOT clear-guarded, matching
+    # polls close/delete (creator actions, unguarded). Only voting is guarded.
+    # A creator who cleared their own view can still resolve for everyone
+    # else; guarding it would strand the prediction unresolved group-wide.
+    # The result posts as a new message, so it is visible to the clearer too.
     if p.creator_id != current_user.id:
         raise HTTPException(status_code=403, detail="Only the creator resolves")
     if p.status != "open":
@@ -300,8 +323,14 @@ def standings(
     current_user: User = Depends(get_current_user),
 ):
     _require_member(db, conv_id, current_user.id)
+    # Phase 33: cleared predictions contribute nothing to the viewer's
+    # standings (and resolved_count counts only what the viewer can see).
+    cleared = _cleared_predictions_before(db, conv_id, current_user.id)
     resolved = (
-        db.query(Prediction).filter_by(conversation_id=conv_id, status="resolved").all()
+        db.query(Prediction)
+        .filter_by(conversation_id=conv_id, status="resolved")
+        .filter(Prediction.id > cleared)
+        .all()
     )
     table: dict = {}
     for p in resolved:

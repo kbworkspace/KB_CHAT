@@ -201,6 +201,12 @@ describe('phase32 wiring in sidebar / ChatPage / CSS', () => {
     expect(css).toContain('z-index: 30')
   })
 
+  it('expanded menu paints no popover rectangle behind the pills (Phase 33)', () => {
+    // Global [role="menu"] paint must be overridden for the ball menu.
+    expect(css).toContain('.phase32-ball-wrap .phase32-ball-menu')
+    expect(css).toContain('background: transparent')
+  })
+
   it('touch targets and reduced motion', () => {
     expect(css).toContain('width: 56px')
     expect(css).toContain('height: 56px')

@@ -81,6 +81,11 @@ class ConversationMember(Base):
     # Phase 31: same per-user clear watermark for polls (poll ids are a
     # separate sequence from message ids). Nullable; online migration adds it.
     cleared_polls_before_id = Column(Integer, nullable=True)
+    # Phase 33: same per-user clear watermarks for group events and
+    # predictions (each its own id sequence). Nullable; the online
+    # additive-column migration in database/connection.py adds them.
+    cleared_events_before_id = Column(Integer, nullable=True)
+    cleared_predictions_before_id = Column(Integer, nullable=True)
     is_muted = Column(Boolean, default=False)
     muted_until = Column(DateTime(timezone=True), nullable=True)
     is_pinned = Column(Boolean, default=False)

@@ -110,6 +110,19 @@
   gap: 10px;
 }
 
+/* The global [role="menu"] popover paint (index.css) would draw a solid
+   rectangle behind the floating pills — the pills are the surface here.
+   Phase 33 phone-width check caught the box at 390px. */
+.phase32-ball-wrap .phase32-ball-menu {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  overflow: visible;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
 .phase32-ball-action {
   pointer-events: auto;
   display: flex;
