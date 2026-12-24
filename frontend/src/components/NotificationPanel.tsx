@@ -5,6 +5,9 @@ import { extendedApi } from '../services/api'
 import { prettyPreview } from '../utils/messageEffects'
 import { formatTime, initials } from '../utils/format'
 import './phase32-panels.css'
+import './phase34-panels.css'
+import { ConfirmDialog } from './ConfirmDialog'
+import { useEscapeKey } from '../hooks/useDismiss'
 
 type Filter = 'all' | 'groups' | 'direct'
 
@@ -16,11 +19,14 @@ function previewOf(c: any): string {
   return 'New message'
 }
 
-function isToday(iso?: string | null): boolean {
-  if (!iso) return false
+function dayBucket(iso?: string | null): 'today' | 'yesterday' | 'earlier' {
+  if (!iso) return 'earlier'
   const d = new Date(iso)
-  const now = new Date()
-  return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()
+  if (Number.isNaN(d.getTime())) return 'earlier'
+  const start = new Date(); start.setHours(0, 0, 0, 0)
+  const day = new Date(d); day.setHours(0, 0, 0, 0)
+  const diff = Math.round((start.getTime() - day.getTime()) / 86400000)
+  return diff <= 0 ? 'today' : diff === 1 ? 'yesterday' : 'earlier'
 }
 
 /**
@@ -39,6 +45,8 @@ export function NotificationPanel({ onClose, onSelect }: { onClose: () => void; 
   const [filter, setFilter] = useState<Filter>('all')
   const [marking, setMarking] = useState(false)
   const [markError, setMarkError] = useState<string | null>(null)
+  const [confirmMarkAll, setConfirmMarkAll] = useState(false)
+  useEscapeKey(() => { setQuery(''); setFilter('all') }, !!query || filter !== 'all')
 
   const unread = useMemo(
     () =>
@@ -64,8 +72,13 @@ export function NotificationPanel({ onClose, onSelect }: { onClose: () => void; 
       return `${c.title || ''} ${previewOf(c)}`.toLowerCase().includes(q)
     })
   }, [unread, query, filter])
-  const today = visible.filter((c) => isToday(c.last_message?.created_at))
-  const earlier = visible.filter((c) => !isToday(c.last_message?.created_at))
+  const when = (c: any) => c.last_message?.created_at || c.updated_at
+  const groups: { label: string; items: any[] }[] = [
+    { label: 'Today', items: visible.filter((c) => dayBucket(when(c)) === 'today') },
+    { label: 'Yesterday', items: visible.filter((c) => dayBucket(when(c)) === 'yesterday') },
+    { label: 'Earlier', items: visible.filter((c) => dayBucket(when(c)) === 'earlier') },
+  ].filter((g) => g.items.length > 0)
+  const directCount = unread.length - groupCount
 
   const handleMarkAll = async () => {
     if (marking) return
@@ -96,6 +109,7 @@ export function NotificationPanel({ onClose, onSelect }: { onClose: () => void; 
       className="kz32-card kz32-card-btn"
       style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 12 }}
     >
+      <span className="kz34-unread-dot" aria-hidden="true" />
       <span className="kz32-icon-tile is-round" aria-hidden="true">
         {c.avatar_url ? <img src={c.avatar_url} alt="" loading="lazy" /> : initials(c.title || '?')}
       </span>
@@ -103,7 +117,7 @@ export function NotificationPanel({ onClose, onSelect }: { onClose: () => void; 
         <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
           <span className="truncate" style={{ fontSize: 14, fontWeight: 700 }}>{c.title || 'Chat'}</span>
           {c.is_group && <Users style={{ width: 13, height: 13, flexShrink: 0 }} className="kz32-meta" aria-hidden="true" />}
-          {c.is_muted && <BellOff style={{ width: 13, height: 13, flexShrink: 0 }} className="kz32-meta" aria-label="Muted" />}
+          {c.is_muted && <span className="kz34-muted-tag"><BellOff style={{ width: 11, height: 11, verticalAlign: -1 }} aria-hidden="true" /> Muted</span>}
         </span>
         <span className="truncate" style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 1 }}>
           {previewOf(c)}
@@ -133,53 +147,49 @@ export function NotificationPanel({ onClose, onSelect }: { onClose: () => void; 
         </button>
       </div>
 
-      <div className="kz32-scroll">
-        {unread.length > 0 && (
-          <>
-            <div className="kz32-search">
-              <Search aria-hidden="true" />
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search notifications"
-                aria-label="Search notifications"
-                type="search"
-              />
-              {query && (
-                <button aria-label="Clear notification search" onClick={() => setQuery('')} className="kz32-icon-btn">
-                  <X aria-hidden="true" />
-                </button>
-              )}
-            </div>
-            {groupCount > 0 && groupCount < unread.length && (
-              <div className="kz32-chips" role="group" aria-label="Filter notifications">
-                {(
-                  [
-                    ['all', 'All'],
-                    ['groups', 'Groups'],
-                    ['direct', 'Direct'],
-                  ] as [Filter, string][]
-                ).map(([key, label]) => (
-                  <button key={key} aria-pressed={filter === key} onClick={() => setFilter(key)} className="kz32-chip">
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </>
-        )}
+      <div className="kz34-toolbar">
+        <div className="kz32-search">
+          <Search aria-hidden="true" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search notifications"
+            aria-label="Search notifications"
+            type="search"
+          />
+          {query && (
+            <button aria-label="Clear notification search" onClick={() => setQuery('')} className="kz32-icon-btn">
+              <X aria-hidden="true" />
+            </button>
+          )}
+        </div>
+        <div className="kz32-chips" role="group" aria-label="Filter notifications">
+          {(
+            [
+              ['all', 'All', unread.length],
+              ['groups', 'Groups', groupCount],
+              ['direct', 'Direct', directCount],
+            ] as [Filter, string, number][]
+          ).map(([key, label, count]) => (
+            <button key={key} aria-pressed={filter === key} onClick={() => setFilter(key)} className="kz32-chip">
+              {label}<span className="kz34-chip-count">{count}</span>
+            </button>
+          ))}
+        </div>
+      </div>
 
+      <div className="kz32-scroll">
         {loadingConvs && conversations.length === 0 ? (
           <div aria-label="Loading notifications" aria-busy="true" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {[0, 1, 2].map((i) => (
               <div key={i} className="kz32-skeleton" />
             ))}
           </div>
-        ) : unread.length === 0 ? (
+        ) : unread.length === 0 && !query && filter === 'all' ? (
           <div className="kz32-empty">
             <Bell aria-hidden="true" />
             <p className="kz32-empty-title">No new notifications</p>
-            <p>You&apos;re all caught up!</p>
+            <p>You&apos;re all caught up! Unread chats will land here.</p>
           </div>
         ) : visible.length === 0 ? (
           <div className="kz32-empty">
@@ -198,18 +208,12 @@ export function NotificationPanel({ onClose, onSelect }: { onClose: () => void; 
           </div>
         ) : (
           <>
-            {today.length > 0 && (
-              <>
-                <p className="kz32-section">Today</p>
-                {today.map(row)}
-              </>
-            )}
-            {earlier.length > 0 && (
-              <>
-                <p className="kz32-section">Earlier</p>
-                {earlier.map(row)}
-              </>
-            )}
+            {groups.map((g) => (
+              <div key={g.label} style={{ display: 'contents' }}>
+                <p className="kz32-section">{g.label}</p>
+                {g.items.map(row)}
+              </div>
+            ))}
           </>
         )}
       </div>
@@ -221,10 +225,21 @@ export function NotificationPanel({ onClose, onSelect }: { onClose: () => void; 
               {markError}
             </p>
           )}
-          <button disabled={marking} onClick={() => void handleMarkAll()} className="kz32-cta">
+          <button disabled={marking} onClick={() => setConfirmMarkAll(true)} className="kz32-cta">
             <CheckCheck aria-hidden="true" /> {marking ? 'Marking…' : 'Mark all as read'}
           </button>
         </div>
+      )}
+      {confirmMarkAll && (
+        <ConfirmDialog
+          title="Mark all as read?"
+          body={`${total} unread message${total === 1 ? '' : 's'} in ${unread.length} chat${unread.length === 1 ? '' : 's'} will be marked as read. The messages themselves stay.`}
+          confirmLabel="Mark all read"
+          tone="primary"
+          busy={marking}
+          onCancel={() => setConfirmMarkAll(false)}
+          onConfirm={() => { setConfirmMarkAll(false); void handleMarkAll() }}
+        />
       )}
     </div>
   )

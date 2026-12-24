@@ -13,6 +13,7 @@ import { PredictionsPanel } from './PredictionsPanel'
 import { convApi } from '../services/api'
 import { Search, Settings, Trophy, MoreVertical, Bell, Bookmark, Star, Lock, Megaphone, RotateCw } from 'lucide-react'
 import { AssistiveBall } from './AssistiveBall'
+import { useEscapeKey } from '../hooks/useDismiss'
 import { useLockStore } from '../store/lock'
 import { useToastStore } from '../store/toast'
 
@@ -71,6 +72,11 @@ export function ChatSidebar({
   const [showMemories, setShowMemories] = useState(false)
   const [showCatchUp, setShowCatchUp] = useState(false)
   const [showPredictions, setShowPredictions] = useState(false)
+  // Phase 34: Saved/Broadcast live in the sidebar (not ChatPanels), so
+  // ChatPage's closeTopMost never saw them and Escape did nothing.
+  // Inner layers (confirm dialogs, create/edit forms, search) register
+  // on the same escape stack after this, so they close first.
+  useEscapeKey(() => { setShowSaved(false); setShowBroadcasts(false) }, showSaved || showBroadcasts)
   const [shareContact, setShareContact] = useState<any | null>(null)
   const [showNewGroup, setShowNewGroup] = useState(false)
   const [groupTitle, setGroupTitle] = useState('')

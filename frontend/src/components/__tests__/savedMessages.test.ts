@@ -156,6 +156,10 @@ describe('SavedMessagesPanel', () => {
     await act(async () => {
       btn.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
+    // Phase 34: confirmed before the API is called.
+    expect(savedUnsave).not.toHaveBeenCalled()
+    const confirm = Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Remove')!
+    await act(async () => { confirm.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
     expect(savedUnsave).toHaveBeenCalledWith(101)
     expect(onUnsave).toHaveBeenCalledWith(101)
     expect(host.textContent).not.toContain('saved body 101')
@@ -172,6 +176,8 @@ describe('SavedMessagesPanel', () => {
     await act(async () => {
       btn.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
+    const confirm = Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Remove')!
+    await act(async () => { confirm.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
     expect(onUnsave).not.toHaveBeenCalled()
     expect(host.textContent).toContain('saved body 101')
   })

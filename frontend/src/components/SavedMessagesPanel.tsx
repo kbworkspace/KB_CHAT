@@ -5,9 +5,20 @@ import { formatTime } from '../utils/format'
 import { prettyPreview } from '../utils/messageEffects'
 import { useToastStore } from '../store/toast'
 import './phase32-panels.css'
+import './phase34-panels.css'
+import { ConfirmDialog } from './ConfirmDialog'
+import { useEscapeKey } from '../hooks/useDismiss'
 
 function isCancel(err: any): boolean {
   return !!err && (err.code === 'ERR_CANCELED' || err.name === 'CanceledError' || err.name === 'AbortError')
+}
+
+type SavedTab = 'all' | 'text' | 'media' | 'links'
+const MEDIA_TYPES = new Set(['image', 'video', 'audio', 'voice', 'file', 'document', 'sticker', 'gif'])
+function tabOf(it: any): Exclude<SavedTab, 'all'> {
+  if (MEDIA_TYPES.has(String(it.message_type || '').toLowerCase())) return 'media'
+  if (/https?:\/\/\S+/i.test(String(it.content || ''))) return 'links'
+  return 'text'
 }
 
 function bodyOf(it: any): string {
@@ -41,6 +52,9 @@ export function SavedMessagesPanel({ onClose, onJump, onUnsave, conversations }:
   const [retryTick, setRetryTick] = useState(0)
   const [query, setQuery] = useState('')
   const [unsaving, setUnsaving] = useState<Set<number>>(new Set())
+  const [tab, setTab] = useState<SavedTab>('all')
+  const [unsaveTarget, setUnsaveTarget] = useState<any | null>(null)
+  useEscapeKey(() => { setQuery(''); setTab('all') }, !!query || tab !== 'all')
   const toast = useToastStore((s) => s.push)
 
   useEffect(() => {
@@ -64,17 +78,24 @@ export function SavedMessagesPanel({ onClose, onJump, onUnsave, conversations }:
   const titleOf = (cid: number) =>
     (conversations || []).find((c: any) => c.id === cid)?.title || 'Chat'
 
+  const counts = useMemo(() => ({
+    all: items.length,
+    text: items.filter((it) => tabOf(it) === 'text').length,
+    media: items.filter((it) => tabOf(it) === 'media').length,
+    links: items.filter((it) => tabOf(it) === 'links').length,
+  }), [items])
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase()
-    if (!q) return items
-    return items.filter((it) =>
-      `${bodyOf(it)} ${it.sender_display_name || ''} ${it.sender_username || ''} ${titleOf(it.conversation_id)}`
+    return items.filter((it) => {
+      if (tab !== 'all' && tabOf(it) !== tab) return false
+      if (!q) return true
+      return `${bodyOf(it)} ${it.sender_display_name || ''} ${it.sender_username || ''} ${titleOf(it.conversation_id)}`
         .toLowerCase()
-        .includes(q),
-    )
+        .includes(q)
+    })
     // titleOf reads the conversations prop; re-filter when it changes too.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, query, conversations])
+  }, [items, query, conversations, tab])
 
   const handleUnsave = async (mid: number) => {
     if (unsaving.has(mid)) return
@@ -108,25 +129,32 @@ export function SavedMessagesPanel({ onClose, onJump, onUnsave, conversations }:
         </button>
       </div>
 
-      <div className="kz32-scroll">
-        {!loading && !error && items.length > 0 && (
-          <div className="kz32-search">
-            <Search aria-hidden="true" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search saved messages"
-              aria-label="Search saved messages"
-              type="search"
-            />
-            {query && (
-              <button aria-label="Clear saved search" onClick={() => setQuery('')} className="kz32-icon-btn">
-                <X aria-hidden="true" />
-              </button>
-            )}
-          </div>
-        )}
+      <div className="kz34-toolbar">
+        <div className="kz32-search">
+          <Search aria-hidden="true" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search saved messages"
+            aria-label="Search saved messages"
+            type="search"
+          />
+          {query && (
+            <button aria-label="Clear saved search" onClick={() => setQuery('')} className="kz32-icon-btn">
+              <X aria-hidden="true" />
+            </button>
+          )}
+        </div>
+        <div className="kz32-chips" role="group" aria-label="Filter saved messages">
+          {([['all', 'All'], ['text', 'Text'], ['media', 'Media'], ['links', 'Links']] as [SavedTab, string][]).map(([key, label]) => (
+            <button key={key} aria-pressed={tab === key} onClick={() => setTab(key)} className="kz32-chip">
+              {label}<span className="kz34-chip-count">{counts[key]}</span>
+            </button>
+          ))}
+        </div>
+      </div>
 
+      <div className="kz32-scroll">
         {loading ? (
           <div aria-label="Loading saved messages" aria-busy="true" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {[0, 1, 2].map((i) => (
@@ -142,18 +170,18 @@ export function SavedMessagesPanel({ onClose, onJump, onUnsave, conversations }:
               Retry
             </button>
           </div>
-        ) : items.length === 0 ? (
+        ) : items.length === 0 && !query && tab === 'all' ? (
           <div className="kz32-empty">
             <Bookmark aria-hidden="true" />
             <p className="kz32-empty-title">No saved messages yet</p>
-            <p>Tap bookmark on any message to save it.</p>
+            <p>Tap bookmark on any message to save it. It will land here.</p>
           </div>
         ) : visible.length === 0 ? (
           <div className="kz32-empty">
             <Search aria-hidden="true" />
             <p className="kz32-empty-title">Nothing matches</p>
-            <p>No saved message matches “{query.trim()}”.</p>
-            <button className="kz32-ghost" onClick={() => setQuery('')}>
+            <p>{query.trim() ? `No saved message matches “${query.trim()}”.` : `No ${tab} saved yet.`}</p>
+            <button className="kz32-ghost" onClick={() => { setQuery(''); setTab('all') }}>
               Show all saved
             </button>
           </div>
@@ -161,6 +189,7 @@ export function SavedMessagesPanel({ onClose, onJump, onUnsave, conversations }:
           visible.map((it) => (
             <div key={it.id} className="kz32-card" style={{ display: 'flex', gap: 8, padding: 12, alignItems: 'flex-start' }}>
               <button
+                disabled={!!it.is_deleted}
                 onClick={() => onJump(it.conversation_id, it.message_id)}
                 aria-label={`Open saved message from ${it.sender_display_name || it.sender_username || 'unknown'} in ${titleOf(it.conversation_id)}`}
                 style={{ flex: 1, textAlign: 'left', minWidth: 0, minHeight: 44, color: 'inherit', cursor: 'pointer' }}
@@ -178,12 +207,12 @@ export function SavedMessagesPanel({ onClose, onJump, onUnsave, conversations }:
                 </span>
                 {it.saved_at && (
                   <span className="kz32-meta" style={{ display: 'block', marginTop: 4 }}>
-                    Saved {formatTime(it.saved_at)} · Tap to jump to message
+                    Saved {formatTime(it.saved_at)}{it.is_deleted ? ' · Original message deleted' : ' · Tap to jump to message'}
                   </span>
                 )}
               </button>
               <button
-                onClick={() => void handleUnsave(it.message_id)}
+                onClick={() => setUnsaveTarget(it)}
                 disabled={unsaving.has(it.message_id)}
                 aria-label={`Remove saved message from ${it.sender_display_name || it.sender_username || 'unknown'}`}
                 className="kz32-icon-btn is-danger"
@@ -194,6 +223,16 @@ export function SavedMessagesPanel({ onClose, onJump, onUnsave, conversations }:
           ))
         )}
       </div>
+      {unsaveTarget && (
+        <ConfirmDialog
+          title="Remove from saved?"
+          body={`The saved message from ${unsaveTarget.sender_display_name || unsaveTarget.sender_username || 'unknown'} in ${titleOf(unsaveTarget.conversation_id)} will be removed from your saved list. The message itself stays in the chat.`}
+          confirmLabel="Remove"
+          busy={unsaving.has(unsaveTarget.message_id)}
+          onCancel={() => setUnsaveTarget(null)}
+          onConfirm={() => { const it = unsaveTarget; setUnsaveTarget(null); void handleUnsave(it.message_id) }}
+        />
+      )}
     </div>
   )
 }

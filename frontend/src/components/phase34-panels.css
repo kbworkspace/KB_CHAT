@@ -1,0 +1,116 @@
+/* Phase 34 — Leaderboard / Broadcast / Highlights / Notifications / Saved.
+   Root-cause fixes on top of the Phase 32 language:
+   - Leaderboard lives INSIDE the panel sheet (height:100%), never
+     position:fixed, so it cannot cover the mobile bottom nav or escape
+     the desktop panel column.
+   - Search/filter toolbars are always rendered (empty, loading, error
+     and populated alike) and sit outside the scroll area, so search is
+     discoverable and never scrolls away.
+   - Compact leaderboard controls: period, scope+category side by side,
+     search — three rows total at 390px instead of five stacked rows. */
+
+.kz34-toolbar {
+  flex-shrink: 0;
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--kz-card-border, rgba(255,255,255,.1));
+  background: color-mix(in srgb, var(--bg-secondary, #0b0b10) 55%, transparent);
+}
+html[data-theme="light"] .kz34-toolbar { background: color-mix(in srgb, #f4f3f8 65%, transparent); }
+.kz34-toolbar .kz32-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.kz34-toolbar .kz32-chips::-webkit-scrollbar { display: none; }
+.kz34-toolbar .kz32-chip { flex: 0 0 auto; }
+.kz34-chip-count { opacity: .75; font-weight: 800; margin-left: 2px; }
+.kz34-result-note { font-size: 12px; color: var(--text-tertiary); padding: 0 2px; }
+
+/* Unread dot (notifications) */
+.kz34-unread-dot {
+  flex: 0 0 10px; width: 10px; height: 10px; border-radius: 999px;
+  background: linear-gradient(120deg, var(--accent-primary), var(--kz-gold, #d9a94f));
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .18);
+}
+.kz34-muted-tag {
+  flex-shrink: 0; font-size: 10.5px; font-weight: 800; letter-spacing: .04em;
+  text-transform: uppercase; color: var(--text-tertiary);
+  border: 1px solid var(--kz-card-border, rgba(255,255,255,.14));
+  border-radius: 999px; padding: 2px 7px;
+}
+
+/* Broadcast create/edit labels */
+.kz34-field-label { font-size: 12px; font-weight: 750; color: var(--text-secondary); }
+.kz34-field-help { font-size: 12px; color: var(--text-tertiary); line-height: 1.45; }
+
+/* ── Leaderboard ─────────────────────────────────────────────────── */
+.kz34-lb {
+  position: relative; display: flex; flex-direction: column;
+  height: 100%; max-height: 100dvh; min-height: 0; overflow: hidden;
+  color: var(--text-primary);
+  background:
+    radial-gradient(120% 42% at 85% -6%, rgba(var(--accent-rgb), .16), transparent 60%),
+    radial-gradient(90% 36% at -10% 8%, rgba(var(--kz-gold-rgb, 217,169,79), .10), transparent 55%),
+    var(--bg-secondary, #0b0b10);
+}
+html[data-theme="light"] .kz34-lb {
+  background:
+    radial-gradient(120% 42% at 85% -6%, rgba(var(--accent-rgb), .12), transparent 60%),
+    radial-gradient(90% 36% at -10% 8%, rgba(var(--kz-gold-rgb, 217,169,79), .14), transparent 55%),
+    #f4f3f8;
+}
+.kz34-lb-header {
+  flex-shrink: 0; display: flex; align-items: center; gap: 6px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--kz-card-border, rgba(255,255,255,.1));
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  background: color-mix(in srgb, var(--bg-secondary, #0b0b10) 78%, transparent);
+}
+html[data-theme="light"] .kz34-lb-header { background: color-mix(in srgb, #f4f3f8 80%, transparent); }
+.kz34-lb-controls {
+  flex-shrink: 0; display: flex; flex-direction: column; gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--kz-card-border, rgba(255,255,255,.1));
+}
+.kz34-lb-controls .kz32-lb-filter-row { display: flex; gap: 8px; flex-wrap: nowrap; }
+.kz34-lb-controls .kz32-lb-filter-group { flex: 1 1 0; min-width: 0; }
+.kz34-lb-controls .kz32-lb-tab { min-width: 0; white-space: nowrap; padding: 6px 4px; font-size: 12.5px; }
+.kz34-lb-controls .kz32-lb-tab svg { width: 15px; height: 15px; flex: none; }
+.kz34-lb-scroll {
+  flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden;
+  overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  padding: 12px 12px calc(16px + env(safe-area-inset-bottom, 0px));
+}
+.kz34-lb-inner { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+.kz34-lb-controls > *, .kz34-lb-header > * { min-width: 0; }
+.kz34-lb .kz32-lb-step > p { width: 100%; }
+.kz34-lb-footer {
+  flex-shrink: 0; padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--kz-card-border, rgba(255,255,255,.1));
+  background: color-mix(in srgb, var(--bg-secondary, #0b0b10) 86%, transparent);
+  backdrop-filter: blur(16px) saturate(1.35);
+  -webkit-backdrop-filter: blur(16px) saturate(1.35);
+}
+html[data-theme="light"] .kz34-lb-footer { background: color-mix(in srgb, #f4f3f8 88%, transparent); }
+.kz34-lb-how {
+  border-radius: 16px; padding: 12px 14px; font-size: 12.5px; line-height: 1.55;
+  color: var(--text-secondary);
+  background: var(--kz-tile, rgba(255,255,255,.055));
+  border: 1px solid var(--kz-card-border, rgba(255,255,255,.1));
+}
+.kz34-lb-ranknum { font-size: 13px; font-weight: 850; color: var(--text-tertiary); }
+.kz34-lb .kz32-lb-row { min-height: 64px; }
+@media (max-width: 480px) {
+  /* Phase 33 stacked scope/category; Phase 34 keeps them side by side
+     with compact tabs so the ranked list gets the screen. */
+  .kz34-lb .kz32-lb-filter-row { flex-direction: row; flex-wrap: nowrap; }
+  .kz34-lb .kz32-lb-filter-group { width: auto; }
+  .kz32-lb-podium { padding: 16px 10px 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kz34-toolbar .kz32-chip { transition: none; }
+}
+html[data-high-contrast="true"] .kz34-toolbar,
+html[data-high-contrast="true"] .kz34-lb-how { border-width: 2px; }
+@media (forced-colors: active) {
+  .kz34-lb-how, .kz34-muted-tag { border: 1px solid CanvasText; }
+  .kz34-unread-dot { background: Highlight; box-shadow: none; }
+}

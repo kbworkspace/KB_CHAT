@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Star, Trash2, X, Plus, Play, Search, Image as ImageIcon } from 'lucide-react'
 import './phase32-panels.css'
+import './phase34-panels.css'
 import { statusApi } from '../services/api'
 import { useAuthStore } from '../store/auth'
 import { useToastStore } from '../store/toast'
 import { ConfirmDialog } from './ConfirmDialog'
 import { PanelHeader, CloseButton } from './PanelHeader'
+import { useEscapeKey } from '../hooks/useDismiss'
 
 function isCancel(err: any): boolean {
   return !!err && (err.code === 'ERR_CANCELED' || err.name === 'CanceledError' || err.name === 'AbortError')
@@ -39,6 +41,12 @@ export function HighlightsPanel({ onClose, onViewer }: {
   const [deleteTarget, setDeleteTarget] = useState<any | null>(null)
   const [query, setQuery] = useState('')
   const [removing, setRemoving] = useState<Set<string>>(new Set())
+  const [removeTarget, setRemoveTarget] = useState<{ hid: number; sid: number; title: string } | null>(null)
+  useEscapeKey(() => {
+    if (addingTo != null) setAddingTo(null)
+    else if (expanded != null) setExpanded(null)
+    else setQuery('')
+  }, addingTo != null || expanded != null || !!query)
   const toast = useToastStore((s) => s.push)
   const user = useAuthStore((s) => s.user)
 
@@ -201,6 +209,23 @@ export function HighlightsPanel({ onClose, onViewer }: {
         meta={items.length > 0 ? <span className="kz32-count">{items.length}</span> : undefined}
         actions={<CloseButton label="Close highlights" onClick={onClose} />}
       />
+      <div className="kz34-toolbar">
+        <div className="kz32-search">
+          <Search aria-hidden="true" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search highlights"
+            aria-label="Search highlights"
+            type="search"
+          />
+          {query && (
+            <button aria-label="Clear highlight search" onClick={() => setQuery('')} className="kz32-icon-btn">
+              <X aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      </div>
       <div className="kz32-scroll">
         <div style={{ display: 'flex', gap: 8 }}>
           <input
@@ -223,24 +248,8 @@ export function HighlightsPanel({ onClose, onViewer }: {
           </button>
         </div>
 
-        {!loading && !error && items.length > 0 && (
-          <div className="kz32-search">
-            <Search aria-hidden="true" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search highlights"
-              aria-label="Search highlights"
-              type="search"
-            />
-            {query && (
-              <button aria-label="Clear highlight search" onClick={() => setQuery('')} className="kz32-icon-btn">
-                <X aria-hidden="true" />
-              </button>
-            )}
-          </div>
-        )}
 
+        <p className="kz34-field-help">Name a highlight, create it, then add your statuses — they stay saved beyond 24 hours.</p>
         {loading ? (
           <div aria-label="Loading highlights" aria-busy="true" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {[0, 1, 2].map((i) => (
@@ -256,7 +265,7 @@ export function HighlightsPanel({ onClose, onViewer }: {
               Retry
             </button>
           </div>
-        ) : items.length === 0 ? (
+        ) : items.length === 0 && !query ? (
           <div className="kz32-empty">
             <Star aria-hidden="true" />
             <p className="kz32-empty-title">No highlights yet</p>
@@ -331,7 +340,7 @@ export function HighlightsPanel({ onClose, onViewer }: {
                             </span>
                           </button>
                           <button
-                            onClick={() => void handleRemoveItem(h.id, s.id)}
+                            onClick={() => setRemoveTarget({ hid: h.id, sid: s.id, title: h.title })}
                             disabled={removing.has(`${h.id}:${s.id}`)}
                             aria-label={`Remove item from highlight ${h.title}`}
                             className="kz32-icon-btn is-danger"
@@ -383,6 +392,15 @@ export function HighlightsPanel({ onClose, onViewer }: {
           })
         )}
       </div>
+      {removeTarget && (
+        <ConfirmDialog
+          title="Remove from highlight?"
+          body={`This status will be removed from "${removeTarget.title}". The status itself stays.`}
+          confirmLabel="Remove"
+          onCancel={() => setRemoveTarget(null)}
+          onConfirm={() => { const t = removeTarget; setRemoveTarget(null); void handleRemoveItem(t.hid, t.sid) }}
+        />
+      )}
       {deleteTarget && (
         <ConfirmDialog
           title="Delete this highlight?"

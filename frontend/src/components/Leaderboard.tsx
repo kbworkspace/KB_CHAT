@@ -1,7 +1,10 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
-import { Trophy, Crown, Medal, Users, Globe, Search, MessageCircle, Heart, EyeOff, Info, ArrowLeft } from 'lucide-react'
+import { Trophy, Crown, Medal, Users, Globe, Search, MessageCircle, Heart, EyeOff, Info, ArrowLeft, X } from 'lucide-react'
 import { usersApi } from '../services/api'
 import './phase32-leaderboard.css'
+import './phase32-panels.css'
+import './phase34-panels.css'
+import { useEscapeKey } from '../hooks/useDismiss'
 
 /**
  * Phase 32 Leaderboard.
@@ -75,6 +78,7 @@ export function Leaderboard({ onClose }: { onClose: () => void }) {
   const [query, setQuery] = useState('')
   const [hideBusy, setHideBusy] = useState(false)
   const [hideError, setHideError] = useState<string | null>(null)
+  const [showHow, setShowHow] = useState(false)
   const reqRef = useRef(0)
 
   const loadData = useCallback(async () => {
@@ -112,8 +116,21 @@ export function Leaderboard({ onClose }: { onClose: () => void }) {
   }, [users, query])
 
   const searching = query.trim().length > 0
-  const podium = !searching && users.length >= 3 ? [users[1], users[0], users[2]] : []
+  // Phase 34: a podium implies a strict 1-2-3. When the top is tied
+  // (ranks 1,1,3 or 1,2,2) the plinths/crowns misread as an ordering
+  // that does not exist, so tied tops render as honest ranked rows.
+  const distinctTop3 = users.length >= 3 && users[0].rank === 1 && users[1].rank === 2 && users[2].rank === 3
+  const podium = !searching && distinctTop3 ? [users[1], users[0], users[2]] : []
   const listUsers = searching ? filtered : users.slice(podium.length ? 3 : 0)
+  // Real gap to the person directly above me, only when both counts are
+  // in the loaded list (never estimated from rank alone).
+  const myIndex = users.findIndex(u => u.is_current_user)
+  const gapToNext = myIndex > 0 && me && !me.hidden
+    ? { need: countOf(users[myIndex - 1]) - countOf(users[myIndex]) + 1, rank: users[myIndex - 1].rank }
+    : null
+  // Escape closes the topmost inner layer first (search, then How),
+  // never the whole panel while an inner layer is open.
+  useEscapeKey(() => { if (searching) setQuery(''); else setShowHow(false) }, searching || showHow)
 
   const toggleHidden = async () => {
     if (!me || hideBusy) return
@@ -160,8 +177,8 @@ export function Leaderboard({ onClose }: { onClose: () => void }) {
   )
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col kz29-panel" style={{ background: 'var(--bg-primary)' }}>
-      <div className="shrink-0 p-4 border-b border-border flex items-center gap-2 kz29-header">
+    <div className="kz34-lb" role="dialog" aria-label="Leaderboard">
+      <div className="kz34-lb-header">
         <button onClick={onClose} aria-label="Back" className="w-11 h-11 shrink-0 flex items-center justify-center rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors">
           <ArrowLeft className="w-5 h-5" aria-hidden="true" />
         </button>
@@ -172,39 +189,60 @@ export function Leaderboard({ onClose }: { onClose: () => void }) {
         {periodEndLabel && (
           <span className="text-xs text-muted-foreground shrink-0">Resets {periodEndLabel} (UTC)</span>
         )}
+        <button
+          onClick={() => setShowHow(v => !v)}
+          aria-expanded={showHow}
+          aria-label="How ranking works"
+          className="kz32-icon-btn"
+        >
+          <Info aria-hidden="true" />
+        </button>
       </div>
 
-      <div className="shrink-0 px-4 pt-3 pb-2 space-y-2 max-w-2xl w-full mx-auto">
+      <div className="kz34-lb-controls">
         {tabs('Period', PERIODS, period, setPeriod)}
-        <div className="kz32-lb-filter-row flex gap-2 flex-wrap">
-          <div className="kz32-lb-filter-group flex-1 min-w-[150px]">
+        <div className="kz32-lb-filter-row">
+          <div className="kz32-lb-filter-group">
             {tabs('Scope', [
               { id: 'global' as Scope, label: 'Global', icon: <Globe className="w-4 h-4" aria-hidden="true" /> },
               { id: 'friends' as Scope, label: 'Friends', icon: <Users className="w-4 h-4" aria-hidden="true" /> },
             ], scope, setScope)}
           </div>
-          <div className="kz32-lb-filter-group flex-1 min-w-[170px]">
+          <div className="kz32-lb-filter-group">
             {tabs('Category', [
               { id: 'messages' as Category, label: 'Messages', icon: <MessageCircle className="w-4 h-4" aria-hidden="true" /> },
               { id: 'reactions' as Category, label: 'Reactions', icon: <Heart className="w-4 h-4" aria-hidden="true" /> },
             ], category, setCategory)}
           </div>
         </div>
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
+        <div className="kz32-search">
+          <Search aria-hidden="true" />
           <input
             aria-label="Search leaderboard"
             value={query}
             onChange={e => setQuery(e.target.value)}
             placeholder="Search name or @username"
-            className="kz29-input w-full pl-9 pr-3 text-base"
+            type="search"
           />
+          {query && (
+            <button aria-label="Clear leaderboard search" onClick={() => setQuery('')} className="kz32-icon-btn">
+              <X aria-hidden="true" />
+            </button>
+          )}
         </div>
-        <details className="text-xs text-muted-foreground">
-          <summary className="min-h-[44px] flex items-center gap-1.5 cursor-pointer font-medium text-foreground">
-            <Info className="w-4 h-4" aria-hidden="true" /> How ranking works
-          </summary>
-          <p className="pb-2 leading-relaxed">
+        {searching && !loading && !loadError && (
+          <p className="kz34-result-note" role="status">
+            {filtered.length} match{filtered.length === 1 ? '' : 'es'} in the ranked list
+          </p>
+        )}
+      </div>
+
+      <div className="kz34-lb-scroll" aria-live="polite">
+        <div className="kz34-lb-inner">
+          {showHow && (
+            <div className="kz34-lb-how">
+              <p className="text-sm font-semibold mb-1">How ranking works</p>
+              <p>
             {category === 'messages'
               ? 'Ranked by real messages sent in the period. Deleted and system messages do not count.'
               : 'Ranked by reactions other people left on your messages in the period. Reacting to your own message does not count.'}
@@ -212,12 +250,9 @@ export function Leaderboard({ onClose }: { onClose: () => void }) {
             Equal counts share a rank. Friends means people you share a chat with.
             Online dots and photos follow each person&apos;s privacy settings.
             Anyone can hide themselves below — hidden people never appear here.
-          </p>
-        </details>
-      </div>
-
-      <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4" aria-live="polite">
-        <div className="max-w-2xl mx-auto">
+              </p>
+            </div>
+          )}
           {loading ? (
             <div className="space-y-2" role="status" aria-label="Loading leaderboard">
               {[0, 1, 2, 3].map(i => <div key={i} className="kz29-skeleton h-[60px]" aria-hidden="true" />)}
@@ -264,7 +299,7 @@ export function Leaderboard({ onClose }: { onClose: () => void }) {
                         </p>
                         <p className="text-xs text-muted-foreground truncate max-w-full">@{u.username}</p>
                         <p className="text-sm font-bold" style={{ color: 'var(--kz-gold-2)' }}>
-                          {countOf(u)} <span className="text-[11px] font-medium text-muted-foreground">{unit}</span>
+                          {countOf(u)} <span className="text-[11px] font-medium text-muted-foreground">{category === 'reactions' ? 'reactions' : 'messages'}</span>
                         </p>
                         <div className={`kz32-lb-plinth kz32-lb-plinth-${u.rank}`} aria-label={`Rank ${u.rank}`}>{u.rank}</div>
                       </div>
@@ -272,15 +307,18 @@ export function Leaderboard({ onClose }: { onClose: () => void }) {
                   </div>
                 </section>
               )}
+              {podium.length === 3 && listUsers.length > 0 && <p className="kz32-section">Everyone else</p>}
+              {!searching && podium.length === 0 && users.length > 0 && (
+                <p className="kz32-section">{users[0].rank === users[1]?.rank ? 'Tied at the top' : 'Ranked'}</p>
+              )}
               <ol className="space-y-2" aria-label={`Leaderboard, ${unit} ${periodWord}`}>
                 {listUsers.map(u => (
                   <li key={u.user_id} className="kz32-lb-row" data-me={u.is_current_user || undefined}>
-                    <span className="w-9 shrink-0 text-center text-sm font-bold text-muted-foreground" aria-label={`Rank ${u.rank}`}>
-                      {u.rank <= 3
-                        ? (u.rank === 1
-                          ? <Crown className="w-5 h-5 mx-auto" style={{ color: 'var(--kz-gold)' }} aria-hidden="true" />
-                          : <Medal className="w-5 h-5 mx-auto text-muted-foreground" aria-hidden="true" />)
-                        : `#${u.rank}`}
+                    <span className="w-11 shrink-0 text-center" aria-label={`Rank ${u.rank}`}>
+                      {u.rank <= 3 && (u.rank === 1
+                        ? <Crown className="w-5 h-5 mx-auto" style={{ color: 'var(--kz-gold)' }} aria-hidden="true" />
+                        : <Medal className="w-5 h-5 mx-auto text-muted-foreground" aria-hidden="true" />)}
+                      <span className="kz34-lb-ranknum block">#{u.rank}</span>
                     </span>
                     <span className="relative shrink-0">
                       <Avatar u={u} size={44} />
@@ -313,8 +351,8 @@ export function Leaderboard({ onClose }: { onClose: () => void }) {
 
       {/* Pinned your-rank + opt-out footer */}
       {me && !loading && !loadError && (
-        <div className="shrink-0 border-t border-border kz29-header px-4 py-2">
-          <div className="max-w-2xl mx-auto">
+        <div className="kz34-lb-footer">
+          <div style={{ maxWidth: 640, margin: '0 auto' }}>
             <div className="flex items-center gap-3 min-h-[52px]">
               <span className="flex-1 min-w-0">
                 <span className="block text-sm font-semibold truncate">
@@ -327,6 +365,9 @@ export function Leaderboard({ onClose }: { onClose: () => void }) {
                 <span className="block text-xs text-muted-foreground">
                   {me.count} {unit} {periodWord}
                   {me.hidden ? ' · only you can see this' : ''}
+                  {gapToNext && gapToNext.need > 0
+                    ? ` · ${gapToNext.need} more to reach #${gapToNext.rank}`
+                    : ''}
                 </span>
               </span>
               <span className="flex items-center gap-2 shrink-0">

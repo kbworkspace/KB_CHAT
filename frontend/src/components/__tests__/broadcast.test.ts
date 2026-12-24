@@ -119,8 +119,9 @@ describe('BroadcastPanel', () => {
     act(() => {
       btn.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
+    // Phase 34: Create stays disabled until name + at least one person.
+    expect((btn as HTMLButtonElement).disabled).toBe(true)
     expect(bCreate).not.toHaveBeenCalled()
-    expect(host.textContent).toContain('Name your list first')
   })
 
   it('creates a list with parsed usernames and prepends it', async () => {

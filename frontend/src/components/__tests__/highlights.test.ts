@@ -172,6 +172,11 @@ describe('HighlightsPanel', () => {
     await act(async () => {
       remove.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
+    // Phase 34: removal is confirmed first, naming the highlight.
+    expect(hl.removeItem).not.toHaveBeenCalled()
+    expect(host.textContent).toContain('Remove from highlight?')
+    const confirm = Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Remove')!
+    await act(async () => { confirm.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
     expect(hl.removeItem).toHaveBeenCalledWith(1, 1001)
   })
 

@@ -77,8 +77,12 @@ describe('phase32 Leaderboard', () => {
     expect(text).toContain('Alice')
     expect(text).toContain('30')
     expect(text).toContain('Your rank: #4 of 4')
-    expect(text).toContain('How ranking works')
-    expect(text).toContain('Deleted and system messages do not count')
+    // Phase 34: explainer lives behind the header info button so the
+    // ranked list gets the phone screen.
+    expect(text).not.toContain('Deleted and system messages do not count')
+    click(host.querySelector('button[aria-label="How ranking works"]')!)
+    expect(host.textContent).toContain('How ranking works')
+    expect(host.textContent).toContain('Deleted and system messages do not count')
     expect(text).toContain('Hide me')
     const sw = host.querySelector('[role="switch"]')!
     expect(sw.getAttribute('aria-checked')).toBe('false')

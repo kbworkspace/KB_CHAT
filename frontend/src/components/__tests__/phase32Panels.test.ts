@@ -104,10 +104,10 @@ describe('Phase 32 NotificationPanel', () => {
     expect(host.textContent).not.toContain('Read chat')
     // No fake per-item dismiss: backend has no such record.
     expect(host.querySelector('button[aria-label*="Dismiss"]')).toBeNull()
-    await click(Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Groups')!)
+    await click(Array.from(host.querySelectorAll('button')).find((b) => b.textContent!.startsWith('Groups'))!)
     expect(host.textContent).toContain('Family')
     expect(host.textContent).not.toContain('Asha')
-    await click(Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'All')!)
+    await click(Array.from(host.querySelectorAll('button')).find((b) => b.textContent!.startsWith('All'))!)
     setField(host.querySelector('input[aria-label="Search notifications"]') as HTMLInputElement, 'dinner')
     expect(host.textContent).toContain('Family')
     expect(host.textContent).not.toContain('Asha')
@@ -120,6 +120,9 @@ describe('Phase 32 NotificationPanel', () => {
     markRead.mockResolvedValue({ success: false })
     render(React.createElement(NotificationPanel, { onClose: () => {}, onSelect: () => {} }))
     await click(Array.from(host.querySelectorAll('button')).find((b) => b.textContent!.includes('Mark all as read'))!)
+    // Phase 34: confirmed first, naming the real counts.
+    expect(host.textContent).toContain('Mark all as read?')
+    await click(Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Mark all read')!)
     expect(host.textContent).toContain('Could not mark as read. Try again.')
     expect(host.querySelector('[role="alert"]')).not.toBeNull()
   })
@@ -152,12 +155,19 @@ describe('Phase 32 SavedMessagesPanel', () => {
     expect(host.textContent).not.toContain('saved body 1')
     await click(byLabel('Open saved message from Bob in Hiking'))
     expect(onJump).toHaveBeenCalledWith(9, 20)
-    // Failed unsave keeps the row (no fake success).
+    // Phase 34: unsave is confirmed first. Failed unsave keeps the row.
+    const confirmRemove = async () => {
+      await click(Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Remove')!)
+    }
     await click(byLabel('Remove saved message from Bob'))
+    expect(sUnsave).not.toHaveBeenCalled()
+    expect(host.textContent).toContain('Remove from saved?')
+    await confirmRemove()
     expect(sUnsave).toHaveBeenCalledWith(20)
     expect(host.textContent).toContain('train ticket')
     sUnsave.mockResolvedValue({ success: true, data: null })
     await click(byLabel('Remove saved message from Bob'))
+    await confirmRemove()
     expect(host.textContent).not.toContain('train ticket')
   })
 

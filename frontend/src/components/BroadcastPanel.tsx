@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Megaphone, Pencil, Plus, Search, Send, Trash2, X, Users, Check, CheckCheck, MessageCircle } from 'lucide-react'
 import './phase32-panels.css'
+import './phase34-panels.css'
 import { broadcastApi, msgApi } from '../services/api'
 import { ConfirmDialog } from './ConfirmDialog'
+import { useEscapeKey } from '../hooks/useDismiss'
 
 function isCancel(err: any): boolean {
   return !!err && (err.code === 'ERR_CANCELED' || err.name === 'CanceledError' || err.name === 'AbortError')
@@ -24,6 +26,18 @@ function isCancel(err: any): boolean {
  * tick semantics. Skipped recipients (blocked/deleted/self) are not shown:
  * there is no truthful per-recipient record for them.
  */
+function parseUsernames(raw: string): string[] {
+  const seen = new Set<string>()
+  return raw.split(/[\s,]+/)
+    .map((u) => u.replace(/^@/, '').trim())
+    .filter((u) => {
+      const key = u.toLowerCase()
+      if (!u || seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+}
+
 export function BroadcastPanel({ onClose, onOpenChat }: {
   onClose: () => void
   onOpenChat?: (cid: number) => void
@@ -92,10 +106,7 @@ export function BroadcastPanel({ onClose, onOpenChat }: {
 
   const create = async () => {
     if (!name.trim()) return say('Name your list first', 'error')
-    const member_usernames = usernames
-      .split(/[\s,]+/)
-      .map((u) => u.replace(/^@/, '').trim())
-      .filter(Boolean)
+    const member_usernames = parseUsernames(usernames)
     if (member_usernames.length === 0) return say('Add at least one @username', 'error')
     setCreating(true)
     try {
@@ -275,6 +286,14 @@ export function BroadcastPanel({ onClose, onOpenChat }: {
     }
   }
 
+  const anyExpanded = Object.values(expanded).some(Boolean)
+  useEscapeKey(() => {
+    if (editingId != null) setEditingId(null)
+    else if (showCreate) setShowCreate(false)
+    else if (anyExpanded) setExpanded({})
+    else setQuery('')
+  }, editingId != null || showCreate || anyExpanded || !!query)
+  const createMembers = parseUsernames(usernames)
   const q = query.trim().toLowerCase()
   const visibleLists = q ? lists.filter((l) => String(l.name || '').toLowerCase().includes(q)) : lists
 
@@ -306,10 +325,27 @@ export function BroadcastPanel({ onClose, onOpenChat }: {
           </button>
         </div>
       </div>
+      <div className="kz34-toolbar">
+        <div className="kz32-search">
+          <Search aria-hidden="true" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search broadcast lists"
+            aria-label="Search broadcast lists"
+            type="search"
+          />
+          {query && (
+            <button aria-label="Clear broadcast search" onClick={() => setQuery('')} className="kz32-icon-btn">
+              <X aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      </div>
       <div className="kz32-scroll">
         {showCreate && (
           <div className="kz32-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <label htmlFor="broadcast-name" className="sr-only">List name</label>
+            <label htmlFor="broadcast-name" className="kz34-field-label">List name</label>
             <input
               id="broadcast-name"
               value={name}
@@ -319,7 +355,7 @@ export function BroadcastPanel({ onClose, onOpenChat }: {
               maxLength={100}
               className="kz32-input"
             />
-            <label htmlFor="broadcast-members" className="sr-only">Member usernames</label>
+            <label htmlFor="broadcast-members" className="kz34-field-label">People (@usernames)</label>
             <input
               id="broadcast-members"
               value={usernames}
@@ -328,32 +364,22 @@ export function BroadcastPanel({ onClose, onOpenChat }: {
               placeholder="@usernames, comma separated"
               className="kz32-input"
             />
-            <button onClick={create} disabled={creating} className="kz32-cta">
-              {creating ? 'Creating…' : 'Create list'}
-            </button>
+            <p className="kz34-field-help">
+              Separate usernames with commas or spaces. Each person gets your broadcast as a private 1-1 chat — recipients never see each other.
+              {createMembers.length > 0 ? ` ${createMembers.length} ${createMembers.length === 1 ? 'person' : 'people'} will be added.` : ''}
+            </p>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button onClick={create} disabled={creating || !name.trim() || createMembers.length === 0} className="kz32-cta" style={{ flex: 1 }}>
+                {creating ? 'Creating…' : 'Create list'}
+              </button>
+              <button onClick={() => setShowCreate(false)} className="kz32-ghost">Cancel</button>
+            </div>
           </div>
         )}
         {msg && (
           <p role={msgKind === 'error' ? 'alert' : 'status'} className={msgKind === 'error' ? 'kz32-alert' : 'kz32-note'} style={{ textAlign: 'center' }}>
             {msg}
           </p>
-        )}
-        {!loading && !loadError && lists.length > 0 && (
-          <div className="kz32-search">
-            <Search aria-hidden="true" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search broadcast lists"
-              aria-label="Search broadcast lists"
-              type="search"
-            />
-            {query && (
-              <button aria-label="Clear broadcast search" onClick={() => setQuery('')} className="kz32-icon-btn">
-                <X aria-hidden="true" />
-              </button>
-            )}
-          </div>
         )}
         {lastSend && (
           <div className="kz32-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -446,7 +472,7 @@ export function BroadcastPanel({ onClose, onOpenChat }: {
               <Plus aria-hidden="true" /> New list
             </button>
           </div>
-        ) : visibleLists.length === 0 ? (
+        ) : lists.length > 0 && visibleLists.length === 0 ? (
           <div className="kz32-empty">
             <Search aria-hidden="true" />
             <p className="kz32-empty-title">Nothing matches</p>
@@ -458,7 +484,7 @@ export function BroadcastPanel({ onClose, onOpenChat }: {
         ) : (
           visibleLists.map((l) => (
             <div key={l.id} className="kz32-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flexWrap: 'wrap' }}>
                 <span className="kz32-icon-tile" aria-hidden="true"><Users /></span>
                 <span style={{ flex: 1, minWidth: 0 }}>
                   <span className="truncate" style={{ display: 'block', fontSize: 14.5, fontWeight: 750 }}>{l.name}</span>
@@ -607,7 +633,7 @@ export function BroadcastPanel({ onClose, onOpenChat }: {
                   style={{ minHeight: 48, flexShrink: 0 }}
                   aria-label={`Send broadcast to ${l.name}`}
                 >
-                  <Send aria-hidden="true" />
+                  <Send aria-hidden="true" /> Send
                 </button>
               </div>
               {(l.member_count ?? (l.member_ids || []).length) === 0 && (
