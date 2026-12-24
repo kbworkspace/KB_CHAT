@@ -3,7 +3,6 @@ import { Send, Smile, Sticker, Paperclip, X, Eye, Sparkles, Gamepad2, Plus, Came
 import { MemeMaker } from './MemeMaker'
 import { CameraModal } from './CameraModal'
 import { VideoNoteRecorder } from './VideoNoteRecorder'
-import { HuntBuilder } from './HuntBuilder'
 import { MediaSheet, type MediaTab } from './MediaSheet'
 import { fireEffect, withFxMarker, EFFECT_OPTIONS, type EffectKind } from '../utils/messageEffects'
 import { useAuthStore } from '../store/auth'
@@ -37,7 +36,6 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
   const [showGames, setShowGames] = useState(false)
   const [showWatchInput, setShowWatchInput] = useState(false)
   const [watchUrl, setWatchUrl] = useState('')
-  const [showHunt, setShowHunt] = useState(false)
   const [showLive, setShowLive] = useState(false)
   const [sharingLive, setSharingLive] = useState(false)
   const [memeFile, setMemeFile] = useState<File | null>(null)
@@ -141,24 +139,16 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [composerLayerOpen, showMore, showMedia, showEffects, showGames, showLive, showRewrite])
 
-  const sendChallenge = (kind: 'ttt' | 'rps' | 'c4' | 'emoji' | 'chess' | 'tod' | 'wc' | 'mys') => {
+  const sendChallenge = (kind: 'ttt' | 'rps' | 'c4' | 'chess' | 'tod') => {
     const name = user?.display_name || user?.username || 'Someone'
     if (kind === 'rps') {
       onSend(`🎮RPS:new\n${name} started rock-paper-scissors — tap your throw!`, undefined, 'text')
     } else if (kind === 'c4') {
       onSend(`🎮C4:new\n${name} started Connect Four — tap a column to drop!`, undefined, 'text')
-    } else if (kind === 'emoji') {
-      onSend(`🎮EMOJI:new\n${name} started an emoji movie game — guess the movie!`, undefined, 'text')
     } else if (kind === 'chess') {
       onSend(`🎮CHESS:new\n${name} started chess — you play Black, good luck!`, undefined, 'text')
     } else if (kind === 'tod') {
       onSend(`🎮TOD:new\n${name} started truth or dare — spin the wheel!`, undefined, 'text')
-    } else if (kind === 'wc') {
-      onSend(`🎮WC:new\n${name} started a word chain — drop the first word!`, undefined, 'text')
-    } else if (kind === 'mys') {
-      const packs = ['manor', 'train', 'ship']
-      const pack = packs[Math.floor(Math.random() * packs.length)]
-      onSend(`🎮MYS:new:${pack}\n${name} started a murder mystery — who did it? 🕯️`, undefined, 'text')
     } else {
       onSend(`🎮TTT:new\n${name} started tic-tac-toe — tap a square to join as O!`, undefined, 'text')
     }
@@ -233,7 +223,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
         <span className="composer-more-label">Effect</span>
         </button>
         {showEffects && (
-          <div className="fixed left-1/2 -translate-x-1/2 bottom-40 z-40 w-52 max-w-[calc(100vw-24px)] rounded-2xl border bg-card p-1.5 shadow-xl">
+          <div className="fixed left-1/2 -translate-x-1/2 bottom-40 z-40 w-72 max-w-[calc(100vw-24px)] max-h-[70dvh] overflow-y-auto rounded-2xl border bg-card p-1.5 shadow-xl" role="menu" aria-label="Games">
             <button
               onClick={() => { setEffect(null); setShowEffects(false); setShowMore(false) }}
               aria-pressed={!effect}
@@ -267,7 +257,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
         <span className="composer-more-label">AI rewrite</span>
         </button>
         {showRewrite && (
-          <div className="fixed left-1/2 -translate-x-1/2 bottom-40 z-40 w-52 max-w-[calc(100vw-24px)] rounded-2xl border bg-card p-1.5 shadow-xl">
+          <div className="fixed left-1/2 -translate-x-1/2 bottom-40 z-40 w-72 max-w-[calc(100vw-24px)] max-h-[70dvh] overflow-y-auto rounded-2xl border bg-card p-1.5 shadow-xl" role="menu" aria-label="Games">
             {rewriteBusy ? (
               <p className="px-3 py-2 text-sm text-muted-foreground">Rewriting…</p>
             ) : (
@@ -275,7 +265,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
                 <button
                   key={m.id}
                   onClick={() => rewriteDraft(m.id)}
-                  className="w-full text-left px-3 py-2 rounded-xl text-sm hover:bg-muted flex items-center gap-2"
+                  className="w-full text-left px-3 py-2 min-h-[52px] rounded-xl text-sm hover:bg-muted flex items-center gap-2"
                 >
                   <span className="w-5 text-center text-base">{m.emoji}</span> {m.label}
                 </button>
@@ -295,66 +285,42 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
         <span className="composer-more-label">Game</span>
           </button>
           {showGames && (
-            <div className="fixed left-1/2 -translate-x-1/2 bottom-40 z-40 w-52 max-w-[calc(100vw-24px)] rounded-2xl border bg-card p-1.5 shadow-xl">
+            <div className="fixed left-1/2 -translate-x-1/2 bottom-40 z-40 w-72 max-w-[calc(100vw-24px)] max-h-[70dvh] overflow-y-auto rounded-2xl border bg-card p-1.5 shadow-xl" role="menu" aria-label="Games">
               <button
                 onClick={() => sendChallenge('ttt')}
-                className="w-full text-left px-3 py-2 rounded-xl text-sm hover:bg-muted flex items-center gap-2"
+                className="w-full text-left px-3 py-2 min-h-[52px] rounded-xl text-sm hover:bg-muted flex items-center gap-2"
               >
-                <span className="w-5 text-center text-base">🎮</span> Tic-Tac-Toe
+                <span className="w-6 text-center text-base" aria-hidden="true">🎮</span><span><span className="block font-medium">Tic-Tac-Toe</span><span className="block text-xs text-muted-foreground">Quick 3×3 — first to a line wins</span></span>
               </button>
               <button
                 onClick={() => sendChallenge('rps')}
-                className="w-full text-left px-3 py-2 rounded-xl text-sm hover:bg-muted flex items-center gap-2"
+                className="w-full text-left px-3 py-2 min-h-[52px] rounded-xl text-sm hover:bg-muted flex items-center gap-2"
               >
-                <span className="w-5 text-center text-base">✊</span> Rock-Paper-Scissors
+                <span className="w-6 text-center text-base" aria-hidden="true">✊</span><span><span className="block font-medium">Rock-Paper-Scissors</span><span className="block text-xs text-muted-foreground">One throw, instant result</span></span>
               </button>
               <button
                 onClick={() => sendChallenge('c4')}
-                className="w-full text-left px-3 py-2 rounded-xl text-sm hover:bg-muted flex items-center gap-2"
+                className="w-full text-left px-3 py-2 min-h-[52px] rounded-xl text-sm hover:bg-muted flex items-center gap-2"
               >
-                <span className="w-5 text-center text-base">🔴</span> Connect Four
-              </button>
-              <button
-                onClick={() => sendChallenge('emoji')}
-                className="w-full text-left px-3 py-2 rounded-xl text-sm hover:bg-muted flex items-center gap-2"
-              >
-                <span className="w-5 text-center text-base">🎬</span> Emoji Movies
+                <span className="w-6 text-center text-base" aria-hidden="true">🔴</span><span><span className="block font-medium">Connect Four</span><span className="block text-xs text-muted-foreground">Drop discs, connect four in a row</span></span>
               </button>
               <button
                 onClick={() => sendChallenge('chess')}
-                className="w-full text-left px-3 py-2 rounded-xl text-sm hover:bg-muted flex items-center gap-2"
+                className="w-full text-left px-3 py-2 min-h-[52px] rounded-xl text-sm hover:bg-muted flex items-center gap-2"
               >
-                <span className="w-5 text-center text-base">♞</span> Chess
+                <span className="w-6 text-center text-base" aria-hidden="true">♞</span><span><span className="block font-medium">Chess</span><span className="block text-xs text-muted-foreground">Full board, you play White</span></span>
               </button>
               <button
                 onClick={() => sendChallenge('tod')}
-                className="w-full text-left px-3 py-2 rounded-xl text-sm hover:bg-muted flex items-center gap-2"
+                className="w-full text-left px-3 py-2 min-h-[52px] rounded-xl text-sm hover:bg-muted flex items-center gap-2"
               >
-                <span className="w-5 text-center text-base">🎡</span> Truth or Dare
-              </button>
-              <button
-                onClick={() => sendChallenge('wc')}
-                className="w-full text-left px-3 py-2 rounded-xl text-sm hover:bg-muted flex items-center gap-2"
-              >
-                <span className="w-5 text-center text-base">🔗</span> Word Chain
-              </button>
-              <button
-                onClick={() => sendChallenge('mys')}
-                className="w-full text-left px-3 py-2 rounded-xl text-sm hover:bg-muted flex items-center gap-2"
-              >
-                <span className="w-5 text-center text-base">🎭</span> Murder Mystery
-              </button>
-              <button
-                onClick={() => { setShowHunt(true); setShowGames(false) }}
-                className="w-full text-left px-3 py-2 rounded-xl text-sm hover:bg-muted flex items-center gap-2"
-              >
-                <span className="w-5 text-center text-base">🗺️</span> Treasure Hunt
+                <span className="w-6 text-center text-base" aria-hidden="true">🎡</span><span><span className="block font-medium">Truth or Dare</span><span className="block text-xs text-muted-foreground">Spin the wheel together</span></span>
               </button>
               <button
                 onClick={() => setShowWatchInput(v => !v)}
-                className="w-full text-left px-3 py-2 rounded-xl text-sm hover:bg-muted flex items-center gap-2"
+                className="w-full text-left px-3 py-2 min-h-[52px] rounded-xl text-sm hover:bg-muted flex items-center gap-2"
               >
-                <span className="w-5 text-center text-base">📺</span> Watch Together
+                <span className="w-6 text-center text-base" aria-hidden="true">📺</span><span><span className="block font-medium">Watch Together</span><span className="block text-xs text-muted-foreground">Sync a YouTube / mp4 video</span></span>
               </button>
               {showWatchInput && (
                 <div className="p-1.5 flex gap-1.5" onClick={(e) => e.stopPropagation()}>
@@ -398,7 +364,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
         <span className="composer-more-label">Live location</span>
         </button>
         {showLive && (
-          <div className="fixed left-1/2 -translate-x-1/2 bottom-40 z-40 w-52 max-w-[calc(100vw-24px)] rounded-2xl border bg-card p-1.5 shadow-xl">
+          <div className="fixed left-1/2 -translate-x-1/2 bottom-40 z-40 w-72 max-w-[calc(100vw-24px)] max-h-[70dvh] overflow-y-auto rounded-2xl border bg-card p-1.5 shadow-xl" role="menu" aria-label="Games">
             <p className="px-3 pt-1.5 pb-1 text-[11px] font-semibold uppercase tracking-wide opacity-60">Live for</p>
             {[
               { m: 15, label: '15 minutes' },
@@ -721,7 +687,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
     } else {
       if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); handleSend() }
     }
-    if (e.key === 'Escape') { e.stopPropagation(); onCancelReply(); setShowMedia(false); closeSubPopups(); setShowMore(false); setShowCamera(false); setShowVideoNote(false); setShowHunt(false) }
+    if (e.key === 'Escape') { e.stopPropagation(); onCancelReply(); setShowMedia(false); closeSubPopups(); setShowMore(false); setShowCamera(false); setShowVideoNote(false); }
   }
 
   return (
@@ -883,17 +849,6 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
         <VideoNoteRecorder onClose={() => setShowVideoNote(false)} onSend={handleVideoNoteSend} />
       )}
 
-      {/* Treasure-hunt builder */}
-      {showHunt && (
-        <HuntBuilder
-          onClose={() => setShowHunt(false)}
-          onStart={(json) => {
-            const name = user?.display_name || user?.username || 'Someone'
-            onSend(`🎮TH:new\n${json}\n${name} hid a treasure — follow the clues! 🗺️`, undefined, 'text')
-            setShowHunt(false)
-          }}
-        />
-      )}
     </div>
   )
 }

@@ -122,13 +122,10 @@ export function prettyPreview(text: any): any {
   if (clean.startsWith('🎮TTT:new')) return '🎮 Tic-tac-toe challenge'
   if (clean.startsWith('🎮RPS:new')) return '✊ Rock-paper-scissors'
   if (clean.startsWith('🎮C4:new')) return '🔴 Connect Four'
-  if (clean.startsWith('🎮EMOJI:new')) return '🎬 Emoji movie game'
   if (clean.startsWith('🎮CHESS:new')) return '♞ Chess challenge'
   if (clean.startsWith('🎮TOD:new')) return '🎡 Truth or dare'
-  if (clean.startsWith('🎮WC:new')) return '🔗 Word chain'
   if (clean.startsWith('🎮WT:new')) return '📺 Watch together'
-  if (clean.startsWith('🎮MYS:new')) return '🎭 Murder mystery'
-  if (clean.startsWith('🎮TH:new')) return '🗺️ Treasure hunt'
+  if (['🎮EMOJI:new','🎮WC:new','🎮MYS:new','🎮TH:new'].some(p => clean.startsWith(p))) return '🎮 Game no longer available'
   return stripFormatting(clean)
 }
 

@@ -148,7 +148,7 @@ export function SavedMessagesPanel({ onClose, onJump, onUnsave, conversations }:
         <div className="kz32-chips" role="group" aria-label="Filter saved messages">
           {([['all', 'All'], ['text', 'Text'], ['media', 'Media'], ['links', 'Links']] as [SavedTab, string][]).map(([key, label]) => (
             <button key={key} aria-pressed={tab === key} onClick={() => setTab(key)} className="kz32-chip">
-              {label}<span className="kz34-chip-count">{counts[key]}</span>
+              {label}<span className="kz34-chip-count">{loading ? '…' : counts[key]}</span>
             </button>
           ))}
         </div>

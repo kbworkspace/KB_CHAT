@@ -92,6 +92,8 @@ export interface Message {
   voice_cloudinary_url?: string | null;
   reply_to_id?: number | null;
   reply_to_content?: string | null;
+  reply_to_sender?: string | null;
+  reply_to_type?: string | null;
   is_deleted: boolean;
   is_edited: boolean;
   is_pinned?: boolean;

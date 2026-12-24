@@ -127,7 +127,7 @@ export function ConnectFourGame({
           : `${DISC_EMOJI[turn]} to move…`
 
   return (
-    <div className="w-full max-w-[240px] min-w-0 overflow-hidden">
+    <div className="w-full max-w-[320px] min-w-0 overflow-hidden">
       <p className="text-xs font-semibold mb-2 flex items-center gap-1.5">🔴 Connect Four</p>
       <div className="rounded-2xl p-2 bg-[#0b3b8f]/30 border border-border/60">
         <div className="grid grid-cols-7 gap-1 w-full min-w-0">
@@ -180,7 +180,7 @@ export function ConnectFourGame({
                 e.stopPropagation()
                 onRematch()
               }}
-              className="text-[11px] px-2.5 py-1.5 rounded-lg bg-primary/15 text-primary font-medium hover:bg-primary/25 transition shrink-0"
+              className="text-xs px-3 min-h-[44px] rounded-lg bg-primary/15 text-primary font-medium hover:bg-primary/25 transition shrink-0"
             >
               Rematch
             </button>

@@ -130,7 +130,7 @@ export function TruthOrDareGame({
         </p>
       )}
       {!settingUp && (
-        <button onClick={onRematch} className="mt-1.5 text-[11px] px-2.5 py-1.5 rounded-lg bg-muted hover:bg-accent font-semibold min-h-[36px]">
+        <button onClick={onRematch} className="mt-1.5 text-xs px-3 min-h-[44px] rounded-lg bg-muted hover:bg-accent font-semibold min-h-[44px]">
           New round
         </button>
       )}

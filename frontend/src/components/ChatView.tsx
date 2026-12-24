@@ -585,28 +585,17 @@ export function ChatView({
     if (nearBottom) el.scrollTo({ top: el.scrollHeight })
   }, [aiResult?.text])
 
-  const sendChallenge = async (kind: 'ttt' | 'rps' | 'c4' | 'emoji' | 'chess' | 'tod' | 'wc' | 'mys' | 'th' = 'ttt') => {
+  const sendChallenge = async (kind: 'ttt' | 'rps' | 'c4' | 'chess' | 'tod' = 'ttt') => {
     if (!currentConversationId) return
     const name = user?.display_name || user?.username || 'Someone'
     if (kind === 'rps') {
       await sendMessage(currentConversationId, `🎮RPS:new\n${name} started rock-paper-scissors — tap your throw!`)
     } else if (kind === 'c4') {
       await sendMessage(currentConversationId, `🎮C4:new\n${name} started Connect Four — tap a column to drop!`)
-    } else if (kind === 'emoji') {
-      await sendMessage(currentConversationId, `🎮EMOJI:new\n${name} started an emoji movie game — guess the movie!`)
     } else if (kind === 'chess') {
       await sendMessage(currentConversationId, `🎮CHESS:new\n${name} started chess — you play Black, good luck!`)
     } else if (kind === 'tod') {
       await sendMessage(currentConversationId, `🎮TOD:new\n${name} started truth or dare — spin the wheel!`)
-    } else if (kind === 'wc') {
-      await sendMessage(currentConversationId, `🎮WC:new\n${name} started a word chain — drop the first word!`)
-    } else if (kind === 'mys') {
-      const packs = ['manor', 'train', 'ship']
-      const pack = packs[Math.floor(Math.random() * packs.length)]
-      await sendMessage(currentConversationId, `🎮MYS:new:${pack}\n${name} started a murder mystery — who did it? 🕯️`)
-    } else if (kind === 'th') {
-      toast('New hunt? Open ＋ → 🎮 → 🗺️ Treasure Hunt to hide fresh clues.', 'info')
-      return
     } else {
       await sendMessage(currentConversationId, `🎮TTT:new\n${name} started tic-tac-toe — tap a square to join as O!`)
     }
@@ -645,20 +634,7 @@ export function ChatView({
     await sendMessage(currentConversationId, `🎮TOD:done:${challenge.id}`)
   }
 
-  const handleWordChain = async (challenge: any, word: string) => {
-    if (!currentConversationId || !(challenge.id > 0)) return
-    const clean = word.trim().slice(0, 30)
-    if (!clean) return
-    await sendMessage(currentConversationId, `🎮WC:word:${challenge.id}:${clean}`)
-  }
 
-  const handleEmojiGuess = async (challenge: any, guess: string) => {
-    if (!currentConversationId || !(challenge.id > 0)) return
-    const clean = (guess || '').trim().slice(0, 80)
-    if (!clean) return
-    // Marker only — guesses stay out of history (filtered below).
-    await sendMessage(currentConversationId, `🎮EMOJI:move:${challenge.id}:${clean}`)
-  }
 
   const handleWTState = async (challenge: any, action: 'play' | 'pause' | 'seek', pos: number) => {
     if (!currentConversationId || !(challenge.id > 0)) return
@@ -667,30 +643,10 @@ export function ChatView({
     await sendMessage(currentConversationId, `🎮WT:move:${challenge.id}:${action}:${p}`)
   }
 
-  const handleMysClue = async (challenge: any, n: number) => {
-    if (!currentConversationId || !(challenge.id > 0)) return
-    await sendMessage(currentConversationId, `🎮MYS:clue:${challenge.id}:${Math.max(0, Math.floor(Number(n) || 0))}`)
-  }
 
-  const handleMysAccuse = async (challenge: any, suspect: number) => {
-    if (!currentConversationId || !(challenge.id > 0)) return
-    await sendMessage(currentConversationId, `🎮MYS:accuse:${challenge.id}:${Math.max(0, Math.floor(Number(suspect) || 0))}`)
-  }
 
-  const handleMysDone = async (challenge: any) => {
-    if (!currentConversationId || !(challenge.id > 0)) return
-    await sendMessage(currentConversationId, `🎮MYS:done:${challenge.id}`)
-  }
 
-  const handleTHFound = async (challenge: any, n: number) => {
-    if (!currentConversationId || !(challenge.id > 0)) return
-    await sendMessage(currentConversationId, `🎮TH:found:${challenge.id}:${Math.max(0, Math.floor(Number(n) || 0))}`)
-  }
 
-  const handleTHDone = async (challenge: any) => {
-    if (!currentConversationId || !(challenge.id > 0)) return
-    await sendMessage(currentConversationId, `🎮TH:done:${challenge.id}`)
-  }
 
   const handleConvCustomFile = async (f: File | undefined) => {
     if (!f || currentConversationId == null) return
@@ -1245,14 +1201,7 @@ export function ChatView({
                       onChessMove={handleChessMove}
                       onTodSpin={handleTodSpin}
                       onTodDone={handleTodDone}
-                      onWordChain={handleWordChain}
                       onWTState={handleWTState}
-                      onMysClue={handleMysClue}
-                      onMysAccuse={handleMysAccuse}
-                      onMysDone={handleMysDone}
-                      onTHFound={handleTHFound}
-                      onTHDone={handleTHDone}
-                      onEmojiGuess={handleEmojiGuess}
                       onContactChat={(u: any) => onNewChat?.({ id: u.user_id, username: u.username, display_name: u.display_name, avatar_url: u.avatar_url })}
                       convTitle={(currentConv as any)?.title || 'Chat'}
                       autoTranslateLang={autoTrLang}

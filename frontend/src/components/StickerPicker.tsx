@@ -44,37 +44,37 @@ export default function StickerPicker({ onSelect }: { onSelect: (url: string) =>
   const activeStickers = activeTab === 'recent' ? recent : activeTab === 'make' ? [] : packs.find(p => p.id === activeTab)?.stickers || []
 
   return (
-    <div className="w-full max-w-72 bg-[var(--bg-primary)] border border-[var(--border)] rounded-xl shadow-lg overflow-hidden">
-      <div className="flex gap-1 p-2 border-b border-[var(--border)] overflow-x-auto">
+    <div className="w-full min-w-0 max-w-full bg-[var(--bg-primary)] border border-[var(--border)] rounded-xl shadow-lg overflow-hidden">
+      <div className="flex gap-1 p-2 border-b border-[var(--border)] overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <button onClick={() => setActiveTab('recent')}
-          className={`text-xs px-2 py-1 rounded shrink-0 ${activeTab === 'recent' ? 'bg-[var(--primary)] text-white' : 'hover:bg-[var(--bg-tertiary)]'}`}>
+          className={`text-xs px-3 min-h-[44px] rounded-full shrink-0 ${activeTab === 'recent' ? 'bg-[var(--primary)] text-white' : 'hover:bg-[var(--bg-tertiary)]'}`}>
           Recent
         </button>
         {packs.map(p => (
           <button key={p.id} onClick={() => setActiveTab(p.id)}
-            className={`text-xs px-2 py-1 rounded shrink-0 ${activeTab === p.id ? 'bg-[var(--primary)] text-white' : 'hover:bg-[var(--bg-tertiary)]'}`}>
+            className={`text-xs px-3 min-h-[44px] rounded-full shrink-0 ${activeTab === p.id ? 'bg-[var(--primary)] text-white' : 'hover:bg-[var(--bg-tertiary)]'}`}>
             {p.name}
           </button>
         ))}
         <button onClick={() => setActiveTab('make')} aria-label="Make a sticker with AI"
-          className={`text-xs px-2 py-1 rounded shrink-0 ${activeTab === 'make' ? 'bg-[var(--primary)] text-white' : 'hover:bg-[var(--bg-tertiary)]'}`}>
+          className={`text-xs px-3 min-h-[44px] rounded-full shrink-0 ${activeTab === 'make' ? 'bg-[var(--primary)] text-white' : 'hover:bg-[var(--bg-tertiary)]'}`}>
           ✨ New
         </button>
       </div>
       {activeTab === 'make' ? (
         <StickerMaker packs={ownPacks} onSaved={(packId) => { loadPacks(); setActiveTab(packId) }} />
       ) : (
-      <div className="grid grid-cols-4 gap-1 p-2 max-h-48 overflow-y-auto">
+      <div className="grid grid-cols-4 min-[400px]:grid-cols-5 gap-1.5 p-2 max-h-[min(300px,42dvh)] overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y" role="listbox" aria-label="Stickers">
         {loading ? (
-          <p className="col-span-4 text-xs text-gray-400 text-center py-4" aria-busy="true">Loading stickers…</p>
+          <p className="col-span-full text-xs text-gray-400 text-center py-4" aria-busy="true">Loading stickers…</p>
         ) : loadError && activeStickers.length === 0 ? (
-          <div className="col-span-4 text-center py-4" role="alert">
+          <div className="col-span-full text-center py-4" role="alert">
             <p className="text-xs text-destructive">Could not load stickers.</p>
             <button onClick={() => void loadAll()} className="mt-2 px-4 min-h-[44px] rounded-lg bg-[var(--primary)] text-white text-xs font-medium">Retry</button>
           </div>
-        ) : activeStickers.length === 0 && <p className="col-span-4 text-xs text-gray-400 text-center py-4">No stickers</p>}
+        ) : activeStickers.length === 0 && <p className="col-span-full text-xs text-gray-400 text-center py-4">No stickers</p>}
         {!loading && loadError && activeStickers.length > 0 && (
-          <div className="col-span-4 flex items-center justify-center gap-2 py-1" role="alert">
+          <div className="col-span-full flex items-center justify-center gap-2 py-1" role="alert">
             <p className="text-xs text-destructive">Some stickers could not load.</p>
             <button onClick={() => void loadAll()} className="px-3 min-h-[44px] rounded-lg bg-muted text-xs font-medium">Retry</button>
           </div>
@@ -92,11 +92,11 @@ function StickerButton({ s, onSelect }: { s: Sticker; onSelect: () => void }) {
   const [imgOk, setImgOk] = useState(true)
   return (
     <button onClick={onSelect}
-      className="w-14 h-14 rounded-lg hover:bg-[var(--bg-tertiary)] flex items-center justify-center p-1 transition-colors">
+      className="aspect-square w-full min-w-0 min-h-[56px] rounded-xl hover:bg-[var(--bg-tertiary)] flex items-center justify-center p-1.5 transition-colors overflow-hidden" aria-label={s.emoji ? `Send sticker ${s.emoji}` : 'Send sticker'}>
       {imgOk && s.image_url ? (
-        <img src={s.image_url} alt={s.emoji || 'sticker'} className="w-full h-full object-contain" onError={() => setImgOk(false)} loading="lazy" />
+        <img src={s.image_url} alt={s.emoji || 'sticker'} className="max-w-full max-h-full w-auto h-auto object-contain" onError={() => setImgOk(false)} loading="lazy" />
       ) : (
-        <span className="text-3xl leading-none">{s.emoji || '🙂'}</span>
+        <span className="text-4xl leading-none flex items-center justify-center w-full h-full" aria-hidden="true">{s.emoji || '🙂'}</span>
       )}
     </button>
   )

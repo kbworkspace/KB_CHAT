@@ -156,7 +156,7 @@ export function TicTacToeGame({
                 e.stopPropagation()
                 onRematch()
               }}
-              className="text-[11px] px-2.5 py-1.5 rounded-lg bg-primary/15 text-primary font-medium hover:bg-primary/25 transition shrink-0"
+              className="text-xs px-3 min-h-[44px] rounded-lg bg-primary/15 text-primary font-medium hover:bg-primary/25 transition shrink-0"
             >
               Rematch
             </button>

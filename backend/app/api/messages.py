@@ -268,8 +268,14 @@ def _message_to_dict(msg: Message, receipts: dict = None, viewer_id: int = None)
     atts = msg.attachments
     reacts = msg.reactions
     reply_content = None
+    reply_sender = None
+    reply_type = None
     if msg.reply_to_id:
         replied = msg.reply_to
+        if replied:
+            reply_type = replied.message_type
+            rs = getattr(replied, "sender", None)
+            reply_sender = (rs.display_name or rs.username) if rs else None
         if replied and not replied.is_deleted:
             if replied.view_once and viewer_id != replied.sender_id:
                 reply_content = "👁 View-once message"
@@ -316,6 +322,8 @@ def _message_to_dict(msg: Message, receipts: dict = None, viewer_id: int = None)
         "voice_duration": voice_dur,
         "reply_to_id": msg.reply_to_id,
         "reply_to_content": reply_content,
+        "reply_to_sender": reply_sender,
+        "reply_to_type": reply_type,
         "is_deleted": msg.is_deleted,
         "is_edited": msg.is_edited,
         "is_pinned": msg.is_pinned,
@@ -653,8 +661,14 @@ def create_message(
     # and reactions are always empty. Saves 3 round trips per send.
     db.refresh(msg)
     reply_content = None
+    reply_sender = None
+    reply_type = None
     if msg.reply_to_id:
         replied = db.query(Message).filter_by(id=msg.reply_to_id).first()
+        if replied:
+            reply_type = replied.message_type
+            rs = getattr(replied, "sender", None)
+            reply_sender = (rs.display_name or rs.username) if rs else None
         if replied and not replied.is_deleted:
             if replied.view_once and current_user.id != replied.sender_id:
                 reply_content = "👁 View-once message"
@@ -685,6 +699,8 @@ def create_message(
         "voice_duration": voice_duration,
         "reply_to_id": msg.reply_to_id,
         "reply_to_content": reply_content,
+        "reply_to_sender": reply_sender,
+        "reply_to_type": reply_type,
         "is_deleted": False,
         "is_edited": False,
         "is_pinned": False,

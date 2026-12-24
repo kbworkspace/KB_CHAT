@@ -114,3 +114,56 @@ html[data-high-contrast="true"] .kz34-lb-how { border-width: 2px; }
   .kz34-lb-how, .kz34-muted-tag { border: 1px solid CanvasText; }
   .kz34-unread-dot { background: Highlight; box-shadow: none; }
 }
+
+/* ── Phase 34.1 live re-check fixes ────────────────────────────────
+   Root cause (leaderboard edge-to-edge): .kz34-lb was height:100% of
+   the fixed sheet with its own opaque background and no margin/radius,
+   so it read as full-viewport and covered the sheet edges; the sheet's
+   bottom-nav clearance rule (.chat-panels-sheet, same specificity as
+   Tailwind inset-0) could also lose on cascade order in the built CSS.
+   Fix: leaderboard is a contained card inside the sheet (margin,
+   radius, border, shadow) and a :has() rule with higher specificity
+   guarantees the sheet clears the bottom nav on mobile. */
+@media (max-width: 1023.5px) {
+  .chat-panels-sheet:has(> .kz34-lb) {
+    bottom: calc(var(--bottom-nav-height, 64px) + var(--safe-bottom, 0px));
+  }
+}
+.kz34-lb {
+  width: calc(100% - 20px); height: calc(100% - 20px);
+  max-height: calc(100dvh - 20px);
+  margin: 10px auto; align-self: center;
+  border-radius: 24px;
+  border: 1px solid var(--kz-card-border, rgba(255,255,255,.12));
+  box-shadow: 0 24px 64px rgba(0,0,0,.38);
+  box-sizing: border-box;
+}
+/* Search overflow: input had no width/box-sizing bound and the native
+   WebKit cancel button rendered beside our custom clear, pushing the
+   row past the container when text was entered. */
+.kz32-search {
+  width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box;
+  overflow: hidden;
+}
+.kz32-search input {
+  width: 0; flex: 1 1 0; min-width: 0; box-sizing: border-box;
+  -webkit-appearance: none; appearance: none;
+}
+.kz32-search input::-webkit-search-cancel-button,
+.kz32-search input::-webkit-search-decoration,
+.kz32-search input::-webkit-search-results-button,
+.kz32-search input::-webkit-search-results-decoration {
+  -webkit-appearance: none; appearance: none; display: none;
+}
+.kz32-search .kz32-icon-btn { flex: 0 0 44px; margin-right: -4px; }
+.kz34-toolbar, .kz34-lb-controls { min-width: 0; max-width: 100%; box-sizing: border-box; }
+/* Your-rank footer overlapped/clipped the last row initially. */
+.kz34-lb-scroll { scroll-padding-bottom: 104px; padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px)); }
+.kz341-tie {
+  display: inline-flex; margin-left: 6px; padding: 1px 7px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase;
+  color: var(--kz-gold-2, #f2cf8a);
+  border: 1px solid rgba(var(--kz-gold-rgb, 217,169,79), .45);
+  background: rgba(var(--kz-gold-rgb, 217,169,79), .12);
+  vertical-align: 1px;
+}

@@ -40,6 +40,7 @@ export function HighlightsPanel({ onClose, onViewer }: {
   const [adderError, setAdderError] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<any | null>(null)
   const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState<'all' | 'with' | 'empty'>('all')
   const [removing, setRemoving] = useState<Set<string>>(new Set())
   const [removeTarget, setRemoveTarget] = useState<{ hid: number; sid: number; title: string } | null>(null)
   useEscapeKey(() => {
@@ -188,13 +189,20 @@ export function HighlightsPanel({ onClose, onViewer }: {
     }))
 
   const q = query.trim().toLowerCase()
-  const visible = q
-    ? items.filter((h: any) =>
-        `${h.title || ''} ${(h.statuses || []).map((s: any) => s.content || s.caption || '').join(' ')}`
-          .toLowerCase()
-          .includes(q),
-      )
-    : items
+  const itemCount = (h: any) => h.status_count ?? (h.statuses || []).length
+  const filterCounts = {
+    all: items.length,
+    with: items.filter((h: any) => itemCount(h) > 0).length,
+    empty: items.filter((h: any) => itemCount(h) === 0).length,
+  }
+  const visible = items.filter((h: any) => {
+    if (filter === 'with' && itemCount(h) === 0) return false
+    if (filter === 'empty' && itemCount(h) > 0) return false
+    if (!q) return true
+    return `${h.title || ''} ${(h.statuses || []).map((s: any) => s.content || s.caption || '').join(' ')}`
+      .toLowerCase()
+      .includes(q)
+  })
   // Backend cover can be a text status's content, not a URL — only
   // render it as an image when it actually looks like one.
   const coverUrl = (h: any) =>
@@ -224,6 +232,13 @@ export function HighlightsPanel({ onClose, onViewer }: {
               <X aria-hidden="true" />
             </button>
           )}
+        </div>
+        <div className="kz32-chips" role="group" aria-label="Filter highlights">
+          {([['all', 'All'], ['with', 'With items'], ['empty', 'Empty']] as const).map(([key, label]) => (
+            <button key={key} aria-pressed={filter === key} onClick={() => setFilter(key)} className="kz32-chip">
+              {label}<span className="kz34-chip-count">{loading ? '…' : filterCounts[key]}</span>
+            </button>
+          ))}
         </div>
       </div>
       <div className="kz32-scroll">
@@ -275,8 +290,8 @@ export function HighlightsPanel({ onClose, onViewer }: {
           <div className="kz32-empty">
             <Search aria-hidden="true" />
             <p className="kz32-empty-title">Nothing matches</p>
-            <p>No highlight matches “{query.trim()}”.</p>
-            <button className="kz32-ghost" onClick={() => setQuery('')}>
+            <p>{query.trim() ? `No highlight matches “${query.trim()}”.` : filter === 'with' ? 'No highlights with items yet.' : 'No empty highlights.'}</p>
+            <button className="kz32-ghost" onClick={() => { setQuery(''); setFilter('all') }}>
               Show all highlights
             </button>
           </div>

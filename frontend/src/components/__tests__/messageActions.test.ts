@@ -164,22 +164,12 @@ describe('MessageBubble action scoping', () => {
     }
   })
 
-  it('own word-chain card shows Share + Delete, and typing never opens the sheet', () => {    const onMobileMore = vi.fn()
-    const onDelete = vi.fn()
-    renderBubble(
-      baseMsg({ id: 52, content: '🎮WC:new\nplay!' }),
-      { isOwn: true, onMobileMore, onDelete },
-    )
-    const btns = Array.from(host.querySelectorAll('button')).map((b) => b.getAttribute('title'))
-    expect(btns).toContain('Share this result')
-    expect(btns).toContain('Delete')
-    const input = host.querySelector('input[placeholder*="word"]') as HTMLElement
-    expect(input).not.toBeNull()
-    act(() => {
-      input.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    })
-    expect(onMobileMore).not.toHaveBeenCalled()
-    expect(onDelete).not.toHaveBeenCalled()
+  it('retired game cards render honestly; own cards keep Delete', () => {
+    const onMobileMore = vi.fn()
+    renderBubble(baseMsg({ id: 52, content: '🎮WC:new\nplay!' }), { onMobileMore })
+    expect(host.textContent).toContain('This game is no longer available')
+    renderBubble(baseMsg({ id: 53, content: '🎮TH:new\nold' }), { isOwn: true, onMobileMore, onDelete: () => {} })
+    expect(host.querySelector('button[title="Delete"]')).not.toBeNull()
   })
 
   it('watch-together cards get no row actions; own cards keep Delete + tap sheet', () => {
@@ -205,38 +195,6 @@ describe('MessageBubble action scoping', () => {
     })
     expect(ownDelete).toHaveBeenCalledTimes(1)
     expect(ownSheet).not.toHaveBeenCalled()
-  })
-
-  it('mystery cards render suspects; own cards keep Delete', () => {
-    const onMobileMore = vi.fn()
-    renderBubble(
-      baseMsg({ id: 70, content: '🎮MYS:new:manor\nAmy started a murder mystery' }),
-      { onMobileMore },
-    )
-    expect(host.querySelector('button[aria-label="More message actions"]')).toBeNull()
-    expect(host.querySelector('button[title="Delete"]')).toBeNull()
-    expect(host.textContent).toContain('Midnight Manor')
-    expect(host.textContent).toContain('Butler Ames')
-
-    renderBubble(
-      baseMsg({ id: 71, content: '🎮MYS:new:manor\nMe started a murder mystery' }),
-      { isOwn: true, onMobileMore, onDelete: () => {} },
-    )
-    expect(host.querySelector('button[title="Delete"]')).not.toBeNull()
-  })
-
-  it('hunt cards show clues + check-in; own cards keep Delete', () => {
-    const onMobileMore = vi.fn()
-    const hunt = `🎮TH:new\n${JSON.stringify({ title: 'Campus dash', clues: [{ t: 'Banyan shade', la: 13, lo: 80.2, r: 100 }] })}\nAmy hid a treasure`
-    renderBubble(baseMsg({ id: 80, content: hunt }), { onMobileMore })
-    expect(host.querySelector('button[aria-label="More message actions"]')).toBeNull()
-    expect(host.querySelector('button[title="Delete"]')).toBeNull()
-    expect(host.textContent).toContain('Campus dash')
-    expect(host.textContent).toContain('Banyan shade')
-    expect(host.textContent).toContain('Check in')
-
-    renderBubble(baseMsg({ id: 81, content: hunt }), { isOwn: true, onMobileMore, onDelete: () => {} })
-    expect(host.querySelector('button[title="Delete"]')).not.toBeNull()
   })
 
   it('media messages get a slim menu without text-only actions', () => {

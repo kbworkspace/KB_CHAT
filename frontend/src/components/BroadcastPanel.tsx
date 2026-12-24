@@ -55,6 +55,7 @@ export function BroadcastPanel({ onClose, onOpenChat }: {
   const [msg, setMsg] = useState<string | null>(null)
   const [msgKind, setMsgKind] = useState<'ok' | 'error'>('ok')
   const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState<'all' | 'with' | 'empty'>('all')
   // Phase 32 rename (PATCH /api/broadcasts/{id}, owner-scoped).
   const [editingId, setEditingId] = useState<number | null>(null)
   const [editName, setEditName] = useState('')
@@ -295,7 +296,17 @@ export function BroadcastPanel({ onClose, onOpenChat }: {
   }, editingId != null || showCreate || anyExpanded || !!query)
   const createMembers = parseUsernames(usernames)
   const q = query.trim().toLowerCase()
-  const visibleLists = q ? lists.filter((l) => String(l.name || '').toLowerCase().includes(q)) : lists
+  const memberCount = (l: any) => l.member_count ?? (l.member_ids || []).length
+  const filterCounts = {
+    all: lists.length,
+    with: lists.filter((l) => memberCount(l) > 0).length,
+    empty: lists.filter((l) => memberCount(l) === 0).length,
+  }
+  const visibleLists = lists.filter((l) => {
+    if (filter === 'with' && memberCount(l) === 0) return false
+    if (filter === 'empty' && memberCount(l) > 0) return false
+    return !q || String(l.name || '').toLowerCase().includes(q)
+  })
 
   return (
     <div className="kz32-panel" role="dialog" aria-label="Broadcast lists">
@@ -340,6 +351,13 @@ export function BroadcastPanel({ onClose, onOpenChat }: {
               <X aria-hidden="true" />
             </button>
           )}
+        </div>
+        <div className="kz32-chips" role="group" aria-label="Filter broadcast lists">
+          {([['all', 'All'], ['with', 'With members'], ['empty', 'Empty']] as const).map(([key, label]) => (
+            <button key={key} aria-pressed={filter === key} onClick={() => setFilter(key)} className="kz32-chip">
+              {label}<span className="kz34-chip-count">{loading ? '…' : filterCounts[key]}</span>
+            </button>
+          ))}
         </div>
       </div>
       <div className="kz32-scroll">
@@ -475,9 +493,13 @@ export function BroadcastPanel({ onClose, onOpenChat }: {
         ) : lists.length > 0 && visibleLists.length === 0 ? (
           <div className="kz32-empty">
             <Search aria-hidden="true" />
-            <p className="kz32-empty-title">Nothing matches</p>
-            <p>No broadcast list matches “{query.trim()}”.</p>
-            <button className="kz32-ghost" onClick={() => setQuery('')}>
+            <p className="kz32-empty-title">No lists match</p>
+            <p>{query.trim()
+              ? `No broadcast list matches “${query.trim()}”. Try a different name, or show all lists.`
+              : filter === 'with'
+                ? 'No lists with members yet. Add people to a list, or show all lists.'
+                : 'No empty lists. Every list already has members.'}</p>
+            <button className="kz32-ghost" onClick={() => { setQuery(''); setFilter('all') }}>
               Show all lists
             </button>
           </div>

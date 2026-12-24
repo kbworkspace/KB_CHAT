@@ -1492,6 +1492,30 @@ body {
 .composer-picker .epr-category-nav::-webkit-scrollbar {
   display: none;
 }
+/* Phase 34.1: emoji grid proper view on phones — fluid cells, no
+   horizontal overflow, contained vertical scroll. */
+.composer-picker .EmojiPickerReact {
+  --epr-emoji-size: 28px;
+  --epr-emoji-padding: 6px;
+  --epr-category-label-height: 28px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.composer-picker .epr-emoji-category-content {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  justify-items: center;
+}
+.composer-picker .epr-emoji {
+  width: 44px !important; height: 44px !important;
+  display: flex !important; align-items: center; justify-content: center;
+}
+.composer-picker .epr-body {
+  overflow-y: auto !important; overflow-x: hidden !important;
+  overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+.composer-picker .epr-search-container input { min-height: 44px; box-sizing: border-box; }
 
 /* ═══════════════════════════════════════════════════════════════
    BOTTOM SHEET - Premium Glass

@@ -116,10 +116,17 @@ export function Leaderboard({ onClose }: { onClose: () => void }) {
   }, [users, query])
 
   const searching = query.trim().length > 0
+  // Phase 34.1 tie honesty: derive display rank from real counts
+  // (competition ranking) so equal counts always share a rank and
+  // carry a visible "Tied" label, even if a payload ranks them apart.
+  const countFreq = new Map<number, number>()
+  users.forEach(u => countFreq.set(countOf(u), (countFreq.get(countOf(u)) || 0) + 1))
+  const displayRank = (u: LeaderboardUser) => 1 + users.filter(o => countOf(o) > countOf(u)).length
+  const isTied = (u: LeaderboardUser) => (countFreq.get(countOf(u)) || 0) > 1
   // Phase 34: a podium implies a strict 1-2-3. When the top is tied
   // (ranks 1,1,3 or 1,2,2) the plinths/crowns misread as an ordering
   // that does not exist, so tied tops render as honest ranked rows.
-  const distinctTop3 = users.length >= 3 && users[0].rank === 1 && users[1].rank === 2 && users[2].rank === 3
+  const distinctTop3 = users.length >= 3 && displayRank(users[0]) === 1 && displayRank(users[1]) === 2 && displayRank(users[2]) === 3
   const podium = !searching && distinctTop3 ? [users[1], users[0], users[2]] : []
   const listUsers = searching ? filtered : users.slice(podium.length ? 3 : 0)
   // Real gap to the person directly above me, only when both counts are
@@ -309,16 +316,16 @@ export function Leaderboard({ onClose }: { onClose: () => void }) {
               )}
               {podium.length === 3 && listUsers.length > 0 && <p className="kz32-section">Everyone else</p>}
               {!searching && podium.length === 0 && users.length > 0 && (
-                <p className="kz32-section">{users[0].rank === users[1]?.rank ? 'Tied at the top' : 'Ranked'}</p>
+                <p className="kz32-section">{users[1] && countOf(users[0]) === countOf(users[1]) ? 'Tied at the top' : 'Ranked'}</p>
               )}
               <ol className="space-y-2" aria-label={`Leaderboard, ${unit} ${periodWord}`}>
                 {listUsers.map(u => (
                   <li key={u.user_id} className="kz32-lb-row" data-me={u.is_current_user || undefined}>
-                    <span className="w-11 shrink-0 text-center" aria-label={`Rank ${u.rank}`}>
-                      {u.rank <= 3 && (u.rank === 1
+                    <span className="w-11 shrink-0 text-center" aria-label={`Rank ${displayRank(u)}${isTied(u) ? ', tied' : ''}`}>
+                      {displayRank(u) <= 3 && (displayRank(u) === 1
                         ? <Crown className="w-5 h-5 mx-auto" style={{ color: 'var(--kz-gold)' }} aria-hidden="true" />
                         : <Medal className="w-5 h-5 mx-auto text-muted-foreground" aria-hidden="true" />)}
-                      <span className="kz34-lb-ranknum block">#{u.rank}</span>
+                      <span className="kz34-lb-ranknum block">#{displayRank(u)}</span>
                     </span>
                     <span className="relative shrink-0">
                       <Avatar u={u} size={44} />
@@ -328,7 +335,7 @@ export function Leaderboard({ onClose }: { onClose: () => void }) {
                     </span>
                     <span className="flex-1 min-w-0">
                       <span className="block text-sm font-medium truncate">
-                        {u.display_name || u.username}{u.is_current_user ? ' (you)' : ''}
+                        {u.display_name || u.username}{u.is_current_user ? ' (you)' : ''}{isTied(u) && <span className="kz341-tie">Tied</span>}
                       </span>
                       <span className="block text-xs text-muted-foreground truncate">@{u.username}</span>
                     </span>

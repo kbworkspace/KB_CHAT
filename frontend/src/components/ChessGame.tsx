@@ -391,7 +391,7 @@ export function ChessGame({
                   : `🤝 We finished a ${plies.length}-ply Chess battle on Kronizen Chat!`
               }
             />
-            <button onClick={onRematch} className="text-[11px] px-2.5 py-1.5 rounded-lg bg-muted hover:bg-accent font-semibold min-h-[36px]">
+            <button onClick={onRematch} className="text-xs px-3 min-h-[44px] rounded-lg bg-muted hover:bg-accent font-semibold min-h-[44px]">
               Rematch
             </button>
           </span>

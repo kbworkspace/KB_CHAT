@@ -9,6 +9,7 @@ import { createPortal } from 'react-dom'
 import { LinkPreview, hasUrl, extractUrls } from './LinkPreview'
 import { aiApi, msgApi } from '../services/api'
 import { useAuthStore } from '../store/auth'
+import { useChatStore } from '../store/chat'
 import { useSettingsStore } from '../store/settings'
 import api from '../services/api'
 import { useLegacyDecrypted, loadStoredPrivateKey, openSealed } from '../utils/legacyE2ee'
@@ -26,16 +27,10 @@ import { MapEmbed } from './MapEmbed'
 import { TicTacToeGame, isTTTChallenge } from './TicTacToeGame'
 import { RpsGame, isRpsChallenge, type RpsChoice } from './RockPaperScissors'
 import { ConnectFourGame, isC4Challenge } from './ConnectFour'
-import { EmojiMovieGame, isEmojiChallenge } from './EmojiMovieGame'
 import { ChessGame, isChessChallenge } from './ChessGame'
 import { TruthOrDareGame, isTodChallenge } from './TruthOrDareGame'
-import { WordChainGame, isWordChainChallenge } from './WordChainGame'
 import { WatchTogether } from './WatchTogether'
 import { isWTChallenge } from '../utils/watchTogether'
-import { MysteryGame } from './MysteryGame'
-import { isMysChallenge } from '../utils/mystery'
-import { TreasureHunt } from './TreasureHunt'
-import { isTHChallenge } from '../utils/treasureHunt'
 
 // Heavy picker loads on first open, never with the chat bundle.
 const EmojiPicker = lazy(() => import('emoji-picker-react'))
@@ -383,7 +378,7 @@ function VideoNotePlayer({ src, duration }: { src: string; duration?: number | n
   )
 }
 
-export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit, onDelete, onReact, onCopy, onForward, onSave, onSelect, isSelected, selectionActive, onReport, onImageClick, savedIds, onPin, onAIAction, onTranslateAction, onMobileMore, onRetry, onPassportJourney, gameMsgs, onGameMove, onGameRematch, onRpsThrow, onC4Move, onChessMove, onTodSpin, onTodDone, onWordChain, onWTState, onMysClue, onMysAccuse, onMysDone, onTHFound, onTHDone, onEmojiGuess, onContactChat, convTitle, autoTranslateLang }: {
+export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit, onDelete, onReact, onCopy, onForward, onSave, onSelect, isSelected, selectionActive, onReport, onImageClick, savedIds, onPin, onAIAction, onTranslateAction, onMobileMore, onRetry, onPassportJourney, gameMsgs, onGameMove, onGameRematch, onRpsThrow, onC4Move, onChessMove, onTodSpin, onTodDone, onWTState, onContactChat, convTitle, autoTranslateLang }: {
   msg: Message, isOwn:boolean, isGroup:boolean, showAvatar:boolean,
   onReply:(m:Message)=>void, onEdit:(m:Message)=>void, onDelete:(m:Message)=>void, onReact:(id:number, e:string)=>void,
   onCopy?:(t:string)=>void, onForward?:(m:Message)=>void, onSave?:(m:Message)=>void, onSelect?:(m:Message)=>void, isSelected?:boolean, selectionActive?:boolean, onReport?:(m:Message)=>void,
@@ -394,19 +389,12 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
   onMobileMore?:(msg:Message)=>void,
   onRetry?:(msg:Message)=>void,
   onPassportJourney?:(msg:Message)=>void,
-  gameMsgs?:any[], onGameMove?:(challenge:any, pos:number)=>void, onGameRematch?:(kind: 'ttt' | 'rps' | 'c4' | 'emoji' | 'chess' | 'tod' | 'wc' | 'mys' | 'th')=>void,
+  gameMsgs?:any[], onGameMove?:(challenge:any, pos:number)=>void, onGameRematch?:(kind: 'ttt' | 'rps' | 'c4' | 'chess' | 'tod')=>void,
   onRpsThrow?:(challenge:any, choice:RpsChoice)=>void, onC4Move?:(challenge:any, col:number)=>void,
   onChessMove?:(challenge:any, from:number, to:number)=>void,
   onTodSpin?:(challenge:any, kind:'truth'|'dare', index:number)=>void,
   onTodDone?:(challenge:any)=>void,
-  onWordChain?:(challenge:any, word:string)=>void,
   onWTState?:(challenge:any, action:'play'|'pause'|'seek', pos:number)=>void,
-  onMysClue?:(challenge:any, n:number)=>void,
-  onMysAccuse?:(challenge:any, suspect:number)=>void,
-  onMysDone?:(challenge:any)=>void,
-  onTHFound?:(challenge:any, n:number)=>void,
-  onTHDone?:(challenge:any)=>void,
-  onEmojiGuess?:(challenge:any, guess:string)=>void,
   onContactChat?:(u:{id?:number, username?:string, display_name?:string, avatar_url?:string|null})=>void,
   convTitle?:string,
   autoTranslateLang?: string | null
@@ -421,15 +409,13 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
   const isChallenge = !msg.is_deleted && isTTTChallenge(msg.content)
   const isRps = !msg.is_deleted && isRpsChallenge(msg.content)
   const isC4 = !msg.is_deleted && isC4Challenge(msg.content)
-  const isEmoji = !msg.is_deleted && isEmojiChallenge(msg.content)
   const isChess = !msg.is_deleted && isChessChallenge(msg.content)
   const isTod = !msg.is_deleted && isTodChallenge(msg.content)
-  const isWc = !msg.is_deleted && isWordChainChallenge(msg.content)
   const isWt = !msg.is_deleted && isWTChallenge(msg.content)
-  const isMys = !msg.is_deleted && isMysChallenge(msg.content)
-  const isTH = !msg.is_deleted && isTHChallenge(msg.content)
   // Game cards carry their own inline play UI — row actions only disturb.
   // Exception: deleting your OWN game card stays available (nothing else).
+  const isRetiredGame = !msg.is_deleted && typeof msg.content === 'string' &&
+    ['🎮EMOJI:new', '🎮WC:new', '🎮MYS:new', '🎮TH:new'].some(p => (msg.content || '').startsWith(p))
   const isGameCard = isGameCardMsg(msg)
   const canManageGame = isGameCard && isOwn && !msg.is_deleted && !(msg as any).view_once
   // Photo/video messages get a slim dedicated menu (no text/AI actions).
@@ -849,10 +835,17 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
             {isAi ? `🤖 ${msg.sender_display_name || 'Kronizen AI'}` : msg.sender_display_name}
           </span>
         )}
-        {msg.reply_to_content && (
-          <div className={`text-xs px-3 py-1.5 rounded-t-xl border-l-2 -mb-1 mx-1 kryzen-reply-bar ${isOwn?'bg-primary/10 border-primary text-muted-foreground':'bg-muted border-muted-foreground'}`}>
-            <span className="line-clamp-1 italic">↳ {msg.reply_to_content}</span>
-          </div>
+        {(msg.reply_to_content || msg.reply_to_id) && (
+          <button
+            type="button"
+            disabled={!msg.reply_to_id}
+            aria-label={msg.reply_to_id ? `Jump to original message${msg.reply_to_sender ? ` from ${msg.reply_to_sender}` : ''}` : 'Original message unavailable'}
+            onClick={(e) => { e.stopPropagation(); if (msg.reply_to_id && msg.conversation_id) void useChatStore.getState().jumpToMessageId(msg.conversation_id, msg.reply_to_id) }}
+            className={`text-left text-xs px-3 py-2 min-h-[44px] rounded-t-xl border-l-4 -mb-1 mx-1 kryzen-reply-bar ${isOwn?'bg-black/15 border-white/70 text-white/90':'bg-muted border-primary text-muted-foreground'}`}
+          >
+            {msg.reply_to_sender && <span className="block font-semibold not-italic truncate">{msg.reply_to_sender}</span>}
+            <span className="line-clamp-2">{prettyPreview(msg.reply_to_content || '') || (msg.reply_to_type && msg.reply_to_type !== 'text' ? `${msg.reply_to_type[0].toUpperCase()}${msg.reply_to_type.slice(1)} message` : 'Message')}</span>
+          </button>
         )}
         <div className={`msg-text relative ${msg.is_deleted ? 'px-3 py-1.5 text-xs opacity-70' : 'px-3.5 py-2.5 text-sm'} leading-relaxed break-words [overflow-wrap:break-word] min-w-0 max-w-full overflow-hidden ${isGameCard ? 'w-full sm:max-w-[24rem]' : ''} ${msg.is_deleted ? 'bg-muted text-muted-foreground italic border border-dashed rounded-2xl' : isAi ? 'msg-bubble-ai rounded-2xl rounded-bl-md' : isOwn ? 'msg-bubble-own rounded-2xl rounded-br-md' : 'msg-bubble-received rounded-2xl rounded-bl-md'}`}  onClick={handleTap}>
           {imgAtts.length>0 && !msg.is_deleted && !mediaGated && (
@@ -1004,13 +997,6 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
               onMove={(c, col) => onC4Move?.(c, col)}
               onRematch={() => onGameRematch?.('c4')}
             />
-          ) : isEmoji ? (
-            <EmojiMovieGame
-              challenge={msg}
-              msgs={gameMsgs || []}
-              onGuess={(c, guess) => onEmojiGuess?.(c, guess)}
-              onRematch={() => onGameRematch?.('emoji')}
-            />
           ) : isChess ? (
             <ChessGame
               challenge={msg}
@@ -1027,13 +1013,6 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
               onDone={(c) => onTodDone?.(c)}
               onRematch={() => onGameRematch?.('tod')}
             />
-          ) : isWc ? (
-            <WordChainGame
-              challenge={msg}
-              msgs={gameMsgs || []}
-              onWord={(c, word) => onWordChain?.(c, word)}
-              onRematch={() => onGameRematch?.('wc')}
-            />
           ) : isWt ? (
             <WatchTogether
               challenge={msg}
@@ -1041,24 +1020,8 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
               meId={meId}
               onState={(c, action, pos) => onWTState?.(c, action, pos)}
             />
-          ) : isMys ? (
-            <MysteryGame
-              challenge={msg}
-              msgs={gameMsgs || []}
-              meId={meId}
-              onClue={(c, n) => onMysClue?.(c, n)}
-              onAccuse={(c, s) => onMysAccuse?.(c, s)}
-              onDone={(c) => onMysDone?.(c)}
-              onRematch={() => onGameRematch?.('mys')}
-            />
-          ) : isTH ? (
-            <TreasureHunt
-              challenge={msg}
-              msgs={gameMsgs || []}
-              onFound={(c, n) => onTHFound?.(c, n)}
-              onDone={(c) => onTHDone?.(c)}
-              onRematch={() => onGameRematch?.('th')}
-            />
+          ) : isRetiredGame ? (
+            <p className="text-sm opacity-80">🎮 This game is no longer available.</p>
           ) : contact ? (
             <div className="flex items-center gap-3 min-w-[210px] max-w-[260px]">
               <div className="w-11 h-11 rounded-full kryzen-accent-gradient text-white flex items-center justify-center text-sm font-bold overflow-hidden shrink-0">

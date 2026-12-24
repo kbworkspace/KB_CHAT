@@ -114,6 +114,8 @@ class MessageOut(BaseModel):
     message_type: str
     reply_to_id: Optional[int] = None
     reply_to_content: Optional[str] = None
+    reply_to_sender: Optional[str] = None
+    reply_to_type: Optional[str] = None
     is_deleted: bool = False
     is_edited: bool = False
     created_at: Optional[datetime] = None
