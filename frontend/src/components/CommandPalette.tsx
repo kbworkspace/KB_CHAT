@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
-import { Search, MessageSquare, Users, Image, Phone, Settings, Bookmark, Moon, LogOut, Bell, Megaphone, Radio, Network, Sparkles } from 'lucide-react'
+import { Search, MessageSquare, Users, Image, Phone, Settings, Bookmark, Moon, LogOut, Bell, Megaphone, Radio, Network, Sparkles, Trophy, Star } from 'lucide-react'
 import { useFocusTrap } from '../hooks/useDismiss'
 
 interface Command {
@@ -84,6 +84,7 @@ export function buildCommands(actions: {
   // Main-section navigation (Phase 9.2): same handlers as the nav rail/bar.
   onOpenChats?: () => void; onOpenStatus?: () => void;
   onOpenCommunities?: () => void; onOpenChannels?: () => void; onOpenAI?: () => void;
+  onLeaderboard?: () => void; onHighlights?: () => void;
 }): Command[] {
   const noop = () => {}
   return [
@@ -98,6 +99,8 @@ export function buildCommands(actions: {
     { id: 'saved', label: 'Saved messages', icon: <Bookmark className="w-4 h-4" />, shortcut: '', action: actions.onSaved, category: 'Navigation' },
     { id: 'broadcasts', label: 'Broadcast lists', icon: <Megaphone className="w-4 h-4" />, shortcut: '', action: () => window.dispatchEvent(new Event('kb:open-broadcasts')), category: 'Navigation' },
     { id: 'calls', label: 'Open Calls', icon: <Phone className="w-4 h-4" />, action: actions.onCalls, category: 'Navigation', keywords: 'call history missed voice video' },
+    { id: 'leaderboard', label: 'Leaderboard', icon: <Trophy className="w-4 h-4" />, action: actions.onLeaderboard || noop, category: 'Navigation', keywords: 'trophy ranking rank top weekly monthly' },
+    { id: 'highlights', label: 'Highlights', icon: <Star className="w-4 h-4" />, action: actions.onHighlights || noop, category: 'Navigation', keywords: 'star status collections saved stories' },
     { id: 'notifications', label: 'Notifications', icon: <Bell className="w-4 h-4" />, action: actions.onNotifications, category: 'Navigation' },
     { id: 'settings', label: 'Settings', icon: <Settings className="w-4 h-4" />, action: actions.onSettings, category: 'Navigation' },
     { id: 'theme', label: 'Toggle theme', icon: <Moon className="w-4 h-4" />, shortcut: '', action: actions.onToggleTheme, category: 'Appearance' },

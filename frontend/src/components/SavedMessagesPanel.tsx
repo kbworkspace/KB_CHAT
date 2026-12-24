@@ -137,10 +137,12 @@ export function SavedMessagesPanel({ onClose, onJump, onUnsave, conversations }:
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search saved messages"
             aria-label="Search saved messages"
-            type="search"
+            type="text"
+            inputMode="search"
+            autoComplete="off"
           />
           {query && (
-            <button aria-label="Clear saved search" onClick={() => setQuery('')} className="kz32-icon-btn">
+            <button type="button" aria-label="Clear saved search" onClick={() => setQuery('')} className="kz342-search-clear">
               <X aria-hidden="true" />
             </button>
           )}

@@ -167,3 +167,19 @@ html[data-high-contrast="true"] .kz34-lb-how { border-width: 2px; }
   background: rgba(var(--kz-gold-rgb, 217,169,79), .12);
   vertical-align: 1px;
 }
+
+/* Phase 34.2: one clear, inside the search field, same in every panel.
+   The 44px kz32-icon-btn circle read as a separate compartment beside
+   the input (worst in Broadcast); the clear is now a plain 44px target
+   flush inside the field with no border/background of its own, and the
+   inputs are type=text+inputMode=search so no native cancel appears. */
+.kz32-search { padding-right: 4px; }
+.kz32-search .kz342-search-clear {
+  flex: 0 0 44px; width: 44px; height: 44px; margin: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 999px; background: transparent;
+  color: var(--text-tertiary); cursor: pointer;
+}
+.kz32-search .kz342-search-clear svg { width: 16px; height: 16px; }
+.kz32-search .kz342-search-clear:hover { color: var(--text-primary); background: var(--kz-tile, rgba(255,255,255,.055)); }
+.kz32-search .kz342-search-clear:focus-visible { outline: 2px solid rgba(var(--kz-gold-rgb,217,169,79),.7); outline-offset: -2px; }

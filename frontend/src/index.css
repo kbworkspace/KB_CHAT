@@ -1516,6 +1516,28 @@ body {
   touch-action: pan-y;
 }
 .composer-picker .epr-search-container input { min-height: 44px; box-sizing: border-box; }
+/* Phase 34.2: taller emoji sheet. At height 280 the picker's search +
+   category rows left ~1.5 emoji rows visible. The sheet now gets a
+   definite tall height (phone + desktop), the picker fills it, and the
+   grid body is the only scroller — contained, no horizontal overflow. */
+.kz342-emoji-content { max-height: none; }
+.kz342-emoji-wrap {
+  height: clamp(340px, 54dvh, 500px);
+  min-height: 0; width: 100%; max-width: 100%;
+  overflow: hidden; box-sizing: border-box;
+}
+.composer-picker .kz342-emoji-wrap .EmojiPickerReact,
+.composer-picker .kz342-emoji-wrap .epr-main {
+  height: 100% !important; max-height: 100% !important;
+  display: flex !important; flex-direction: column;
+  min-height: 0; box-sizing: border-box;
+}
+.composer-picker .epr-body {
+  flex: 1 1 auto; min-height: 0;
+}
+@media (max-width: 480px) {
+  .kz342-emoji-wrap { height: clamp(320px, 52dvh, 460px); }
+}
 
 /* ═══════════════════════════════════════════════════════════════
    BOTTOM SHEET - Premium Glass
@@ -5593,6 +5615,7 @@ button:disabled, input:disabled, select:disabled, textarea:disabled,
   .desktop-nav-item.active .desktop-nav-icon { color: var(--accent-tertiary, #c084fc); }
   /* Full labels always fit (108px rail): no ellipsis, no shrinking. */
   .desktop-nav-label { max-width: 100%; white-space: nowrap; }
+  .desktop-nav-divider { height: 1px; margin: 6px 8px; background: var(--hairline, rgba(255,255,255,.12)); }
   .desktop-nav-badge {
     position: absolute; top: 5px; right: 7px;
     min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px;

@@ -1241,11 +1241,11 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
               </div>
               {showCustomEmoji && (
                 <div className="mt-1 rounded-2xl overflow-hidden border bg-card shadow-xl">
-                  <Suspense fallback={<div className="h-[320px] w-[300px] skeleton" aria-label="Loading emoji" />}>
+                  <Suspense fallback={<div className="h-[380px] w-[300px] max-w-[calc(100vw-32px)] skeleton" aria-label="Loading emoji" />}>
                     <EmojiPicker
                       onEmojiClick={(e)=>{ onReact(msg.id, e.emoji); closePicker() }}
-                      height={320}
-                      width={300}
+                      height={380}
+                      width="min(320px, calc(100vw - 32px))"
                       skinTonesDisabled
                       searchDisabled
                       theme={pickEmojiTheme()}

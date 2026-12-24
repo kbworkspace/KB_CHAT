@@ -155,10 +155,12 @@ export function NotificationPanel({ onClose, onSelect }: { onClose: () => void; 
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search notifications"
             aria-label="Search notifications"
-            type="search"
+            type="text"
+            inputMode="search"
+            autoComplete="off"
           />
           {query && (
-            <button aria-label="Clear notification search" onClick={() => setQuery('')} className="kz32-icon-btn">
+            <button type="button" aria-label="Clear notification search" onClick={() => setQuery('')} className="kz342-search-clear">
               <X aria-hidden="true" />
             </button>
           )}

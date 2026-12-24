@@ -75,10 +75,12 @@ export function MediaSheet({
           </button>
         </div>
         {/* Content */}
-        <div className="p-2 max-h-[340px] overflow-hidden flex flex-col min-h-0">
+        <div className={`p-2 overflow-hidden flex flex-col min-h-0 ${tab === 'emoji' ? 'kz342-emoji-content' : 'max-h-[340px]'}`}>
           {tab === 'emoji' && (
-            <Suspense fallback={<div className="h-[280px] skeleton" aria-label="Loading emoji" />}>
-              <EmojiPicker onEmojiClick={onEmoji} height={280} width="100%" theme={pickEmojiTheme()} />
+            <Suspense fallback={<div className="kz342-emoji-wrap skeleton" aria-label="Loading emoji" />}>
+              <div className="kz342-emoji-wrap">
+                <EmojiPicker onEmojiClick={onEmoji} height="100%" width="100%" theme={pickEmojiTheme()} />
+              </div>
             </Suspense>
           )}
           {tab === 'gif' && <GifPicker onSelect={onGif} />}

@@ -225,10 +225,12 @@ export function HighlightsPanel({ onClose, onViewer }: {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search highlights"
             aria-label="Search highlights"
-            type="search"
+            type="text"
+            inputMode="search"
+            autoComplete="off"
           />
           {query && (
-            <button aria-label="Clear highlight search" onClick={() => setQuery('')} className="kz32-icon-btn">
+            <button type="button" aria-label="Clear highlight search" onClick={() => setQuery('')} className="kz342-search-clear">
               <X aria-hidden="true" />
             </button>
           )}

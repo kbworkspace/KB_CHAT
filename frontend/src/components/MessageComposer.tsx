@@ -223,7 +223,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
         <span className="composer-more-label">Effect</span>
         </button>
         {showEffects && (
-          <div className="fixed left-1/2 -translate-x-1/2 bottom-40 z-40 w-72 max-w-[calc(100vw-24px)] max-h-[70dvh] overflow-y-auto rounded-2xl border bg-card p-1.5 shadow-xl" role="menu" aria-label="Games">
+          <div className="fixed left-1/2 -translate-x-1/2 bottom-40 z-40 w-72 max-w-[calc(100vw-24px)] max-h-[70dvh] overflow-y-auto rounded-2xl border bg-card p-1.5 shadow-xl" role="menu" aria-label="Send with effect">
             <button
               onClick={() => { setEffect(null); setShowEffects(false); setShowMore(false) }}
               aria-pressed={!effect}
@@ -257,7 +257,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
         <span className="composer-more-label">AI rewrite</span>
         </button>
         {showRewrite && (
-          <div className="fixed left-1/2 -translate-x-1/2 bottom-40 z-40 w-72 max-w-[calc(100vw-24px)] max-h-[70dvh] overflow-y-auto rounded-2xl border bg-card p-1.5 shadow-xl" role="menu" aria-label="Games">
+          <div className="fixed left-1/2 -translate-x-1/2 bottom-40 z-40 w-72 max-w-[calc(100vw-24px)] max-h-[70dvh] overflow-y-auto rounded-2xl border bg-card p-1.5 shadow-xl" role="menu" aria-label="Rewrite with AI">
             {rewriteBusy ? (
               <p className="px-3 py-2 text-sm text-muted-foreground">Rewriting…</p>
             ) : (
@@ -364,7 +364,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
         <span className="composer-more-label">Live location</span>
         </button>
         {showLive && (
-          <div className="fixed left-1/2 -translate-x-1/2 bottom-40 z-40 w-72 max-w-[calc(100vw-24px)] max-h-[70dvh] overflow-y-auto rounded-2xl border bg-card p-1.5 shadow-xl" role="menu" aria-label="Games">
+          <div className="fixed left-1/2 -translate-x-1/2 bottom-40 z-40 w-72 max-w-[calc(100vw-24px)] max-h-[70dvh] overflow-y-auto rounded-2xl border bg-card p-1.5 shadow-xl" role="menu" aria-label="Live location duration">
             <p className="px-3 pt-1.5 pb-1 text-[11px] font-semibold uppercase tracking-wide opacity-60">Live for</p>
             {[
               { m: 15, label: '15 minutes' },

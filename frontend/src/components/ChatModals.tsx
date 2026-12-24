@@ -57,7 +57,7 @@ export function ChatModals({
   showCommandPalette, setShowCommandPalette,
   conversations, onForward,
   onNewChat, onNewGroup, onNewStatus,
-  onSettings, onSaved, onCalls, onNotifications, onOpenNav,
+  onSettings, onSaved, onCalls, onNotifications, onOpenNav, onLeaderboard, onHighlights,
   onToggleTheme, onLogout,
   onCallAccept, onCallRejectOrEnd, onCallMissed
 }: any) {
@@ -126,6 +126,8 @@ export function ChatModals({
               onSaved,
               onCalls: () => (onOpenNav ? openNav('calls') : onCalls()),
               onNotifications,
+              onLeaderboard,
+              onHighlights,
               onToggleTheme,
               onLogout,
               // Navigation commands use the exact nav handler, then land focus

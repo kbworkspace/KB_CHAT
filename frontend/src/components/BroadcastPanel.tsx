@@ -344,10 +344,12 @@ export function BroadcastPanel({ onClose, onOpenChat }: {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search broadcast lists"
             aria-label="Search broadcast lists"
-            type="search"
+            type="text"
+            inputMode="search"
+            autoComplete="off"
           />
           {query && (
-            <button aria-label="Clear broadcast search" onClick={() => setQuery('')} className="kz32-icon-btn">
+            <button type="button" aria-label="Clear broadcast search" onClick={() => setQuery('')} className="kz342-search-clear">
               <X aria-hidden="true" />
             </button>
           )}
@@ -479,6 +481,22 @@ export function BroadcastPanel({ onClose, onOpenChat }: {
             <p>Check your connection and try again.</p>
             <button onClick={() => setRetryTick((n) => n + 1)} className="kz32-cta is-inline">
               Retry
+            </button>
+          </div>
+        ) : visibleLists.length === 0 && (query.trim() || filter !== 'all') ? (
+          // Phase 34.2: no-match wins over the generic empty state even
+          // when there are 0 lists — searching an empty account must say
+          // nothing matches, with a way back to all lists.
+          <div className="kz32-empty">
+            <Search aria-hidden="true" />
+            <p className="kz32-empty-title">No lists match</p>
+            <p>{query.trim()
+              ? `No broadcast list matches “${query.trim()}”. Try a different name, or show all lists.`
+              : filter === 'with'
+                ? 'No lists with members yet. Add people to a list, or show all lists.'
+                : 'No empty lists. Every list already has members.'}</p>
+            <button className="kz32-ghost" onClick={() => { setQuery(''); setFilter('all') }}>
+              Show all lists
             </button>
           </div>
         ) : lists.length === 0 && !showCreate ? (

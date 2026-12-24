@@ -690,6 +690,8 @@ export default function ChatPage() {
             active={navActive}
             onTabChange={handleNavTabChange}
             unreadCounts={{ chats: totalUnread }}
+            onLeaderboard={() => { closeAllPanels(); setShowLeaderboard(true) }}
+            onHighlights={() => { closeAllPanels(); setShowHighlights(true) }}
           />
         )}
 
@@ -793,6 +795,9 @@ export default function ChatPage() {
                 totalUnread={totalUnread}
                 onNotifications={() => { closeAllPanels(); setShowNotifications(true) }}
                 onSearch={() => setShowMessageSearch(!showMessageSearch)}
+                onGlobalSearch={() => setShowSearch(true)}
+                onLeaderboard={() => { closeAllPanels(); setShowLeaderboard(true) }}
+                onHighlights={() => { closeAllPanels(); setShowHighlights(true) }}
                 onSaved={() => { closeAllPanels(); setShowSaved(true) }}
                 onSettings={() => { closeAllPanels(); setShowSettings(true) }}
                 onThemeToggle={() => settings.update({ theme: resolveTheme(settings.theme, typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches) === 'dark' ? 'light' : 'dark' })}
@@ -903,6 +908,8 @@ export default function ChatPage() {
           onCalls={() => { closeAllPanels(); setShowCalls(true) }}
           onOpenNav={handleNavTabChange}
           onNotifications={() => { closeAllPanels(); setShowNotifications(true) }}
+          onLeaderboard={() => { closeAllPanels(); setShowLeaderboard(true) }}
+          onHighlights={() => { closeAllPanels(); setShowHighlights(true) }}
           onToggleTheme={() => settings.update({ theme: resolveTheme(settings.theme, typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches) === 'dark' ? 'light' : 'dark' })}
           onLogout={() => { logout(); nav('/login') }}
           onCallAccept={handleCallAccept}

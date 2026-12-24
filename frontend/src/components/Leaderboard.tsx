@@ -229,10 +229,12 @@ export function Leaderboard({ onClose }: { onClose: () => void }) {
             value={query}
             onChange={e => setQuery(e.target.value)}
             placeholder="Search name or @username"
-            type="search"
+            type="text"
+            inputMode="search"
+            autoComplete="off"
           />
           {query && (
-            <button aria-label="Clear leaderboard search" onClick={() => setQuery('')} className="kz32-icon-btn">
+            <button type="button" aria-label="Clear leaderboard search" onClick={() => setQuery('')} className="kz342-search-clear">
               <X aria-hidden="true" />
             </button>
           )}

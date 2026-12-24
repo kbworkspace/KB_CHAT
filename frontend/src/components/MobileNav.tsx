@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { MessageSquare, Radio, Phone, Network, Megaphone, Sparkles } from 'lucide-react'
+import { MessageSquare, Radio, Phone, Network, Megaphone, Sparkles, Trophy, Star } from 'lucide-react'
 import { swipeTabHandlers } from '../utils/motion'
 import { prefetchNavTab, scheduleIdlePanelPrefetch } from '../utils/prefetchPanels'
 import { BrandLogo } from './BrandLogo'
@@ -12,6 +12,11 @@ type NavProps = {
   active: NavTab | null
   onTabChange: (tab: NavTab) => void
   unreadCounts?: Record<string, number>
+  // Phase 34.2: desktop-only panel entries (mobile reaches Leaderboard
+  // via the header trophy and Highlights via More options; desktop had
+  // neither surface, so both panels were undiscoverable there).
+  onLeaderboard?: () => void
+  onHighlights?: () => void
 }
 
 // One source of truth for the main sections: the mobile bottom bar and the
@@ -94,7 +99,7 @@ export function MobileNav({ active, onTabChange, unreadCounts }: NavProps) {
 // Desktop equivalent of the bottom bar (Phase 9.2): a slim labelled rail.
 // Labels are always visible (never tooltip-only); the title is a bonus.
 // Rendered only at >= 1024px by ChatPage, with CSS as a second guard.
-export function DesktopNav({ active, onTabChange, unreadCounts }: NavProps) {
+export function DesktopNav({ active, onTabChange, unreadCounts, onLeaderboard, onHighlights }: NavProps) {
   useIdlePanelPrefetch()
   const lang = useSettingsStore((s) => s.app_language)
   return (
@@ -127,6 +132,23 @@ export function DesktopNav({ active, onTabChange, unreadCounts }: NavProps) {
             </button>
           )
         })}
+        {(onLeaderboard || onHighlights) && (
+          <>
+            <div className="desktop-nav-divider" aria-hidden="true" />
+            {onLeaderboard && (
+              <button type="button" data-nav-action="leaderboard" onClick={onLeaderboard} className="desktop-nav-item" title="Leaderboard" aria-label="Leaderboard">
+                <Trophy className="desktop-nav-icon" aria-hidden="true" />
+                <span className="desktop-nav-label">Leaderboard</span>
+              </button>
+            )}
+            {onHighlights && (
+              <button type="button" data-nav-action="highlights" onClick={onHighlights} className="desktop-nav-item" title="Highlights" aria-label="Highlights">
+                <Star className="desktop-nav-icon" aria-hidden="true" />
+                <span className="desktop-nav-label">Highlights</span>
+              </button>
+            )}
+          </>
+        )}
       </div>
     </nav>
   )

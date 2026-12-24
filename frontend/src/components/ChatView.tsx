@@ -55,7 +55,7 @@ import { addXp, countSent } from '../utils/levels'
 import { Message } from '../types'
 
 import { X, Bot, Sparkles, FileText, Reply, Edit3, Languages, Bookmark, MessageSquare, Users, Phone, Shield, Globe, ChevronRight, Settings as SettingsIcon, Megaphone } from 'lucide-react'
-import { Bell, Search as SearchIcon, Moon, Sun } from 'lucide-react'
+import { Bell, Search as SearchIcon, Moon, Sun, Trophy, Star } from 'lucide-react'
 
 // Stable empty-array identity for selectors: returning a fresh [] literal
 // would re-render on every store change.
@@ -75,7 +75,7 @@ export function ChatView({
   isMuted, onMute, showPolls, setShowPolls, showPinned, setShowPinned, showEvents, setShowEvents,
   showSchedule, setShowSchedule, showInsights, setShowInsights,
   activeRightTab, handleMessageSearch, onNewChat,
-  totalUnread, onNotifications, onSearch, onSaved, onSettings, onThemeToggle, onLogout,
+  totalUnread, onNotifications, onSearch, onGlobalSearch, onLeaderboard, onHighlights, onSaved, onSettings, onThemeToggle, onLogout,
   showMessageSearch, messageSearch, setMessageSearch, onCloseSearch,
   onAgent,
   onTheme,
@@ -771,9 +771,22 @@ export function ChatView({
                 <span aria-hidden="true" className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-0.5 rounded-full gradient-primary text-[11px] text-white flex items-center justify-center font-bold">{totalUnread}</span>
               )}
             </button>
-            <button onClick={onSearch} className="icon-btn" title="Search" aria-label="Search">
+            {/* Phase 34.2: welcome header Search must open GLOBAL search.
+                onSearch toggles in-chat message search, which is not
+                rendered with no conversation open — the button looked dead. */}
+            <button type="button" onClick={onGlobalSearch || onSearch} className="icon-btn" title="Global search" aria-label="Global search">
               <SearchIcon className="w-[18px] h-[18px]" />
             </button>
+            {onLeaderboard && (
+              <button type="button" onClick={onLeaderboard} className="icon-btn" title="Leaderboard" aria-label="Leaderboard">
+                <Trophy className="w-[18px] h-[18px]" />
+              </button>
+            )}
+            {onHighlights && (
+              <button type="button" onClick={onHighlights} className="icon-btn" title="Highlights" aria-label="Highlights">
+                <Star className="w-[18px] h-[18px]" />
+              </button>
+            )}
             <button onClick={onSaved} className="icon-btn" title="Saved messages" aria-label="Saved messages">
               <Bookmark className="w-[18px] h-[18px]" />
             </button>

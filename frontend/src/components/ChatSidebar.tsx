@@ -218,17 +218,21 @@ export function ChatSidebar({
       <header className="mobile-header">
         <h1 className="mobile-header-title" style={{ fontWeight: 800 }}>Kronizen</h1>
         <button
+          type="button"
           onClick={onLeaderboard}
           className="btn-icon"
           aria-label="Leaderboard"
+          title="Leaderboard"
         >
           <Trophy className="w-5 h-5" />
         </button>
         {onSearch && (
           <button
+            type="button"
             onClick={onSearch}
             className="btn-icon"
             aria-label="Global search"
+            title="Global search"
           >
             <Search className="w-5 h-5" />
           </button>
@@ -263,6 +267,12 @@ export function ChatSidebar({
                   <button role="menuitem" onClick={menuFire(onSaved)} className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2.5 min-h-[44px]">
                     <Bookmark className="w-4 h-4 text-primary" />
                     Saved messages
+                  </button>
+                )}
+                {onLeaderboard && (
+                  <button role="menuitem" onClick={menuFire(onLeaderboard)} className="w-full text-left px-3 py-2 hover:bg-muted flex items-center gap-2.5 min-h-[44px]">
+                    <Trophy className="w-4 h-4 text-primary" />
+                    Leaderboard
                   </button>
                 )}
                 {onHighlights && (
@@ -344,6 +354,7 @@ export function ChatSidebar({
           </button>
           {onSearch && (
             <button
+              type="button"
               onClick={onSearch}
               aria-label="Global search"
               title="Search people, messages, chats…"
