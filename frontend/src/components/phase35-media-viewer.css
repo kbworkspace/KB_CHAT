@@ -1,0 +1,59 @@
+/* Phase 35 — chat photo/video viewer frame (Kronizen design).
+   Black immersive stage in both themes (media chrome is always dark,
+   like every premium viewer); gold accent matches the origami brand. */
+.kz35-viewer { background: #000; color: #fff; }
+.kz35-chrome { transition: opacity .25s ease, transform .25s ease; }
+.kz35-chrome-hidden { opacity: 0; pointer-events: none; }
+.kz35-top-hidden { transform: translateY(-8px); }
+.kz35-bottom-hidden { transform: translateY(8px); }
+.kz35-topbar {
+  background: linear-gradient(to bottom, rgba(0,0,0,.82), rgba(0,0,0,.45) 70%, transparent);
+}
+.kz35-bottombar {
+  background: linear-gradient(to top, rgba(0,0,0,.85), rgba(0,0,0,.45) 70%, transparent);
+}
+.kz35-icon-btn {
+  min-width: 44px; min-height: 44px; display: flex; align-items: center; justify-content: center;
+  border-radius: 9999px; color: #fff; flex-shrink: 0;
+}
+.kz35-icon-btn:hover, .kz35-icon-btn:focus-visible { background: rgba(255,255,255,.14); }
+.kz35-icon-btn:focus-visible, .kz35-reply-pill:focus-visible, .kz35-react-btn:focus-visible {
+  outline: 2px solid #d9a94f; outline-offset: 2px;
+}
+.kz35-reply-pill {
+  min-height: 48px; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px;
+  padding: 0 18px; border-radius: 9999px; background: rgba(255,255,255,.14);
+  color: #fff; font-weight: 600; text-align: left; backdrop-filter: blur(8px);
+}
+.kz35-reply-pill:hover { background: rgba(255,255,255,.22); }
+.kz35-react-btn {
+  min-width: 48px; min-height: 48px; display: flex; align-items: center; justify-content: center;
+  border-radius: 9999px; font-size: 24px; line-height: 1; flex-shrink: 0;
+}
+.kz35-react-btn:hover { background: rgba(255,255,255,.14); }
+.kz35-react-btn:active { transform: scale(.9); }
+.kz35-menu {
+  background: rgba(24,24,28,.96); border: 1px solid rgba(255,255,255,.12);
+  border-radius: 16px; box-shadow: 0 18px 50px rgba(0,0,0,.6); backdrop-filter: blur(12px);
+}
+.kz35-menu-item {
+  width: 100%; min-height: 44px; display: flex; align-items: center; gap: 10px;
+  padding: 0 14px; text-align: left; color: #fff; font-size: 14px;
+}
+.kz35-menu-item:hover, .kz35-menu-item:focus-visible { background: rgba(255,255,255,.1); }
+.kz35-seek { -webkit-appearance: none; appearance: none; height: 44px; background: transparent; cursor: pointer; }
+.kz35-seek::-webkit-slider-runnable-track { height: 4px; border-radius: 9999px; background: rgba(255,255,255,.35); }
+.kz35-seek::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 16px; height: 16px; margin-top: -6px;
+  border-radius: 9999px; background: #d9a94f; border: 2px solid #000;
+}
+.kz35-seek::-moz-range-track { height: 4px; border-radius: 9999px; background: rgba(255,255,255,.35); }
+.kz35-seek::-moz-range-thumb { width: 14px; height: 14px; border-radius: 9999px; background: #d9a94f; border: 2px solid #000; }
+.kz35-center-play {
+  width: 72px; height: 72px; border-radius: 9999px; display: flex; align-items: center; justify-content: center;
+  background: rgba(0,0,0,.55); color: #fff; backdrop-filter: blur(4px);
+}
+.kz35-center-play:hover { background: rgba(0,0,0,.75); }
+@media (prefers-reduced-motion: reduce) {
+  .kz35-chrome, .kz35-react-btn { transition: none; }
+}

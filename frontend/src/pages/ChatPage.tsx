@@ -340,6 +340,28 @@ export default function ChatPage() {
     } catch (e: any) { toast(e.response?.data?.message || 'Save failed', 'error') }
   }
 
+  // ─── Phase 35 media viewer actions (reuse message handlers) ───
+  const viewerMsg = (id: number) => currentMessages.find((m: any) => m.id === id)
+  const handleViewerReply = (id: number) => {
+    const m = viewerMsg(id)
+    if (!m || !canReplyToMessage(m)) return
+    setReplyTo(replyTargetForMessage(m, {
+      currentUserId: user?.id,
+      currentUserName: user?.display_name || user?.username,
+      isGroup: !!currentConv?.is_group,
+      conversationTitle: currentConv?.title || (currentConv as any)?.name,
+      members: currentConv?.members || [],
+    }))
+  }
+  const handleViewerForward = (id: number) => {
+    const m = viewerMsg(id)
+    if (m && !(m as any).view_once) setForwardMsg(m)
+  }
+  const handleViewerSave = (id: number) => {
+    const m = viewerMsg(id)
+    if (m && !(m as any).view_once) void handleSave(m)
+  }
+
   // ─── Forward ───
   const handleForward = async (targetIds: number[]) => {
     if (!forwardMsg) return
@@ -915,6 +937,11 @@ export default function ChatPage() {
           onCallAccept={handleCallAccept}
           onCallRejectOrEnd={handleCallRejectOrEnd}
           onCallMissed={handleCallMissed}
+          onViewerReply={handleViewerReply}
+          onViewerReact={handleReact}
+          onViewerForward={handleViewerForward}
+          onViewerSave={handleViewerSave}
+          viewerIsSaved={(id: number) => savedIds.has(id)}
         />
 
         {/* Mesh group call room (own modal; store-driven) */}

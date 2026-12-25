@@ -199,13 +199,13 @@ describe('ChatPage dismissal order', () => {
     const img = host.querySelector('button[aria-label="Open image pic.jpg"]') as HTMLElement
     expect(img).not.toBeNull()
     click(img)
-    await vi.waitFor(() => expect(host.querySelector('button[aria-label="Close viewer"]')).not.toBeNull()) // Phase 19 lazy chunk
-    expect(host.querySelector('button[aria-label="Close viewer"]')).not.toBeNull()
+    await vi.waitFor(() => expect(host.querySelector('[role="dialog"][aria-label^="Photo viewer"]')).not.toBeNull()) // Phase 19 lazy chunk
+    expect(host.querySelector('[role="dialog"][aria-label^="Photo viewer"]')).not.toBeNull()
     openSearch()
     expect(host.querySelector('#global-search-input')).not.toBeNull()
     esc()
     // Top-most (lightbox) goes first; search underneath stays open.
-    expect(host.querySelector('button[aria-label="Close viewer"]')).toBeNull()
+    expect(host.querySelector('[role="dialog"][aria-label^="Photo viewer"]')).toBeNull()
     expect(host.querySelector('#global-search-input')).not.toBeNull()
     esc()
     expect(host.querySelector('#global-search-input')).toBeNull()

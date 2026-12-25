@@ -782,11 +782,29 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
   const allImages = imgAtts.map(a=> ({ url: resolveAttUrl(a), name: a.original_filename }))
   // Full viewer list: images first, then videos (indices stay stable for images).
   const mediaCaption = content && !/^(Voice|Video) \d+:\d\d$/.test(content.trim()) ? content.trim() : ''
+  const reactionCounts = (msg.reactions || []).reduce((acc: Record<string, number>, r: any) => {
+    acc[r.emoji] = (acc[r.emoji] || 0) + 1
+    return acc
+  }, {})
   const viewerMeta = {
     caption: mediaCaption || undefined,
     sender: msg.sender_display_name || (msg as any).sender_username || undefined,
     time: formatTime(msg.created_at),
+    // Phase 35 viewer frame: full date label + message actions context.
+    dateLabel: (() => {
+      try {
+        return new Date(msg.created_at || Date.now()).toLocaleString('en-IN', {
+          day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit',
+        })
+      } catch { return formatTime(msg.created_at) }
+    })(),
     noDownload: !!(msg as any).view_once,
+    msgId: msg.id,
+    reactionSummary: Object.entries(reactionCounts)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([emoji, count]) => `${emoji} ${count}`)
+      .join('  ') || undefined,
   }
   const allViewerMedia = [
     ...imgAtts.map(a=> ({ url: resolveAttUrl(a), name: a.original_filename, type: a.mime_type, ...viewerMeta })),

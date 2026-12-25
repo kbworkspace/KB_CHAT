@@ -59,7 +59,8 @@ export function ChatModals({
   onNewChat, onNewGroup, onNewStatus,
   onSettings, onSaved, onCalls, onNotifications, onOpenNav, onLeaderboard, onHighlights,
   onToggleTheme, onLogout,
-  onCallAccept, onCallRejectOrEnd, onCallMissed
+  onCallAccept, onCallRejectOrEnd, onCallMissed,
+  onViewerReply, onViewerReact, onViewerForward, onViewerSave, viewerIsSaved
 }: any) {
   const toast = useToastStore(s => s.push)
   const openNav = (tab: string) => {
@@ -84,7 +85,16 @@ export function ChatModals({
     <>
       {lightbox && (
         <Suspense fallback={<ModalFallback label="Loading image…" onClose={() => setLightbox(null)} />}>
-          <Lightbox images={lightbox.images} startIndex={lightbox.idx} onClose={() => setLightbox(null)} />
+          <Lightbox
+            images={lightbox.images}
+            startIndex={lightbox.idx}
+            onClose={() => setLightbox(null)}
+            onReply={onViewerReply}
+            onReact={onViewerReact}
+            onForward={onViewerForward}
+            onSave={onViewerSave}
+            isSaved={viewerIsSaved}
+          />
         </Suspense>
       )}
       {callModal?.open && (
