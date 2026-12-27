@@ -579,13 +579,13 @@ export function Lightbox({ images, startIndex, onClose, onReply, onReact, onForw
           <div className="kz35-menu kz37-sheet" role="dialog" aria-label="Media details" onClick={e => e.stopPropagation()}>
             <p className="font-semibold mb-2">Details</p>
             <dl className="space-y-1.5 text-white/85">
-              {cur.sender && <div className="flex gap-2"><dt className="text-white/50 w-16 shrink-0">From</dt><dd className="min-w-0 break-words">{cur.sender}</dd></div>}
-              {(cur.dateLabel || cur.time) && <div className="flex gap-2"><dt className="text-white/50 w-16 shrink-0">Sent</dt><dd>{cur.dateLabel || cur.time}</dd></div>}
-              <div className="flex gap-2"><dt className="text-white/50 w-16 shrink-0">Type</dt><dd>{isVideo ? 'Video' : isPdf ? 'PDF' : 'Photo'}{cur.type ? ` · ${cur.type}` : ''}</dd></div>
-              <div className="flex gap-2"><dt className="text-white/50 w-16 shrink-0">Size</dt><dd>{formatMediaSize(cur.size) || formatMediaSize(sizeBackfill) || 'Unknown'}</dd></div>
-              {dims && <div className="flex gap-2"><dt className="text-white/50 w-16 shrink-0">Dimensions</dt><dd>{dims.w} × {dims.h}</dd></div>}
-              <div className="flex gap-2"><dt className="text-white/50 w-16 shrink-0">File</dt><dd className="min-w-0 break-all">{cur.name}</dd></div>
-              {cur.caption && <div className="flex gap-2"><dt className="text-white/50 w-16 shrink-0">Caption</dt><dd className="min-w-0 break-words">{cur.caption}</dd></div>}
+              {cur.sender && <div className="flex gap-2"><dt className="text-white/50 w-24 shrink-0">From</dt><dd className="min-w-0 break-words">{cur.sender}</dd></div>}
+              {(cur.dateLabel || cur.time) && <div className="flex gap-2"><dt className="text-white/50 w-24 shrink-0">Sent</dt><dd>{cur.dateLabel || cur.time}</dd></div>}
+              <div className="flex gap-2"><dt className="text-white/50 w-24 shrink-0">Type</dt><dd>{isVideo ? 'Video' : isPdf ? 'PDF' : 'Photo'}{cur.type ? ` · ${cur.type}` : ''}</dd></div>
+              <div className="flex gap-2"><dt className="text-white/50 w-24 shrink-0">Size</dt><dd>{formatMediaSize(cur.size) || formatMediaSize(sizeBackfill) || 'Unknown'}</dd></div>
+              {dims && <div className="flex gap-2"><dt className="text-white/50 w-24 shrink-0">Dimensions</dt><dd>{dims.w} × {dims.h}</dd></div>}
+              <div className="flex gap-2"><dt className="text-white/50 w-24 shrink-0">File</dt><dd className="min-w-0 break-all">{cur.name}</dd></div>
+              {cur.caption && <div className="flex gap-2"><dt className="text-white/50 w-24 shrink-0">Caption</dt><dd className="min-w-0 break-words">{cur.caption}</dd></div>}
               {restricted && <p className="text-white/60 pt-1">View-once media — download and sharing are off.</p>}
             </dl>
             <button onClick={() => setDetailsOpen(false)} className="mt-3 min-h-[44px] w-full rounded-full bg-white/10 hover:bg-white/20 font-medium">Close</button>

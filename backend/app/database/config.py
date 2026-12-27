@@ -54,6 +54,13 @@ class Settings(BaseSettings):
     # secrets — never commit values). Each enables one named backend.
     GROQ_API_KEY: str = ""
     OPENROUTER_API_KEY: str = ""
+    # Phase 37.3: optional free vision backend (Google AI Studio key).
+    # Ask Kronizen AI works with ANY ONE of GROQ_API_KEY /
+    # OPENROUTER_API_KEY / GEMINI_API_KEY set; none set = honest
+    # "AI vision is not set up yet" in-app.
+    GEMINI_API_KEY: str = ""
+    # Optional vision model override for the first configured backend.
+    AI_VISION_MODEL: str = ""
     OLLAMA_API_KEY: str = ""
     OLLAMA_BASE_URL: str = "https://ollama.com"
     # Text-to-image backends (dashboard-managed secrets — never commit values).

@@ -527,62 +527,139 @@ async def _load_message_image(db, current_user, message_id: int, attachment_id=N
 
 
 def _vision_providers() -> list:
-    """Providers to try for vision, best first, deduped by type+model.
+    """Vision candidates, best first (Phase 37.3).
 
-    OpenRouter's default (Nemotron Nano Omni) is multimodal; the server
-    default follows. The help guide (ServiceProvider) has no eyes and is
-    never a vision candidate.
+    Only vision-capable models on backends with a key configured
+    (Groq Llama 4 / OpenRouter free multimodal / Gemini Flash /
+    generic vision model). The old chain tried the text-only chat
+    defaults, which could never see an image.
     """
-    from app.ai.provider import ServiceProvider, resolve_provider
+    from app.ai.provider import vision_candidates
 
-    out, seen = [], set()
-    for candidate in (lambda: resolve_provider("openrouter"), get_ai_provider):
-        try:
-            provider = candidate()
-        except Exception:
-            continue
-        if isinstance(provider, ServiceProvider):
-            continue
-        key = (type(provider).__name__, getattr(provider, "model", None))
-        if key not in seen:
-            seen.add(key)
-            out.append(provider)
-    return out
+    return vision_candidates()
+
+
+# Groq caps base64 image requests at 4 MB; keep the raw image under
+# ~2.8 MB so the data URI + prompt stays inside every backend's limit.
+_VISION_MAX_RAW_BYTES = 2_800_000
+_VISION_OK_MIMES = ("image/jpeg", "image/png", "image/webp", "image/gif")
+
+
+def _prepare_vision_image(mime: str, data: bytes):
+    """Downscale/transcode only when a backend would reject the image.
+
+    Small photos (e.g. Krishna's 240x240, 7.5 KB kb.jpg) pass through
+    untouched. Oversized or exotic formats (AVIF/HEIC/BMP) become a
+    <=1568px JPEG via Pillow when available; without Pillow the
+    original is sent and the fallback chain decides.
+    """
+    if mime in _VISION_OK_MIMES and len(data) <= _VISION_MAX_RAW_BYTES:
+        return mime, data
+    try:
+        import io
+
+        from PIL import Image
+
+        img = Image.open(io.BytesIO(data))
+        img = img.convert("RGB")
+        for max_side, quality in ((1568, 82), (1024, 75), (768, 65)):
+            thumb = img.copy()
+            thumb.thumbnail((max_side, max_side))
+            buf = io.BytesIO()
+            thumb.save(buf, format="JPEG", quality=quality)
+            if buf.tell() <= _VISION_MAX_RAW_BYTES or max_side == 768:
+                return "image/jpeg", buf.getvalue()
+    except Exception:
+        pass
+    return mime, data
+
+
+_VISION_NOT_SET_UP = (
+    "AI vision is not set up yet — image understanding is not "
+    "configured on this server. Add a free GROQ_API_KEY or "
+    "OPENROUTER_API_KEY (or GEMINI_API_KEY) in the server "
+    "environment variables, then try again."
+)
+_VISION_TRANSIENT = ("rate_limited", "upstream", "timeout", "network", "empty_reply")
 
 
 async def _ask_vision(question: str, mime: str, data: bytes) -> str:
-    """Ask a vision model about image bytes (base64). Honest errors."""
+    """Ask a vision model about image bytes. Honest, classified errors.
+
+    Tries each candidate model in order, retrying transient failures
+    (429/5xx/timeout) once, inside a ~50s budget (the app's HTTP
+    timeout is 60s). Server logs carry only provider/model/code —
+    never the key, image, or question. The user sees: not-set-up
+    (no key / every key rejected), rate-limited, or plain retry.
+    """
+    import asyncio
+    import logging
+    import time
+
+    from app.ai.provider import VisionError
     from app.ai.triage import to_vision_part
 
+    log = logging.getLogger(__name__)
     providers = _vision_providers()
     if not providers:
-        raise HTTPException(
-            status_code=503,
-            detail=(
-                "Image understanding is not configured on this server yet — "
-                "Ask Kronizen AI needs a vision-capable model."
-            ),
-        )
-    part = to_vision_part(mime, data)
-    last_error = None
+        log.warning("[vision] no candidate: no GROQ/OPENROUTER/GEMINI/AI key")
+        raise HTTPException(status_code=503, detail=_VISION_NOT_SET_UP)
+    mime, data = _prepare_vision_image(mime, data)
+    deadline = time.monotonic() + 50
+    codes = []
     for provider in providers:
-        try:
-            reply = await provider.chat(
-                [{"role": "user", "content": [{"type": "text", "text": question}, part]}]
-            )
-        except Exception as e:  # provider unreachable / model rejects image
-            last_error = e
-            continue
-        text = (reply or "").strip()
-        # Help-guide fallback text means the model never saw the image.
-        if text and "can't view images in help-guide mode" not in text \
-                and not text.startswith("I'm here to help with Kronizen"):
-            return text
-        last_error = RuntimeError("model returned no image answer")
+        name = getattr(provider, "provider_name", type(provider).__name__)
+        model = getattr(provider, "model", "?")
+        for attempt in (1, 2):
+            remaining = deadline - time.monotonic()
+            if remaining <= 3:
+                break
+            try:
+                if hasattr(provider, "chat_vision"):
+                    text = await provider.chat_vision(
+                        question, mime, data, timeout_s=min(25.0, remaining)
+                    )
+                else:  # test doubles / legacy providers
+                    part = to_vision_part(mime, data)
+                    text = await provider.chat(
+                        [{"role": "user", "content": [
+                            {"type": "text", "text": question}, part]}]
+                    )
+                    text = (text or "").strip()
+                    if not text or "can't view images in help-guide mode" in text \
+                            or text.startswith("I'm here to help with Kronizen"):
+                        raise VisionError("empty_reply")
+                return text
+            except VisionError as e:
+                codes.append(e.code)
+                log.warning(
+                    "[vision] provider=%s model=%s code=%s status=%s attempt=%s",
+                    name, model, e.code, e.status, attempt,
+                )
+                if e.code in _VISION_TRANSIENT and attempt == 1 \
+                        and deadline - time.monotonic() > 8:
+                    await asyncio.sleep(0.8)
+                    continue
+                break
+            except Exception as e:  # unexpected provider bug: next model
+                codes.append("upstream")
+                log.warning(
+                    "[vision] provider=%s model=%s code=unexpected err=%s",
+                    name, model, type(e).__name__,
+                )
+                break
+    if codes and all(c in ("auth", "not_configured") for c in codes):
+        raise HTTPException(status_code=503, detail=_VISION_NOT_SET_UP)
+    if codes and all(c == "rate_limited" for c in codes):
+        raise HTTPException(
+            status_code=429,
+            detail="Kronizen AI image viewing is busy right now (free limit). "
+                   "Please try again in a few minutes.",
+        )
     raise HTTPException(
         status_code=502,
         detail="Kronizen AI could not view this image right now. Please try again.",
-    ) from last_error
+    )
 
 
 @router.post("/describe-image")
@@ -676,6 +753,7 @@ async def ai_edit_image(
     # may be unconfigured — then generate from the instruction alone and
     # say so (description_used: false), never invent a description.
     description = None
+    vision_error = None
     try:
         description = await _ask_vision(
             "Describe this image in one detailed sentence for recreating it: "
@@ -683,15 +761,15 @@ async def ai_edit_image(
             mime,
             data,
         )
-    except HTTPException:
+    except HTTPException as e:
         description = None
+        vision_error = e
 
     if mode == "describe":
         if description is None:
-            raise HTTPException(
-                status_code=503,
-                detail="Image understanding is not configured on this server yet.",
-            )
+            # Surface the classified truth (not set up / busy / retry).
+            raise vision_error or HTTPException(
+                status_code=503, detail=_VISION_NOT_SET_UP)
         return success_response(
             {"mode": mode, "result": description, "description_used": True}
         )

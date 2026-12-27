@@ -1,8 +1,36 @@
 from abc import ABC, abstractmethod
 from typing import AsyncIterator, Dict, Any, List, Optional
+import base64
 import httpx
 import json
+import logging
 from app.database.config import settings
+
+logger = logging.getLogger(__name__)
+
+
+class ProviderHTTPError(Exception):
+    """Upstream AI HTTP failure with status preserved (body truncated).
+
+    Phase 37.3: vision fallback needs the status to tell auth (401/403,
+    key missing/wrong) from rate-limit (429) from a dead model (404)
+    from a transient upstream error (5xx, worth one retry). The old
+    code raised Exception(r.text) and chat() then swallowed it into
+    help-guide text, so Ask AI could never say what actually failed.
+    """
+
+    def __init__(self, status: int, body: str = ""):
+        self.status = status
+        super().__init__(f"AI provider HTTP {status}: {(body or '')[:200]}")
+
+
+class VisionError(Exception):
+    """Classified vision failure. `code` is log-safe (no key/image/text)."""
+
+    def __init__(self, code: str, status: Optional[int] = None):
+        self.code = code
+        self.status = status
+        super().__init__(f"vision {code}" + (f" (HTTP {status})" if status else ""))
 
 
 KRONIZEN_SYSTEM_PROMPT = (
@@ -751,11 +779,13 @@ class OpenAICompatibleProvider(AIProvider):
         api_key: Optional[str] = None,
         model: Optional[str] = None,
         extra_headers: Optional[Dict[str, str]] = None,
+        provider_name: str = "generic",
     ):
         self.base_url = (base_url or settings.AI_BASE_URL).rstrip("/")
         self.api_key = api_key if api_key is not None else settings.AI_API_KEY
         self.model = model or settings.AI_MODEL
         self.extra_headers = extra_headers or {}
+        self.provider_name = provider_name
         # Remember which candidate URL actually served, so later calls skip
         # the wasted 404 probe against the other shape.
         self._working_url: Optional[str] = None
@@ -788,26 +818,106 @@ class OpenAICompatibleProvider(AIProvider):
         self,
         messages: List[Dict[str, Any]],
         temperature: float = 0.6,
+        max_tokens: Optional[int] = None,
+        extra_payload: Optional[Dict[str, Any]] = None,
+        timeout_s: float = 60,
     ) -> str:
         payload: Dict[str, Any] = {
             "model": self.model,
             "messages": messages,
             "temperature": temperature,
         }
-        last_error = "AI endpoint not found"
-        async with httpx.AsyncClient(timeout=60) as client:
+        if max_tokens:
+            payload["max_tokens"] = max_tokens
+        if extra_payload:
+            payload.update(extra_payload)
+        last_error: Exception = Exception("AI endpoint not found")
+        timeout = httpx.Timeout(connect=10.0, read=timeout_s, write=10.0, pool=10.0)
+        async with httpx.AsyncClient(timeout=timeout) as client:
             urls = self._ordered_urls()
             for url in urls:
                 r = await client.post(url, headers=self._headers(), json=payload)
                 if r.status_code == 404 and url != urls[-1]:
-                    last_error = r.text
+                    last_error = ProviderHTTPError(404, r.text)
                     continue
                 if r.status_code != 200:
-                    raise Exception(r.text)
+                    raise ProviderHTTPError(r.status_code, r.text)
                 data = r.json()
                 self._working_url = url
-                return data["choices"][0]["message"]["content"]
-        raise Exception(last_error)
+                try:
+                    content = data["choices"][0]["message"]["content"]
+                except (KeyError, IndexError, TypeError):
+                    return ""
+                # Some OpenAI-compatible backends return content as a
+                # list of parts instead of a plain string.
+                if isinstance(content, list):
+                    return "".join(
+                        part.get("text", "")
+                        for part in content
+                        if isinstance(part, dict)
+                    )
+                return content or ""
+        raise last_error
+
+    async def chat_vision(
+        self, question: str, mime: str, data: bytes, timeout_s: float = 25
+    ) -> str:
+        """Ask this (vision-capable) model about image bytes.
+
+        Phase 37.3: deliberately bypasses chat() — chat() catches every
+        provider error and answers with help-guide text, which hid the
+        real failure (text-only model / missing key / rate limit) from
+        Ask Kronizen AI. Here failures raise VisionError with a
+        log-safe code so the caller can try the next model and finally
+        tell the user the truth.
+        """
+        if not self.api_key:
+            raise VisionError("not_configured")
+        b64 = base64.b64encode(data).decode("ascii")
+        messages = [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": question},
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": f"data:{mime};base64,{b64}"},
+                    },
+                ],
+            }
+        ]
+        extra: Dict[str, Any] = {}
+        if self.provider_name == "openrouter":
+            # Reasoning models (Nemotron Omni) otherwise spend the whole
+            # token budget thinking and return empty content.
+            extra["reasoning"] = {"exclude": True}
+        try:
+            text = await self._chat_completion(
+                messages,
+                temperature=0.2,
+                max_tokens=900,
+                extra_payload=extra or None,
+                timeout_s=timeout_s,
+            )
+        except ProviderHTTPError as e:
+            code = {
+                400: "bad_request",
+                401: "auth",
+                403: "auth",
+                404: "model_unavailable",
+                413: "image_too_large",
+                429: "rate_limited",
+            }.get(e.status, "upstream" if e.status >= 500 else "bad_request")
+            raise VisionError(code, e.status) from e
+        except httpx.TimeoutException as e:
+            raise VisionError("timeout") from e
+        except httpx.HTTPError as e:
+            raise VisionError("network") from e
+        text = (text or "").strip()
+        if not text or "can't view images in help-guide mode" in text \
+                or text.startswith("I'm here to help with Kronizen"):
+            raise VisionError("empty_reply")
+        return text
 
     async def chat_stream(
         self, messages: List[Dict[str, Any]], context: Dict[str, Any] = None
@@ -969,6 +1079,108 @@ PROVIDER_PRESETS: Dict[str, Dict[str, Any]] = {
 }
 
 
+# Phase 37.3 — vision-capable models per backend, best/free first.
+# Root cause of Ask AI failing in prod: the old chain was
+# resolve_provider("openrouter") + the server default. With no
+# OPENROUTER_API_KEY the first silently became the default again, and
+# the default (Groq openai/gpt-oss-120b / Ollama gpt-oss:120b) is
+# TEXT-ONLY — so no candidate could ever see the image, whatever the
+# payload. Vision must pick vision models on whichever keys exist:
+#   GROQ_API_KEY       -> Llama 4 Scout/Maverick (free tier, base64
+#                         data URI, <=4 MB request)
+#   OPENROUTER_API_KEY -> free multimodal models (checked Dec 2026)
+#   GEMINI_API_KEY     -> Gemini Flash via its OpenAI-compatible API
+#   AI_API_KEY         -> generic endpoint, only if AI_MODEL (or
+#                         AI_VISION_MODEL) names a vision model
+VISION_MODELS: Dict[str, List[str]] = {
+    "groq": [
+        "meta-llama/llama-4-scout-17b-16e-instruct",
+        "meta-llama/llama-4-maverick-17b-128e-instruct",
+    ],
+    "openrouter": [
+        "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+        "google/gemma-4-31b-it:free",
+        "google/gemma-4-26b-a4b-it:free",
+        "nvidia/nemotron-3.5-super-vl:free",
+    ],
+    "gemini": ["gemini-2.5-flash", "gemini-2.0-flash"],
+}
+
+_VISION_MODEL_HINTS = (
+    "gpt-4o", "gpt-4.1", "gpt-5", "gemini", "llama-4", "llama4",
+    "qwen2-vl", "qwen2.5-vl", "qwen3-vl", "-vl", "vision", "pixtral",
+    "gemma-4", "gemma4", "nemotron-3-nano-omni", "omni", "claude",
+    "grok-2-vision", "internvl", "minicpm-v", "llava",
+)
+
+
+def _looks_vision_model(model: Optional[str]) -> bool:
+    low = (model or "").lower()
+    return any(hint in low for hint in _VISION_MODEL_HINTS)
+
+
+def vision_candidates() -> List[OpenAICompatibleProvider]:
+    """Ordered vision providers for Ask Kronizen AI / Edit with AI.
+
+    Only backends with a key configured contribute, and only with
+    vision-capable models — never the text-only chat defaults, never
+    the help guide. Empty list = vision not set up (caller says so
+    plainly and names the env var to add).
+    """
+    out: List[OpenAICompatibleProvider] = []
+    seen = set()
+
+    def add(name: str, base_url: str, key: str, model: str):
+        if not key or not model:
+            return
+        sig = (name, model)
+        if sig in seen:
+            return
+        seen.add(sig)
+        extra = (
+            {"HTTP-Referer": settings.FRONTEND_URL}
+            if name == "openrouter"
+            else None
+        )
+        out.append(
+            OpenAICompatibleProvider(
+                base_url=base_url,
+                api_key=key,
+                model=model,
+                extra_headers=extra,
+                provider_name=name,
+            )
+        )
+
+    backends = [
+        ("groq", "https://api.groq.com/openai/v1", settings.GROQ_API_KEY),
+        ("openrouter", "https://openrouter.ai/api/v1", settings.OPENROUTER_API_KEY),
+        (
+            "gemini",
+            "https://generativelanguage.googleapis.com/v1beta/openai",
+            settings.GEMINI_API_KEY,
+        ),
+    ]
+    # Explicit override rides the first configured backend.
+    override = (settings.AI_VISION_MODEL or "").strip()
+    if override:
+        for name, base, key in backends:
+            if key:
+                add(name, base, key, override)
+                break
+        else:
+            if settings.AI_API_KEY:
+                add("generic", settings.AI_BASE_URL, settings.AI_API_KEY, override)
+    for name, base, key in backends:
+        for model in VISION_MODELS[name]:
+            add(name, base, key, model)
+    # Generic OpenAI-compatible endpoint (AI_PROVIDER custom / OpenAI):
+    # only when its model can actually see images.
+    if settings.AI_API_KEY and _looks_vision_model(settings.AI_MODEL):
+        add("generic", settings.AI_BASE_URL, settings.AI_API_KEY, settings.AI_MODEL)
+    return out
+
+
 def configured_providers() -> List[Dict[str, Any]]:
     """Names + defaults for backends with a key set. No secrets included."""
     out = []
@@ -1013,6 +1225,7 @@ def resolve_provider(
         api_key=key,
         model=(model or "").strip() or preset["default_model"],
         extra_headers=extra,
+        provider_name=low,
     )
 
 
@@ -1043,6 +1256,7 @@ def get_ai_provider() -> AIProvider:
             api_key=preset["key"](),
             model=model,
             extra_headers=extra,
+            provider_name=name,
         )
     return OpenAICompatibleProvider()
 
