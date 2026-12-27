@@ -681,6 +681,8 @@ export function getAiSelection(): { provider?: string; model?: string } {
 }
 
 export const aiApi = {
+  describeImage: (messageId: number, question?: string) =>
+    api.post('/api/ai/describe-image', { message_id: messageId, ...(question ? { question } : {}) }).then(r => r.data),
   chat: (message: string, history?: {role:string;content:string}[]) =>
     api.post('/api/ai/chat', { message, history, ...getAiSelection() }).then(r=>r.data),
   // Token-streaming chat: resolves with the full reply, calling onToken as

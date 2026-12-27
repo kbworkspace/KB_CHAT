@@ -57,3 +57,47 @@
 @media (prefers-reduced-motion: reduce) {
   .kz35-chrome, .kz35-react-btn { transition: none; }
 }
+
+/* Phase 36 — viewer functions seated: menu, editor, Ask AI sheet. */
+.kz35-menu { max-height: min(70dvh, 560px); overflow-y: auto; overscroll-behavior: contain; }
+.kz36-menu-danger { color: #fca5a5; }
+.kz36-star-on { color: #d9a94f; fill: #d9a94f; }
+.kz36-sheet {
+  position: absolute; left: 50%; top: 50%; z-index: 40;
+  width: min(360px, calc(100vw - 24px)); max-height: min(76dvh, 600px);
+  transform: translate(-50%, -50%); overflow-y: auto; overscroll-behavior: contain;
+  padding: 16px; color: #fff; font-size: 14px;
+}
+.kz36-editor {
+  position: absolute; inset: 0; z-index: 40; display: flex; flex-direction: column;
+  background: #000; color: #fff; min-height: 0;
+}
+.kz36-editor-top {
+  display: flex; align-items: center; gap: 4px; padding: max(8px, env(safe-area-inset-top)) 8px 4px;
+}
+.kz36-editor-stage {
+  flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 8px;
+}
+.kz36-editor-canvas { max-width: 100%; max-height: 100%; object-fit: contain; }
+.kz36-editor-tools {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 8px 12px max(12px, env(safe-area-inset-bottom));
+  background: rgba(255,255,255,.06); border-top: 1px solid rgba(255,255,255,.1);
+}
+.kz36-chip-row { display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.kz36-chip {
+  min-height: 44px; display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
+  padding: 0 14px; border-radius: 9999px; background: rgba(255,255,255,.1); color: #fff; font-size: 13px; font-weight: 600;
+}
+.kz36-chip-on { background: #d9a94f; color: #1a1405; }
+.kz36-editor-text {
+  min-height: 44px; border-radius: 12px; padding: 0 14px; width: 100%;
+  background: rgba(255,255,255,.12); color: #fff; outline: none;
+}
+.kz36-editor-actions { display: flex; gap: 8px; }
+.kz36-action-btn {
+  min-height: 48px; flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px;
+  border-radius: 9999px; background: rgba(255,255,255,.14); color: #fff; font-weight: 700;
+}
+.kz36-action-btn:disabled { opacity: .45; }
+.kz36-action-primary { background: #d9a94f; color: #1a1405; }

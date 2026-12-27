@@ -12,7 +12,7 @@ import { BottomSheet, BottomSheetAction } from '../components/BottomSheet'
 import { DeleteDialog } from '../components/DeleteDialog'
 import { ReportDialog } from '../components/ReportDialog'
 import { hideMessage } from '../utils/hidden'
-import { msgPinApi, aiApi, agentApi } from '../services/api'
+import { msgPinApi, aiApi, agentApi, uploadApi } from '../services/api'
 import { convApi, extendedApi, savedApi, callsApi, groupCallsApi, isNativeApp } from '../services/api'
 import { useGroupCallStore } from '../store/groupCall'
 import { useProfileViewStore } from '../store/profileView'
@@ -360,6 +360,29 @@ export default function ChatPage() {
   const handleViewerSave = (id: number) => {
     const m = viewerMsg(id)
     if (m && !(m as any).view_once) void handleSave(m)
+  }
+  // Phase 36 viewer functions: show-in-chat jump, delete own (confirm in
+  // viewer), Ask Kronizen AI (vision endpoint), send edited photo.
+  const handleViewerShowInChat = (id: number) => {
+    if (currentConversationId) void useChatStore.getState().jumpToMessageId(currentConversationId, id)
+  }
+  const handleViewerDelete = (id: number) => {
+    const m = viewerMsg(id)
+    if (m && user && m.sender_id === user.id) {
+      deleteMessage(id).catch(() => toast('Delete failed', 'error'))
+    }
+  }
+  const handleViewerAskAI = async (id: number, question?: string): Promise<string> => {
+    const res = await aiApi.describeImage(id, question)
+    return res.data?.result || 'No answer'
+  }
+  const handleViewerSendEdited = async (file: File) => {
+    if (!currentConversationId) throw new Error('No chat open')
+    const up = await uploadApi.upload(file)
+    const attId = up.data?.id
+    if (!attId) throw new Error('Upload failed')
+    await sendMessage(currentConversationId, 'Image', undefined, [attId], 'image')
+    toast('Edited photo sent', 'success')
   }
 
   // ─── Forward ───
@@ -942,6 +965,10 @@ export default function ChatPage() {
           onViewerForward={handleViewerForward}
           onViewerSave={handleViewerSave}
           viewerIsSaved={(id: number) => savedIds.has(id)}
+          onViewerShowInChat={handleViewerShowInChat}
+          onViewerDelete={handleViewerDelete}
+          onViewerAskAI={handleViewerAskAI}
+          onViewerSendEdited={handleViewerSendEdited}
         />
 
         {/* Mesh group call room (own modal; store-driven) */}

@@ -3,10 +3,14 @@ import {
   ArrowLeft, ZoomIn, ZoomOut, Download, ChevronLeft, ChevronRight, Share2,
   Loader2, ImageOff, Forward, MoreVertical, Bookmark, Info, Link2,
   Play, Pause, Volume2, VolumeX, Maximize, SmilePlus, Reply,
+  Pencil, Star, MessageSquare, Sparkles, Trash2,
 } from 'lucide-react'
 import { clampPan, pageSwipeDecision } from '../utils/motion'
 import { useEscapeKey } from '../hooks/useDismiss'
 import './phase35-media-viewer.css'
+import { MediaEditor } from './MediaEditor'
+import { downloadMedia, withRetryParam } from '../utils/mediaActions'
+import { getAccessToken } from '../services/session'
 
 export interface ViewerMedia {
   url: string
@@ -20,6 +24,7 @@ export interface ViewerMedia {
   noDownload?: boolean
   msgId?: number
   reactionSummary?: string
+  isOwn?: boolean
 }
 
 const MORE_REACTIONS = ['👍','❤️','😂','😮','😢','🙏','🔥','👏','🎉','😍','🤔','👌','💯','🥰','😎','🫡','🌟','💪','🙌','😴','🤯','🥳','😇','🕊️']
@@ -44,7 +49,7 @@ function fmtClock(sec: number) {
  * highlight is intentionally absent: highlights only accept status
  * items, so there is no honest action to offer here.
  */
-export function Lightbox({ images, startIndex, onClose, onReply, onReact, onForward, onSave, isSaved }: {
+export function Lightbox({ images, startIndex, onClose, onReply, onReact, onForward, onSave, isSaved, onShowInChat, onDelete, onAskAI, onSendEdited }: {
   images: ViewerMedia[],
   startIndex: number,
   onClose: () => void,
@@ -53,6 +58,10 @@ export function Lightbox({ images, startIndex, onClose, onReply, onReact, onForw
   onForward?: (msgId: number) => void,
   onSave?: (msgId: number) => void,
   isSaved?: (msgId: number) => boolean,
+  onShowInChat?: (msgId: number) => void,
+  onDelete?: (msgId: number) => void,
+  onAskAI?: (msgId: number, question?: string) => Promise<string>,
+  onSendEdited?: (file: File) => Promise<void>,
 }) {
   const [idx, setIdx] = useState(startIndex)
   const [zoom, setZoom] = useState(1)
@@ -62,6 +71,14 @@ export function Lightbox({ images, startIndex, onClose, onReply, onReact, onForw
   const [menuOpen, setMenuOpen] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [detailsOpen, setDetailsOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
+  const [editorOpen, setEditorOpen] = useState(false)
+  const [askOpen, setAskOpen] = useState(false)
+  const [askState, setAskState] = useState<'idle'|'loading'|'done'|'error'>('idle')
+  const [askText, setAskText] = useState('')
+  const [askQuestion, setAskQuestion] = useState('')
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
   const [pan, setPan] = useState({ x: 0, y: 0 })
   const [origin, setOrigin] = useState('50% 50%')
   const panStartRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null)
@@ -94,7 +111,7 @@ export function Lightbox({ images, startIndex, onClose, onReply, onReact, onForw
   useEffect(() => {
     setZoom(1); setPan({ x: 0, y: 0 }); setOrigin('50% 50%')
     setMediaState('loading'); setChrome(true)
-    setMenuOpen(false); setPickerOpen(false); setDetailsOpen(false)
+    setMenuOpen(false); setPickerOpen(false); setDetailsOpen(false); setMoreOpen(false); setEditorOpen(false); setAskOpen(false); setConfirmDelete(false); setNotice(null)
     setPlaying(false); setVTime(0); setVDur(0); setSpeed(1)
   }, [idx])
   useEffect(() => {
@@ -120,11 +137,13 @@ export function Lightbox({ images, startIndex, onClose, onReply, onReact, onForw
   useEscapeKey(() => setPickerOpen(false), pickerOpen)
   useEscapeKey(() => setMenuOpen(false), menuOpen)
   useEscapeKey(() => setDetailsOpen(false), detailsOpen)
+  useEscapeKey(() => setAskOpen(false), askOpen)
+  useEscapeKey(() => setConfirmDelete(false), confirmDelete)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (pickerOpen || menuOpen || detailsOpen) return // inner layer handled it
+        if (pickerOpen || menuOpen || detailsOpen || askOpen || confirmDelete || editorOpen) return // inner layer handled it
         handleClose()
       }
       if (e.key === 'ArrowLeft') setIdx(i => (i - 1 + images.length) % images.length)
@@ -137,7 +156,7 @@ export function Lightbox({ images, startIndex, onClose, onReply, onReact, onForw
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [images.length, handleClose, pickerOpen, menuOpen, detailsOpen, isVideo, playing])
+  }, [images.length, handleClose, pickerOpen, menuOpen, detailsOpen, askOpen, confirmDelete, editorOpen, isVideo, playing])
 
   // Auto-hide chrome while a video is playing.
   useEffect(() => {
@@ -252,6 +271,22 @@ export function Lightbox({ images, startIndex, onClose, onReply, onReact, onForw
       else await navigator.clipboard.writeText(cur.url)
     } catch { /* user dismissed */ }
   }
+  const doDownload = async () => {
+    const result = await downloadMedia(withRetryParam(cur.url, retryNonce), cur.name, cur.type, getAccessToken())
+    setNotice(result === 'saved' ? 'Download started' : 'Opened in a new tab to save')
+    window.setTimeout(() => setNotice(null), 2600)
+  }
+  const askAI = async (question?: string) => {
+    if (!canAct || !onAskAI) return
+    setAskOpen(true); setAskState('loading'); setAskText('')
+    try {
+      const text = await onAskAI(msgId, question?.trim() || undefined)
+      setAskText(text); setAskState('done')
+    } catch (e: any) {
+      setAskText(e?.response?.data?.message || e?.message || 'Kronizen AI could not view this image.')
+      setAskState('error')
+    }
+  }
   const react = (emoji: string) => {
     if (canAct && onReact) onReact(msgId, emoji)
     setPickerOpen(false)
@@ -295,9 +330,9 @@ export function Lightbox({ images, startIndex, onClose, onReply, onReact, onForw
           </p>
         </div>
         {!restricted && (
-          <a href={cur.url} download={cur.name} className="kz35-icon-btn" aria-label="Download">
+          <button onClick={() => void doDownload()} className="kz35-icon-btn" aria-label="Download">
             <Download className="w-5 h-5" />
-          </a>
+          </button>
         )}
         {!restricted && canAct && onForward && (
           <button
@@ -319,42 +354,65 @@ export function Lightbox({ images, startIndex, onClose, onReply, onReact, onForw
             <MoreVertical className="w-5 h-5" />
           </button>
           {menuOpen && (
-            <div role="menu" aria-label="Media options" className="kz35-menu absolute right-0 top-full mt-1 w-56 py-1 z-30">
-              <button role="menuitem" className="kz35-menu-item" onClick={() => { setMenuOpen(false); setDetailsOpen(true) }}>
-                <Info className="w-4 h-4" /> Details
-              </button>
-              {!restricted && canAct && onSave && (
-                <button role="menuitem" className="kz35-menu-item" onClick={() => { onSave(msgId); setMenuOpen(false) }}>
-                  <Bookmark className="w-4 h-4" /> {isSaved?.(msgId) ? 'Unsave message' : 'Save message'}
+            <div role="menu" aria-label="Media options" className="kz35-menu absolute right-0 top-full mt-1 w-60 py-1 z-30">
+              {!restricted && !isVideo && !isPdf && (
+                <button role="menuitem" className="kz35-menu-item" onClick={() => { setMenuOpen(false); setEditorOpen(true) }}>
+                  <Pencil className="w-4 h-4" /> Edit
                 </button>
               )}
               {!restricted && (
-                <>
-                  <button role="menuitem" className="kz35-menu-item" onClick={() => { setMenuOpen(false); void share() }}>
-                    <Share2 className="w-4 h-4" /> Share
-                  </button>
-                  <button
-                    role="menuitem"
-                    className="kz35-menu-item"
-                    onClick={() => { setMenuOpen(false); void navigator.clipboard?.writeText(cur.url).catch(() => {}) }}
-                  >
-                    <Link2 className="w-4 h-4" /> Copy link
-                  </button>
-                </>
+                <button role="menuitem" className="kz35-menu-item" onClick={() => { setMenuOpen(false); void share() }}>
+                  <Share2 className="w-4 h-4" /> Share
+                </button>
               )}
-              {!isVideo && !isPdf && (
+              {!restricted && canAct && onSave && (
+                <button role="menuitem" className="kz35-menu-item" aria-pressed={!!isSaved?.(msgId)} onClick={() => { onSave(msgId); setMenuOpen(false) }}>
+                  <Star className={`w-4 h-4 ${isSaved?.(msgId) ? 'kz36-star-on' : ''}`} /> {isSaved?.(msgId) ? 'Unstar' : 'Star'}
+                </button>
+              )}
+              {canAct && onShowInChat && (
+                <button role="menuitem" className="kz35-menu-item" onClick={() => { setMenuOpen(false); onShowInChat(msgId); handleClose() }}>
+                  <MessageSquare className="w-4 h-4" /> Show in chat
+                </button>
+              )}
+              {!restricted && !isPdf && canAct && onAskAI && (
+                <button role="menuitem" className="kz35-menu-item" onClick={() => { setMenuOpen(false); void askAI() }}>
+                  <Sparkles className="w-4 h-4" /> Ask Kronizen AI
+                </button>
+              )}
+              <button role="menuitem" className="kz35-menu-item" aria-expanded={moreOpen} onClick={() => setMoreOpen(o => !o)}>
+                <MoreVertical className="w-4 h-4" /> More <ChevronRight className="w-4 h-4 ml-auto" />
+              </button>
+              {moreOpen && (
                 <>
-                  <button role="menuitem" className="kz35-menu-item" aria-label="Zoom in" onClick={() => setZoom(z => Math.min(4, z + 0.25))}>
-                    <ZoomIn className="w-4 h-4" /> Zoom in ({Math.round(zoom * 100)}%)
+                  <button role="menuitem" className="kz35-menu-item" onClick={() => { setMenuOpen(false); setDetailsOpen(true) }}>
+                    <Info className="w-4 h-4" /> Details
                   </button>
-                  <button
-                    role="menuitem"
-                    className="kz35-menu-item"
-                    aria-label="Zoom out"
-                    onClick={() => setZoom(z => { const n = Math.max(1, z - 0.25); if (n <= 1) setPan({ x: 0, y: 0 }); return n })}
-                  >
-                    <ZoomOut className="w-4 h-4" /> Zoom out
-                  </button>
+                  {!restricted && (
+                    <button role="menuitem" className="kz35-menu-item" onClick={() => { setMenuOpen(false); void navigator.clipboard?.writeText(cur.url).then(() => setNotice('Link copied')).catch(() => setNotice('Copy failed')); window.setTimeout(() => setNotice(null), 2600) }}>
+                      <Link2 className="w-4 h-4" /> Copy link
+                    </button>
+                  )}
+                  {!restricted && canAct && onForward && (
+                    <button role="menuitem" className="kz35-menu-item" onClick={() => { setMenuOpen(false); onForward(msgId); handleClose() }}>
+                      <Forward className="w-4 h-4" /> Forward
+                    </button>
+                  )}
+                  {!isVideo && !isPdf && (
+                    <>
+                      <button role="menuitem" className="kz35-menu-item" aria-label="Zoom in" onClick={() => setZoom(z => Math.min(4, z + 0.25))}>
+                        <ZoomIn className="w-4 h-4" /> Zoom in ({Math.round(zoom * 100)}%)
+                      </button>
+                      <button role="menuitem" className="kz35-menu-item" aria-label="Zoom out" onClick={() => setZoom(z => { const n = Math.max(1, z - 0.25); if (n <= 1) setPan({ x: 0, y: 0 }); return n })}>
+                        <ZoomOut className="w-4 h-4" /> Zoom out
+                      </button>
+                    </>
+                  )}
+                  {cur.isOwn && canAct && onDelete && (
+                    <button role="menuitem" className="kz35-menu-item kz36-menu-danger" onClick={() => { setMenuOpen(false); setConfirmDelete(true) }}>
+                      <Trash2 className="w-4 h-4" /> Delete
+                    </button>
+                  )}
                 </>
               )}
             </div>
@@ -401,7 +459,7 @@ export function Lightbox({ images, startIndex, onClose, onReply, onReact, onForw
             <video
               key={retryNonce}
               ref={videoRef}
-              src={cur.url}
+              src={withRetryParam(cur.url, retryNonce)}
               autoPlay
               playsInline
               muted={muted}
@@ -427,7 +485,7 @@ export function Lightbox({ images, startIndex, onClose, onReply, onReact, onForw
         ) : (
           <img
             key={retryNonce}
-            src={cur.url}
+            src={withRetryParam(cur.url, retryNonce)}
             alt={cur.caption || cur.name}
             onLoad={() => setMediaState('ready')}
             onError={() => setMediaState('error')}
@@ -459,6 +517,45 @@ export function Lightbox({ images, startIndex, onClose, onReply, onReact, onForw
           </div>
         )}
       </div>
+
+      {notice && (
+        <p role="status" className="absolute left-1/2 top-[max(72px,env(safe-area-inset-top))] z-40 -translate-x-1/2 rounded-full bg-white/15 backdrop-blur px-4 py-2 text-sm font-medium">{notice}</p>
+      )}
+      {editorOpen && !restricted && !isVideo && !isPdf && (
+        <MediaEditor url={withRetryParam(cur.url, retryNonce)} name={cur.name} onClose={() => setEditorOpen(false)} onSendEdited={onSendEdited} />
+      )}
+      {askOpen && (
+        <div data-kz35-chrome className="kz35-menu kz36-sheet" role="dialog" aria-label="Ask Kronizen AI">
+          <p className="font-semibold mb-2 flex items-center gap-2"><Sparkles className="w-4 h-4" /> Ask Kronizen AI</p>
+          {askState === 'loading' ? (
+            <p className="flex items-center gap-2 text-white/80"><Loader2 className="w-5 h-5 animate-spin" /> Looking at this {isVideo ? 'video' : 'image'}…</p>
+          ) : (
+            <p className="whitespace-pre-wrap break-words text-white/90">{askText}</p>
+          )}
+          <div className="flex gap-2 mt-3">
+            <input
+              value={askQuestion}
+              onChange={e => setAskQuestion(e.target.value.slice(0, 500))}
+              placeholder="Ask about this image…"
+              aria-label="Ask about this image"
+              className="kz36-editor-text flex-1 min-w-0"
+              onKeyDown={e => { if (e.key === 'Enter' && askQuestion.trim()) void askAI(askQuestion) }}
+            />
+            <button onClick={() => askQuestion.trim() && void askAI(askQuestion)} disabled={askState === 'loading' || !askQuestion.trim()} className="kz36-action-btn !flex-none px-4">Ask</button>
+          </div>
+          <button onClick={() => setAskOpen(false)} className="mt-3 min-h-[44px] w-full rounded-full bg-white/10 hover:bg-white/20 font-medium">Close</button>
+        </div>
+      )}
+      {confirmDelete && (
+        <div data-kz35-chrome className="kz35-menu kz36-sheet" role="alertdialog" aria-label="Delete this message">
+          <p className="font-semibold mb-1">Delete this message?</p>
+          <p className="text-white/75">This deletes the {isVideo ? 'video' : 'photo'} message for everyone in this chat.</p>
+          <div className="flex gap-2 mt-4">
+            <button autoFocus onClick={() => setConfirmDelete(false)} className="kz36-action-btn">Cancel</button>
+            <button onClick={() => { setConfirmDelete(false); if (canAct && onDelete) { onDelete(msgId); handleClose() } }} className="kz36-action-btn kz36-menu-danger">Delete</button>
+          </div>
+        </div>
+      )}
 
       {/* Bottom chrome: caption, video seek, reply + reactions */}
       <div

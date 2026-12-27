@@ -312,6 +312,78 @@ async def ai_generate_image(
     )
 
 
+class AIDescribeImageRequest(BaseModel):
+    message_id: int
+    question: Optional[str] = None
+
+
+@router.post("/describe-image")
+async def ai_describe_image(
+    body: AIDescribeImageRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Phase 36 — Ask Kronizen AI about a chat image.
+
+    Membership-gated, view-once refused. Uses the same vision path as
+    moderation triage; when the configured model cannot see images the
+    error is surfaced honestly instead of inventing a description.
+    """
+    from app.models.conversation import ConversationMember
+    from app.models.message import Attachment
+
+    msg = db.query(Message).filter(Message.id == body.message_id).first()
+    if msg is None or msg.is_deleted:
+        raise HTTPException(status_code=404, detail="Message not found")
+    member = (
+        db.query(ConversationMember)
+        .filter_by(conversation_id=msg.conversation_id, user_id=current_user.id)
+        .first()
+    )
+    if member is None:
+        raise HTTPException(status_code=403, detail="Not a member of this chat")
+    if getattr(msg, "view_once", False):
+        raise HTTPException(status_code=403, detail="View-once media cannot be sent to AI")
+    att = (
+        db.query(Attachment)
+        .filter(Attachment.message_id == msg.id, Attachment.mime_type.like("image/%"))
+        .first()
+    )
+    if att is None:
+        raise HTTPException(status_code=400, detail="This message has no image")
+    question = (body.question or "").strip()[:500] or (
+        "Describe this image: what is shown, and read any visible text."
+    )
+    provider = get_ai_provider()
+    if att.cloudinary_url:
+        part = {"type": "image_url", "image_url": {"url": att.cloudinary_url}}
+    else:
+        from app.ai.triage import to_vision_part
+        from app.database.config import settings as _s
+
+        path = os.path.join(_s.upload_dir_abs, os.path.basename(att.filename or ""))
+        if not os.path.exists(path):
+            raise HTTPException(status_code=404, detail="Image file is no longer available")
+        with open(path, "rb") as fh:
+            data = fh.read(6 * 1024 * 1024 + 1)
+        if len(data) > 6 * 1024 * 1024:
+            raise HTTPException(status_code=400, detail="Image too large for AI")
+        part = to_vision_part(att.mime_type or "image/jpeg", data)
+    try:
+        reply = await provider.chat(
+            [{"role": "user", "content": [{"type": "text", "text": question}, part]}]
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Kronizen AI could not view this image ({str(e)[:120]})",
+        )
+    text = (reply or "").strip()
+    if not text:
+        raise HTTPException(status_code=502, detail="Kronizen AI returned no answer")
+    return success_response({"result": text, "provider": settings.AI_PROVIDER})
+
+
 @router.post("/action")
 async def ai_code_action(
     body: CodeActionRequest,

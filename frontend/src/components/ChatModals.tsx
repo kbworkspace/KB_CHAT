@@ -60,7 +60,7 @@ export function ChatModals({
   onSettings, onSaved, onCalls, onNotifications, onOpenNav, onLeaderboard, onHighlights,
   onToggleTheme, onLogout,
   onCallAccept, onCallRejectOrEnd, onCallMissed,
-  onViewerReply, onViewerReact, onViewerForward, onViewerSave, viewerIsSaved
+  onViewerReply, onViewerReact, onViewerForward, onViewerSave, viewerIsSaved, onViewerShowInChat, onViewerDelete, onViewerAskAI, onViewerSendEdited
 }: any) {
   const toast = useToastStore(s => s.push)
   const openNav = (tab: string) => {
@@ -94,6 +94,10 @@ export function ChatModals({
             onForward={onViewerForward}
             onSave={onViewerSave}
             isSaved={viewerIsSaved}
+            onShowInChat={onViewerShowInChat}
+            onDelete={onViewerDelete}
+            onAskAI={onViewerAskAI}
+            onSendEdited={onViewerSendEdited}
           />
         </Suspense>
       )}

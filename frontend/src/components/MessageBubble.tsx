@@ -1,5 +1,6 @@
 import { Message } from '../types'
 import { formatTime } from '../utils/format'
+import { attachmentUrl, withRetryParam } from '../utils/mediaActions'
 import { Check, CheckCheck, Clock, Trash2, Edit3, Copy, Forward, Bookmark, MoreHorizontal, Flag, Pin, Sparkles, Languages, FileText, Mic, Play, Pause, RotateCcw, AlertTriangle, Download, Smile, SmilePlus, Info, MapPin, Navigation, Volume2, VolumeX, Reply, Heart, BellRing, Maximize2, ImageOff } from 'lucide-react'
 import { scheduleMessageReminder, formatFireAt } from '../utils/reminders'
 import { MessageInfo } from './MessageInfo'
@@ -475,8 +476,7 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
   const isPdf = (a: { mime_type?: string | null; filename?: string | null; original_filename?: string | null }) =>
     mimeOf(a).includes('pdf') || /\.pdf$/i.test(a?.original_filename || a?.filename || '')
 
-  const resolveAttUrl = (a: { filename?: string | null; file_path?: string | null; cloudinary_url?: string | null; url?: string }) =>
-    a?.cloudinary_url || (a as any)?.url || ((typeof a?.file_path === 'string' && a.file_path.startsWith('/api')) ? a.file_path : `/api/uploads/file/${a?.filename || ''}`)
+  const resolveAttUrl = attachmentUrl
   const isSaved = savedIds?.has(msg.id)
   const [showMenu, setShowMenu]=useState(false)
   const [menuPos, setMenuPos] = useState<MenuPosition | null>(null)
@@ -800,6 +800,7 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
     })(),
     noDownload: !!(msg as any).view_once,
     msgId: msg.id,
+    isOwn,
     reactionSummary: Object.entries(reactionCounts)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 3)
@@ -871,13 +872,13 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
                 {imgAtts.map((img,i)=> {
                 const url = resolveAttUrl(img)
                 return (
-                  failedMedia[img.id] ? (
-                    <button key={img.id} type="button" aria-label="Retry loading image" className="flex min-h-[120px] w-full flex-col items-center justify-center gap-1 rounded-xl bg-black/25 text-xs" onClick={(e)=>{ e.stopPropagation(); setFailedMedia(m=>{ const n={...m}; delete n[img.id]; return n }) }}>
+                  failedMedia[img.id] > 0 ? (
+                    <button key={img.id} type="button" aria-label="Retry loading image" className="flex min-h-[120px] w-full flex-col items-center justify-center gap-1 rounded-xl bg-black/25 text-xs" onClick={(e)=>{ e.stopPropagation(); setFailedMedia(m=>({ ...m, [img.id]: -(Date.now()) })) }}>
                       <ImageOff className="w-5 h-5 opacity-70" /> Image didn't load — tap to retry
                     </button>
                   ) : (
                   <button key={img.id} type="button" aria-label={`Open image ${img.original_filename || ''}`.trim()} className="block w-full min-w-0 rounded-xl overflow-hidden bg-black/20" onClick={(e)=>{ e.stopPropagation(); safeImageClick(url, img.original_filename, allViewerMedia, i) }}>
-                    <img src={url} alt="" loading="lazy" decoding="async" onError={()=>setFailedMedia(m=>({...m,[img.id]:1}))} className={imgAtts.length>1 ? "rounded-xl aspect-square w-full max-w-full min-w-0 object-cover" : "rounded-xl max-h-[min(420px,60dvh)] w-auto max-w-full min-w-0 object-contain mx-auto"} />
+                    <img src={withRetryParam(url, failedMedia[img.id] < 0 ? -failedMedia[img.id] : 0)} alt="" loading="lazy" decoding="async" onError={()=>setFailedMedia(m=>({...m,[img.id]:1}))} onLoad={()=>{ if (failedMedia[img.id] < 0) setFailedMedia(m=>{ const n={...m}; delete n[img.id]; return n }) }} className={imgAtts.length>1 ? "rounded-xl aspect-square w-full max-w-full min-w-0 object-cover" : "rounded-xl max-h-[min(420px,60dvh)] w-auto max-w-full min-w-0 object-contain mx-auto"} />
                   </button>
                   )
                 )

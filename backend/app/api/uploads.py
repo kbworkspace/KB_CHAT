@@ -132,8 +132,10 @@ async def upload_file(
     db.commit()
     db.refresh(att)
 
-    # Return URL: Cloudinary URL if available, else null (frontend will use default)
-    return_url = cloudinary_url or None
+    # Phase 36: never return a null URL. When Cloudinary is unavailable the
+    # local file route is the real (if ephemeral) location; returning null
+    # left clients guessing and own images rendering as "didn't load".
+    return_url = cloudinary_url or f"/api/uploads/file/{stored}"
     return success_response(
         {
             "id": att.id,
@@ -150,11 +152,18 @@ async def upload_file(
 
 
 @router.get("/file/{filename}")
-async def get_file(filename: str, token: str = None):
+async def get_file(filename: str, token: str = None, db: Session = Depends(get_db)):
     safe = sanitize_filename(filename)
     file_path = os.path.join(UPLOAD_DIR, safe)
     if not os.path.exists(file_path):
-        # File not found on local fs (ephemeral on Render) - return 404 gracefully
+        # Phase 36: local fs is ephemeral on Render, but the attachment row
+        # may hold a persistent Cloudinary URL — redirect there instead of
+        # 404ing an image that actually exists.
+        att = db.query(Attachment).filter(Attachment.filename == safe).first()
+        if att is not None and att.cloudinary_url:
+            from fastapi.responses import RedirectResponse
+
+            return RedirectResponse(att.cloudinary_url, status_code=307)
         raise HTTPException(status_code=404, detail="File not available")
     if not os.path.abspath(file_path).startswith(os.path.abspath(UPLOAD_DIR)):
         raise HTTPException(status_code=403, detail="Forbidden")
