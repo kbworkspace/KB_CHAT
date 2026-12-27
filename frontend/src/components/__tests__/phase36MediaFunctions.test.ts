@@ -56,7 +56,7 @@ describe('Phase 36 media functions', () => {
   it('ask AI + show in chat + delete wired to real handlers', () => {
     const pg = page()
     expect(pg).toContain('aiApi.describeImage')
-    expect(pg).toContain('jumpToMessageId(currentConversationId, id)')
+    expect(pg).toContain('jumpToMessageId(convId, item.msgId)')
     expect(pg).toContain('m.sender_id === user.id')
   })
 

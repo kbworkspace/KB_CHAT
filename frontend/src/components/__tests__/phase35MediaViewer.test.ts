@@ -77,7 +77,7 @@ describe('Phase 35 media viewer frame', () => {
     const p = page()
     expect(p).toContain('handleViewerReply')
     expect(p).toContain('replyTargetForMessage(m, {')
-    expect(p).toContain('onViewerReact={handleReact}')
+    expect(p).toContain('onViewerReact={handleViewerReact}')
     expect(p).toContain('viewerIsSaved={(id: number) => savedIds.has(id)}')
   })
 

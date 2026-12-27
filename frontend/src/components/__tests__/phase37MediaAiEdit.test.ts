@@ -30,14 +30,14 @@ describe('Phase 37 media AI edit', () => {
     expect(box).toContain('kz37-nav-btn left-2')
     expect(box).toContain('kz37-nav-btn right-2')
     expect(box).toContain('kz37-thumbs')
-    expect(box).toContain('of {images.length}')
+    expect(box).toContain('of {items.length}')
     expect(box).toContain('pageSwipeDecision')
   })
 
   it('download uses same-origin endpoint with honest toast', () => {
     const box = src('Lightbox.tsx')
-    expect(box).toContain('downloadAttachment(cur.attachmentId')
-    expect(box).toContain('Download failed — please try again')
+    expect(box).toContain('downloadAttachment(')
+    expect(box).toContain('Could not save — tap Retry')
     const actions = readFileSync(join(__dirname, '..', '..', 'utils', 'mediaActions.ts'), 'utf8')
     expect(actions).toContain('/api/uploads/download/${attachmentId}')
     expect(actions).toContain('navigator.canShare')
@@ -48,6 +48,7 @@ describe('Phase 37 media AI edit', () => {
   it('downloadAttachment fetches endpoint with auth and saves blob', async () => {
     const fetchMock = vi.fn(async () => ({
       ok: true,
+      headers: { get: (h: string) => (h === 'content-type' ? 'image/jpeg' : null) },
       blob: async () => new Blob(['x'], { type: 'image/jpeg' }),
     }))
     vi.stubGlobal('fetch', fetchMock)

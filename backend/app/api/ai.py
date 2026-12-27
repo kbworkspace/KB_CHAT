@@ -314,6 +314,9 @@ async def ai_generate_image(
 
 class AIDescribeImageRequest(BaseModel):
     message_id: int
+    # Phase 37.1: the exact attachment the viewer is showing (a message
+    # can carry several images; Ask AI must look at the displayed one).
+    attachment_id: Optional[int] = None
     question: Optional[str] = None
 
 
@@ -337,14 +340,127 @@ def _sniff_image_mime(data: bytes) -> Optional[str]:
             return mime
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "image/webp"
+    if data[4:8] == b"ftyp" and data[8:12] in (b"avif", b"avis"):
+        return "image/avif"
+    if data[4:8] == b"ftyp" and data[8:12] in (b"heic", b"heix", b"mif1"):
+        return "image/heic"
     return None
 
 
-async def _load_message_image(db, current_user, message_id: int):
+_AI_IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".avif")
+
+
+def _is_image_attachment(att) -> bool:
+    mime = (getattr(att, "mime_type", None) or "").lower()
+    if mime.startswith("image/"):
+        return True
+    # Legacy rows sometimes carry octet-stream for a real photo; the
+    # viewer displays them by extension, so AI must accept them too.
+    name = (getattr(att, "original_filename", None) or getattr(att, "filename", None) or "").lower()
+    return name.endswith(_AI_IMAGE_EXTS)
+
+
+def _local_image_candidates(att) -> list:
+    """On-disk locations the display path can serve this attachment from."""
+    out = []
+    for raw in (getattr(att, "filename", None), getattr(att, "file_path", None)):
+        if not raw or not isinstance(raw, str):
+            continue
+        if raw.startswith(("http://", "https://", "/api/")):
+            continue
+        # file_path is normally the stored name; tolerate a relative or
+        # absolute path only when it stays inside the upload dir.
+        cand = raw if os.path.isabs(raw) else os.path.join(
+            settings.upload_dir_abs, os.path.basename(raw)
+        )
+        base = os.path.abspath(settings.upload_dir_abs)
+        if os.path.abspath(cand).startswith(base + os.sep) and cand not in out:
+            out.append(cand)
+    return out
+
+
+def _remote_image_candidates(db, att) -> list:
+    """URLs the display path can serve, in display order.
+
+    Display resolves cloudinary_url -> url/file_path -> /api/uploads/file/
+    {filename}, and that file route 307-redirects to ANY attachment row
+    sharing the filename that still holds a Cloudinary URL. Forwarding
+    used to copy the attachment row WITHOUT cloudinary_url, so a
+    forwarded photo displayed fine (redirect via the original row) while
+    Ask AI — checking only its own row — said "no longer available".
+    Mirror the display chain exactly, sibling rows included.
+    """
+    from app.models.message import Attachment
+
+    out = []
+
+    def add(url):
+        if url and isinstance(url, str) and url not in out:
+            out.append(url)
+
+    add(getattr(att, "cloudinary_url", None))
+    file_path = getattr(att, "file_path", None)
+    if isinstance(file_path, str) and file_path.startswith(("http://", "https://")):
+        add(file_path)
+    filename = getattr(att, "filename", None)
+    if filename:
+        try:
+            siblings = (
+                db.query(Attachment)
+                .filter(Attachment.filename == filename)
+                .all()
+            )
+        except Exception:
+            siblings = []
+        for sib in siblings or []:
+            add(getattr(sib, "cloudinary_url", None))
+            sib_path = getattr(sib, "file_path", None)
+            if isinstance(sib_path, str) and sib_path.startswith(("http://", "https://")):
+                add(sib_path)
+    return out
+
+
+async def _fetch_image_bytes(url: str):
+    """Fetch image bytes following redirects; sniff, don't trust headers.
+
+    Returns bytes, or None when this source does not yield a readable
+    image (caller tries the next display source). Content-Type is
+    ignored: Cloudinary/redirect chains sometimes answer octet-stream
+    for a real JPEG, which the old fetch_image rejected outright.
+    Same-origin /api paths are resolved by the caller, never fetched
+    over HTTP (no host/auth guessing, no SSRF surface added).
+    """
+    import httpx
+
+    if not url.startswith(("http://", "https://")):
+        return None
+    try:
+        timeout = httpx.Timeout(connect=8.0, read=20.0, write=8.0, pool=8.0)
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as c:
+            async with c.stream("GET", url, headers={"Accept": "image/*"}) as r:
+                if r.status_code != 200:
+                    return None
+                buf = bytearray()
+                async for chunk in r.aiter_bytes(65536):
+                    buf.extend(chunk)
+                    if len(buf) > _AI_IMAGE_MAX_BYTES:
+                        return bytes(buf)  # caller reports "too large"
+                return bytes(buf) if buf else None
+    except Exception:
+        return None
+
+
+async def _load_message_image(db, current_user, message_id: int, attachment_id=None):
     """Membership + view-once gated image bytes for AI features.
 
-    Returns (message, attachment, mime, data). Raises HTTPException with
-    plain-language detail — never a raw provider/status string.
+    Phase 37.1: bytes come from the SAME source chain that displays the
+    image (local file, cloudinary_url, file_path URL, sibling-row
+    Cloudinary redirect target), each sniffed by magic bytes. The plain
+    "no longer available" error is only for media that is truly gone
+    from every source; a source that exists but fails to fetch is a
+    retryable 502, never a false "gone".
+
+    Returns (message, attachment, mime, data).
     """
     from app.models.conversation import ConversationMember
     from app.models.message import Attachment
@@ -361,30 +477,46 @@ async def _load_message_image(db, current_user, message_id: int):
         raise HTTPException(status_code=403, detail="Not a member of this chat")
     if getattr(msg, "view_once", False):
         raise HTTPException(status_code=403, detail="View-once media cannot be sent to AI")
-    att = (
+    atts = (
         db.query(Attachment)
-        .filter(Attachment.message_id == msg.id, Attachment.mime_type.like("image/%"))
-        .first()
-    )
+        .filter(Attachment.message_id == msg.id)
+        .all()
+    ) or []
+    images = [a for a in atts if _is_image_attachment(a)]
+    att = None
+    if attachment_id is not None:
+        att = next((a for a in images if a.id == attachment_id), None)
+        if att is None:
+            raise HTTPException(status_code=400, detail="This message has no such image")
+    elif images:
+        att = images[0]
     if att is None:
         raise HTTPException(status_code=400, detail="This message has no image")
-    data = None
-    # Local bytes first (no network), then fetch the persistent URL
-    # server-side — the provider never has to fetch anything.
-    path = os.path.join(settings.upload_dir_abs, os.path.basename(att.filename or ""))
-    if os.path.exists(path):
-        with open(path, "rb") as fh:
-            data = fh.read(_AI_IMAGE_MAX_BYTES + 1)
-    elif att.cloudinary_url:
-        from app.ai.triage import fetch_image
 
-        _mime, data = await fetch_image(att.cloudinary_url)
-        if data is None:
+    data = None
+    saw_source = False
+    for path in _local_image_candidates(att):
+        if os.path.exists(path):
+            saw_source = True
+            try:
+                with open(path, "rb") as fh:
+                    data = fh.read(_AI_IMAGE_MAX_BYTES + 1)
+            except OSError:
+                data = None
+            if data:
+                break
+    if not data:
+        for url in _remote_image_candidates(db, att):
+            saw_source = True
+            data = await _fetch_image_bytes(url)
+            if data:
+                break
+    if not data:
+        if saw_source:
             raise HTTPException(
                 status_code=502,
                 detail="Kronizen could not fetch this image for AI. Try again in a moment.",
             )
-    else:
         raise HTTPException(status_code=404, detail="Image file is no longer available")
     if len(data) > _AI_IMAGE_MAX_BYTES:
         raise HTTPException(status_code=400, detail="Image too large for AI (max 6 MB)")
@@ -460,7 +592,7 @@ async def ai_describe_image(
     current_user: User = Depends(get_current_user),
 ):
     """Ask Kronizen AI about a chat image (bytes/base64, gated)."""
-    _msg, _att, mime, data = await _load_message_image(db, current_user, body.message_id)
+    _msg, _att, mime, data = await _load_message_image(db, current_user, body.message_id, body.attachment_id)
     question = (body.question or "").strip()[:500] or (
         "Describe this image: what is shown, and read any visible text."
     )
@@ -504,6 +636,7 @@ def _ai_edit_rate_ok(user_id: int) -> bool:
 
 class AIEditImageRequest(BaseModel):
     message_id: int
+    attachment_id: Optional[int] = None
     mode: str = "restyle"
     prompt: Optional[str] = None
     preset: Optional[str] = None
@@ -533,7 +666,7 @@ async def ai_edit_image(
             status_code=429,
             detail="Too many AI edits — wait a minute and try again.",
         )
-    _msg, _att, mime, data = await _load_message_image(db, current_user, body.message_id)
+    _msg, _att, mime, data = await _load_message_image(db, current_user, body.message_id, body.attachment_id)
     user_prompt = (body.prompt or "").strip()[:500]
     preset = (body.preset or "").strip().lower() or None
     if preset is not None and preset not in AI_EDIT_PRESETS:

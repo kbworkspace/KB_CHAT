@@ -800,7 +800,10 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
     })(),
     noDownload: !!(msg as any).view_once,
     msgId: msg.id,
+    conversationId: msg.conversation_id,
+    senderId: msg.sender_id,
     isOwn,
+    myReactions: (msg.reactions || []).filter((r: any) => r.user_id === meId).map((r: any) => r.emoji),
     reactionSummary: Object.entries(reactionCounts)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 3)
@@ -808,8 +811,8 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
       .join('  ') || undefined,
   }
   const allViewerMedia = [
-    ...imgAtts.map(a=> ({ url: resolveAttUrl(a), name: a.original_filename, type: a.mime_type, attachmentId: a.id, ...viewerMeta })),
-    ...videoAtts.map(a=> ({ url: resolveAttUrl(a), name: a.original_filename, type: a.mime_type, attachmentId: a.id, ...viewerMeta })),
+    ...imgAtts.map(a=> ({ url: resolveAttUrl(a), name: a.original_filename, type: a.mime_type, attachmentId: a.id, size: a.file_size, ...viewerMeta })),
+    ...videoAtts.map(a=> ({ url: resolveAttUrl(a), name: a.original_filename, type: a.mime_type, attachmentId: a.id, size: a.file_size, ...viewerMeta })),
   ]
 
   // Stickers (and pasted single-image links) arrive as a lone image URL in

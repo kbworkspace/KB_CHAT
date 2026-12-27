@@ -108,7 +108,7 @@ export function AiEditPanel({ originalUrl, name, onClose, onEditWithAI, onSendEd
   const save = async () => {
     if (!result?.image_url) return
     const r = await downloadMedia(result.image_url, `ai-edited-${name}`, 'image/jpeg', getAccessToken())
-    setNotice(r === 'saved' ? 'Download started' : 'Opened in a new tab to save')
+    setNotice(r === 'gallery' ? 'Saved to gallery' : r === 'shared' ? 'Choose “Save to gallery” in the share sheet' : r === 'saved' ? 'Download started — check your Downloads' : r === 'cancelled' ? 'Save cancelled' : 'Could not save — please try again')
   }
 
   return (

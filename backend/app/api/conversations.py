@@ -689,6 +689,118 @@ def get_media_summary(
     )
 
 
+@router.get("/{conv_id}/media")
+def get_conversation_media(
+    conv_id: int,
+    limit: int = Query(500, ge=1, le=1000),
+    before_attachment_id: Optional[int] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Phase 37.1 — every photo/video in this conversation for viewer
+    navigation (prev/next across the whole chat, not one message).
+
+    Members only. Deleted, view-once, encrypted and clear-chat-cleared
+    media are excluded — navigation must never surface what the chat
+    itself withholds. Chronological (oldest first); page backwards with
+    before_attachment_id when has_more. Each item carries the metadata
+    Details needs (size/type) plus sender/date/reaction state so the
+    viewer chrome and reply target follow the displayed item.
+    """
+    from app.models.message import Attachment, MessageReaction
+
+    membership = (
+        db.query(ConversationMember)
+        .filter_by(conversation_id=conv_id, user_id=current_user.id)
+        .first()
+    )
+    if not membership:
+        raise HTTPException(status_code=403, detail="Not a member")
+    cleared = membership.cleared_before_id or 0
+
+    q = (
+        db.query(Attachment, Message, User)
+        .join(Message, Attachment.message_id == Message.id)
+        .outerjoin(User, Message.sender_id == User.id)
+        .filter(
+            Message.conversation_id == conv_id,
+            Message.is_deleted == False,  # noqa: E712
+            Message.id > cleared,
+            or_(Message.view_once.is_(None), Message.view_once == False),  # noqa: E712
+            or_(Message.is_encrypted.is_(None), Message.is_encrypted == False),  # noqa: E712
+            or_(
+                Attachment.mime_type.ilike("image/%"),
+                Attachment.mime_type.ilike("video/%"),
+            ),
+        )
+    )
+    if before_attachment_id is not None:
+        q = q.filter(Attachment.id < before_attachment_id)
+    # Newest page first internally, returned oldest-first for navigation.
+    rows = q.order_by(desc(Attachment.id)).limit(limit + 1).all()
+    has_more = len(rows) > limit
+    rows = list(reversed(rows[:limit]))
+
+    msg_ids = sorted({m.id for _a, m, _u in rows})
+    reactions = {}
+    my_reactions = {}
+    if msg_ids:
+        for r in (
+            db.query(MessageReaction)
+            .filter(MessageReaction.message_id.in_(msg_ids))
+            .all()
+        ):
+            reactions.setdefault(r.message_id, {})[r.emoji] = (
+                reactions.setdefault(r.message_id, {}).get(r.emoji, 0) + 1
+            )
+            if r.user_id == current_user.id:
+                my_reactions.setdefault(r.message_id, []).append(r.emoji)
+
+    items = []
+    for att, msg, sender in rows:
+        counts = reactions.get(msg.id, {})
+        summary = "  ".join(
+            f"{emoji} {count}"
+            for emoji, count in sorted(counts.items(), key=lambda kv: -kv[1])[:3]
+        )
+        content = (msg.content or "").strip()
+        caption = (
+            content
+            if content and content not in ("Image", "Video")
+            and not content.startswith(("Voice ", "Video "))
+            else None
+        )
+        items.append(
+            {
+                "attachment_id": att.id,
+                "message_id": msg.id,
+                "conversation_id": conv_id,
+                "filename": att.filename,
+                "original_filename": att.original_filename,
+                "file_path": att.file_path,
+                "file_size": att.file_size,
+                "mime_type": att.mime_type,
+                "cloudinary_url": att.cloudinary_url,
+                "sender_id": msg.sender_id,
+                "sender_name": (
+                    (sender.display_name or sender.username) if sender else None
+                ),
+                "is_own": msg.sender_id == current_user.id,
+                "caption": caption,
+                "created_at": msg.created_at.isoformat() if msg.created_at else None,
+                "reaction_summary": summary or None,
+                "my_reactions": my_reactions.get(msg.id, []),
+            }
+        )
+    return success_response(
+        {
+            "items": items,
+            "has_more": has_more,
+            "next_before_attachment_id": items[0]["attachment_id"] if has_more and items else None,
+        }
+    )
+
+
 @router.delete("/{conv_id}")
 def delete_conversation(
     conv_id: int,

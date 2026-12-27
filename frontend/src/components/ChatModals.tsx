@@ -3,6 +3,8 @@ import { X } from 'lucide-react'
 import { useToastStore } from '../store/toast'
 import { useEscapeKey, useFocusTrap } from '../hooks/useDismiss'
 import { useEffect, useRef } from 'react'
+import { convApi } from '../services/api'
+import { conversationMediaToViewer } from '../utils/mediaActions'
 
 // Phase 19 (track A): heavy overlays load on first open, not with the
 // ChatPage bundle. Each renders only while open (as before), so lazy()
@@ -63,6 +65,20 @@ export function ChatModals({
   onViewerReply, onViewerReact, onViewerForward, onViewerSave, viewerIsSaved, onViewerShowInChat, onViewerDelete, onViewerAskAI, onViewerSendEdited, onViewerEditWithAI
 }: any) {
   const toast = useToastStore(s => s.push)
+  // Phase 37.1: widen the viewer to ALL media in the conversation
+  // (paged backwards until exhausted, capped at 10 pages / 5000 items).
+  const loadConversationMedia = async (conversationId: number) => {
+    const pages: any[] = []
+    let before: number | undefined
+    for (let page = 0; page < 10; page++) {
+      const res = await convApi.media(conversationId, before)
+      const data = res?.data || {}
+      pages.unshift(...(data.items || []))
+      if (!data.has_more || !data.next_before_attachment_id) break
+      before = data.next_before_attachment_id
+    }
+    return conversationMediaToViewer(pages)
+  }
   const openNav = (tab: string) => {
     onOpenNav?.(tab)
     if (tab === 'ai') return // routes to /ai; focus belongs to that page
@@ -99,6 +115,7 @@ export function ChatModals({
             onAskAI={onViewerAskAI}
             onSendEdited={onViewerSendEdited}
             onEditWithAI={onViewerEditWithAI}
+            onLoadConversationMedia={loadConversationMedia}
           />
         </Suspense>
       )}

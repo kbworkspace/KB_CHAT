@@ -38,6 +38,8 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Gallery save on Android 9 and below only; Android 10+ uses MediaStore permission-free. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <!-- Contextual runtime permissions: mic for voice/calls, camera for
          photos/video, location only for live-location/hunt actions, and
          notifications only after the user enables them. Declaring them

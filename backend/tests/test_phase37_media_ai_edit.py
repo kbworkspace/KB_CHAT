@@ -40,6 +40,7 @@ class _Att:
     original_filename = "my photo.jpg"
     mime_type = "image/jpeg"
     cloudinary_url = None
+    file_path = "phase37.jpg"
 
 
 class _User:
@@ -58,6 +59,9 @@ class _Query:
 
     def first(self):
         return self._result
+
+    def all(self):
+        return [self._result] if self._result is not None else []
 
 
 class _DB:

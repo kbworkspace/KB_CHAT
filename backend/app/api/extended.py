@@ -111,6 +111,10 @@ async def forward_message(
                 file_path=att.file_path,
                 file_size=att.file_size,
                 mime_type=att.mime_type,
+                # Phase 37.1: dropping this left forwarded photos with no
+                # persistent URL — they displayed only via the original
+                # row's redirect and Ask AI/download said "gone".
+                cloudinary_url=att.cloudinary_url,
             )
             db.add(new_att)
         # update conv

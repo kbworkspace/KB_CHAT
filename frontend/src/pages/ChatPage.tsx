@@ -341,9 +341,25 @@ export default function ChatPage() {
   }
 
   // ─── Phase 35 media viewer actions (reuse message handlers) ───
-  const viewerMsg = (id: number) => currentMessages.find((m: any) => m.id === id)
-  const handleViewerReply = (id: number) => {
-    const m = viewerMsg(id)
+  // Phase 37.1: handlers take the displayed viewer item. Navigating to
+  // media whose message is not in the loaded list must still work, so a
+  // minimal message is synthesised from the item when needed.
+  const viewerMsg = (item: any) => {
+    const loaded = currentMessages.find((m: any) => m.id === item?.msgId)
+    if (loaded) return loaded
+    if (!item?.msgId) return null
+    return {
+      id: item.msgId,
+      conversation_id: item.conversationId || currentConversationId,
+      sender_id: item.senderId ?? (item.isOwn ? user?.id : null),
+      sender_display_name: item.sender,
+      content: item.caption || (item.type?.startsWith('video') ? 'Video' : 'Image'),
+      view_once: !!item.noDownload,
+      is_deleted: false,
+    } as any
+  }
+  const handleViewerReply = (item: any) => {
+    const m = viewerMsg(item)
     if (!m || !canReplyToMessage(m)) return
     setReplyTo(replyTargetForMessage(m, {
       currentUserId: user?.id,
@@ -353,31 +369,49 @@ export default function ChatPage() {
       members: currentConv?.members || [],
     }))
   }
-  const handleViewerForward = (id: number) => {
-    const m = viewerMsg(id)
+  const handleViewerReact = async (item: any, emoji: string) => {
+    if (!item?.msgId) return
+    if (currentMessages.some((m: any) => m.id === item.msgId)) {
+      await handleReact(item.msgId, emoji)
+      return
+    }
+    // Unloaded message: toggle from the item's known reaction state.
+    try {
+      const { msgApi } = await import('../services/api')
+      const mine: string[] = item.myReactions || []
+      if (mine.includes(emoji)) await msgApi.removeReaction(item.msgId, emoji)
+      else {
+        for (const e of mine) { try { await msgApi.removeReaction(item.msgId, e) } catch {} }
+        await msgApi.react(item.msgId, emoji)
+      }
+    } catch { toast('Reaction failed', 'error') }
+  }
+  const handleViewerForward = (item: any) => {
+    const m = viewerMsg(item)
     if (m && !(m as any).view_once) setForwardMsg(m)
   }
-  const handleViewerSave = (id: number) => {
-    const m = viewerMsg(id)
+  const handleViewerSave = (item: any) => {
+    const m = viewerMsg(item)
     if (m && !(m as any).view_once) void handleSave(m)
   }
   // Phase 36 viewer functions: show-in-chat jump, delete own (confirm in
   // viewer), Ask Kronizen AI (vision endpoint), send edited photo.
-  const handleViewerShowInChat = (id: number) => {
-    if (currentConversationId) void useChatStore.getState().jumpToMessageId(currentConversationId, id)
+  const handleViewerShowInChat = (item: any) => {
+    const convId = item?.conversationId || currentConversationId
+    if (convId && item?.msgId) void useChatStore.getState().jumpToMessageId(convId, item.msgId)
   }
-  const handleViewerDelete = (id: number) => {
-    const m = viewerMsg(id)
+  const handleViewerDelete = (item: any) => {
+    const m = viewerMsg(item)
     if (m && user && m.sender_id === user.id) {
-      deleteMessage(id).catch(() => toast('Delete failed', 'error'))
+      deleteMessage(item.msgId).catch(() => toast('Delete failed', 'error'))
     }
   }
-  const handleViewerAskAI = async (id: number, question?: string): Promise<string> => {
-    const res = await aiApi.describeImage(id, question)
+  const handleViewerAskAI = async (item: any, question?: string): Promise<string> => {
+    const res = await aiApi.describeImage(item.msgId, question, item.attachmentId)
     return res.data?.result || 'No answer'
   }
-  const handleViewerEditWithAI = async (id: number, payload: { mode: string; prompt?: string; preset?: string; seed?: number }) => {
-    const res = await aiApi.editImage(id, payload)
+  const handleViewerEditWithAI = async (item: any, payload: { mode: string; prompt?: string; preset?: string; seed?: number }) => {
+    const res = await aiApi.editImage(item.msgId, payload, item.attachmentId)
     return res.data
   }
   const handleViewerSendEdited = async (file: File) => {
@@ -965,7 +999,7 @@ export default function ChatPage() {
           onCallRejectOrEnd={handleCallRejectOrEnd}
           onCallMissed={handleCallMissed}
           onViewerReply={handleViewerReply}
-          onViewerReact={handleReact}
+          onViewerReact={handleViewerReact}
           onViewerForward={handleViewerForward}
           onViewerSave={handleViewerSave}
           viewerIsSaved={(id: number) => savedIds.has(id)}

@@ -7,6 +7,8 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // Phase 37.2: in-repo gallery-save plugin (MediaStore).
+        registerPlugin(KronizenGalleryPlugin.class);
         super.onCreate(savedInstanceState);
         // Device header (status bar) blends into the app header: paint the
         // strip behind the clock/battery with the header color (#06060e =

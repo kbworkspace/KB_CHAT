@@ -159,7 +159,16 @@ async def get_file(filename: str, token: str = None, db: Session = Depends(get_d
         # Phase 36: local fs is ephemeral on Render, but the attachment row
         # may hold a persistent Cloudinary URL — redirect there instead of
         # 404ing an image that actually exists.
-        att = db.query(Attachment).filter(Attachment.filename == safe).first()
+        # Phase 37.1: forwarded copies share the filename but may lack a
+        # Cloudinary URL — pick a sibling row that actually has one.
+        att = (
+            db.query(Attachment)
+            .filter(
+                Attachment.filename == safe,
+                Attachment.cloudinary_url.isnot(None),
+            )
+            .first()
+        )
         if att is not None and att.cloudinary_url:
             from fastapi.responses import RedirectResponse
 
@@ -244,7 +253,23 @@ async def download_attachment(
             media_type=att.mime_type or "application/octet-stream",
             headers=headers,
         )
-    if att.cloudinary_url:
+    download_url = att.cloudinary_url
+    if not download_url and isinstance(att.file_path, str) and att.file_path.startswith(
+        ("http://", "https://")
+    ):
+        download_url = att.file_path
+    if not download_url and att.filename:
+        sibling = (
+            db.query(Attachment)
+            .filter(
+                Attachment.filename == att.filename,
+                Attachment.cloudinary_url.isnot(None),
+            )
+            .first()
+        )
+        if sibling is not None:
+            download_url = sibling.cloudinary_url
+    if download_url:
         import httpx
 
         client = httpx.AsyncClient(
@@ -253,7 +278,7 @@ async def download_attachment(
         )
         try:
             upstream = await client.send(
-                client.build_request("GET", att.cloudinary_url), stream=True
+                client.build_request("GET", download_url), stream=True
             )
         except Exception:
             await client.aclose()

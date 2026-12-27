@@ -275,6 +275,9 @@ export const convApi = {
   setDisappearing: (cid:number, seconds:number|null) => api.patch(`/api/conversations/${cid}/disappearing`, {seconds}).then(r=>r.data),
   // Phase 28: media/links/docs/voice counts for Contact/Group info.
   mediaSummary: (cid:number) => api.get(`/api/conversations/${cid}/media-summary`).then(r=>r.data),
+  // Phase 37.1: all chat media for viewer prev/next navigation.
+  media: (cid:number, beforeAttachmentId?:number) =>
+    api.get(`/api/conversations/${cid}/media${beforeAttachmentId ? `?before_attachment_id=${beforeAttachmentId}` : ''}`).then(r=>r.data),
   pin: (id:number, pinned?:boolean) => api.post(`/api/conversations/${id}/pin`, {pinned}).then(r=>r.data),
   archive: (id:number, archived?:boolean) => api.post(`/api/conversations/${id}/archive`, {archived}).then(r=>r.data),
 }
@@ -681,10 +684,10 @@ export function getAiSelection(): { provider?: string; model?: string } {
 }
 
 export const aiApi = {
-  describeImage: (messageId: number, question?: string) =>
-    api.post('/api/ai/describe-image', { message_id: messageId, ...(question ? { question } : {}) }).then(r => r.data),
-  editImage: (messageId: number, payload: { mode: string; prompt?: string; preset?: string; seed?: number }) =>
-    api.post('/api/ai/edit-image', { message_id: messageId, ...payload }).then(r => r.data),
+  describeImage: (messageId: number, question?: string, attachmentId?: number) =>
+    api.post('/api/ai/describe-image', { message_id: messageId, ...(attachmentId ? { attachment_id: attachmentId } : {}), ...(question ? { question } : {}) }).then(r => r.data),
+  editImage: (messageId: number, payload: { mode: string; prompt?: string; preset?: string; seed?: number }, attachmentId?: number) =>
+    api.post('/api/ai/edit-image', { message_id: messageId, ...(attachmentId ? { attachment_id: attachmentId } : {}), ...payload }).then(r => r.data),
   chat: (message: string, history?: {role:string;content:string}[]) =>
     api.post('/api/ai/chat', { message, history, ...getAiSelection() }).then(r=>r.data),
   // Token-streaming chat: resolves with the full reply, calling onToken as
