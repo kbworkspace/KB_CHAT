@@ -4,6 +4,7 @@ import base64
 import httpx
 import json
 import logging
+import re
 from app.database.config import settings
 
 logger = logging.getLogger(__name__)
@@ -31,6 +32,20 @@ class VisionError(Exception):
         self.code = code
         self.status = status
         super().__init__(f"vision {code}" + (f" (HTTP {status})" if status else ""))
+
+
+def _strip_think(text: str) -> str:
+    """Drop Qwen-style <think>…</think> reasoning from a reply.
+
+    Phase 37.4: reasoning_effort="none" should prevent it on Groq,
+    but a model that still thinks (or an override model elsewhere)
+    must never show its scratchpad as the Ask AI answer. An
+    unclosed <think> means the budget ran out mid-thought: whatever
+    follows it is reasoning, not an answer, so it is dropped too.
+    """
+    text = re.sub(r"<think>.*?</think>", "", text or "", flags=re.S | re.I)
+    text = re.sub(r"<think>.*$", "", text, flags=re.S | re.I)
+    return text.strip()
 
 
 KRONIZEN_SYSTEM_PROMPT = (
@@ -887,15 +902,27 @@ class OpenAICompatibleProvider(AIProvider):
             }
         ]
         extra: Dict[str, Any] = {}
+        max_tokens: Optional[int] = 900
         if self.provider_name == "openrouter":
             # Reasoning models (Nemotron Omni) otherwise spend the whole
             # token budget thinking and return empty content.
             extra["reasoning"] = {"exclude": True}
+        if self.provider_name == "groq":
+            # Phase 37.4, per Groq vision docs: qwen/qwen3.8-27b takes
+            # the same OpenAI image_url data URI, but the documented
+            # token field is max_completion_tokens, and Qwen thinking
+            # is on by default — reasoning_effort="none" switches it
+            # to instruct mode so the budget goes to the answer, not
+            # <think> tokens (stripped below as a belt-and-braces).
+            extra["max_completion_tokens"] = 1536
+            max_tokens = None
+            if "qwen" in (self.model or "").lower():
+                extra["reasoning_effort"] = "none"
         try:
             text = await self._chat_completion(
                 messages,
                 temperature=0.2,
-                max_tokens=900,
+                max_tokens=max_tokens,
                 extra_payload=extra or None,
                 timeout_s=timeout_s,
             )
@@ -913,7 +940,7 @@ class OpenAICompatibleProvider(AIProvider):
             raise VisionError("timeout") from e
         except httpx.HTTPError as e:
             raise VisionError("network") from e
-        text = (text or "").strip()
+        text = _strip_think(text or "")
         if not text or "can't view images in help-guide mode" in text \
                 or text.startswith("I'm here to help with Kronizen"):
             raise VisionError("empty_reply")
@@ -1079,44 +1106,181 @@ PROVIDER_PRESETS: Dict[str, Dict[str, Any]] = {
 }
 
 
-# Phase 37.3 — vision-capable models per backend, best/free first.
-# Root cause of Ask AI failing in prod: the old chain was
-# resolve_provider("openrouter") + the server default. With no
-# OPENROUTER_API_KEY the first silently became the default again, and
-# the default (Groq openai/gpt-oss-120b / Ollama gpt-oss:120b) is
-# TEXT-ONLY — so no candidate could ever see the image, whatever the
-# payload. Vision must pick vision models on whichever keys exist:
-#   GROQ_API_KEY       -> Llama 4 Scout/Maverick (free tier, base64
-#                         data URI, <=4 MB request)
-#   OPENROUTER_API_KEY -> free multimodal models (checked Dec 2026)
-#   GEMINI_API_KEY     -> Gemini Flash via its OpenAI-compatible API
+# Vision-capable models per backend, best/free first.
+# Phase 37.3 root cause: the old chain tried text-only chat defaults.
+# Phase 37.4 root cause: the 37.3 chain named models the providers
+# had already retired — Groq shut down llama-4-scout on 2026-07-17
+# (Maverick earlier, qwen3.6-27b on 2026-09-14) and Gemini retired
+# 2.5-flash/2.0-flash — so with a valid GROQ_API_KEY set in prod
+# every candidate 404'd and Ask AI still could not view kb.jpg.
+# Model IDs below verified against provider docs/catalogues
+# 2026-12-27; discover_vision_candidates() is the safety net when
+# they rotate again.
+#   GROQ_API_KEY       -> qwen/qwen3.8-27b, Groq's current (only
+#                         generally available) multimodal model;
+#                         muse-spark-open is limited-preview/contact
+#                         access, so it is deliberately not listed
+#   OPENROUTER_API_KEY -> free multimodal :free models, then the
+#                         openrouter/free router (picks a free model
+#                         that supports the request's image input)
+#   GEMINI_API_KEY     -> Gemini 3.8 Flash / 3.5 Flash-Lite via the
+#                         OpenAI-compatible endpoint (free tier)
 #   AI_API_KEY         -> generic endpoint, only if AI_MODEL (or
 #                         AI_VISION_MODEL) names a vision model
 VISION_MODELS: Dict[str, List[str]] = {
-    "groq": [
-        "meta-llama/llama-4-scout-17b-16e-instruct",
-        "meta-llama/llama-4-maverick-17b-128e-instruct",
-    ],
+    "groq": ["qwen/qwen3.8-27b"],
     "openrouter": [
-        "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
         "google/gemma-4-31b-it:free",
-        "google/gemma-4-26b-a4b-it:free",
         "nvidia/nemotron-3.5-super-vl:free",
+        "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+        "google/gemma-4-26b-a4b-it:free",
+        "openrouter/free",
     ],
-    "gemini": ["gemini-2.5-flash", "gemini-2.0-flash"],
+    "gemini": ["gemini-3.8-flash", "gemini-3.5-flash-lite"],
+}
+
+# Retired IDs must never re-enter the chain, even via AI_VISION_MODEL
+# override or model-list discovery (a stale catalogue entry).
+RETIRED_VISION_MODELS = {
+    "meta-llama/llama-4-scout-17b-16e-instruct",
+    "meta-llama/llama-4-maverick-17b-128e-instruct",
+    "qwen/qwen3.6-27b",
+    "gemini-2.5-flash",
+    "gemini-2.0-flash",
+    "gemini-2.0-flash-lite",
 }
 
 _VISION_MODEL_HINTS = (
     "gpt-4o", "gpt-4.1", "gpt-5", "gemini", "llama-4", "llama4",
-    "qwen2-vl", "qwen2.5-vl", "qwen3-vl", "-vl", "vision", "pixtral",
-    "gemma-4", "gemma4", "nemotron-3-nano-omni", "omni", "claude",
-    "grok-2-vision", "internvl", "minicpm-v", "llava",
+    "qwen2-vl", "qwen2.5-vl", "qwen3-vl", "qwen3.8", "qwen3.6",
+    "-vl", "vision", "pixtral", "gemma-4", "gemma4",
+    "nemotron-3-nano-omni", "nemotron-3.5-super-vl", "omni",
+    "claude", "grok-2-vision", "internvl", "minicpm-v", "llava",
+    "particle-1", "muse-ember", "muse-spark",
+)
+
+# Discovery preference: known-good families first.
+_DISCOVERY_PREFERENCE = (
+    "qwen3.8", "gemma-4-31b", "nemotron-3.5-super-vl",
+    "nemotron-3-nano-omni", "gemma-4-26b", "particle-1",
+    "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini",
 )
 
 
 def _looks_vision_model(model: Optional[str]) -> bool:
     low = (model or "").lower()
+    if low in RETIRED_VISION_MODELS:
+        return False
     return any(hint in low for hint in _VISION_MODEL_HINTS)
+
+
+def _vision_backends():
+    return [
+        ("groq", "https://api.groq.com/openai/v1", settings.GROQ_API_KEY),
+        ("openrouter", "https://openrouter.ai/api/v1", settings.OPENROUTER_API_KEY),
+        (
+            "gemini",
+            "https://generativelanguage.googleapis.com/v1beta/openai",
+            settings.GEMINI_API_KEY,
+        ),
+    ]
+
+
+def _make_vision_provider(name, base, key, model):
+    extra = {"HTTP-Referer": settings.FRONTEND_URL} if name == "openrouter" else None
+    return OpenAICompatibleProvider(
+        base_url=base, api_key=key, model=model,
+        extra_headers=extra, provider_name=name,
+    )
+
+
+def _parse_discovered_models(name: str, payload: Any, tried: set) -> List[str]:
+    """Vision model IDs from a provider /models payload, best first.
+
+    Accepts the shapes Groq/OpenRouter/Gemini return: data[].id with
+    input_modalities either top-level or under architecture. A model
+    qualifies when it declares image input, or (no modality data)
+    its ID looks vision-capable. Retired IDs, already-tried models,
+    non-free OpenRouter models and non-chat Gemini variants
+    (image/tts/live/embedding) are excluded.
+    """
+    rows = payload.get("data") if isinstance(payload, dict) else None
+    found: List[str] = []
+    for row in rows or []:
+        if not isinstance(row, dict):
+            continue
+        model = str(row.get("id") or "").strip()
+        if model.startswith("models/"):  # Gemini native listing shape
+            model = model[len("models/"):]
+        low = model.lower()
+        if not model or low in RETIRED_VISION_MODELS or (name, model) in tried:
+            continue
+        if any(bad in low for bad in ("whisper", "guard", "embedding",
+                                       "tts", "-live", "nano-banana",
+                                       "flash-image", "audio")):
+            continue
+        if name == "openrouter" and not (
+            low.endswith(":free") or low == "openrouter/free"
+        ):
+            continue  # never silently spend credits
+        modalities = row.get("input_modalities") or (
+            (row.get("architecture") or {}).get("input_modalities")
+        )
+        if modalities:
+            if "image" not in [str(m).lower() for m in modalities]:
+                continue
+        elif not _looks_vision_model(model):
+            continue
+        if model not in found:
+            found.append(model)
+
+    def rank(model: str) -> int:
+        low = model.lower()
+        for i, pref in enumerate(_DISCOVERY_PREFERENCE):
+            if pref in low:
+                return i
+        return len(_DISCOVERY_PREFERENCE)
+
+    return sorted(found, key=rank)
+
+
+async def discover_vision_candidates(tried: set) -> List[OpenAICompatibleProvider]:
+    """Ask each configured backend what vision models it has now.
+
+    Phase 37.4 safety net: when a pinned model 404s (retired since
+    the chain was written), the provider's own /models list is the
+    truth. Bounded (8s per backend, 6 candidates), log-safe, and a
+    discovery failure simply yields no extra candidates.
+    """
+    out: List[OpenAICompatibleProvider] = []
+    for name, base, key in _vision_backends():
+        if not key or len(out) >= 6:
+            continue
+        try:
+            async with httpx.AsyncClient(
+                timeout=httpx.Timeout(connect=5.0, read=8.0, write=5.0, pool=5.0)
+            ) as client:
+                headers = {"Authorization": f"Bearer {key}"}
+                if name == "openrouter":
+                    headers["HTTP-Referer"] = settings.FRONTEND_URL
+                r = await client.get(f"{base}/models", headers=headers)
+            if r.status_code != 200:
+                logger.warning(
+                    "[vision] discovery provider=%s status=%s", name, r.status_code
+                )
+                continue
+            for model in _parse_discovered_models(name, r.json(), tried):
+                logger.warning(
+                    "[vision] discovery provider=%s model=%s", name, model
+                )
+                out.append(_make_vision_provider(name, base, key, model))
+                if len(out) >= 6:
+                    break
+        except Exception as e:  # discovery must never break Ask AI
+            logger.warning(
+                "[vision] discovery provider=%s err=%s", name, type(e).__name__
+            )
+    return out
 
 
 def vision_candidates() -> List[OpenAICompatibleProvider]:
@@ -1131,37 +1295,17 @@ def vision_candidates() -> List[OpenAICompatibleProvider]:
     seen = set()
 
     def add(name: str, base_url: str, key: str, model: str):
-        if not key or not model:
+        if not key or not model or model.lower() in RETIRED_VISION_MODELS:
             return
         sig = (name, model)
         if sig in seen:
             return
         seen.add(sig)
-        extra = (
-            {"HTTP-Referer": settings.FRONTEND_URL}
-            if name == "openrouter"
-            else None
-        )
-        out.append(
-            OpenAICompatibleProvider(
-                base_url=base_url,
-                api_key=key,
-                model=model,
-                extra_headers=extra,
-                provider_name=name,
-            )
-        )
+        out.append(_make_vision_provider(name, base_url, key, model))
 
-    backends = [
-        ("groq", "https://api.groq.com/openai/v1", settings.GROQ_API_KEY),
-        ("openrouter", "https://openrouter.ai/api/v1", settings.OPENROUTER_API_KEY),
-        (
-            "gemini",
-            "https://generativelanguage.googleapis.com/v1beta/openai",
-            settings.GEMINI_API_KEY,
-        ),
-    ]
-    # Explicit override rides the first configured backend.
+    backends = _vision_backends()
+    # Explicit override rides the first configured backend (a retired
+    # override is skipped by add() — it would only 404).
     override = (settings.AI_VISION_MODEL or "").strip()
     if override:
         for name, base, key in backends:

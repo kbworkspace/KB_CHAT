@@ -126,10 +126,9 @@ def test_candidates_empty_without_any_key(no_keys):
 def test_candidates_groq_vision_models_not_text_default(no_keys):
     no_keys.setattr(settings, "GROQ_API_KEY", "test-key")
     cands = vision_candidates()
-    assert [c.model for c in cands] == [
-        "meta-llama/llama-4-scout-17b-16e-instruct",
-        "meta-llama/llama-4-maverick-17b-128e-instruct",
-    ]
+    # Phase 37.4: Scout/Maverick were retired by Groq in 2026;
+    # qwen/qwen3.8-27b is the current multimodal model.
+    assert [c.model for c in cands] == ["qwen/qwen3.8-27b"]
     assert all(c.provider_name == "groq" for c in cands)
     assert all("gpt-oss" not in c.model for c in cands)
 
@@ -137,8 +136,8 @@ def test_candidates_groq_vision_models_not_text_default(no_keys):
 def test_candidates_openrouter_free_multimodal(no_keys):
     no_keys.setattr(settings, "OPENROUTER_API_KEY", "test-key")
     models = [c.model for c in vision_candidates()]
-    assert models[0] == "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
-    assert all(m.endswith(":free") for m in models)
+    assert models[0] == "google/gemma-4-31b-it:free"
+    assert all(m.endswith(":free") or m == "openrouter/free" for m in models)
 
 
 def test_candidates_generic_only_when_model_can_see(no_keys):
@@ -183,7 +182,7 @@ def test_chat_vision_payload_is_openai_image_url_data_uri(monkeypatch):
 def test_chat_vision_classifies_http_errors(monkeypatch, status, code):
     provider = OpenAICompatibleProvider(
         base_url="https://api.groq.com/openai/v1", api_key="k",
-        model="meta-llama/llama-4-scout-17b-16e-instruct",
+        model="qwen/qwen3.8-27b",
         provider_name="groq",
     )
 

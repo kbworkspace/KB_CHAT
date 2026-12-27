@@ -530,13 +530,24 @@ def _vision_providers() -> list:
     """Vision candidates, best first (Phase 37.3).
 
     Only vision-capable models on backends with a key configured
-    (Groq Llama 4 / OpenRouter free multimodal / Gemini Flash /
+    (Groq Qwen 3.8 / OpenRouter free multimodal / Gemini Flash /
     generic vision model). The old chain tried the text-only chat
     defaults, which could never see an image.
     """
     from app.ai.provider import vision_candidates
 
     return vision_candidates()
+
+
+async def _discover_vision(tried: set) -> list:
+    """Model-list discovery fallback (Phase 37.4).
+
+    When a pinned model 404s because the provider retired it, ask
+    the provider's /models endpoint what vision models exist now.
+    """
+    from app.ai.provider import discover_vision_candidates
+
+    return await discover_vision_candidates(tried)
 
 
 # Groq caps base64 image requests at 4 MB; keep the raw image under
@@ -592,12 +603,8 @@ async def _ask_vision(question: str, mime: str, data: bytes) -> str:
     never the key, image, or question. The user sees: not-set-up
     (no key / every key rejected), rate-limited, or plain retry.
     """
-    import asyncio
     import logging
     import time
-
-    from app.ai.provider import VisionError
-    from app.ai.triage import to_vision_part
 
     log = logging.getLogger(__name__)
     providers = _vision_providers()
@@ -607,6 +614,53 @@ async def _ask_vision(question: str, mime: str, data: bytes) -> str:
     mime, data = _prepare_vision_image(mime, data)
     deadline = time.monotonic() + 50
     codes = []
+    tried = {
+        (getattr(p, "provider_name", ""), getattr(p, "model", ""))
+        for p in providers
+    }
+    text = await _try_vision_providers(
+        providers, question, mime, data, deadline, codes, log
+    )
+    if text is not None:
+        return text
+    # Phase 37.4: a 404 means a pinned model was retired after the
+    # chain was written (Groq Scout/Maverick, Gemini 2.x). Discover
+    # the provider's current vision models and try those before
+    # giving up — the next retirement then self-heals.
+    if "model_unavailable" in codes and deadline - time.monotonic() > 10:
+        discovered = await _discover_vision(tried)
+        if discovered:
+            text = await _try_vision_providers(
+                discovered, question, mime, data, deadline, codes, log
+            )
+            if text is not None:
+                return text
+    if codes and all(c in ("auth", "not_configured") for c in codes):
+        raise HTTPException(status_code=503, detail=_VISION_NOT_SET_UP)
+    if codes and all(c == "rate_limited" for c in codes):
+        raise HTTPException(
+            status_code=429,
+            detail="Kronizen AI image viewing is busy right now (free limit). "
+                   "Please try again in a few minutes.",
+        )
+    raise HTTPException(
+        status_code=502,
+        detail="Kronizen AI could not view this image right now. Please try again.",
+    )
+
+
+async def _try_vision_providers(providers, question, mime, data, deadline, codes, log):
+    """One pass over candidate models; answer text or None.
+
+    Appends classified failure codes to `codes` (shared across the
+    pinned and discovery passes) and logs provider/model/code only.
+    """
+    import asyncio
+    import time
+
+    from app.ai.provider import VisionError
+    from app.ai.triage import to_vision_part
+
     for provider in providers:
         name = getattr(provider, "provider_name", type(provider).__name__)
         model = getattr(provider, "model", "?")
@@ -648,18 +702,7 @@ async def _ask_vision(question: str, mime: str, data: bytes) -> str:
                     name, model, type(e).__name__,
                 )
                 break
-    if codes and all(c in ("auth", "not_configured") for c in codes):
-        raise HTTPException(status_code=503, detail=_VISION_NOT_SET_UP)
-    if codes and all(c == "rate_limited" for c in codes):
-        raise HTTPException(
-            status_code=429,
-            detail="Kronizen AI image viewing is busy right now (free limit). "
-                   "Please try again in a few minutes.",
-        )
-    raise HTTPException(
-        status_code=502,
-        detail="Kronizen AI could not view this image right now. Please try again.",
-    )
+    return None
 
 
 @router.post("/describe-image")
