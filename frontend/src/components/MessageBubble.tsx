@@ -808,8 +808,8 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
       .join('  ') || undefined,
   }
   const allViewerMedia = [
-    ...imgAtts.map(a=> ({ url: resolveAttUrl(a), name: a.original_filename, type: a.mime_type, ...viewerMeta })),
-    ...videoAtts.map(a=> ({ url: resolveAttUrl(a), name: a.original_filename, type: a.mime_type, ...viewerMeta })),
+    ...imgAtts.map(a=> ({ url: resolveAttUrl(a), name: a.original_filename, type: a.mime_type, attachmentId: a.id, ...viewerMeta })),
+    ...videoAtts.map(a=> ({ url: resolveAttUrl(a), name: a.original_filename, type: a.mime_type, attachmentId: a.id, ...viewerMeta })),
   ]
 
   // Stickers (and pasted single-image links) arrive as a lone image URL in

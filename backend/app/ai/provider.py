@@ -669,7 +669,22 @@ class ServiceProvider(AIProvider):
         if not messages:
             return self._get_greeting() + "\n\n" + self._get_proactive_tip()
 
-        user_msg = messages[-1].get("content", "").strip()
+        raw_content = messages[-1].get("content", "")
+        if isinstance(raw_content, list):
+            # Vision parts (Phase 37): the help guide has no eyes. Crashing
+            # on list.strip() turned Ask Kronizen AI into a raw 500; answer
+            # honestly instead so callers can surface a plain message.
+            if any(isinstance(part, dict) and part.get("type") == "image_url" for part in raw_content):
+                return (
+                    "I can't view images in help-guide mode — image "
+                    "understanding needs a vision-capable AI model "
+                    "configured on the server."
+                )
+            raw_content = " ".join(
+                part.get("text", "") for part in raw_content
+                if isinstance(part, dict) and part.get("type") == "text"
+            )
+        user_msg = str(raw_content or "").strip()
         if not user_msg:
             return self._get_greeting()
 

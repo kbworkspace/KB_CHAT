@@ -376,6 +376,10 @@ export default function ChatPage() {
     const res = await aiApi.describeImage(id, question)
     return res.data?.result || 'No answer'
   }
+  const handleViewerEditWithAI = async (id: number, payload: { mode: string; prompt?: string; preset?: string; seed?: number }) => {
+    const res = await aiApi.editImage(id, payload)
+    return res.data
+  }
   const handleViewerSendEdited = async (file: File) => {
     if (!currentConversationId) throw new Error('No chat open')
     const up = await uploadApi.upload(file)
@@ -969,6 +973,7 @@ export default function ChatPage() {
           onViewerDelete={handleViewerDelete}
           onViewerAskAI={handleViewerAskAI}
           onViewerSendEdited={handleViewerSendEdited}
+          onViewerEditWithAI={handleViewerEditWithAI}
         />
 
         {/* Mesh group call room (own modal; store-driven) */}

@@ -28,7 +28,7 @@ describe('Phase 36 media functions', () => {
     expect(downloadFilename('clip.mp4', 'video/mp4')).toBe('clip.mp4')
     expect(downloadFilename(undefined, 'image/png')).toBe('kronizen-media.png')
     const box = src('Lightbox.tsx')
-    expect(box).toContain('downloadMedia(')
+    expect(box).toContain('downloadAttachment(')
     expect(box).not.toContain('download={cur.name}')
   })
 

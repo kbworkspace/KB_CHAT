@@ -317,22 +317,39 @@ class AIDescribeImageRequest(BaseModel):
     question: Optional[str] = None
 
 
-@router.post("/describe-image")
-async def ai_describe_image(
-    body: AIDescribeImageRequest,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    """Phase 36 — Ask Kronizen AI about a chat image.
+# Phase 37 — Ask Kronizen AI / Edit with AI share one gated image loader.
+# Root cause of Krishna's "Request failed with status…": the Cloudinary
+# URL was handed to the provider to fetch (many vision backends cannot),
+# and the help-guide fallback crashed on list content. Now the server
+# fetches the bytes itself, validates them, and sends base64.
+_AI_IMAGE_MAX_BYTES = 6 * 1024 * 1024
+_AI_IMAGE_MAGIC = (
+    (b"\xff\xd8\xff", "image/jpeg"),
+    (b"\x89PNG\r\n\x1a\n", "image/png"),
+    (b"GIF87a", "image/gif"),
+    (b"GIF89a", "image/gif"),
+)
 
-    Membership-gated, view-once refused. Uses the same vision path as
-    moderation triage; when the configured model cannot see images the
-    error is surfaced honestly instead of inventing a description.
+
+def _sniff_image_mime(data: bytes) -> Optional[str]:
+    for magic, mime in _AI_IMAGE_MAGIC:
+        if data.startswith(magic):
+            return mime
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+async def _load_message_image(db, current_user, message_id: int):
+    """Membership + view-once gated image bytes for AI features.
+
+    Returns (message, attachment, mime, data). Raises HTTPException with
+    plain-language detail — never a raw provider/status string.
     """
     from app.models.conversation import ConversationMember
     from app.models.message import Attachment
 
-    msg = db.query(Message).filter(Message.id == body.message_id).first()
+    msg = db.query(Message).filter(Message.id == message_id).first()
     if msg is None or msg.is_deleted:
         raise HTTPException(status_code=404, detail="Message not found")
     member = (
@@ -351,37 +368,242 @@ async def ai_describe_image(
     )
     if att is None:
         raise HTTPException(status_code=400, detail="This message has no image")
+    data = None
+    # Local bytes first (no network), then fetch the persistent URL
+    # server-side — the provider never has to fetch anything.
+    path = os.path.join(settings.upload_dir_abs, os.path.basename(att.filename or ""))
+    if os.path.exists(path):
+        with open(path, "rb") as fh:
+            data = fh.read(_AI_IMAGE_MAX_BYTES + 1)
+    elif att.cloudinary_url:
+        from app.ai.triage import fetch_image
+
+        _mime, data = await fetch_image(att.cloudinary_url)
+        if data is None:
+            raise HTTPException(
+                status_code=502,
+                detail="Kronizen could not fetch this image for AI. Try again in a moment.",
+            )
+    else:
+        raise HTTPException(status_code=404, detail="Image file is no longer available")
+    if len(data) > _AI_IMAGE_MAX_BYTES:
+        raise HTTPException(status_code=400, detail="Image too large for AI (max 6 MB)")
+    mime = _sniff_image_mime(data)
+    if mime is None:
+        raise HTTPException(status_code=400, detail="This file is not a readable image")
+    return msg, att, mime, data
+
+
+def _vision_providers() -> list:
+    """Providers to try for vision, best first, deduped by type+model.
+
+    OpenRouter's default (Nemotron Nano Omni) is multimodal; the server
+    default follows. The help guide (ServiceProvider) has no eyes and is
+    never a vision candidate.
+    """
+    from app.ai.provider import ServiceProvider, resolve_provider
+
+    out, seen = [], set()
+    for candidate in (lambda: resolve_provider("openrouter"), get_ai_provider):
+        try:
+            provider = candidate()
+        except Exception:
+            continue
+        if isinstance(provider, ServiceProvider):
+            continue
+        key = (type(provider).__name__, getattr(provider, "model", None))
+        if key not in seen:
+            seen.add(key)
+            out.append(provider)
+    return out
+
+
+async def _ask_vision(question: str, mime: str, data: bytes) -> str:
+    """Ask a vision model about image bytes (base64). Honest errors."""
+    from app.ai.triage import to_vision_part
+
+    providers = _vision_providers()
+    if not providers:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Image understanding is not configured on this server yet — "
+                "Ask Kronizen AI needs a vision-capable model."
+            ),
+        )
+    part = to_vision_part(mime, data)
+    last_error = None
+    for provider in providers:
+        try:
+            reply = await provider.chat(
+                [{"role": "user", "content": [{"type": "text", "text": question}, part]}]
+            )
+        except Exception as e:  # provider unreachable / model rejects image
+            last_error = e
+            continue
+        text = (reply or "").strip()
+        # Help-guide fallback text means the model never saw the image.
+        if text and "can't view images in help-guide mode" not in text \
+                and not text.startswith("I'm here to help with Kronizen"):
+            return text
+        last_error = RuntimeError("model returned no image answer")
+    raise HTTPException(
+        status_code=502,
+        detail="Kronizen AI could not view this image right now. Please try again.",
+    ) from last_error
+
+
+@router.post("/describe-image")
+async def ai_describe_image(
+    body: AIDescribeImageRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Ask Kronizen AI about a chat image (bytes/base64, gated)."""
+    _msg, _att, mime, data = await _load_message_image(db, current_user, body.message_id)
     question = (body.question or "").strip()[:500] or (
         "Describe this image: what is shown, and read any visible text."
     )
-    provider = get_ai_provider()
-    if att.cloudinary_url:
-        part = {"type": "image_url", "image_url": {"url": att.cloudinary_url}}
-    else:
-        from app.ai.triage import to_vision_part
-        from app.database.config import settings as _s
-
-        path = os.path.join(_s.upload_dir_abs, os.path.basename(att.filename or ""))
-        if not os.path.exists(path):
-            raise HTTPException(status_code=404, detail="Image file is no longer available")
-        with open(path, "rb") as fh:
-            data = fh.read(6 * 1024 * 1024 + 1)
-        if len(data) > 6 * 1024 * 1024:
-            raise HTTPException(status_code=400, detail="Image too large for AI")
-        part = to_vision_part(att.mime_type or "image/jpeg", data)
-    try:
-        reply = await provider.chat(
-            [{"role": "user", "content": [{"type": "text", "text": question}, part]}]
-        )
-    except Exception as e:
-        raise HTTPException(
-            status_code=502,
-            detail=f"Kronizen AI could not view this image ({str(e)[:120]})",
-        )
-    text = (reply or "").strip()
-    if not text:
-        raise HTTPException(status_code=502, detail="Kronizen AI returned no answer")
+    text = await _ask_vision(question, mime, data)
     return success_response({"result": text, "provider": settings.AI_PROVIDER})
+
+
+# Phase 37 — Edit with AI. The image backends are text-to-image (no true
+# img2img), so results are honest "AI recreations": a vision description
+# of the original (when available) + the user's edit instruction drives
+# generation. The UI labels this plainly; nothing claims pixel editing.
+AI_EDIT_PRESETS = {
+    "cool": "cool blue cinematic tones, crisp light, stylish poster look",
+    "cartoon": "bright cartoon illustration style, bold outlines, playful colours",
+    "dreamy": "soft dreamy glow, pastel light, gentle haze, magical mood",
+    "anime": "anime illustration style, clean line art, vibrant colours",
+    "watercolor": "watercolor painting style, soft washes, paper texture",
+    "neon": "neon night glow, electric colours on dark background, cyber mood",
+    "vintage": "vintage film photo, warm faded colours, gentle grain",
+    "golden": "golden-hour warm light, origami paper facets, premium poster",
+}
+AI_EDIT_MODES = ("describe", "restyle", "ideas", "background")
+
+# Per-user edit budget on top of the /api/ai IP limiter: generation costs
+# provider quota, 10/min/user is far above human tapping pace.
+_ai_edit_hits: dict = {}
+
+
+def _ai_edit_rate_ok(user_id: int) -> bool:
+    import time
+
+    now = time.time()
+    hits = [t for t in _ai_edit_hits.get(user_id, []) if now - t < 60]
+    if len(hits) >= 10:
+        _ai_edit_hits[user_id] = hits
+        return False
+    hits.append(now)
+    _ai_edit_hits[user_id] = hits
+    return True
+
+
+class AIEditImageRequest(BaseModel):
+    message_id: int
+    mode: str = "restyle"
+    prompt: Optional[str] = None
+    preset: Optional[str] = None
+    seed: Optional[int] = None
+
+
+@router.post("/edit-image")
+async def ai_edit_image(
+    body: AIEditImageRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Edit with AI: Describe / Restyle / Ideas / Background.
+
+    Membership + view-once gated, rate-limited. Returns an AI recreation
+    (description + instruction -> text-to-image), labelled honestly.
+    """
+    import random
+
+    from app.ai.images import generate_image
+
+    mode = (body.mode or "restyle").strip().lower()
+    if mode not in AI_EDIT_MODES:
+        raise HTTPException(status_code=400, detail="Unknown edit mode")
+    if not _ai_edit_rate_ok(current_user.id):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many AI edits — wait a minute and try again.",
+        )
+    _msg, _att, mime, data = await _load_message_image(db, current_user, body.message_id)
+    user_prompt = (body.prompt or "").strip()[:500]
+    preset = (body.preset or "").strip().lower() or None
+    if preset is not None and preset not in AI_EDIT_PRESETS:
+        raise HTTPException(status_code=400, detail="Unknown style preset")
+
+    # Describe the original so the recreation keeps its subject. Vision
+    # may be unconfigured — then generate from the instruction alone and
+    # say so (description_used: false), never invent a description.
+    description = None
+    try:
+        description = await _ask_vision(
+            "Describe this image in one detailed sentence for recreating it: "
+            "subject, colours, composition, any visible text or logo.",
+            mime,
+            data,
+        )
+    except HTTPException:
+        description = None
+
+    if mode == "describe":
+        if description is None:
+            raise HTTPException(
+                status_code=503,
+                detail="Image understanding is not configured on this server yet.",
+            )
+        return success_response(
+            {"mode": mode, "result": description, "description_used": True}
+        )
+
+    subject = description or user_prompt or "the subject of the original photo"
+    if mode == "ideas":
+        base = description or "your photo"
+        ideas = [
+            f"Restyle {base} as a premium gold origami poster",
+            f"Place {base} at golden hour with a dreamy sky",
+            f"Turn {base} into a bright cartoon sticker",
+            f"Give {base} a neon night background",
+        ]
+        return success_response(
+            {"mode": mode, "ideas": ideas, "description_used": description is not None}
+        )
+
+    if mode == "background":
+        instruction = user_prompt or "a beautiful scenic background"
+        gen_prompt = (
+            f"{subject}. Keep the main subject the same, change the "
+            f"background to: {instruction}. High quality, detailed."
+        )
+    else:  # restyle
+        style = AI_EDIT_PRESETS.get(preset or "", "")
+        extra = user_prompt
+        gen_prompt = ". ".join(
+            p for p in [subject, style, extra, "High quality, detailed"] if p
+        )
+    seed = body.seed if isinstance(body.seed, int) else random.randint(0, 999999)
+    url, used_model, fell_back, _error = await generate_image(
+        "flux", gen_prompt[:1500], 1024, 1024, seed
+    )
+    return success_response(
+        {
+            "mode": mode,
+            "image_url": url,
+            "seed": seed,
+            "model": used_model,
+            "fallback": fell_back,
+            "description_used": description is not None,
+            "label": "AI recreation — generated from a description of your "
+                     "photo, not a direct edit of its pixels.",
+        }
+    )
 
 
 @router.post("/action")

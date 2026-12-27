@@ -77,3 +77,58 @@ export async function downloadMedia(
     return 'opened'
   }
 }
+
+/**
+ * Phase 37 — download through the same-origin gated endpoint
+ * (GET /api/uploads/download/{attachmentId}, Content-Disposition:
+ * attachment). Blob-save first; Web Share with the file as fallback
+ * (some Android browsers silently drop blob downloads); honest result.
+ */
+export type DownloadResult = 'saved' | 'shared' | 'opened' | 'failed'
+
+export async function downloadAttachment(
+  attachmentId: number | undefined,
+  fallbackUrl: string,
+  name: string | undefined,
+  mime?: string,
+  token?: string | null,
+): Promise<DownloadResult> {
+  const filename = downloadFilename(name, mime)
+  try {
+    const url = attachmentId != null ? `/api/uploads/download/${attachmentId}` : fallbackUrl
+    const sameOrigin = url.startsWith('/') || url.startsWith(window.location.origin)
+    const res = await fetch(url, {
+      credentials: sameOrigin ? 'include' : 'omit',
+      headers: sameOrigin && token ? { Authorization: `Bearer ${token}` } : undefined,
+    })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const blob = await res.blob()
+    const type = blob.type || mime || 'application/octet-stream'
+    const file = new File([blob], downloadFilename(filename, type), { type })
+    try {
+      const objectUrl = URL.createObjectURL(file)
+      const a = document.createElement('a')
+      a.href = objectUrl
+      a.download = file.name
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 4000)
+      return 'saved'
+    } catch {
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: file.name })
+        return 'shared'
+      }
+      throw new Error('save failed')
+    }
+  } catch (e: any) {
+    if (e?.name === 'AbortError') return 'failed' // user dismissed share
+    try {
+      window.open(fallbackUrl, '_blank', 'noopener,noreferrer')
+      return 'opened'
+    } catch {
+      return 'failed'
+    }
+  }
+}

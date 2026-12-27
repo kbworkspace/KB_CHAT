@@ -48,7 +48,7 @@ describe('Phase 35 media viewer frame', () => {
     expect(box).toContain('Double-tap toggles zoom')
     expect(box).toContain('clampPan')
     expect(box).toContain('pageSwipeDecision')
-    expect(box).toContain('aria-label="Zoom in"')
+    expect(box).not.toContain('Zoom in') // Phase 37: pinch replaces zoom buttons
     expect(box).toContain('aria-label="Previous media"')
     expect(box).toContain('aria-label="Next media"')
   })

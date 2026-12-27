@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import {
-  ArrowLeft, ZoomIn, ZoomOut, Download, ChevronLeft, ChevronRight, Share2,
+  ArrowLeft, Download, ChevronLeft, ChevronRight, Share2,
   Loader2, ImageOff, Forward, MoreVertical, Bookmark, Info, Link2,
   Play, Pause, Volume2, VolumeX, Maximize, SmilePlus, Reply,
   Pencil, Star, MessageSquare, Sparkles, Trash2,
@@ -9,7 +9,8 @@ import { clampPan, pageSwipeDecision } from '../utils/motion'
 import { useEscapeKey } from '../hooks/useDismiss'
 import './phase35-media-viewer.css'
 import { MediaEditor } from './MediaEditor'
-import { downloadMedia, withRetryParam } from '../utils/mediaActions'
+import { downloadAttachment, withRetryParam } from '../utils/mediaActions'
+import { AiEditPanel, type AiEditResult } from './AiEditPanel'
 import { getAccessToken } from '../services/session'
 
 export interface ViewerMedia {
@@ -25,6 +26,7 @@ export interface ViewerMedia {
   msgId?: number
   reactionSummary?: string
   isOwn?: boolean
+  attachmentId?: number
 }
 
 const MORE_REACTIONS = ['👍','❤️','😂','😮','😢','🙏','🔥','👏','🎉','😍','🤔','👌','💯','🥰','😎','🫡','🌟','💪','🙌','😴','🤯','🥳','😇','🕊️']
@@ -49,7 +51,7 @@ function fmtClock(sec: number) {
  * highlight is intentionally absent: highlights only accept status
  * items, so there is no honest action to offer here.
  */
-export function Lightbox({ images, startIndex, onClose, onReply, onReact, onForward, onSave, isSaved, onShowInChat, onDelete, onAskAI, onSendEdited }: {
+export function Lightbox({ images, startIndex, onClose, onReply, onReact, onForward, onSave, isSaved, onShowInChat, onDelete, onAskAI, onSendEdited, onEditWithAI }: {
   images: ViewerMedia[],
   startIndex: number,
   onClose: () => void,
@@ -62,6 +64,7 @@ export function Lightbox({ images, startIndex, onClose, onReply, onReact, onForw
   onDelete?: (msgId: number) => void,
   onAskAI?: (msgId: number, question?: string) => Promise<string>,
   onSendEdited?: (file: File) => Promise<void>,
+  onEditWithAI?: (msgId: number, payload: { mode: string; prompt?: string; preset?: string; seed?: number }) => Promise<AiEditResult>,
 }) {
   const [idx, setIdx] = useState(startIndex)
   const [zoom, setZoom] = useState(1)
@@ -73,6 +76,7 @@ export function Lightbox({ images, startIndex, onClose, onReply, onReact, onForw
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
   const [editorOpen, setEditorOpen] = useState(false)
+  const [aiEditOpen, setAiEditOpen] = useState(false)
   const [askOpen, setAskOpen] = useState(false)
   const [askState, setAskState] = useState<'idle'|'loading'|'done'|'error'>('idle')
   const [askText, setAskText] = useState('')
@@ -111,7 +115,7 @@ export function Lightbox({ images, startIndex, onClose, onReply, onReact, onForw
   useEffect(() => {
     setZoom(1); setPan({ x: 0, y: 0 }); setOrigin('50% 50%')
     setMediaState('loading'); setChrome(true)
-    setMenuOpen(false); setPickerOpen(false); setDetailsOpen(false); setMoreOpen(false); setEditorOpen(false); setAskOpen(false); setConfirmDelete(false); setNotice(null)
+    setMenuOpen(false); setPickerOpen(false); setDetailsOpen(false); setMoreOpen(false); setEditorOpen(false); setAiEditOpen(false); setAskOpen(false); setConfirmDelete(false); setNotice(null)
     setPlaying(false); setVTime(0); setVDur(0); setSpeed(1)
   }, [idx])
   useEffect(() => {
@@ -143,7 +147,7 @@ export function Lightbox({ images, startIndex, onClose, onReply, onReact, onForw
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (pickerOpen || menuOpen || detailsOpen || askOpen || confirmDelete || editorOpen) return // inner layer handled it
+        if (pickerOpen || menuOpen || detailsOpen || askOpen || confirmDelete || editorOpen || aiEditOpen) return // inner layer handled it
         handleClose()
       }
       if (e.key === 'ArrowLeft') setIdx(i => (i - 1 + images.length) % images.length)
@@ -156,7 +160,7 @@ export function Lightbox({ images, startIndex, onClose, onReply, onReact, onForw
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [images.length, handleClose, pickerOpen, menuOpen, detailsOpen, askOpen, confirmDelete, editorOpen, isVideo, playing])
+  }, [images.length, handleClose, pickerOpen, menuOpen, detailsOpen, askOpen, confirmDelete, editorOpen, aiEditOpen, isVideo, playing])
 
   // Auto-hide chrome while a video is playing.
   useEffect(() => {
@@ -186,6 +190,7 @@ export function Lightbox({ images, startIndex, onClose, onReply, onReact, onForw
 
   // Touch: pinch zoom, pan while zoomed, swipe between media, swipe-down close.
   const lastDistRef = useRef<number | null>(null)
+  const lastMidRef = useRef<{ x: number; y: number } | null>(null)
   const swipeStartRef = useRef<{ x: number; y: number; t: number } | null>(null)
   const handleTouchStart = (e: React.TouchEvent) => {
     if (e.touches.length === 1) {
@@ -203,6 +208,13 @@ export function Lightbox({ images, startIndex, onClose, onReply, onReact, onForw
       const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2
       const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2
       setOrigin(`${(midX / window.innerWidth) * 100}% ${(midY / window.innerHeight) * 100}%`)
+      // Two-finger pan: moving both fingers drags the zoomed photo.
+      if (lastMidRef.current && zoom > 1) {
+        const dx = midX - lastMidRef.current.x
+        const dy = midY - lastMidRef.current.y
+        if (dx || dy) setPan(prev => clampPan({ x: prev.x + dx, y: prev.y + dy }, zoom, { width: window.innerWidth, height: window.innerHeight }))
+      }
+      lastMidRef.current = { x: midX, y: midY }
       if (lastDistRef.current !== null) {
         const delta = dist - lastDistRef.current
         if (Math.abs(delta) > 4) {
@@ -229,6 +241,7 @@ export function Lightbox({ images, startIndex, onClose, onReply, onReact, onForw
   }
   const handleTouchEnd = (e: React.TouchEvent) => {
     lastDistRef.current = null
+    lastMidRef.current = null
     panStartRef.current = null
     const s = swipeStartRef.current
     swipeStartRef.current = null
@@ -272,9 +285,15 @@ export function Lightbox({ images, startIndex, onClose, onReply, onReact, onForw
     } catch { /* user dismissed */ }
   }
   const doDownload = async () => {
-    const result = await downloadMedia(withRetryParam(cur.url, retryNonce), cur.name, cur.type, getAccessToken())
-    setNotice(result === 'saved' ? 'Download started' : 'Opened in a new tab to save')
-    window.setTimeout(() => setNotice(null), 2600)
+    setNotice('Downloading…')
+    const result = await downloadAttachment(cur.attachmentId, withRetryParam(cur.url, retryNonce), cur.name, cur.type, getAccessToken())
+    setNotice(
+      result === 'saved' ? 'Download started — check your downloads'
+      : result === 'shared' ? 'Shared — choose where to save it'
+      : result === 'opened' ? 'Opened in a new tab — long-press to save'
+      : 'Download failed — please try again',
+    )
+    window.setTimeout(() => setNotice(null), 3200)
   }
   const askAI = async (question?: string) => {
     if (!canAct || !onAskAI) return
@@ -283,7 +302,8 @@ export function Lightbox({ images, startIndex, onClose, onReply, onReact, onForw
       const text = await onAskAI(msgId, question?.trim() || undefined)
       setAskText(text); setAskState('done')
     } catch (e: any) {
-      setAskText(e?.response?.data?.message || e?.message || 'Kronizen AI could not view this image.')
+      const detail = e?.response?.data?.detail || e?.response?.data?.message
+      setAskText(typeof detail === 'string' && detail.trim() ? detail : 'Kronizen AI could not view this image right now. Please try again.')
       setAskState('error')
     }
   }
@@ -360,6 +380,11 @@ export function Lightbox({ images, startIndex, onClose, onReply, onReact, onForw
                   <Pencil className="w-4 h-4" /> Edit
                 </button>
               )}
+              {!restricted && !isVideo && !isPdf && canAct && onEditWithAI && (
+                <button role="menuitem" className="kz35-menu-item" onClick={() => { setMenuOpen(false); setAiEditOpen(true) }}>
+                  <Sparkles className="w-4 h-4" /> Edit with AI
+                </button>
+              )}
               {!restricted && (
                 <button role="menuitem" className="kz35-menu-item" onClick={() => { setMenuOpen(false); void share() }}>
                   <Share2 className="w-4 h-4" /> Share
@@ -398,16 +423,6 @@ export function Lightbox({ images, startIndex, onClose, onReply, onReact, onForw
                       <Forward className="w-4 h-4" /> Forward
                     </button>
                   )}
-                  {!isVideo && !isPdf && (
-                    <>
-                      <button role="menuitem" className="kz35-menu-item" aria-label="Zoom in" onClick={() => setZoom(z => Math.min(4, z + 0.25))}>
-                        <ZoomIn className="w-4 h-4" /> Zoom in ({Math.round(zoom * 100)}%)
-                      </button>
-                      <button role="menuitem" className="kz35-menu-item" aria-label="Zoom out" onClick={() => setZoom(z => { const n = Math.max(1, z - 0.25); if (n <= 1) setPan({ x: 0, y: 0 }); return n })}>
-                        <ZoomOut className="w-4 h-4" /> Zoom out
-                      </button>
-                    </>
-                  )}
                   {cur.isOwn && canAct && onDelete && (
                     <button role="menuitem" className="kz35-menu-item kz36-menu-danger" onClick={() => { setMenuOpen(false); setConfirmDelete(true) }}>
                       <Trash2 className="w-4 h-4" /> Delete
@@ -438,8 +453,8 @@ export function Lightbox({ images, startIndex, onClose, onReply, onReact, onForw
           }
         }}
       >
-        {multi && chrome && (
-          <button onClick={() => setIdx(i => (i - 1 + images.length) % images.length)} className="absolute left-2 z-10 kz35-icon-btn bg-white/10 hover:bg-white/20 backdrop-blur" aria-label="Previous media">
+        {multi && zoom <= 1 && (
+          <button onClick={() => setIdx(i => (i - 1 + images.length) % images.length)} className="kz37-nav-btn left-2" aria-label="Previous media">
             <ChevronLeft className="w-6 h-6" />
           </button>
         )}
@@ -496,14 +511,15 @@ export function Lightbox({ images, startIndex, onClose, onReply, onReact, onForw
             onContextMenu={restricted ? (e) => e.preventDefault() : undefined}
           />
         )}
-        {multi && chrome && (
-          <button onClick={() => setIdx(i => (i + 1) % images.length)} className="absolute right-2 z-10 kz35-icon-btn bg-white/10 hover:bg-white/20 backdrop-blur" aria-label="Next media">
+        {multi && zoom <= 1 && (
+          <button onClick={() => setIdx(i => (i + 1) % images.length)} className="kz37-nav-btn right-2" aria-label="Next media">
             <ChevronRight className="w-6 h-6" />
           </button>
         )}
 
         {detailsOpen && (
-          <div data-kz35-chrome className="kz35-menu absolute left-1/2 top-1/2 z-30 w-[min(320px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 p-4 text-sm" role="dialog" aria-label="Media details">
+          <div data-kz35-chrome className="kz37-sheet-wrap" onClick={() => setDetailsOpen(false)}>
+          <div className="kz35-menu kz37-sheet" role="dialog" aria-label="Media details" onClick={e => e.stopPropagation()}>
             <p className="font-semibold mb-2">Details</p>
             <dl className="space-y-1.5 text-white/85">
               {cur.sender && <div className="flex gap-2"><dt className="text-white/50 w-16 shrink-0">From</dt><dd className="min-w-0 break-words">{cur.sender}</dd></div>}
@@ -515,6 +531,7 @@ export function Lightbox({ images, startIndex, onClose, onReply, onReact, onForw
             </dl>
             <button onClick={() => setDetailsOpen(false)} className="mt-3 min-h-[44px] w-full rounded-full bg-white/10 hover:bg-white/20 font-medium">Close</button>
           </div>
+          </div>
         )}
       </div>
 
@@ -524,8 +541,18 @@ export function Lightbox({ images, startIndex, onClose, onReply, onReact, onForw
       {editorOpen && !restricted && !isVideo && !isPdf && (
         <MediaEditor url={withRetryParam(cur.url, retryNonce)} name={cur.name} onClose={() => setEditorOpen(false)} onSendEdited={onSendEdited} />
       )}
+      {aiEditOpen && !restricted && !isVideo && !isPdf && canAct && onEditWithAI && (
+        <AiEditPanel
+          originalUrl={withRetryParam(cur.url, retryNonce)}
+          name={cur.name}
+          onClose={() => setAiEditOpen(false)}
+          onEditWithAI={(payload) => onEditWithAI(msgId, payload)}
+          onSendEdited={onSendEdited}
+        />
+      )}
       {askOpen && (
-        <div data-kz35-chrome className="kz35-menu kz36-sheet" role="dialog" aria-label="Ask Kronizen AI">
+        <div data-kz35-chrome className="kz37-sheet-wrap" onClick={() => setAskOpen(false)}>
+        <div className="kz35-menu kz37-sheet" role="dialog" aria-label="Ask Kronizen AI" onClick={e => e.stopPropagation()}>
           <p className="font-semibold mb-2 flex items-center gap-2"><Sparkles className="w-4 h-4" /> Ask Kronizen AI</p>
           {askState === 'loading' ? (
             <p className="flex items-center gap-2 text-white/80"><Loader2 className="w-5 h-5 animate-spin" /> Looking at this {isVideo ? 'video' : 'image'}…</p>
@@ -545,15 +572,18 @@ export function Lightbox({ images, startIndex, onClose, onReply, onReact, onForw
           </div>
           <button onClick={() => setAskOpen(false)} className="mt-3 min-h-[44px] w-full rounded-full bg-white/10 hover:bg-white/20 font-medium">Close</button>
         </div>
+        </div>
       )}
       {confirmDelete && (
-        <div data-kz35-chrome className="kz35-menu kz36-sheet" role="alertdialog" aria-label="Delete this message">
+        <div data-kz35-chrome className="kz37-sheet-wrap">
+        <div className="kz35-menu kz37-sheet" role="alertdialog" aria-label="Delete this message">
           <p className="font-semibold mb-1">Delete this message?</p>
           <p className="text-white/75">This deletes the {isVideo ? 'video' : 'photo'} message for everyone in this chat.</p>
           <div className="flex gap-2 mt-4">
             <button autoFocus onClick={() => setConfirmDelete(false)} className="kz36-action-btn">Cancel</button>
             <button onClick={() => { setConfirmDelete(false); if (canAct && onDelete) { onDelete(msgId); handleClose() } }} className="kz36-action-btn kz36-menu-danger">Delete</button>
           </div>
+        </div>
         </div>
       )}
 
@@ -600,6 +630,27 @@ export function Lightbox({ images, startIndex, onClose, onReply, onReact, onForw
               <Maximize className="w-5 h-5" />
             </button>
           </div>
+        )}
+        {multi && (
+          <>
+            <p className="kz37-counter" aria-live="polite">{idx + 1} of {images.length}</p>
+            <div className="kz37-thumbs" aria-label="Media in this message">
+              {images.map((m, i) => {
+                const thumbVideo = /\.(mp4|webm|mov|avi|mkv)$/i.test(m.name) || m.type?.startsWith('video')
+                return (
+                  <button
+                    key={`${m.url}-${i}`}
+                    onClick={() => setIdx(i)}
+                    aria-label={`Go to media ${i + 1} of ${images.length}`}
+                    aria-current={i === idx}
+                    className={`kz37-thumb ${i === idx ? 'kz37-thumb-on' : ''}`}
+                  >
+                    {thumbVideo ? <Play className="w-5 h-5" fill="currentColor" /> : <img src={m.url} alt="" loading="lazy" draggable={false} />}
+                  </button>
+                )
+              })}
+            </div>
+          </>
         )}
         {canAct && (onReply || onReact) && (
           <div className="relative">

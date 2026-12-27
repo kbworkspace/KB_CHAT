@@ -185,6 +185,103 @@ async def get_file(filename: str, token: str = None, db: Session = Depends(get_d
     )
 
 
+def _attachment_disposition(filename: str) -> str:
+    """Content-Disposition: attachment with a safe ASCII + UTF-8 filename."""
+    from urllib.parse import quote
+
+    safe = sanitize_filename(filename or "kronizen-media") or "kronizen-media"
+    ascii_name = safe.encode("ascii", "ignore").decode() or "kronizen-media"
+    return f'attachment; filename="{ascii_name}"; filename*=UTF-8\'\'{quote(safe)}'
+
+
+@router.get("/download/{attachment_id}")
+async def download_attachment(
+    attachment_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Phase 37 — same-origin download that actually downloads on phones.
+
+    Cross-origin <a download> (Cloudinary) just navigates on mobile, and
+    blob saves silently fail in some Android browsers. This endpoint is
+    auth + membership + view-once gated and always answers with
+    Content-Disposition: attachment, streaming the persistent URL
+    server-side when the ephemeral local file is gone.
+    """
+    from fastapi.responses import FileResponse, StreamingResponse
+
+    from app.models.conversation import ConversationMember
+    from app.models.message import Message
+
+    att = db.query(Attachment).filter(Attachment.id == attachment_id).first()
+    if att is None or att.message_id is None:
+        raise HTTPException(status_code=404, detail="File not found")
+    msg = db.query(Message).filter(Message.id == att.message_id).first()
+    if msg is None or msg.is_deleted:
+        raise HTTPException(status_code=404, detail="File not found")
+    member = (
+        db.query(ConversationMember)
+        .filter_by(conversation_id=msg.conversation_id, user_id=current_user.id)
+        .first()
+    )
+    if member is None:
+        raise HTTPException(status_code=403, detail="Not a member of this chat")
+    if getattr(msg, "view_once", False):
+        raise HTTPException(status_code=403, detail="View-once media cannot be downloaded")
+
+    download_name = att.original_filename or att.filename
+    headers = {
+        "Content-Disposition": _attachment_disposition(download_name),
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+    }
+    file_path = os.path.join(UPLOAD_DIR, os.path.basename(att.filename or ""))
+    if os.path.exists(file_path) and os.path.abspath(file_path).startswith(
+        os.path.abspath(UPLOAD_DIR)
+    ):
+        return FileResponse(
+            file_path,
+            media_type=att.mime_type or "application/octet-stream",
+            headers=headers,
+        )
+    if att.cloudinary_url:
+        import httpx
+
+        client = httpx.AsyncClient(
+            timeout=httpx.Timeout(connect=10.0, read=120.0, write=10.0, pool=10.0),
+            follow_redirects=True,
+        )
+        try:
+            upstream = await client.send(
+                client.build_request("GET", att.cloudinary_url), stream=True
+            )
+        except Exception:
+            await client.aclose()
+            raise HTTPException(status_code=502, detail="Download failed — try again")
+        if upstream.status_code != 200:
+            await upstream.aclose()
+            await client.aclose()
+            raise HTTPException(status_code=502, detail="Download failed — try again")
+
+        async def _stream():
+            try:
+                async for chunk in upstream.aiter_bytes(65536):
+                    yield chunk
+            finally:
+                await upstream.aclose()
+                await client.aclose()
+
+        if upstream.headers.get("content-length"):
+            headers["Content-Length"] = upstream.headers["content-length"]
+        return StreamingResponse(
+            _stream(),
+            media_type=att.mime_type or upstream.headers.get("content-type")
+            or "application/octet-stream",
+            headers=headers,
+        )
+    raise HTTPException(status_code=404, detail="File is no longer available")
+
+
 @router.post("/avatar")
 async def upload_avatar(
     file: UploadFile = File(...),

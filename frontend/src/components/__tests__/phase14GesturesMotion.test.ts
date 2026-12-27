@@ -95,7 +95,7 @@ describe('Phase 14 wiring contracts', () => {
     expect(status).toContain('Previous status')
     const lightbox = read('../Lightbox.tsx')
     expect(lightbox).toContain('Double-tap toggles zoom')
-    expect(lightbox).toContain('aria-label="Zoom in"')
+    expect(lightbox).not.toContain('Zoom in') // Phase 37: pinch replaces zoom buttons
   })
 
   it('chat shell has skip link, landmark target and view transitions', () => {
