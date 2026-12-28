@@ -20,6 +20,20 @@ class Settings(BaseSettings):
     DB_MAX_OVERFLOW: int = 20
     DB_POOL_TIMEOUT: int = 30
     DB_POOL_RECYCLE: int = 3600
+    DB_POOL_PRE_PING: bool = True
+    # Phase 38 polyglot persistence (all optional, zero-cost by default):
+    # REDIS_URL unset = in-memory rate-limit/presence/cache, exactly as
+    # before. Set it later (e.g. free Upstash) to share that state across
+    # instances; any Redis failure falls back to memory, never crashes.
+    REDIS_URL: str = ""
+    REDIS_SOCKET_TIMEOUT: float = 0.25
+    # Postgres tsvector full-text search OR-ed with the existing ILIKE
+    # substring match; kill switch if FTS ever misbehaves in production.
+    SEARCH_FTS_ENABLED: bool = True
+    # pgvector ai_memories dimension, used only if the vector extension is
+    # available on Postgres. No rows are written until a real (semantic)
+    # embedding provider is configured.
+    AI_MEMORY_EMBEDDING_DIM: int = 384
     JWT_SECRET: str = "dev-secret-change-in-production-please-use-strong-random"
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 days

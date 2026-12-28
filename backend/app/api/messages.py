@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import desc, asc, or_, func
 from typing import Optional
 from app.database.connection import get_db
+from app.database.search import text_search_condition
 from app.auth.dependencies import get_current_user
 from app.models.user import User
 from app.models.conversation import ConversationMember
@@ -396,7 +397,7 @@ def list_messages(
 
     q = _get_messages_query(db, conv_id).filter(Message.id > cleared)
     if search:
-        q = q.filter(Message.content.ilike(f"%{search}%"))
+        q = q.filter(text_search_condition(db, [Message.content], search))
     if before:
         q = q.filter(Message.id < before)
 
@@ -1153,7 +1154,7 @@ def search_messages(
     query = _get_messages_query(db).filter(
         Message.conversation_id.in_(member_convs),
         Message.is_deleted == False,
-        Message.content.ilike(f"%{q}%"),
+        text_search_condition(db, [Message.content], q),
     )
     if conversation_id:
         if conversation_id not in member_convs:

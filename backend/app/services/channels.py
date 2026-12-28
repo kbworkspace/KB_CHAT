@@ -20,6 +20,7 @@ from app.models.channel import (
     ChannelPollVote,
 )
 from app.services.errors import MISSING, bad_request, forbidden, not_found
+from app.database.search import text_search_condition
 
 
 def is_admin(db: Session, c: Channel, user_id: int) -> bool:
@@ -228,7 +229,7 @@ def list_posts(db: Session, *, channel_id: int, user_id: int, q=None) -> list:
     query = db.query(ChannelPost).filter_by(channel_id=c.id)
     clean_q = str(q or "").strip()
     if clean_q:
-        query = query.filter(ChannelPost.content.ilike(f"%{clean_q[:200]}%"))
+        query = query.filter(text_search_condition(db, [ChannelPost.content], clean_q[:200]))
     return query.order_by(ChannelPost.id.desc()).limit(100).all()
 
 

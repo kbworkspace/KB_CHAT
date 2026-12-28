@@ -8,8 +8,9 @@ is_sqlite = settings.DATABASE_URL.startswith("sqlite")
 if is_sqlite:
     connect_args = {"check_same_thread": False}
 
-# PostgreSQL connection pool settings
-engine_kwargs = dict(pool_pre_ping=True)
+# PostgreSQL connection pool settings (env-tunable; SQLite ignores the
+# sizing knobs below and only keeps pre-ping, which is safe there too)
+engine_kwargs = dict(pool_pre_ping=settings.DB_POOL_PRE_PING)
 if not is_sqlite:
     engine_kwargs.update(
         pool_size=settings.DB_POOL_SIZE,
@@ -77,6 +78,11 @@ def create_tables():
                     continue
                 raise
         _ensure_missing_columns()
+        # Phase 38: hot-path indexes, Postgres FTS (GIN) and pgvector-ready
+        # AI memory — guarded/idempotent/fail-soft, dialect-checked inside.
+        from app.database.polyglot import ensure_phase38
+
+        ensure_phase38(engine)
     except Exception as e:
         print(f"Database table creation failed: {e}")
         raise

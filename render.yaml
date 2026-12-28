@@ -17,6 +17,10 @@ services:
       # CORS + the refresh-cookie Origin check. Also used for links in emails.
       - key: DATABASE_URL
         sync: false
+      # Phase 38: optional Redis (e.g. free Upstash) for shared
+      # rate-limit/presence/cache. Unset = in-memory, zero cost.
+      - key: REDIS_URL
+        sync: false
       - key: JWT_SECRET
         sync: false
       - key: AI_PROVIDER

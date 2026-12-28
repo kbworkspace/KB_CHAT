@@ -6,6 +6,7 @@ from sqlalchemy import func, or_
 from typing import Optional
 from pydantic import BaseModel
 from app.database.connection import get_db
+from app.database.search import text_search_condition
 from app.auth.dependencies import get_current_user
 from app.models.channel import Channel, ChannelAdmin, ChannelFollow
 from app.models.community import Community, CommunityMember
@@ -42,10 +43,9 @@ def search_users(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    q_lower = f"%{q.lower()}%"
     users = (
         db.query(User)
-        .filter(or_(User.username.ilike(q_lower), User.display_name.ilike(q_lower)))
+        .filter(text_search_condition(db, [User.username, User.display_name], q))
         .filter(User.id != current_user.id)
         .limit(limit)
         .all()

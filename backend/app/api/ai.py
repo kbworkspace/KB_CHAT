@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from typing import Optional, List
 from app.database.connection import get_db
+from app.database.search import text_search_condition
 from app.auth.dependencies import get_current_user
 from app.models.user import User
 from app.models.message import Message
@@ -1064,7 +1065,7 @@ async def ai_smart_search(
         .filter(
             MsgModel.conversation_id.in_(conv_ids),
             MsgModel.is_deleted == False,
-            MsgModel.content.ilike(f"%{body.message}%"),
+            text_search_condition(db, [MsgModel.content], body.message),
         )
         .order_by(MsgModel.created_at.desc())
         .limit(20)

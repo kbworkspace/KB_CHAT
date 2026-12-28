@@ -473,10 +473,13 @@ else:
 from fastapi import Request
 from fastapi.responses import JSONResponse
 import time
-from collections import defaultdict
 
-# simple in-memory rate limiter: {bucket_key: [timestamps]}
-_request_counts = defaultdict(list)
+# Phase 38: rate limiting goes through the Redis-optional layer
+# (app.database.cache). Without REDIS_URL it is the same in-memory sliding
+# window as before; _request_counts aliases the memory buckets so existing
+# tests/tools clearing it keep working.
+from app.database.cache import memory_buckets as _request_counts
+from app.database.cache import rate_limit_hit as _cache_rate_limit_hit
 
 # path prefix -> (window seconds, max requests). Auth stays strict (credential
 # stuffing); message sending gets a generous anti-spam cap no human hits.
@@ -507,14 +510,7 @@ def _client_ip(request: Request) -> str:
 
 
 def _rate_limit_hit(ip: str, scope: str, now: float, window: int, limit: int) -> bool:
-    key = f"{scope}:{ip}"
-    bucket = [t for t in _request_counts[key] if now - t < window]
-    if len(bucket) >= limit:
-        _request_counts[key] = bucket
-        return True
-    bucket.append(now)
-    _request_counts[key] = bucket
-    return False
+    return _cache_rate_limit_hit(f"{scope}:{ip}", now, window, limit)
 
 
 # Slow-request timing: ground truth for "every click takes N seconds".
