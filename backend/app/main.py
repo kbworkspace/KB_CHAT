@@ -1,7 +1,7 @@
 import os
 import asyncio
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from app.database.config import settings
@@ -168,7 +168,9 @@ app.add_middleware(
 # networks; Render's Docker path does not compress for us.
 from fastapi.middleware.gzip import GZipMiddleware
 
-app.add_middleware(GZipMiddleware, minimum_size=1000)
+# Phase 42: threshold verified/lowered 1000 -> 512 so typical chat-list
+# JSON (often 0.5-1KB) compresses too; CPU cost at this size is trivial.
+app.add_middleware(GZipMiddleware, minimum_size=512)
 
 from app.database.connection import create_tables
 
@@ -324,7 +326,7 @@ def health():
 
 
 @app.get("/api/config")
-def public_config():
+def public_config(response: Response):
     """Public runtime config for the SPA.
 
     Values like the Google OAuth client ID must be known by the frontend but
@@ -332,6 +334,11 @@ def public_config():
     env vars as build args), so the client fetches them here at runtime with
     the build-time value as fallback.
     """
+    # Public, identical-for-everyone config fetched on every app load:
+    # cacheable for 5 minutes (key rotation propagates within that).
+    response.headers["Cache-Control"] = (
+        "public, max-age=300, stale-while-revalidate=60"
+    )
     firebase = None
     if settings.FIREBASE_PROJECT_ID:
         firebase = {
@@ -518,7 +525,10 @@ def _rate_limit_hit(ip: str, scope: str, now: float, window: int, limit: int) ->
 # Slow-request timing: ground truth for "every click takes N seconds".
 # Logs method + path + status + SERVER-side ms for anything over threshold.
 # Compare with the client-measured total to split server time vs network.
-_SLOW_MS = 800
+# Phase 42: 500ms (was 800) — warm TTFB sits at 0.55-0.8s, so the old
+# threshold hid exactly the requests worth seeing. Log line carries
+# method/path/status/ms only: no query string, headers, or body.
+_SLOW_MS = 500
 
 
 @app.middleware("http")
@@ -527,6 +537,11 @@ async def timing_middleware(request: Request, call_next):
     response = None
     try:
         response = await call_next(request)
+        # Server-side handler time, comparable against client TTFB to
+        # split server work from network/queueing. One decimal ms.
+        response.headers["X-Response-Time"] = (
+            f"{(time.perf_counter() - start) * 1000:.1f}ms"
+        )
         return response
     finally:
         elapsed_ms = (time.perf_counter() - start) * 1000
@@ -569,6 +584,12 @@ async def rate_limit_middleware(
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
     response = await call_next(request)
+    # Phase 42 cache policy: API responses carry per-user data and must
+    # never be stored by browsers/intermediaries. Endpoints with their
+    # own policy (public config, upload files, hashed static assets)
+    # set Cache-Control themselves and are left untouched.
+    if request.url.path.startswith("/api/") and "cache-control" not in response.headers:
+        response.headers["Cache-Control"] = "private, no-store"
     # HSTS only if https (Render terminates TLS)
     if request.url.scheme == "https":
         response.headers["Strict-Transport-Security"] = (

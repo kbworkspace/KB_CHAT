@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from app.database.connection import SessionLocal
 from app.models.conversation import Conversation
@@ -20,8 +20,9 @@ async def sweep_disappearing_messages(batch: int = 200):
     """
     db = SessionLocal()
     try:
+        # Phase 42: id+ttl columns only (was full Conversation rows).
         convs = (
-            db.query(Conversation)
+            db.query(Conversation.id, Conversation.disappearing_seconds)
             .filter(Conversation.disappearing_seconds.isnot(None))
             .all()
         )
@@ -30,15 +31,23 @@ async def sweep_disappearing_messages(batch: int = 200):
         from app.api.messages import _broadcast_soon, _member_ids
 
         now = datetime.now(timezone.utc)
-        for conv in convs:
-            ttl = conv.disappearing_seconds or 0
+        for conv_id, ttl in convs:
+            ttl = ttl or 0
             if ttl <= 0:
                 continue
+            # Phase 42: expiry cutoff in SQL. Previously the oldest
+            # `batch` messages were loaded every 60s and filtered in
+            # Python — an idle timer conversation paid a 200-row load
+            # per sweep forever, and view-once rows at the head could
+            # starve later expired rows out of the window.
             candidates = (
                 db.query(Message)
                 .filter(
-                    Message.conversation_id == conv.id,
+                    Message.conversation_id == conv_id,
                     Message.is_deleted == False,  # noqa: E712
+                    Message.view_once == False,  # noqa: E712
+                    Message.created_at.isnot(None),
+                    Message.created_at <= now - timedelta(seconds=ttl),
                 )
                 .order_by(Message.id.asc())
                 .limit(batch)
@@ -55,18 +64,18 @@ async def sweep_disappearing_messages(batch: int = 200):
                     expired.append(m)
             if not expired:
                 continue
-            member_ids = _member_ids(db, conv.id)
+            member_ids = _member_ids(db, conv_id)
             for m in expired:
                 m.is_deleted = True
                 m.content = "Message deleted"
                 m.deleted_at = now
                 _broadcast_soon(
-                    conv.id,
+                    conv_id,
                     {
                         "type": "message.deleted",
                         "payload": {
                             "id": m.id,
-                            "conversation_id": conv.id,
+                            "conversation_id": conv_id,
                             "is_deleted": True,
                             "content": "Message deleted",
                         },

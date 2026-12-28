@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, Query
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.database.connection import get_db
@@ -12,6 +13,7 @@ from app.models.channel import (
     ChannelPoll,
     ChannelPollOption,
     ChannelPollVote,
+    ChannelPostReaction,
 )
 from app.schemas.common import success_response
 from app.services.errors import service_route
@@ -21,106 +23,227 @@ from app.services.errors import MISSING
 router = APIRouter(prefix="/api/channels", tags=["channels"])
 
 
-def _channel_to_dict(db: Session, c: Channel, user_id: int):
-    follower_count = db.query(ChannelFollow).filter_by(channel_id=c.id).count()
-    post_count = db.query(ChannelPost).filter_by(channel_id=c.id).count()
-    follow = (
-        db.query(ChannelFollow)
-        .filter_by(channel_id=c.id, user_id=user_id)
-        .first()
-    )
-    followed = follow is not None
-    return {
-        "id": c.id,
-        "name": c.name,
-        "description": c.description,
-        "owner_id": c.owner_id,
-        "is_owner": c.owner_id == user_id,
-        "is_admin": channel_service.is_admin(db, c, user_id),
-        "admin_count": db.query(ChannelAdmin).filter_by(channel_id=c.id).count(),
-        "unread_count": channel_service.unread_count(db, c, user_id),
-        "followed": followed,
-        "muted": bool(follow.is_muted) if follow else False,
-        "follower_count": follower_count,
-        "post_count": post_count,
-        "avatar_url": getattr(c, "avatar_url", None),
-        "icon": getattr(c, "icon", None),
-        "cover_theme": getattr(c, "cover_theme", None),
-        "cover_url": getattr(c, "cover_url", None),
-        "category": getattr(c, "category", None),
-        "avatar_theme": getattr(c, "avatar_theme", None),
-        "created_at": c.created_at.isoformat() if c.created_at else None,
+def _channels_to_dict(db: Session, rows: list, user_id: int) -> list:
+    """Phase 42 batched channel serialization.
+
+    Per-row _channel_to_dict issued ~8 queries per channel (follower/
+    post/admin counts, my follow, is_admin twice via unread_count, the
+    unread count itself) — 81 queries for a 10-channel list. This uses
+    fixed IN/group-by queries and shapes identical dicts, including
+    unread semantics (owner/admins never badge; legacy NULL baseline
+    reads as caught up).
+    """
+    rows = list(rows)
+    if not rows:
+        return []
+    cids = [c.id for c in rows]
+
+    def _counts(model):
+        return {
+            cid: n
+            for cid, n in db.query(model.channel_id, func.count(model.id))
+            .filter(model.channel_id.in_(cids))
+            .group_by(model.channel_id)
+            .all()
+        }
+
+    follower_counts = _counts(ChannelFollow)
+    post_counts = _counts(ChannelPost)
+    admin_counts = _counts(ChannelAdmin)
+    my_admin_ids = {
+        r[0]
+        for r in db.query(ChannelAdmin.channel_id)
+        .filter(ChannelAdmin.channel_id.in_(cids), ChannelAdmin.user_id == user_id)
+        .all()
     }
+    my_follows = {
+        f.channel_id: f
+        for f in db.query(ChannelFollow)
+        .filter(ChannelFollow.channel_id.in_(cids), ChannelFollow.user_id == user_id)
+        .all()
+    }
+    # Unread per channel in one join against my follow baseline.
+    unread_counts = {}
+    for cid, n in (
+        db.query(ChannelPost.channel_id, func.count(ChannelPost.id))
+        .join(
+            ChannelFollow,
+            (ChannelFollow.channel_id == ChannelPost.channel_id)
+            & (ChannelFollow.user_id == user_id),
+        )
+        .filter(
+            ChannelPost.channel_id.in_(cids),
+            ChannelFollow.last_read_post_id.isnot(None),
+            ChannelPost.id > ChannelFollow.last_read_post_id,
+        )
+        .group_by(ChannelPost.channel_id)
+        .all()
+    ):
+        unread_counts[cid] = n
+
+    out = []
+    for c in rows:
+        follow = my_follows.get(c.id)
+        is_admin = c.id in my_admin_ids
+        unread = (
+            0
+            if (c.owner_id == user_id or is_admin)
+            else unread_counts.get(c.id, 0)
+        )
+        out.append(
+            {
+                "id": c.id,
+                "name": c.name,
+                "description": c.description,
+                "owner_id": c.owner_id,
+                "is_owner": c.owner_id == user_id,
+                "is_admin": is_admin,
+                "admin_count": admin_counts.get(c.id, 0),
+                "unread_count": unread,
+                "followed": follow is not None,
+                "muted": bool(follow.is_muted) if follow else False,
+                "follower_count": follower_counts.get(c.id, 0),
+                "post_count": post_counts.get(c.id, 0),
+                "avatar_url": getattr(c, "avatar_url", None),
+                "icon": getattr(c, "icon", None),
+                "cover_theme": getattr(c, "cover_theme", None),
+                "cover_url": getattr(c, "cover_url", None),
+                "category": getattr(c, "category", None),
+                "avatar_theme": getattr(c, "avatar_theme", None),
+                "created_at": c.created_at.isoformat() if c.created_at else None,
+            }
+        )
+    return out
+
+
+def _channel_to_dict(db: Session, c: Channel, user_id: int):
+    return _channels_to_dict(db, [c], user_id)[0]
+
+
+def _posts_to_dict(db: Session, rows: list, user_id: int) -> list:
+    """Phase 42: batched post serialization (was sender + reaction
+    queries per post — 44 queries for 20 posts). Order preserved."""
+    rows = list(rows)
+    if not rows:
+        return []
+    sender_ids = {p.sender_id for p in rows if p.sender_id is not None}
+    senders = (
+        {u.id: u for u in db.query(User).filter(User.id.in_(sender_ids)).all()}
+        if sender_ids
+        else {}
+    )
+    reactions_by_post: dict = {}
+    for r in (
+        db.query(ChannelPostReaction)
+        .filter(ChannelPostReaction.post_id.in_([p.id for p in rows]))
+        .order_by(ChannelPostReaction.id)
+        .all()
+    ):
+        by_emoji = reactions_by_post.setdefault(r.post_id, {})
+        entry = by_emoji.setdefault(
+            r.emoji, {"emoji": r.emoji, "count": 0, "mine": False}
+        )
+        entry["count"] += 1
+        if r.user_id == user_id:
+            entry["mine"] = True
+    out = []
+    for p in rows:
+        sender = senders.get(p.sender_id)
+        out.append(
+            {
+                "id": p.id,
+                "channel_id": p.channel_id,
+                "sender_id": p.sender_id,
+                "sender_username": sender.username if sender else None,
+                "sender_display_name": sender.display_name if sender else None,
+                "sender_avatar": sender.avatar_url if sender else None,
+                "content": p.content,
+                "message_type": p.message_type,
+                "is_pinned": bool(getattr(p, "is_pinned", False)),
+                "edited_at": p.edited_at.isoformat()
+                if getattr(p, "edited_at", None)
+                else None,
+                "forward_count": int(getattr(p, "forward_count", 0) or 0),
+                "reactions": sorted(
+                    reactions_by_post.get(p.id, {}).values(),
+                    key=lambda x: -x["count"],
+                ),
+                "created_at": p.created_at.isoformat() if p.created_at else None,
+            }
+        )
+    return out
 
 
 def _post_to_dict(db: Session, p: ChannelPost, user_id: int):
-    sender = db.query(User).filter_by(id=p.sender_id).first()
-    return {
-        "id": p.id,
-        "channel_id": p.channel_id,
-        "sender_id": p.sender_id,
-        "sender_username": sender.username if sender else None,
-        "sender_display_name": sender.display_name if sender else None,
-        "sender_avatar": sender.avatar_url if sender else None,
-        "content": p.content,
-        "message_type": p.message_type,
-        "is_pinned": bool(getattr(p, "is_pinned", False)),
-        "edited_at": p.edited_at.isoformat()
-        if getattr(p, "edited_at", None)
-        else None,
-        "forward_count": int(getattr(p, "forward_count", 0) or 0),
-        "reactions": channel_service.post_reaction_summary(
-            db, post_id=p.id, user_id=user_id
-        ),
-        "created_at": p.created_at.isoformat() if p.created_at else None,
-    }
+    return _posts_to_dict(db, [p], user_id)[0]
+
+
+def _channel_polls_to_dict(db: Session, rows: list, user_id: int) -> list:
+    """Phase 42: batched poll serialization (was options + creator +
+    3 queries per option per poll). Order/voter order preserved."""
+    rows = list(rows)
+    if not rows:
+        return []
+    options_by_poll: dict = {}
+    for o in (
+        db.query(ChannelPollOption)
+        .filter(ChannelPollOption.poll_id.in_([p.id for p in rows]))
+        .order_by(ChannelPollOption.position)
+        .all()
+    ):
+        options_by_poll.setdefault(o.poll_id, []).append(o)
+    option_ids = [o.id for opts in options_by_poll.values() for o in opts]
+    voters_by_option: dict = {}
+    if option_ids:
+        for opt_id, uid in (
+            db.query(ChannelPollVote.poll_option_id, ChannelPollVote.user_id)
+            .filter(ChannelPollVote.poll_option_id.in_(option_ids))
+            .order_by(ChannelPollVote.id)
+            .all()
+        ):
+            voters_by_option.setdefault(opt_id, []).append(uid)
+    creator_ids = {p.creator_id for p in rows if p.creator_id}
+    creators = (
+        {u.id: u for u in db.query(User).filter(User.id.in_(creator_ids)).all()}
+        if creator_ids
+        else {}
+    )
+    out = []
+    for poll in rows:
+        options = options_by_poll.get(poll.id, [])
+        creator = creators.get(poll.creator_id) if poll.creator_id else None
+        out.append(
+            {
+                "id": poll.id,
+                "channel_id": poll.channel_id,
+                "creator_id": poll.creator_id,
+                "creator_name": creator.display_name if creator else "Unknown",
+                "question": poll.question,
+                "is_multiple_choice": False,
+                "closes_at": poll.closes_at.isoformat() if poll.closes_at else None,
+                "created_at": poll.created_at.isoformat()
+                if poll.created_at
+                else None,
+                "total_votes": sum(
+                    len(voters_by_option.get(o.id, [])) for o in options
+                ),
+                "options": [
+                    {
+                        "id": o.id,
+                        "text": o.text,
+                        "position": o.position,
+                        "vote_count": len(voters_by_option.get(o.id, [])),
+                        "voter_ids": voters_by_option.get(o.id, []),
+                    }
+                    for o in options
+                ],
+            }
+        )
+    return out
 
 
 def _channel_poll_to_dict(db: Session, poll: ChannelPoll, user_id: int):
-    options = (
-        db.query(ChannelPollOption)
-        .filter_by(poll_id=poll.id)
-        .order_by(ChannelPollOption.position)
-        .all()
-    )
-    total_votes = sum(
-        db.query(ChannelPollVote).filter_by(poll_option_id=o.id).count()
-        for o in options
-    )
-    creator = (
-        db.query(User).filter_by(id=poll.creator_id).first()
-        if poll.creator_id
-        else None
-    )
-    return {
-        "id": poll.id,
-        "channel_id": poll.channel_id,
-        "creator_id": poll.creator_id,
-        "creator_name": creator.display_name if creator else "Unknown",
-        "question": poll.question,
-        "is_multiple_choice": False,
-        "closes_at": poll.closes_at.isoformat() if poll.closes_at else None,
-        "created_at": poll.created_at.isoformat() if poll.created_at else None,
-        "total_votes": total_votes,
-        "options": [
-            {
-                "id": o.id,
-                "text": o.text,
-                "position": o.position,
-                "vote_count": db.query(ChannelPollVote)
-                .filter_by(poll_option_id=o.id)
-                .count(),
-                "voter_ids": [
-                    v.user_id
-                    for v in db.query(ChannelPollVote)
-                    .filter_by(poll_option_id=o.id)
-                    .all()
-                ],
-            }
-            for o in options
-        ],
-    }
-
+    return _channel_polls_to_dict(db, [poll], user_id)[0]
 
 def _get_channel(db: Session, channel_id: int) -> Channel:
     # Thin compatibility wrapper; new code calls channel_service.get_channel.
@@ -196,9 +319,7 @@ def list_channels(
     current_user: User = Depends(get_current_user),
 ):
     channels = channel_service.list_channels(db, limit=limit)
-    return success_response(
-        [_channel_to_dict(db, c, current_user.id) for c in channels]
-    )
+    return success_response(_channels_to_dict(db, channels, current_user.id))
 
 
 @router.post("")
@@ -325,7 +446,7 @@ def list_posts(
         db, channel_id=channel_id, user_id=current_user.id, q=q
     )
     return success_response(
-        [_post_to_dict(db, p, current_user.id) for p in reversed(posts)]
+        _posts_to_dict(db, list(reversed(posts)), current_user.id)
     )
 
 
@@ -379,7 +500,7 @@ def list_channel_polls(
         db, channel_id=channel_id, user_id=current_user.id
     )
     return success_response(
-        [_channel_poll_to_dict(db, p, current_user.id) for p in polls]
+        _channel_polls_to_dict(db, polls, current_user.id)
     )
 
 

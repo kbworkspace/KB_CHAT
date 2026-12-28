@@ -130,6 +130,38 @@ def is_access_session_valid(
     return None
 
 
+def get_user_for_access(db: Session, user_id: int, sid: str | None):
+    """Phase 42: (user, session_failure_reason) in ONE query.
+
+    get_current_user runs on every authenticated request and previously
+    paid two round-trips (user row, then session row) whenever the
+    token carried a sid. The LEFT JOIN preserves exact semantics:
+    missing/inactive user is reported by the caller first; the reason
+    strings match is_access_session_valid (revoked / owner-mismatch /
+    expired), and a legacy token without sid never touches sessions.
+    """
+    if not sid:
+        return db.get(User, user_id), None
+    row = (
+        db.query(User, AuthSession)
+        .outerjoin(AuthSession, AuthSession.id == sid)
+        .filter(User.id == user_id)
+        .first()
+    )
+    if row is None:
+        return None, None
+    user, session = row
+    if session is None:
+        return user, "revoked"
+    if session.user_id != user_id:
+        return user, "owner-mismatch"
+    if session.status == STATUS_REVOKED:
+        return user, "revoked"
+    if _aware(session.expires_at) <= _now(None):
+        return user, "expired"
+    return user, None
+
+
 def is_session_active(db: Session, sid: str, now: datetime | None = None) -> bool:
     """Strict liveness (refresh path): only an ``active``, unexpired row."""
     row = get_session_by_sid(db, sid)

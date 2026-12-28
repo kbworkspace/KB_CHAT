@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 from sqlalchemy import desc, asc, or_, func
 from typing import Optional
 from app.database.connection import get_db
@@ -13,12 +13,13 @@ from app.schemas.common import success_response
 from app.websocket.manager import manager
 from app.utils.receipts import (
     receipt_map,
+    receipt_maps,
     compute_status,
     broadcast_status_upgrades,
 )
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 from sqlalchemy import desc, asc, or_, func
 from typing import Optional
 import re
@@ -32,6 +33,7 @@ from app.schemas.common import success_response
 from app.websocket.manager import manager
 from app.utils.receipts import (
     receipt_map,
+    receipt_maps,
     compute_status,
     broadcast_status_upgrades,
 )
@@ -362,11 +364,17 @@ def _message_to_dict(msg: Message, receipts: dict = None, viewer_id: int = None)
 
 
 def _get_messages_query(db: Session, conv_id: int = None):
-    """Build query with eager loading to avoid N+1"""
+    """Build query with eager loading to avoid N+1.
+
+    Phase 42: collections (attachments, reactions) use selectinload —
+    joinedload on two collections multiplies rows (attachments x
+    reactions per message) and ships the duplicates from Postgres.
+    Many-to-one sender/reply_to stay joinedload (no duplication).
+    """
     q = db.query(Message).options(
         joinedload(Message.sender),
-        joinedload(Message.attachments),
-        joinedload(Message.reactions).joinedload(MessageReaction.user),
+        selectinload(Message.attachments),
+        selectinload(Message.reactions).joinedload(MessageReaction.user),
         joinedload(Message.reply_to).joinedload(Message.sender),
     )
     if conv_id is not None:
@@ -401,7 +409,6 @@ def list_messages(
     if before:
         q = q.filter(Message.id < before)
 
-    # Use unique() to handle joinedload collections
     msgs = q.order_by(desc(Message.id)).limit(limit).all()
     msgs.reverse()  # oldest first
 
@@ -409,37 +416,41 @@ def list_messages(
 
     # Fetching = arrival on this device: advance our delivered cursor so the
     # sender's ticks upgrade from single to double even after offline gaps.
+    # Phase 42: flush (not commit) before serializing. The old commit
+    # expired every loaded message (expire_on_commit), so _message_to_dict
+    # re-fetched each row + relationships one by one — 56 queries for a
+    # 50-message page. Flush makes the cursor visible to receipt_map in
+    # this transaction; the commit below persists it before responding,
+    # so tick values and durability are unchanged.
     upgraded_from = None
     newest_id = msgs[-1].id if msgs else None
     if newest_id is not None:
         if (membership.last_delivered_message_id or 0) < newest_id:
             upgraded_from = membership.last_delivered_message_id or 0
             membership.last_delivered_message_id = newest_id
-            db.commit()
+            db.flush()
 
     receipts = receipt_map(db, conv_id)
     result = [_message_to_dict(m, receipts, current_user.id) for m in msgs]
 
+    # has_more? Existence probe (LIMIT 1) instead of COUNT(*) over the
+    # whole remaining history; same filters as the page query.
+    has_more = False
+    if len(msgs) == limit and msgs:
+        probe = db.query(Message.id).filter(
+            Message.conversation_id == conv_id,
+            Message.id < msgs[0].id,
+            Message.id > cleared,
+        )
+        if search:
+            probe = probe.filter(text_search_condition(db, [Message.content], search))
+        has_more = probe.first() is not None
+
     if upgraded_from is not None:
+        db.commit()
         _broadcast_status_soon(
             conv_id, current_user.id, upgraded_from, newest_id, member_ids
         )
-
-    # has_more?
-    has_more = False
-    if len(msgs) == limit:
-        oldest_id = msgs[0].id if msgs else None
-        if oldest_id:
-            remaining = (
-                db.query(Message)
-                .filter(
-                    Message.conversation_id == conv_id,
-                    Message.id < oldest_id,
-                    Message.id > cleared,
-                )
-                .count()
-            )
-            has_more = remaining > 0
     return success_response({"messages": result, "has_more": has_more})
 
 
@@ -1166,15 +1177,11 @@ def search_messages(
         for m in query.order_by(desc(Message.created_at)).limit(100).all()
         if m.id > cleared_by_conv.get(m.conversation_id, 0)
     ][:50]
-    receipts_cache: dict = {}
-
-    def _receipts_for(conv_id: int):
-        if conv_id not in receipts_cache:
-            receipts_cache[conv_id] = receipt_map(db, conv_id)
-        return receipts_cache[conv_id]
-
+    # Phase 42: receipts for every represented conversation in one query
+    # (was one receipt_map query per conversation in the results).
+    receipts_by_conv = receipt_maps(db, [m.conversation_id for m in msgs])
     result = [
-        _message_to_dict(m, _receipts_for(m.conversation_id), current_user.id)
+        _message_to_dict(m, receipts_by_conv.get(m.conversation_id, {}), current_user.id)
         for m in msgs
     ]
     return success_response(result)

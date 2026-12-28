@@ -306,79 +306,199 @@ def _member_user_ids(db: Session, c: Community, linked_ids: list) -> set:
     return ids
 
 
-def _community_to_dict(db: Session, c: Community, user_id: int = None):
-    linked_ids = _linked_group_ids(db, c.id)
-    role = _role(db, c, user_id) if user_id is not None else None
-    groups = []
-    # A public community's card/detail metadata is visible to non-members,
-    # but its linked groups are not: only people with access see them
-    # (a pending join request grants none).
-    if _has_access(role):
-        for conv_id in linked_ids:
-            conv = db.query(Conversation).filter_by(id=conv_id).first()
-            if not conv:
-                continue
-            member_count = (
-                db.query(ConversationMember).filter_by(conversation_id=conv.id).count()
-            )
-            groups.append(
-                {
-                    "id": conv.id,
-                    "title": conv.title,
-                    "avatar_url": conv.avatar_url,
-                    "member_count": member_count,
-                }
-            )
-    muted = False
-    pending_count = 0
-    if user_id is not None and _has_access(role):
-        muted = (
-            db.query(CommunityMute.id)
-            .filter_by(community_id=c.id, user_id=user_id)
-            .first()
-            is not None
-        )
-    if _can_manage(role):
-        pending_count = (
-            db.query(CommunityMember)
-            .filter_by(community_id=c.id, status="pending")
-            .count()
-        )
-    return {
-        "id": c.id,
-        "name": c.name,
-        "description": c.description,
-        "owner_id": c.owner_id,
-        "is_public": bool(c.is_public),
-        "category": c.category,
-        "tags": _tags_list(c),
-        "rules": c.rules,
-        "avatar_url": c.avatar_url,
-        "cover_url": c.cover_url,
-        "avatar_theme": c.avatar_theme,
-        "join_mode": c.join_mode or "open",
-        "role": role,
-        # Explicitly joined (or owner/admin). 'linked' access is reported
-        # via role, not as joined, because there is no join to undo.
-        "joined": role in ("owner", "admin", "member"),
-        "muted": muted,
-        # Only owner/admins learn how many join requests wait.
-        "pending_count": pending_count,
-        # The invite code is a secret: only the owner ever receives it.
-        "invite_code": c.invite_code if role == "owner" else None,
-        "invite_expires_at": (
-            c.invite_expires_at.isoformat()
-            if role == "owner" and c.invite_expires_at
-            else None
-        ),
-        "invite_max_uses": c.invite_max_uses if role == "owner" else None,
-        "invite_uses": (c.invite_uses or 0) if role == "owner" else None,
-        "member_count": len(_member_user_ids(db, c, linked_ids)),
-        "group_count": len(linked_ids),
-        "created_at": c.created_at.isoformat() if c.created_at else None,
-        "groups": groups,
-    }
+def _communities_to_dict(db: Session, rows: list, user_id: int = None) -> list:
+    """Phase 42 batched community serialization.
 
+    The per-row serializer issued ~9 queries per community (linked
+    groups, role, per-group conversation + member count, mute, pending
+    count, member-id sets) — 93 queries for a 10-community list, and
+    discover serialized up to 500 rows before slicing to the page.
+    This serves any number of rows from a fixed set of IN/group-by
+    queries and shapes byte-identical dicts (same role, gating, counts
+    and ordering rules as _role/_member_user_ids).
+    """
+    rows = list(rows)
+    if not rows:
+        return []
+    cids = [c.id for c in rows]
+
+    linked_by_community: dict = {cid: [] for cid in cids}
+    for cid, conv_id in (
+        db.query(CommunityGroup.community_id, CommunityGroup.conversation_id)
+        .filter(CommunityGroup.community_id.in_(cids))
+        .order_by(CommunityGroup.id)
+        .all()
+    ):
+        linked_by_community[cid].append(conv_id)
+    all_linked = [conv_id for ids in linked_by_community.values() for conv_id in ids]
+
+    my_member_rows = {}
+    my_group_ids: set = set()
+    muted_ids: set = set()
+    if user_id is not None:
+        my_member_rows = {
+            r.community_id: r
+            for r in db.query(CommunityMember)
+            .filter(
+                CommunityMember.community_id.in_(cids),
+                CommunityMember.user_id == user_id,
+            )
+            .all()
+        }
+        my_group_ids = _my_group_ids(db, user_id)
+        muted_ids = {
+            r[0]
+            for r in db.query(CommunityMute.community_id)
+            .filter(
+                CommunityMute.community_id.in_(cids),
+                CommunityMute.user_id == user_id,
+            )
+            .all()
+        }
+
+    def _role_for(c):
+        if user_id is None:
+            return None
+        if c.owner_id is not None and c.owner_id == user_id:
+            return "owner"
+        row = my_member_rows.get(c.id)
+        if row is not None:
+            if (row.status or "active") == "pending":
+                return "pending"
+            return "admin" if row.role == "admin" else "member"
+        linked = set(linked_by_community.get(c.id, []))
+        if linked and (linked & my_group_ids):
+            return "linked"
+        return None
+
+    roles = {c.id: _role_for(c) for c in rows}
+
+    convs_by_id = {}
+    conv_member_counts: dict = {}
+    conv_member_users: dict = {}
+    if all_linked:
+        convs_by_id = {
+            conv.id: conv
+            for conv in db.query(Conversation)
+            .filter(Conversation.id.in_(all_linked))
+            .all()
+        }
+        for conv_id, n in (
+            db.query(ConversationMember.conversation_id, func.count(ConversationMember.id))
+            .filter(ConversationMember.conversation_id.in_(all_linked))
+            .group_by(ConversationMember.conversation_id)
+            .all()
+        ):
+            conv_member_counts[conv_id] = n
+        for conv_id, uid in (
+            db.query(ConversationMember.conversation_id, ConversationMember.user_id)
+            .filter(ConversationMember.conversation_id.in_(all_linked))
+            .distinct()
+            .all()
+        ):
+            conv_member_users.setdefault(conv_id, set()).add(uid)
+
+    active_members: dict = {}
+    for cid, uid in (
+        db.query(CommunityMember.community_id, CommunityMember.user_id)
+        .filter(
+            CommunityMember.community_id.in_(cids),
+            or_(
+                CommunityMember.status.is_(None),
+                CommunityMember.status == "active",
+            ),
+        )
+        .all()
+    ):
+        active_members.setdefault(cid, set()).add(uid)
+
+    pending_counts: dict = {}
+    if any(_can_manage(r) for r in roles.values()):
+        for cid, n in (
+            db.query(CommunityMember.community_id, func.count(CommunityMember.id))
+            .filter(
+                CommunityMember.community_id.in_(cids),
+                CommunityMember.status == "pending",
+            )
+            .group_by(CommunityMember.community_id)
+            .all()
+        ):
+            pending_counts[cid] = n
+
+    out = []
+    for c in rows:
+        linked_ids = linked_by_community.get(c.id, [])
+        role = roles[c.id]
+        groups = []
+        # A public community's card/detail metadata is visible to
+        # non-members, but its linked groups are not: only people with
+        # access see them (a pending join request grants none).
+        if _has_access(role):
+            for conv_id in linked_ids:
+                conv = convs_by_id.get(conv_id)
+                if not conv:
+                    continue
+                groups.append(
+                    {
+                        "id": conv.id,
+                        "title": conv.title,
+                        "avatar_url": conv.avatar_url,
+                        "member_count": conv_member_counts.get(conv.id, 0),
+                    }
+                )
+        member_ids = set(active_members.get(c.id, set()))
+        if c.owner_id is not None:
+            member_ids.add(c.owner_id)
+        for conv_id in linked_ids:
+            member_ids.update(conv_member_users.get(conv_id, set()))
+        out.append(
+            {
+                "id": c.id,
+                "name": c.name,
+                "description": c.description,
+                "owner_id": c.owner_id,
+                "is_public": bool(c.is_public),
+                "category": c.category,
+                "tags": _tags_list(c),
+                "rules": c.rules,
+                "avatar_url": c.avatar_url,
+                "cover_url": c.cover_url,
+                "avatar_theme": c.avatar_theme,
+                "join_mode": c.join_mode or "open",
+                "role": role,
+                # Explicitly joined (or owner/admin). 'linked' access is
+                # reported via role, not as joined, because there is no
+                # join to undo.
+                "joined": role in ("owner", "admin", "member"),
+                "muted": bool(
+                    user_id is not None and _has_access(role) and c.id in muted_ids
+                ),
+                # Only owner/admins learn how many join requests wait.
+                "pending_count": pending_counts.get(c.id, 0)
+                if _can_manage(role)
+                else 0,
+                # The invite code is a secret: only the owner ever
+                # receives it.
+                "invite_code": c.invite_code if role == "owner" else None,
+                "invite_expires_at": (
+                    c.invite_expires_at.isoformat()
+                    if role == "owner" and c.invite_expires_at
+                    else None
+                ),
+                "invite_max_uses": c.invite_max_uses if role == "owner" else None,
+                "invite_uses": (c.invite_uses or 0) if role == "owner" else None,
+                "member_count": len(member_ids),
+                "group_count": len(linked_ids),
+                "created_at": c.created_at.isoformat() if c.created_at else None,
+                "groups": groups,
+            }
+        )
+    return out
+
+
+def _community_to_dict(db: Session, c: Community, user_id: int = None):
+    # Single-row path shares the batch implementation (no divergence).
+    return _communities_to_dict(db, [c], user_id)[0]
 
 def _get_visible(db: Session, community_id: int, user_id: int):
     """Community if the user may read its announcements: owner, joined
@@ -462,9 +582,7 @@ def list_communities(
         .limit(limit)
         .all()
     )
-    return success_response(
-        [_community_to_dict(db, c, current_user.id) for c in rows]
-    )
+    return success_response(_communities_to_dict(db, rows, current_user.id))
 
 
 @router.get("/discover")
@@ -509,14 +627,22 @@ def discover_communities(
         query = query.filter(
             func.lower(func.coalesce(Community.category, "")) == cat.lower()
         )
-    rows = query.order_by(Community.id.desc()).limit(500).all()
     wanted_tag = (tag or "").strip().lstrip("#").lower()
+    # The 500-row scan window is only needed when Python must filter by
+    # tag or rank by member count; plain newest pages limit in SQL.
+    scan = 500 if (wanted_tag or sort == "members") else limit
+    rows = query.order_by(Community.id.desc()).limit(scan).all()
     if wanted_tag:
         rows = [c for c in rows if wanted_tag in _tags_list(c)]
-    dicts = [_community_to_dict(db, c, current_user.id) for c in rows]
     if sort == "members":
+        # Member ranking needs every candidate's count, but the batched
+        # serializer makes that a fixed query set instead of ~9/row.
+        dicts = _communities_to_dict(db, rows, current_user.id)
         dicts.sort(key=lambda d: (-(d["member_count"] or 0), -d["id"]))
-    return success_response(dicts[:limit])
+        return success_response(dicts[:limit])
+    # Phase 42: newest order is already final — slice BEFORE serializing
+    # (was serializing up to 500 rows to return at most `limit`).
+    return success_response(_communities_to_dict(db, rows[:limit], current_user.id))
 
 
 @router.get("/{community_id}")

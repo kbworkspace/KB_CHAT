@@ -16,10 +16,16 @@ class Settings(BaseSettings):
 
     DATABASE_URL: str = f"sqlite:///{_DEFAULT_DB_PATH}"
     # PostgreSQL connection pool settings (used when DATABASE_URL is postgresql)
-    DB_POOL_SIZE: int = 10
-    DB_MAX_OVERFLOW: int = 20
-    DB_POOL_TIMEOUT: int = 30
-    DB_POOL_RECYCLE: int = 3600
+    # Phase 42: sized for Render free Postgres + a single instance.
+    # 5+10=15 max connections (was 10+20=30): the free DB saturates on
+    # CPU long before 30 concurrent queries help, and excess connections
+    # only add memory/contention there. Recycle 30m (was 1h) so idle
+    # connections dropped by the platform are retired sooner; pre-ping
+    # stays on. All still env-tunable.
+    DB_POOL_SIZE: int = 5
+    DB_MAX_OVERFLOW: int = 10
+    DB_POOL_TIMEOUT: int = 15
+    DB_POOL_RECYCLE: int = 1800
     DB_POOL_PRE_PING: bool = True
     # Phase 38 polyglot persistence (all optional, zero-cost by default):
     # REDIS_URL unset = in-memory rate-limit/presence/cache, exactly as

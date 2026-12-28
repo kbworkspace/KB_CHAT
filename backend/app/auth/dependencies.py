@@ -30,29 +30,31 @@ def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token payload"
         )
-    user = db.query(User).filter(User.id == uid).first()
+    # Wave 2 Phase 1: sid-bound tokens additionally require a live session.
+    # Legacy tokens (no sid) keep the exact old behavior. Rotation marks the
+    # predecessor row `used`, which still authorizes in-flight access tokens;
+    # only revoked/expired/foreign sessions deny.
+    # Phase 42: user + session in one JOIN query (was two round-trips on
+    # every authenticated request).
+    sid = payload.get("sid")
+    from app.services import auth_sessions as sessions
+
+    user, reason = sessions.get_user_for_access(
+        db, uid, sid if isinstance(sid, str) and sid else None
+    )
     if not user or not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User not found or inactive",
         )
-    # Wave 2 Phase 1: sid-bound tokens additionally require a live session.
-    # Legacy tokens (no sid) keep the exact old behavior. Rotation marks the
-    # predecessor row `used`, which still authorizes in-flight access tokens;
-    # only revoked/expired/foreign sessions deny.
-    sid = payload.get("sid")
-    if isinstance(sid, str) and sid:
-        from app.services import auth_sessions as sessions
-
-        reason = sessions.is_access_session_valid(db, sid, user.id)
-        if reason == "expired":
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired"
-            )
-        if reason is not None:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED, detail="Session revoked"
-            )
+    if reason == "expired":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired"
+        )
+    if reason is not None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Session revoked"
+        )
     return user
 
 
@@ -69,4 +71,4 @@ def get_current_user_optional(
         uid = int(payload.get("sub"))
     except:
         return None
-    return db.query(User).filter(User.id == uid).first()
+    return db.get(User, uid)

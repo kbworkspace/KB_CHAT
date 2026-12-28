@@ -13,7 +13,7 @@
  * - Versioned cache; old caches are purged on activate.
  */
 
-const VERSION = 'kryzen-shell-v2';
+const VERSION = 'kryzen-shell-v3';
 const SHELL = [
   '/',
   '/index.html',
@@ -44,7 +44,7 @@ self.addEventListener('activate', (event) => {
 
 function isStaticAsset(url) {
   return (
-    /\.(js|css|woff2?|ttf|png|svg|ico|webp|avif)$/i.test(url.pathname) ||
+    /\.(js|css|woff2?|ttf|png|jpe?g|gif|svg|ico|webp|avif)$/i.test(url.pathname) ||
     url.pathname.startsWith('/assets/')
   );
 }

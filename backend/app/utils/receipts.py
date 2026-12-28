@@ -30,6 +30,29 @@ def receipt_map(db: Session, conv_id: int) -> dict:
     }
 
 
+def receipt_maps(db: Session, conv_ids) -> dict:
+    """Phase 42: {conv_id: receipt_map} for many conversations in ONE
+    query (message search spanned conversations and paid a receipt_map
+    query per conversation represented in the results)."""
+    ids = list(dict.fromkeys(conv_ids or []))
+    out = {cid: {} for cid in ids}
+    if not ids:
+        return out
+    rows = (
+        db.query(
+            ConversationMember.conversation_id,
+            ConversationMember.user_id,
+            ConversationMember.last_delivered_message_id,
+            ConversationMember.last_read_message_id,
+        )
+        .filter(ConversationMember.conversation_id.in_(ids))
+        .all()
+    )
+    for cid, uid, delivered, read in rows:
+        out[cid][uid] = (delivered or 0, read or 0)
+    return out
+
+
 def compute_status(msg_id: int, sender_id, receipts: dict) -> str:
     """Status of one message from the sender's point of view."""
     others = [(d, r) for uid, (d, r) in receipts.items() if uid != sender_id]

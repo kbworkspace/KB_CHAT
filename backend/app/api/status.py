@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, Form
 from sqlalchemy.orm import Session
-from sqlalchemy import desc
+from sqlalchemy import desc, or_
 from datetime import datetime, timezone, timedelta
 from typing import Optional
 from app.database.connection import get_db
@@ -210,16 +210,16 @@ def _contact_ids(db: Session, user_id: int) -> set:
     """All users sharing at least one conversation with the viewer."""
     from app.models.conversation import ConversationMember
 
-    my_conv_ids = [
-        m.conversation_id
-        for m in db.query(ConversationMember).filter_by(user_id=user_id).all()
-    ]
-    if not my_conv_ids:
-        return set()
+    # Phase 42: one self-join instead of loading my conversation ids
+    # then a second IN query over them.
+    from sqlalchemy.orm import aliased
+
+    mine = aliased(ConversationMember)
     rows = (
         db.query(ConversationMember.user_id)
+        .join(mine, mine.conversation_id == ConversationMember.conversation_id)
         .filter(
-            ConversationMember.conversation_id.in_(my_conv_ids),
+            mine.user_id == user_id,
             ConversationMember.user_id != user_id,
         )
         .distinct()
@@ -260,13 +260,33 @@ def statuses_to_dict(
         else {}
     )
     sids = [s.id for s in rows]
-    viewer_rows = db.query(StatusViewer).filter(StatusViewer.status_id.in_(sids)).all()
+    # Phase 42: without include_viewers the only viewer/reaction facts
+    # shaped are "viewed by me", my reaction, and owner-only counts for
+    # MY statuses — loading every viewer/reaction row of every status
+    # (400 rows for 20 statuses in measurement) was pure transfer.
+    # Restrict both queries to rows that can affect the output; the
+    # include_viewers path keeps the full load.
+    own_ids = [s.id for s in rows if s.user_id == current_user_id]
+    viewer_q = db.query(StatusViewer).filter(StatusViewer.status_id.in_(sids))
+    reaction_q = db.query(StatusReaction).filter(StatusReaction.status_id.in_(sids))
+    if not include_viewers:
+        viewer_q = viewer_q.filter(
+            or_(
+                StatusViewer.viewer_id == current_user_id,
+                StatusViewer.status_id.in_(own_ids) if own_ids else False,
+            )
+        )
+        reaction_q = reaction_q.filter(
+            or_(
+                StatusReaction.user_id == current_user_id,
+                StatusReaction.status_id.in_(own_ids) if own_ids else False,
+            )
+        )
+    viewer_rows = viewer_q.all()
     by_status: dict = {}
     for v in viewer_rows:
         by_status.setdefault(v.status_id, []).append(v)
-    reaction_rows = (
-        db.query(StatusReaction).filter(StatusReaction.status_id.in_(sids)).all()
-    )
+    reaction_rows = reaction_q.all()
     reactions_by_status: dict = {}
     for r in reaction_rows:
         reactions_by_status.setdefault(r.status_id, []).append(r)
@@ -550,9 +570,21 @@ def get_feed(
     # get all non-expired, not deleted statuses from other users, plus own.
     # Bounded at the DB (was an unbounded full-table load with per-row N+1);
     # recency ordering preserved, Python-side expiry/privacy filter unchanged.
+    # Phase 42: expiry in SQL (mirrors is_expired: expires_at passed OR
+    # older than 24h) so the limit window is spent on live statuses —
+    # expired rows previously consumed window slots and the feed
+    # under-filled. Python filter below stays as the exact backstop.
+    _now = _now_aware()
     all_statuses = (
         db.query(Status)
-        .filter(Status.is_deleted == False)
+        .filter(
+            Status.is_deleted == False,  # noqa: E712
+            or_(Status.expires_at.is_(None), Status.expires_at >= _now),
+            or_(
+                Status.created_at.is_(None),
+                Status.created_at >= _now - timedelta(hours=24),
+            ),
+        )
         .order_by(desc(Status.created_at))
         .limit(limit)
         .all()

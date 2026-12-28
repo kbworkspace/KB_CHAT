@@ -10,34 +10,24 @@ import { MessageBubble } from './MessageBubble'
 import { MessageComposer } from './MessageComposer'
 import { ChatHeader } from './ChatHeader'
 import { PinnedBar } from './PinnedBar'
-import { WallpaperPanel } from './WallpaperPanel'
 import { BrandLogo } from './BrandLogo'
 import { DragDropZone } from './DragDropZone'
-import { PollCard } from './PollPanel'
-import { EventCard } from './EventPanel'
 import { pollApi, eventApi, extrasApi, convApi } from '../services/api'
 import wsService from '../services/websocket'
 import { formatTime } from '../utils/format'
 import { getConvWallpaper, setConvWallpaper, getConvCustomUrl, setConvCustomUrl, convWallpaperView, imageFileToWallpaper, isSlideshowOn, nextSlideshowId } from '../utils/wallpapers'
-import { fireEffect, effectForText, parseFxMarker, prettyPreview, isGameMoveMsg } from '../utils/messageEffects'
+import { fireEffect, effectForText, parseFxMarker, prettyPreview, isGameMoveMsg, isGameCardMsg } from '../utils/messageEffects'
 import { replyTargetForMessage } from '../utils/messageReply'
 import { computeWeather } from '../utils/chatWeather'
 import { petMood } from '../utils/pet'
 import { collapseDeletedRuns } from '../utils/deletedRuns'
 import { computeUnreadDivider, unreadDividerLabel } from '../utils/unreadDivider'
 import { HighlightedText } from '../utils/searchHighlight'
-import { PassportModal } from './PassportModal'
-import { OnboardingChecklist } from './OnboardingPanel'
-import { sqName } from './ChessGame'
 import { parseSlashCommand } from '../utils/slashCommands'
 import { EffectOverlay } from './EffectOverlay'
 import { DeleteDialog } from './DeleteDialog'
 import { ConfirmDialog } from './ConfirmDialog'
-import { AiArtDialog } from './AiArtDialog'
-import { IcebreakerSheet } from './IcebreakerSheet'
-import { LuckyDraw } from './LuckyDraw'
 import { getAutoReply, setAutoReply, DEFAULT_REPLY_TEXT } from '../utils/autoReply'
-import { ReportDialog } from './ReportDialog'
 import { hiddenIds, hideMessage } from '../utils/hidden'
 import type { RpsChoice } from './RockPaperScissors'
 
@@ -63,6 +53,19 @@ const EMPTY_MSGS: any[] = []
 
 // Markdown renderer lives in its own chunk; plain text shows first.
 const AiMarkdown = lazy(() => import('./AiMarkdown'))
+
+// Phase 42: rarely-open panels/dialogs and poll/event cards load on first
+// use, not with the chat bundle. Poll/event cards only mount when such a
+// message is in the open conversation, so normal chats never download them.
+const WallpaperPanel = lazy(() => import('./WallpaperPanel').then(m => ({ default: m.WallpaperPanel })))
+const PollCard = lazy(() => import('./PollPanel').then(m => ({ default: m.PollCard })))
+const EventCard = lazy(() => import('./EventPanel').then(m => ({ default: m.EventCard })))
+const PassportModal = lazy(() => import('./PassportModal').then(m => ({ default: m.PassportModal })))
+const OnboardingChecklist = lazy(() => import('./OnboardingPanel').then(m => ({ default: m.OnboardingChecklist })))
+const AiArtDialog = lazy(() => import('./AiArtDialog').then(m => ({ default: m.AiArtDialog })))
+const IcebreakerSheet = lazy(() => import('./IcebreakerSheet').then(m => ({ default: m.IcebreakerSheet })))
+const LuckyDraw = lazy(() => import('./LuckyDraw').then(m => ({ default: m.LuckyDraw })))
+const ReportDialog = lazy(() => import('./ReportDialog').then(m => ({ default: m.ReportDialog })))
 
 export function ChatView({
   onBack, onMobileViewChange, onCall, onProfile, onGroupInfo,
@@ -107,6 +110,7 @@ export function ChatView({
   const retryMessage = useChatStore((s: any) => s.retryMessage)
   const currentConv = useChatStore(s => s.conversations.find((c: any) => c.id === currentConversationId))
   const unreadSnapshot = useChatStore((s: any) => s.unreadSnapshot)
+  const hasNoConversations = useChatStore((s: any) => (s.conversations?.length ?? 0) === 0)
   const typingSet = useChatStore((s: any) => currentConversationId ? s.typingUsers[currentConversationId] : undefined)
   const myRole = (currentConv as any)?.members?.find((m: any) => m.user_id === user?.id)?.role
   const announceLocked = !!(currentConv as any)?.is_group && !!(currentConv as any)?.only_admins_can_send && myRole !== 'owner' && myRole !== 'admin'
@@ -121,11 +125,21 @@ export function ChatView({
     const n = (currentMsgs as any[]).filter((m: any) => m?.created_at && new Date(m.created_at).getTime() >= dayAgo).length
     return petMood(n)
   }, [currentMsgs, nowTick])
+  // Phase 42: the 1s tick re-renders this whole view, so it only runs while
+  // a slow-mode countdown is actually counting (own message inside the
+  // window). Weather/pet read nowTick too but only need minute freshness —
+  // they refresh on message/conversation change and on the countdown tick.
+  const slowTickNeeded = (() => {
+    if (!slowModeSeconds || slowExempt || !(currentConv as any)?.is_group) return false
+    const own = [...(currentMsgs as any[])].reverse().find((m: any) => m.sender_id === user?.id && m.id > 0 && m.created_at)
+    return !!own && Date.now() - new Date(own.created_at).getTime() < slowModeSeconds * 1000
+  })()
   useEffect(() => {
-    if (!slowModeSeconds || slowExempt) return
+    if (!slowTickNeeded) return
+    setNowTick(Date.now())
     const t = setInterval(() => setNowTick(Date.now()), 1000)
     return () => clearInterval(t)
-  }, [slowModeSeconds, slowExempt, currentConversationId])
+  }, [slowTickNeeded, slowModeSeconds, currentConversationId])
   useEffect(() => {
     if (slowServerWait > 0) {
       const t = setTimeout(() => setSlowServerWait(v => Math.max(0, v - 1)), 1000)
@@ -621,6 +635,7 @@ export function ChatView({
 
   const handleChessMove = async (challenge: any, from: number, to: number) => {
     if (!currentConversationId || !(challenge.id > 0)) return
+    const { sqName } = await import('./ChessGame')
     await sendMessage(currentConversationId, `🎮CHESS:move:${challenge.id}:${sqName(from)}${sqName(to)}`)
   }
 
@@ -828,12 +843,16 @@ export function ChatView({
                 while the list loads), so existing users keep the approved
                 welcome home exactly as before. */}
             <div className="mb-8 empty:hidden">
-              <OnboardingChecklist
-                requireEmpty
-                onOpenProfile={onProfile}
-                onOpenStatus={onOpenStatus}
-                onMobileViewChange={onMobileViewChange}
-              />
+              {hasNoConversations && (
+                <Suspense fallback={null}>
+                  <OnboardingChecklist
+                    requireEmpty
+                    onOpenProfile={onProfile}
+                    onOpenStatus={onOpenStatus}
+                    onMobileViewChange={onMobileViewChange}
+                  />
+                </Suspense>
+              )}
             </div>
             <div className="flex items-center gap-4 mb-6">
               <div className="flex-1 h-px" style={{ background: 'linear-gradient(90deg, transparent, rgba(var(--accent-rgb), 0.3), transparent)' }} />
@@ -931,6 +950,7 @@ export function ChatView({
         )}
 
         {showWallpaper && currentConversationId && (
+          <Suspense fallback={null}>
           <WallpaperPanel
             convId={currentConversationId}
             convTitle={(currentConv as any)?.title}
@@ -953,6 +973,7 @@ export function ChatView({
             onRemoveCustom={removeConvCustom}
             onAiArt={() => setShowArt(true)}
           />
+          </Suspense>
         )}
 
         {(currentConv as any)?.disappearing_seconds ? (
@@ -1140,7 +1161,9 @@ export function ChatView({
                     {dateSep}
                     <div className="mb-3 px-2 sm:px-4 min-w-0 w-full max-w-[26rem] overflow-hidden">
                       <p className="text-[11px] font-semibold text-primary mb-1 truncate">📊 Poll • {poll.creator_name || 'Unknown'}</p>
+                      <Suspense fallback={<div aria-hidden="true" className="min-h-[120px] rounded-2xl bg-muted/40" />}>
                       <PollCard poll={poll} userId={user?.id} onVote={handlePollVote} onDelete={handlePollDelete} onClosePoll={poll.creator_id === user?.id ? handlePollClose : undefined} />
+                      </Suspense>
                     </div>
                   </div>
                 )
@@ -1152,7 +1175,9 @@ export function ChatView({
                     {dateSep}
                     <div className="mb-3 px-2 sm:px-4 min-w-0 w-full max-w-[26rem] overflow-hidden">
                       <p className="text-[11px] font-semibold text-primary mb-1 truncate">📅 Event • {ev.creator_name || 'Unknown'}</p>
+                      <Suspense fallback={<div aria-hidden="true" className="min-h-[96px] rounded-2xl bg-muted/40" />}>
                       <EventCard ev={ev} userId={user?.id ?? 0} onRespond={handleEventRespond} />
+                      </Suspense>
                     </div>
                   </div>
                 )
@@ -1206,7 +1231,7 @@ export function ChatView({
                       onPassportJourney={(m: any) => setPassportMid(m.id)}
                       onTranslateAction={handleTranslateClick}
                       onMobileMore={(m: any) => onMobileMore(m)}
-                      gameMsgs={currentMsgs}
+                      gameMsgs={isGameCardMsg(msg) ? currentMsgs : undefined}
                       onGameMove={handleGameMove}
                       onGameRematch={(kind) => sendChallenge(kind)}
                       onRpsThrow={handleRpsThrow}
@@ -1336,6 +1361,7 @@ export function ChatView({
         <EffectOverlay />
 
         {showArt && currentConversationId && (
+          <Suspense fallback={null}>
           <AiArtDialog
             cta="Set wallpaper"
             onClose={() => setShowArt(false)}
@@ -1346,23 +1372,28 @@ export function ChatView({
               setShowArt(false)
             }}
           />
+          </Suspense>
         )}
 
         {showIce && currentConversationId && (
+          <Suspense fallback={null}>
           <IcebreakerSheet
             conversationId={currentConversationId}
             onClose={() => setShowIce(false)}
             onUsed={() => {}}
           />
+          </Suspense>
         )}
 
         {showDraw && currentConv && (
+          <Suspense fallback={null}>
           <LuckyDraw
             members={(currentConv as any).members || []}
             meId={user?.id}
             onClose={() => setShowDraw(false)}
             onAnnounce={(winnerName) => handleSend(`🎉 Lucky draw winner: ${winnerName}!`)}
           />
+          </Suspense>
         )}
 
         {showAutoReply && currentConversationId && (
@@ -1399,17 +1430,21 @@ export function ChatView({
         )}
 
         {reportTarget && (
+          <Suspense fallback={null}>
           <ReportDialog
             messageId={reportTarget.id}
             onClose={() => setReportTarget(null)}
           />
+          </Suspense>
         )}
 
         {passportMid != null && (
+          <Suspense fallback={null}>
           <PassportModal
             messageId={passportMid}
             onClose={() => setPassportMid(null)}
           />
+          </Suspense>
         )}
 
         {confirmAction && (

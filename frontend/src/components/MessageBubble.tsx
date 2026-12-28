@@ -3,9 +3,8 @@ import { formatTime } from '../utils/format'
 import { attachmentUrl, withRetryParam } from '../utils/mediaActions'
 import { Check, CheckCheck, Clock, Trash2, Edit3, Copy, Forward, Bookmark, MoreHorizontal, Flag, Pin, Sparkles, Languages, FileText, Mic, Play, Pause, RotateCcw, AlertTriangle, Download, Smile, SmilePlus, Info, MapPin, Navigation, Volume2, VolumeX, Reply, Heart, BellRing, Maximize2, ImageOff } from 'lucide-react'
 import { scheduleMessageReminder, formatFireAt } from '../utils/reminders'
-import { MessageInfo } from './MessageInfo'
 import type { Theme as EmojiTheme } from 'emoji-picker-react'
-import { useState, useRef, useEffect, lazy, Suspense } from 'react'
+import { useState, useRef, useEffect, lazy, Suspense, memo } from 'react'
 import { createPortal } from 'react-dom'
 import { LinkPreview, hasUrl, extractUrls } from './LinkPreview'
 import { aiApi, msgApi } from '../services/api'
@@ -23,18 +22,30 @@ import { parseLiveSessionId } from '../utils/liveLocation'
 import { menuPositionForAnchor, type MenuPosition } from '../utils/menuPosition'
 import { hapticTick, swipeReactDecision, swipeReplyDecision } from '../utils/motion'
 import { useLongPress } from '../hooks/useDismiss'
-import { LiveLocationCard } from './LiveLocationCard'
-import { MapEmbed } from './MapEmbed'
-import { TicTacToeGame, isTTTChallenge } from './TicTacToeGame'
-import { RpsGame, isRpsChallenge, type RpsChoice } from './RockPaperScissors'
-import { ConnectFourGame, isC4Challenge } from './ConnectFour'
-import { ChessGame, isChessChallenge } from './ChessGame'
-import { TruthOrDareGame, isTodChallenge } from './TruthOrDareGame'
-import { WatchTogether } from './WatchTogether'
+import { isTodChallenge } from '../utils/truthOrDare'
+import type { RpsChoice } from './RockPaperScissors'
 import { isWTChallenge } from '../utils/watchTogether'
 
 // Heavy picker loads on first open, never with the chat bundle.
 const EmojiPicker = lazy(() => import('emoji-picker-react'))
+
+// Phase 42: game/live-location/map/info cards load only when a message of
+// that kind is on screen (or info is opened) — normal chats skip them all.
+// Challenge prefixes mirror the game modules' CHALLENGE_PREFIX constants;
+// phase42 tests cross-check them so the two can't drift apart.
+const isTTTChallenge = (t: unknown) => typeof t === 'string' && t.startsWith('🎮TTT:new')
+const isRpsChallenge = (t: unknown) => typeof t === 'string' && t.startsWith('🎮RPS:new')
+const isC4Challenge = (t: unknown) => typeof t === 'string' && t.startsWith('🎮C4:new')
+const isChessChallenge = (t: unknown) => typeof t === 'string' && t.startsWith('🎮CHESS:new')
+const TicTacToeGame = lazy(() => import('./TicTacToeGame').then(m => ({ default: m.TicTacToeGame })))
+const RpsGame = lazy(() => import('./RockPaperScissors').then(m => ({ default: m.RpsGame })))
+const ConnectFourGame = lazy(() => import('./ConnectFour').then(m => ({ default: m.ConnectFourGame })))
+const ChessGame = lazy(() => import('./ChessGame').then(m => ({ default: m.ChessGame })))
+const TruthOrDareGame = lazy(() => import('./TruthOrDareGame').then(m => ({ default: m.TruthOrDareGame })))
+const WatchTogether = lazy(() => import('./WatchTogether').then(m => ({ default: m.WatchTogether })))
+const LiveLocationCard = lazy(() => import('./LiveLocationCard').then(m => ({ default: m.LiveLocationCard })))
+const MapEmbed = lazy(() => import('./MapEmbed').then(m => ({ default: m.MapEmbed })))
+const MessageInfo = lazy(() => import('./MessageInfo').then(m => ({ default: m.MessageInfo })))
 
 // Theme enum lives in the lazily-loaded picker bundle; these literals match
 // its values ('dark' | 'light') without statically importing the module.
@@ -75,7 +86,7 @@ function LocationCard({ lat, lon, url, isOwn }: { lat: number; lon: number; url:
         <span className="truncate">Shared location</span>
         <span className="ml-auto font-normal opacity-70 tabular-nums">{lat.toFixed(4)}, {lon.toFixed(4)}</span>
       </div>
-      <MapEmbed lat={lat} lon={lon} url={url} title={`Map ${lat},${lon}`} />
+      <Suspense fallback={<div aria-hidden="true" className="min-h-[160px] rounded-xl bg-muted/40" />}><MapEmbed lat={lat} lon={lon} url={url} title={`Map ${lat},${lon}`} /></Suspense>
       <div className="flex gap-1.5 p-1.5">
         <a href={url} target="_blank" rel="noreferrer" className="flex-1 min-h-[44px] inline-flex items-center justify-center text-center text-xs font-medium px-2 py-1.5 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-colors">
           Open map
@@ -379,7 +390,7 @@ function VideoNotePlayer({ src, duration }: { src: string; duration?: number | n
   )
 }
 
-export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit, onDelete, onReact, onCopy, onForward, onSave, onSelect, isSelected, selectionActive, onReport, onImageClick, savedIds, onPin, onAIAction, onTranslateAction, onMobileMore, onRetry, onPassportJourney, gameMsgs, onGameMove, onGameRematch, onRpsThrow, onC4Move, onChessMove, onTodSpin, onTodDone, onWTState, onContactChat, convTitle, autoTranslateLang }: {
+function MessageBubbleInner({ msg, isOwn, isGroup, showAvatar, onReply, onEdit, onDelete, onReact, onCopy, onForward, onSave, onSelect, isSelected, selectionActive, onReport, onImageClick, savedIds, onPin, onAIAction, onTranslateAction, onMobileMore, onRetry, onPassportJourney, gameMsgs, onGameMove, onGameRematch, onRpsThrow, onC4Move, onChessMove, onTodSpin, onTodDone, onWTState, onContactChat, convTitle, autoTranslateLang }: {
   msg: Message, isOwn:boolean, isGroup:boolean, showAvatar:boolean,
   onReply:(m:Message)=>void, onEdit:(m:Message)=>void, onDelete:(m:Message)=>void, onReact:(id:number, e:string)=>void,
   onCopy?:(t:string)=>void, onForward?:(m:Message)=>void, onSave?:(m:Message)=>void, onSelect?:(m:Message)=>void, isSelected?:boolean, selectionActive?:boolean, onReport?:(m:Message)=>void,
@@ -853,7 +864,7 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
       <div className={`max-w-[85%] sm:max-w-[78%] md:max-w-[68%] lg:max-w-[62%] xl:max-w-[60%] relative min-w-0 ${isOwn?'items-end':'items-start'} flex flex-col`}>
         {isGroup && !isOwn && showAvatar && (
           <span className="text-[11px] font-semibold text-primary mb-1 ml-1 flex items-center gap-1.5">
-            {(msg as any).sender_avatar ? <img src={(msg as any).sender_avatar} alt="" className="w-5 h-5 rounded-full object-cover kryzen-avatar-tiny" /> : null}
+            {(msg as any).sender_avatar ? <img src={(msg as any).sender_avatar} alt="" loading="lazy" decoding="async" className="w-5 h-5 rounded-full object-cover kryzen-avatar-tiny" /> : null}
             {isAi ? `🤖 ${msg.sender_display_name || 'Kronizen AI'}` : msg.sender_display_name}
           </span>
         )}
@@ -996,6 +1007,7 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
               )}
             </>
           ) : isChallenge ? (
+            <Suspense fallback={<div aria-hidden="true" className="min-h-[120px] rounded-2xl bg-muted/40" />}>
             <TicTacToeGame
               challenge={msg}
               msgs={gameMsgs || []}
@@ -1003,7 +1015,9 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
               onMove={(c, pos) => onGameMove?.(c, pos)}
               onRematch={() => onGameRematch?.('ttt')}
             />
+            </Suspense>
           ) : isRps ? (
+            <Suspense fallback={<div aria-hidden="true" className="min-h-[120px] rounded-2xl bg-muted/40" />}>
             <RpsGame
               challenge={msg}
               msgs={gameMsgs || []}
@@ -1011,7 +1025,9 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
               onThrow={(c, choice) => onRpsThrow?.(c, choice)}
               onRematch={() => onGameRematch?.('rps')}
             />
+            </Suspense>
           ) : isC4 ? (
+            <Suspense fallback={<div aria-hidden="true" className="min-h-[120px] rounded-2xl bg-muted/40" />}>
             <ConnectFourGame
               challenge={msg}
               msgs={gameMsgs || []}
@@ -1019,7 +1035,9 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
               onMove={(c, col) => onC4Move?.(c, col)}
               onRematch={() => onGameRematch?.('c4')}
             />
+            </Suspense>
           ) : isChess ? (
+            <Suspense fallback={<div aria-hidden="true" className="min-h-[120px] rounded-2xl bg-muted/40" />}>
             <ChessGame
               challenge={msg}
               msgs={gameMsgs || []}
@@ -1027,7 +1045,9 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
               onMove={(c, from, to) => onChessMove?.(c, from, to)}
               onRematch={() => onGameRematch?.('chess')}
             />
+            </Suspense>
           ) : isTod ? (
+            <Suspense fallback={<div aria-hidden="true" className="min-h-[120px] rounded-2xl bg-muted/40" />}>
             <TruthOrDareGame
               challenge={msg}
               msgs={gameMsgs || []}
@@ -1035,19 +1055,22 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
               onDone={(c) => onTodDone?.(c)}
               onRematch={() => onGameRematch?.('tod')}
             />
+            </Suspense>
           ) : isWt ? (
+            <Suspense fallback={<div aria-hidden="true" className="min-h-[120px] rounded-2xl bg-muted/40" />}>
             <WatchTogether
               challenge={msg}
               msgs={gameMsgs || []}
               meId={meId}
               onState={(c, action, pos) => onWTState?.(c, action, pos)}
             />
+            </Suspense>
           ) : isRetiredGame ? (
             <p className="text-sm opacity-80">🎮 This game is no longer available.</p>
           ) : contact ? (
             <div className="flex items-center gap-3 min-w-[210px] max-w-[260px]">
               <div className="w-11 h-11 rounded-full kryzen-accent-gradient text-white flex items-center justify-center text-sm font-bold overflow-hidden shrink-0">
-                {contact.avatar_url ? <img src={contact.avatar_url} alt="" className="w-full h-full object-cover" /> : (contact.display_name || contact.username || '?')[0]}
+                {contact.avatar_url ? <img src={contact.avatar_url} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" /> : (contact.display_name || contact.username || '?')[0]}
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-semibold truncate">{contact.display_name || contact.username}</p>
@@ -1061,6 +1084,7 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
               </button>
             </div>
           ) : liveSessionId ? (
+            <Suspense fallback={<div aria-hidden="true" className="min-h-[120px] rounded-2xl bg-muted/40" />}>
             <LiveLocationCard
               sessionId={liveSessionId}
               isOwn={isOwn}
@@ -1068,11 +1092,12 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
               sharerId={(msg as any).sender_id}
               myId={meId}
             />
+            </Suspense>
           ) : location ? (
             <LocationCard lat={location.lat} lon={location.lon} url={location.url} isOwn={isOwn} />
           ) : loneImageUrl ? (
             <button type="button" aria-label="Open sticker" className="block rounded-xl" onClick={(e) => { e.stopPropagation(); safeImageClick(loneImageUrl, 'sticker', [{ url: loneImageUrl, name: 'sticker' }], 0) }}>
-              <img src={loneImageUrl} alt="" loading="lazy" className="rounded-xl max-h-44 w-auto max-w-full object-contain sticker-pop" />
+              <img src={loneImageUrl} alt="" loading="lazy" decoding="async" className="rounded-xl max-h-44 w-auto max-w-full object-contain sticker-pop" />
             </button>
           ) : (
             <p className="whitespace-pre-wrap break-words [overflow-wrap:break-word] selectable">{renderFormattedText(translated && !showOrig ? translated : content)}</p>
@@ -1289,8 +1314,28 @@ export function MessageBubble({ msg, isOwn, isGroup, showAvatar, onReply, onEdit
         )}
       </div>
       {showInfo && isOwn && !msg.is_deleted && (
-        <MessageInfo msgId={msg.id} onClose={() => setShowInfo(false)} />
+        <Suspense fallback={null}>
+          <MessageInfo msgId={msg.id} onClose={() => setShowInfo(false)} />
+        </Suspense>
       )}
     </div>
   )
 }
+
+// Phase 42: row-level memo (same pattern as ConversationItem). Callbacks are
+// inline per render but only forward stable setters/store actions + the
+// message itself, so rendering is decided by data props. ChatView passes
+// gameMsgs only to game cards, so a new message no longer re-renders every
+// bubble in the conversation.
+export const MessageBubble = memo(MessageBubbleInner, (prev, next) =>
+  prev.msg === next.msg &&
+  prev.isOwn === next.isOwn &&
+  prev.isGroup === next.isGroup &&
+  prev.showAvatar === next.showAvatar &&
+  prev.isSelected === next.isSelected &&
+  prev.selectionActive === next.selectionActive &&
+  prev.savedIds === next.savedIds &&
+  prev.gameMsgs === next.gameMsgs &&
+  prev.convTitle === next.convTitle &&
+  prev.autoTranslateLang === next.autoTranslateLang
+)

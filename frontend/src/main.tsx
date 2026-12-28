@@ -2,10 +2,11 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import * as Sentry from '@sentry/react'
 import App from './App'
-// Bootstrap grid only (no Reboot): responsive multi-device shell for the
-// desktop chat layout. Imported BEFORE index.css so the app's own design
-// tokens win any ties and the mobile view stays pixel-identical.
-import 'bootstrap/dist/css/bootstrap-grid.min.css'
+// Phase 42: only six Bootstrap-grid classes are used (chat shell row/cols);
+// grid.css reproduces them exactly instead of shipping all of
+// bootstrap-grid.min.css (~52KB). Imported BEFORE index.css so the app's
+// own design tokens win any ties and the mobile view stays pixel-identical.
+import './grid.css'
 import './index.css'
 import './phase30.css'
 import { registerAppSW } from './utils/pwa'

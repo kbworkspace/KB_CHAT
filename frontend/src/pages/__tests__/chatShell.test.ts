@@ -169,7 +169,7 @@ describe('ChatPage dismissal order', () => {
     await act(async () => {})
     await selectConversation()
     openSearch()
-    expect(host.querySelector('#global-search-input')).not.toBeNull()
+    await vi.waitFor(() => expect(host.querySelector('#global-search-input')).not.toBeNull()) // Phase 42 lazy chunk
     esc()
     // Search dismissed…
     expect(host.querySelector('#global-search-input')).toBeNull()
@@ -186,8 +186,7 @@ describe('ChatPage dismissal order', () => {
     )!
     expect(item).not.toBeUndefined()
     click(item)
-    await act(async () => {}) // Phase 19: panels are lazy chunks
-    expect(host.querySelector('[role="dialog"][aria-label="Saved messages"]')).not.toBeNull()
+    await vi.waitFor(() => expect(host.querySelector('[role="dialog"][aria-label="Saved messages"]')).not.toBeNull()) // Phase 19/42 lazy chunk
     esc()
     expect(host.querySelector('[role="dialog"][aria-label="Saved messages"]')).toBeNull()
   })
@@ -202,11 +201,11 @@ describe('ChatPage dismissal order', () => {
     await vi.waitFor(() => expect(host.querySelector('[role="dialog"][aria-label^="Photo viewer"]')).not.toBeNull()) // Phase 19 lazy chunk
     expect(host.querySelector('[role="dialog"][aria-label^="Photo viewer"]')).not.toBeNull()
     openSearch()
-    expect(host.querySelector('#global-search-input')).not.toBeNull()
+    await vi.waitFor(() => expect(host.querySelector('#global-search-input')).not.toBeNull()) // Phase 42 lazy chunk
     esc()
     // Top-most (lightbox) goes first; search underneath stays open.
     expect(host.querySelector('[role="dialog"][aria-label^="Photo viewer"]')).toBeNull()
-    expect(host.querySelector('#global-search-input')).not.toBeNull()
+    await vi.waitFor(() => expect(host.querySelector('#global-search-input')).not.toBeNull()) // Phase 42 lazy chunk
     esc()
     expect(host.querySelector('#global-search-input')).toBeNull()
   })

@@ -190,13 +190,18 @@ async def check_scheduled_messages():
     db = SessionLocal()
     try:
         now = datetime.now(timezone.utc)
+        # Phase 42: id column only + bounded per tick (was full rows,
+        # unbounded). Overflow simply fires on the next 30s tick, in
+        # due order.
         due_ids = [
-            sm.id
-            for sm in db.query(ScheduledMessage)
+            r[0]
+            for r in db.query(ScheduledMessage.id)
             .filter(
                 ScheduledMessage.sent == False,  # noqa: E712
                 ScheduledMessage.scheduled_at <= now,
             )
+            .order_by(ScheduledMessage.scheduled_at)
+            .limit(100)
             .all()
         ]
         for sm_id in due_ids:

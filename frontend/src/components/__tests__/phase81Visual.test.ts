@@ -97,7 +97,7 @@ describe('Phase 8.1 Calls visual fixes', () => {
     expect(panel).toContain('aria-busy={initialLoading}')
     expect(index).toContain('kryzen:chunk-recovery-at')
     expect(index).toContain('Kronizen was updated')
-    expect(sw).toContain("kryzen-shell-v2")
+    expect(sw).toContain("kryzen-shell-v3")
     expect(sw).toContain('hasExpectedCodeType')
     expect(pwa).toContain("updateViaCache: 'none'")
   })

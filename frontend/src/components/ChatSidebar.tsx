@@ -1,15 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react'
 import { AnchoredMenu } from './AnchoredMenu'
 import { useAuthStore } from '../store/auth'
 import { useChatStore } from '../store/chat'
 import { ConversationList } from './ConversationList'
-import { NewChatSheet, type CreateGroupData, type NewChatTab } from './NewChatSheet'
-import { ContactsPanel } from './ContactsPanel'
-import { SavedMessagesPanel } from './SavedMessagesPanel'
-import { BroadcastPanel } from './BroadcastPanel'
-import { MemoriesPanel } from './MemoriesPanel'
-import { CatchUpPanel } from './CatchUpPanel'
-import { PredictionsPanel } from './PredictionsPanel'
+import type { CreateGroupData, NewChatTab } from './NewChatSheet'
 import { convApi } from '../services/api'
 import { Search, Settings, Trophy, MoreVertical, Bell, Bookmark, Star, Lock, Megaphone, RotateCw } from 'lucide-react'
 import { AssistiveBall } from './AssistiveBall'
@@ -18,6 +12,19 @@ import { useLockStore } from '../store/lock'
 import { useToastStore } from '../store/toast'
 
 type SidebarTab = 'chats' | 'groups' | 'calls' | 'contacts' | 'saved'
+
+// Phase 42: sidebar sub-panels load on first open, not with chat home.
+// (Their phase32/34 CSS rides along in their own chunks too.)
+const NewChatSheet = lazy(() => import('./NewChatSheet').then(m => ({ default: m.NewChatSheet })))
+const ContactsPanel = lazy(() => import('./ContactsPanel').then(m => ({ default: m.ContactsPanel })))
+const SavedMessagesPanel = lazy(() => import('./SavedMessagesPanel').then(m => ({ default: m.SavedMessagesPanel })))
+const BroadcastPanel = lazy(() => import('./BroadcastPanel').then(m => ({ default: m.BroadcastPanel })))
+const MemoriesPanel = lazy(() => import('./MemoriesPanel').then(m => ({ default: m.MemoriesPanel })))
+const CatchUpPanel = lazy(() => import('./CatchUpPanel').then(m => ({ default: m.CatchUpPanel })))
+const PredictionsPanel = lazy(() => import('./PredictionsPanel').then(m => ({ default: m.PredictionsPanel })))
+const PanelFallback = () => (
+  <div className="flex-1 flex items-center justify-center text-sm text-muted-foreground" role="status">Loading…</div>
+)
 
 export function ChatSidebar({
   onSelect,
@@ -402,17 +409,17 @@ export function ChatSidebar({
       {/* Content */}
       <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
         {showContacts ? (
-          <ContactsPanel onClose={() => setShowContacts(false)} onChat={(u: any) => { void handleStartChat(u).then((ok) => { if (!ok) toast('Could not start the chat — try again.', 'error') }) }} onShare={(u: any) => setShareContact(u)} onSelectConversation={(cid: number) => { setCurrent(cid); fetchMessages(cid); setShowContacts(false); onMobileViewChange('chat') }} />
+          <Suspense fallback={<PanelFallback />}><ContactsPanel onClose={() => setShowContacts(false)} onChat={(u: any) => { void handleStartChat(u).then((ok) => { if (!ok) toast('Could not start the chat — try again.', 'error') }) }} onShare={(u: any) => setShareContact(u)} onSelectConversation={(cid: number) => { setCurrent(cid); fetchMessages(cid); setShowContacts(false); onMobileViewChange('chat') }} /></Suspense>
         ) : showSaved ? (
-          <SavedMessagesPanel onClose={() => setShowSaved(false)} onJump={(cid: number, mid?: number) => { if (mid) useChatStore.getState().jumpToMessageId(cid, mid); else { setCurrent(cid); fetchMessages(cid) } setShowSaved(false); onMobileViewChange('chat') }} />
+          <Suspense fallback={<PanelFallback />}><SavedMessagesPanel onClose={() => setShowSaved(false)} onJump={(cid: number, mid?: number) => { if (mid) useChatStore.getState().jumpToMessageId(cid, mid); else { setCurrent(cid); fetchMessages(cid) } setShowSaved(false); onMobileViewChange('chat') }} /></Suspense>
         ) : showBroadcasts ? (
-          <BroadcastPanel onClose={() => setShowBroadcasts(false)} onOpenChat={(cid: number) => { setCurrent(cid); fetchMessages(cid); setShowBroadcasts(false); onMobileViewChange('chat') }} />
+          <Suspense fallback={<PanelFallback />}><BroadcastPanel onClose={() => setShowBroadcasts(false)} onOpenChat={(cid: number) => { setCurrent(cid); fetchMessages(cid); setShowBroadcasts(false); onMobileViewChange('chat') }} /></Suspense>
         ) : showMemories ? (
-          <MemoriesPanel onClose={() => setShowMemories(false)} onJump={(cid: number, mid: number) => { useChatStore.getState().jumpToMessageId(cid, mid); setShowMemories(false); onMobileViewChange('chat') }} />
+          <Suspense fallback={<PanelFallback />}><MemoriesPanel onClose={() => setShowMemories(false)} onJump={(cid: number, mid: number) => { useChatStore.getState().jumpToMessageId(cid, mid); setShowMemories(false); onMobileViewChange('chat') }} /></Suspense>
         ) : showCatchUp ? (
-          <CatchUpPanel onClose={() => setShowCatchUp(false)} onMobileChat={() => { setShowCatchUp(false); onMobileViewChange('chat') }} />
+          <Suspense fallback={<PanelFallback />}><CatchUpPanel onClose={() => setShowCatchUp(false)} onMobileChat={() => { setShowCatchUp(false); onMobileViewChange('chat') }} /></Suspense>
         ) : showPredictions ? (
-          <PredictionsPanel onClose={() => setShowPredictions(false)} />
+          <Suspense fallback={<PanelFallback />}><PredictionsPanel onClose={() => setShowPredictions(false)} /></Suspense>
         ) : (
           <>
             <div className="flex-1 min-h-0">
@@ -485,6 +492,8 @@ export function ChatSidebar({
           </div>
         )}
       </div>
+      {sheet.open && (
+        <Suspense fallback={null}>
       <NewChatSheet
         open={sheet.open}
         initialTab={sheet.tab}
@@ -494,6 +503,8 @@ export function ChatSidebar({
         onStartChat={handleStartChat}
         onCreateGroup={handleCreateGroup}
       />
+        </Suspense>
+      )}
       {!showContacts && !showSaved && !showBroadcasts && !showMemories && !showCatchUp && !showPredictions && (
         <AssistiveBall
           onNewChat={openNewChat}

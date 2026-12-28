@@ -133,13 +133,16 @@ async def check_due_reminders():
     db = SessionLocal()
     try:
         now = datetime.now(timezone.utc)
+        # Phase 42: id column only + bounded per tick (see scheduled).
         due_ids = [
-            r.id
-            for r in db.query(MessageReminder)
+            r[0]
+            for r in db.query(MessageReminder.id)
             .filter(
                 MessageReminder.fired == False,  # noqa: E712
                 MessageReminder.fire_at <= now,
             )
+            .order_by(MessageReminder.fire_at)
+            .limit(100)
             .all()
         ]
         for rid in due_ids:

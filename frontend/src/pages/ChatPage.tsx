@@ -10,7 +10,6 @@ import { ChatModals } from '../components/ChatModals'
 import { DesktopNav, MobileNav, type NavTab } from '../components/MobileNav'
 import { BottomSheet, BottomSheetAction } from '../components/BottomSheet'
 import { DeleteDialog } from '../components/DeleteDialog'
-import { ReportDialog } from '../components/ReportDialog'
 import { hideMessage } from '../utils/hidden'
 import { msgPinApi, aiApi, agentApi, uploadApi } from '../services/api'
 import { convApi, extendedApi, savedApi, callsApi, groupCallsApi, isNativeApp } from '../services/api'
@@ -18,13 +17,16 @@ import { useGroupCallStore } from '../store/groupCall'
 import { useProfileViewStore } from '../store/profileView'
 // Phase 19: group-call UI (and its CallModal dep) loads only when a room is joined.
 const GroupCallModal = lazy(() => import('../components/GroupCallModal').then(m => ({ default: m.GroupCallModal })))
+// Phase 42: search / info / onboarding / report load on first open only.
+const GlobalSearch = lazy(() => import('../components/GlobalSearch').then(m => ({ default: m.GlobalSearch })))
+const MessageInfo = lazy(() => import('../components/MessageInfo').then(m => ({ default: m.MessageInfo })))
+const OnboardingPanel = lazy(() => import('../components/OnboardingPanel').then(m => ({ default: m.OnboardingPanel })))
+const ReportDialog = lazy(() => import('../components/ReportDialog').then(m => ({ default: m.ReportDialog })))
 import { useToastStore } from '../store/toast'
 import { ErrorBoundary } from '../components/ErrorBoundary'
 import { Message } from '../types'
 import { Copy, Forward, Bookmark, Sparkles, Languages, Edit3, Trash2, Bot, Pin, Info, Flag, Reply } from 'lucide-react'
-import { MessageInfo } from '../components/MessageInfo'
-import { OnboardingPanel, isOnboarded } from '../components/OnboardingPanel'
-import { GlobalSearch } from '../components/GlobalSearch'
+import { isOnboarded } from '../utils/invite'
 import { isGameCardMsg, isMediaMsg } from '../utils/messageEffects'
 import { canDeleteMessage, canEditMessage, canReplyToMessage, replyTargetForMessage } from '../utils/messageReply'
 import { useNavigate } from 'react-router-dom'
@@ -955,19 +957,26 @@ export default function ChatPage() {
 
         {/* First-run onboarding (PE-1C) */}
         {showOnboarding && (
-          <OnboardingPanel
-            onOpenStatus={() => { closeAllPanels(); setShowStatus(true) }}
-            onDone={() => setShowOnboarding(false)}
-            onMobileViewChange={(view: 'list' | 'chat') => setMobileView(view)}
-          />
+          <Suspense fallback={null}>
+            <OnboardingPanel
+              onOpenStatus={() => { closeAllPanels(); setShowStatus(true) }}
+              onDone={() => setShowOnboarding(false)}
+              onMobileViewChange={(view: 'list' | 'chat') => setMobileView(view)}
+            />
+          </Suspense>
         )}
 
-        {/* Global search (PE-2A) */}
-        <GlobalSearch
-          open={showSearch}
-          onClose={() => setShowSearch(false)}
-          onOpenConversation={handleSearchNavigate}
-        />
+        {/* Global search (PE-2A): mounted only while open so its chunk
+            downloads on first search, not with the chat bundle. */}
+        {showSearch && (
+          <Suspense fallback={null}>
+            <GlobalSearch
+              open={showSearch}
+              onClose={() => setShowSearch(false)}
+              onOpenConversation={handleSearchNavigate}
+            />
+          </Suspense>
+        )}
 
         {/* Modals */}
         <ChatModals
@@ -1074,14 +1083,18 @@ export default function ChatPage() {
         </BottomSheet>
 
         {infoMsgId != null && (
-          <MessageInfo msgId={infoMsgId} onClose={() => setInfoMsgId(null)} />
+          <Suspense fallback={null}>
+            <MessageInfo msgId={infoMsgId} onClose={() => setInfoMsgId(null)} />
+          </Suspense>
         )}
 
         {reportTarget && (
-          <ReportDialog
-            messageId={reportTarget.id}
-            onClose={() => setReportTarget(null)}
-          />
+          <Suspense fallback={null}>
+            <ReportDialog
+              messageId={reportTarget.id}
+              onClose={() => setReportTarget(null)}
+            />
+          </Suspense>
         )}
 
         {deleteTarget && (

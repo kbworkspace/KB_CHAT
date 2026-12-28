@@ -121,11 +121,14 @@ class ConnectionManager:
                 pass
         return closed
 
-    async def send_to_user(self, user_id: int, data: dict):
+    async def send_to_user(self, user_id: int, data: dict = None, text: str = None):
         conns = list(self.user_connections.get(user_id, []))
         if not conns:
             return
-        text = json.dumps(data)
+        # Phase 42: broadcasters pass pre-serialized text so one event
+        # is json.dumps-ed once, not once per recipient.
+        if text is None:
+            text = json.dumps(data)
         dead = []
         for ws in conns:
             try:
@@ -178,8 +181,9 @@ class ConnectionManager:
         # slow (or half-dead) socket delayed delivery to everyone after it.
         # Chunked so very large rooms bound in-flight coroutines; rooms under
         # FANOUT_CHUNK_SIZE behave exactly as before (single gather).
+        text = json.dumps(data)
         jobs = [
-            self.send_to_user(uid, data)
+            self.send_to_user(uid, text=text)
             for uid in targets
             if exclude_user is None or uid != exclude_user
         ]
@@ -245,7 +249,8 @@ class ConnectionManager:
                 .all()
             )
             member_ids = [m[0] for m in member_rows]
-            jobs = [self.send_to_user(uid, payload) for uid in member_ids]
+            text = json.dumps(payload)
+            jobs = [self.send_to_user(uid, text=text) for uid in member_ids]
             if jobs:
                 await asyncio.gather(*jobs, return_exceptions=True)
         except Exception as e:
@@ -261,7 +266,12 @@ class ConnectionManager:
             "type": typ,
             "payload": {"conversation_id": conversation_id, "user_id": user_id},
         }
-        jobs = [self.send_to_user(uid, payload) for uid in member_ids if uid != user_id]
+        text = json.dumps(payload)
+        jobs = [
+            self.send_to_user(uid, text=text)
+            for uid in member_ids
+            if uid != user_id
+        ]
         if jobs:
             await asyncio.gather(*jobs, return_exceptions=True)
 

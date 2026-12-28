@@ -172,7 +172,7 @@ describe('MessageBubble action scoping', () => {
     expect(host.querySelector('button[title="Delete"]')).not.toBeNull()
   })
 
-  it('watch-together cards get no row actions; own cards keep Delete + tap sheet', () => {
+  it('watch-together cards get no row actions; own cards keep Delete + tap sheet', async () => {
     const onMobileMore = vi.fn()
     renderBubble(
       baseMsg({ id: 60, content: '🎮WT:new\nhttps://youtu.be/dQw4w9WgXcQ' }),
@@ -180,7 +180,8 @@ describe('MessageBubble action scoping', () => {
     )
     expect(host.querySelector('button[aria-label="More message actions"]')).toBeNull()
     expect(host.querySelector('button[title="Delete"]')).toBeNull()
-    expect(host.textContent).toContain('Watch together')
+    // Phase 42: game cards are lazy chunks — wait for the card to load.
+    await vi.waitFor(() => expect(host.textContent).toContain('Watch together'))
 
     const ownDelete = vi.fn()
     const ownSheet = vi.fn()

@@ -34,12 +34,18 @@ def _get_member_ids(db: Session, conv_id: int):
 
 def conversation_to_dict(db: Session, conv: Conversation, current_user_id: int):
     members = db.query(ConversationMember).filter_by(conversation_id=conv.id).all()
-    # load users, then masked presence (online/last-seen privacy scopes)
-    member_users = []
-    for m in members:
-        u = db.query(User).filter_by(id=m.user_id).first()
-        if u:
-            member_users.append((m, u))
+    # Phase 42: one IN query for every member user (was one query per
+    # member — 33 queries for a 25-member group), then masked presence
+    # (online/last-seen privacy scopes). Member order preserved.
+    _user_ids = {m.user_id for m in members}
+    _users_by_id = (
+        {u.id: u for u in db.query(User).filter(User.id.in_(_user_ids)).all()}
+        if _user_ids
+        else {}
+    )
+    member_users = [
+        (m, _users_by_id[m.user_id]) for m in members if m.user_id in _users_by_id
+    ]
     presences = presence_for_viewers(
         db, viewer_id=current_user_id, targets=[u for _, u in member_users]
     )
@@ -71,11 +77,11 @@ def conversation_to_dict(db: Session, conv: Conversation, current_user_id: int):
     )
     last_msg_dict = None
     if last_msg:
-        sender = (
-            db.query(User).filter_by(id=last_msg.sender_id).first()
-            if last_msg.sender_id
-            else None
-        )
+        # Sender is normally a member (already loaded above); only a
+        # departed sender needs the extra lookup.
+        sender = _users_by_id.get(last_msg.sender_id) if last_msg.sender_id else None
+        if sender is None and last_msg.sender_id:
+            sender = db.query(User).filter_by(id=last_msg.sender_id).first()
         last_msg_dict = {
             "id": last_msg.id,
             # Never leak ciphertext — or burn-once secrets — into previews.
@@ -136,7 +142,7 @@ def conversation_to_dict(db: Session, conv: Conversation, current_user_id: int):
         other = None
         for m in members:
             if m.user_id != current_user_id:
-                u = db.query(User).filter_by(id=m.user_id).first()
+                u = _users_by_id.get(m.user_id)
                 if u:
                     other = u
                     break
