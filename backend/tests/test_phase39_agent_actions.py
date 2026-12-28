@@ -441,9 +441,9 @@ def test_log_own_only():
     assert len(rows) >= 2
     assert rows[0]["status"] == "failed"  # newest first
     assert any(row["action_type"] == "mute_chat"
-               and row["status"] == "success" for row in rows)
+               and row["status"] == "ok" and row["ok"] is True for row in rows)
     assert all(set(row) == {"id", "action_type", "summary", "status",
-                            "created_at"} for row in rows)
+                            "ok", "created_at", "timestamp"} for row in rows)
     # b has done nothing: none of a's rows leak.
     r = client.get(LOG, headers=hb)
     assert r.json()["data"] == []

@@ -1,4 +1,4 @@
-"""Phase 39: Kron Agent actions.
+"""Phase 39/40: Kron Agent actions.
 
 Turns a natural-language request into either a confirmable action card,
 a read-only answer, a clarification, or ``kind: chat`` (normal Kronizen
@@ -17,7 +17,13 @@ Safety contract:
   directly in plan and never writes. Summaries/search exclude deleted,
   view-once and encrypted messages.
 - Every execute/undo attempt is audit-logged (agent_action_logs),
-  readable back own-rows-only via GET /actions/log.
+  readable back own-rows-only via GET /actions/log. Log rows carry
+  ``status`` ("ok"/"failed"), an ``ok`` boolean and ``created_at`` /
+  ``timestamp`` (same instant, ISO-8601 UTC) for the frontend timeline.
+- Phase 40 quick actions (summarize_today, unread_digest, find_media,
+  draft_reply) are read-only answers: deterministic intents, no
+  confirmation, membership-gated, capped, and audit-logged from plan
+  so they appear in the timeline. Drafts are never sent.
 """
 
 import json
@@ -27,7 +33,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
-from sqlalchemy import desc
+from sqlalchemy import and_, desc, func
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import get_current_user
@@ -36,7 +42,7 @@ from app.models.agent import AgentActionLog
 from app.models.channel import Channel, ChannelAdmin, ChannelPost
 from app.models.conversation import Conversation, ConversationMember
 from app.models.event import GroupEvent
-from app.models.message import Message
+from app.models.message import Attachment, Message
 from app.models.poll import Poll, PollOption
 from app.models.reminder import MessageReminder
 from app.models.scheduled import ScheduledMessage
@@ -54,10 +60,14 @@ WRITE_ACTIONS = {
     "mute_chat", "archive_chat", "pin_chat", "add_member",
     "set_theme", "set_wallpaper",
 }
+# Phase 40 read-only quick actions (answer kind, never confirm/send).
+QUICK_ACTIONS = {
+    "summarize_today", "unread_digest", "find_media", "draft_reply",
+}
 READ_ACTIONS = {
     "search_messages", "search_people", "summarize_chat",
     "draft", "rewrite", "translate",
-}
+} | QUICK_ACTIONS
 ALL_ACTIONS = WRITE_ACTIONS | READ_ACTIONS
 
 UNDO_ACTIONS = {
@@ -407,6 +417,52 @@ def parse_intent(text):
         return None
     low = t.lower()
 
+    # --- Phase 40 quick actions (read-only answers, checked first so ---
+    # --- e.g. "summarize today" is not a chat named "today") ------------
+    _tamil_today = r"(?:inniki|iniki|innaikku|indru|indha\s+naal)"
+    if (
+        re.match(r"(?:summari[sz]e|summary of)\s+(?:my\s+)?today(?:'s)?"
+                 r"(?:\s+(?:messages?|chats?|day))?[?.!]*$", t, re.I)
+        or re.match(r"today(?:'s)?\s+(?:summary|summari[sz]e)[?.!]*$",
+                    t, re.I)
+        or re.match(rf"summari[sz]e\s+{_tamil_today}"
+                    r"(?:\s+(?:messages?|chats?))?(?:\s+pannu)?[?.!]*$",
+                    t, re.I)
+        or re.match(rf"{_tamil_today}(?:\s+(?:messages?|chats?))?\s+"
+                    r"(?:summari[sz]e|summary)(?:\s+pannu)?[?.!]*$",
+                    t, re.I)
+    ):
+        return {"type": "summarize_today"}
+    if (
+        re.match(r"(?:show\s+|give\s+me\s+|get\s+)?(?:my\s+)?unread"
+                 r"(?:\s+(?:digest|summary|messages?|chats?))?[?.!]*$",
+                 t, re.I)
+        or re.match(r"what(?:'s| is)\s+unread(?:\s+.*)?[?.!]*$", t, re.I)
+        or re.match(r"any\s+unread(?:\s+(?:messages?|chats?))?[?.!]*$",
+                    t, re.I)
+    ):
+        return {"type": "unread_digest"}
+    m = re.match(
+        r"(?:find|show|list|get|search(?:\s+for)?)\s+"
+        r"(?:recent\s+|latest\s+)?(media|photos?|images?|videos?|files?)"
+        r"(?:\s+in\s+(.+?))?[?.!]*$", t, re.I)
+    if m:
+        target = _clean_name(m.group(2)) if m.group(2) else ""
+        if _norm(target) in ("chats", "all chats", "all", "messages",
+                             "my chats", "my messages"):
+            target = ""
+        return {"type": "find_media", "target_name": target,
+                "media_kind": m.group(1).lower()}
+    m = re.match(
+        r"(?:draft|write)\s+(?:a\s+)?reply"
+        r"(?:\s+to\s+(.+?))?"
+        r"(?:\s+for\s*[:\-]\s*(.+))?"
+        r"(?:\s+(?:saying|about)\s+(.+))?[?.!]*$", t, re.I)
+    if m:
+        return {"type": "draft_reply",
+                "target_name": _clean_name(m.group(1)) if m.group(1) else "",
+                "text": (m.group(2) or m.group(3) or "").strip()}
+
     # --- theme / wallpaper -------------------------------------------------
     m = re.search(r"\b(?:set|change|switch|turn on|enable)?\s*(dark|light|system)\s*(?:mode|theme)\b", low)
     if m and ("theme" in low or "mode" in low):
@@ -707,8 +763,357 @@ async def _ai_text(prompt_messages):
         return None
 
 
+# --------------------------------------------------------------------------
+# Phase 40 quick actions (read-only answers)
+# --------------------------------------------------------------------------
+
+_MEDIA_TYPES = {
+    "media": ("image", "video", "file"),
+    "photo": ("image",), "photos": ("image",),
+    "image": ("image",), "images": ("image",),
+    "video": ("video",), "videos": ("video",),
+    "file": ("file",), "files": ("file",),
+}
+_TYPE_LABEL = {"image": "Photo", "video": "Video", "file": "File",
+               "voice": "Voice message", "text": "Message", "ai": "Message"}
+
+
+def _visible(query):
+    """Exclude deleted / view-once / encrypted (NULL reads as False)."""
+    return query.filter(
+        Message.is_deleted.isnot(True),
+        Message.view_once.isnot(True),
+        Message.is_encrypted.isnot(True),
+    )
+
+
+def _my_chats(db, user):
+    """[(membership, conversation, label)] for chats the user is in."""
+    memberships = (
+        db.query(ConversationMember).filter_by(user_id=user.id).all()
+    )
+    out = []
+    for mem in memberships:
+        conv = db.query(Conversation).filter_by(
+            id=mem.conversation_id).first()
+        if conv:
+            out.append((mem, conv, _conv_label(db, conv, user.id)))
+    return out
+
+
+def _sender_name(db, cache, sender_id):
+    if not sender_id:
+        return "Kronizen AI"
+    if sender_id not in cache:
+        sender = db.query(User).filter_by(id=sender_id).first()
+        cache[sender_id] = (
+            (sender.display_name or sender.username) if sender else "Someone"
+        )
+    return cache[sender_id]
+
+
+def _fmt_dt(dt) -> str:
+    if not dt:
+        return ""
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc).strftime("%d %b %Y, %H:%M UTC")
+
+
+def _preview(msg) -> str:
+    """One-line preview that never leaks view-once/encrypted content."""
+    if getattr(msg, "view_once", None):
+        return "[View-once message]"
+    if getattr(msg, "is_encrypted", None):
+        return "[Encrypted message]"
+    if msg.message_type in ("image", "video", "file", "voice"):
+        label = f"[{_TYPE_LABEL.get(msg.message_type, 'Media')}]"
+        caption = (msg.content or "").strip()
+        if caption and not caption.lower().startswith(
+                ("http://", "https://", "data:")):
+            return f"{label} {_clip(caption, 80)}"
+        return label
+    return _clip(msg.content, 100) or "[Message]"
+
+
+def _quick_chat(db, user, intent, current_id):
+    """Resolve an optional quick-action chat target.
+
+    Returns (conv, label, membership) on success, (None, None, None)
+    when no chat was named, or an answer dict when a named chat is
+    ambiguous / not one of the user's chats (membership gate: chats
+    the user is not in are simply not found, nothing leaks).
+    """
+    name = (intent.get("target_name") or "").strip()
+    if name:
+        res = _resolve_chat(db, user, name, current_id)
+        if res["status"] == "ok":
+            return (res["conv"], res["label"],
+                    _membership(db, res["conv"].id, user.id))
+        if res["status"] == "ambiguous":
+            labels = ", ".join(c["label"] for c in res["candidates"])
+            return _answer(
+                f"“{name}” matches more than one of your chats: {labels}. "
+                "Please use the full chat name.")
+        return _answer(
+            f"I couldn't find a chat matching “{name}” in your Kronizen "
+            "chats. Check the name and try again.")
+    if current_id and intent.get("scoped_to_current"):
+        conv = db.query(Conversation).filter_by(id=current_id).first()
+        mem = _membership(db, current_id, user.id) if conv else None
+        if conv and mem:
+            return conv, _conv_label(db, conv, user.id), mem
+        return _answer("You're not a member of that chat.")
+    return None, None, None
+
+
+async def _summarize_today(db, user):
+    chats = _my_chats(db, user)
+    if not chats:
+        return _answer("You have no chats yet, so there's nothing to "
+                       "summarize today.")
+    cleared = {mem.conversation_id: (mem.cleared_before_id or 0)
+               for mem, _c, _l in chats}
+    labels = {conv.id: label for _m, conv, label in chats}
+    now = _now()
+    start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    # Coarse SQL window, exact day check in Python (naive/aware safe).
+    rows = _visible(
+        db.query(Message).filter(
+            Message.conversation_id.in_(list(labels)),
+            Message.created_at >= start - timedelta(days=2),
+            Message.message_type != "system",
+        )
+    ).order_by(desc(Message.id)).limit(1000).all()
+    msgs = []
+    for msg in rows:
+        if msg.id <= cleared.get(msg.conversation_id, 0):
+            continue
+        created = msg.created_at
+        if created is None:
+            continue
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=timezone.utc)
+        if start <= created < start + timedelta(days=1):
+            msgs.append(msg)
+    msgs.reverse()  # oldest first
+    if not msgs:
+        return _answer("No messages today yet in your chats.")
+    counts = {}
+    for msg in msgs:
+        counts[msg.conversation_id] = counts.get(msg.conversation_id, 0) + 1
+    ranked = sorted(counts.items(), key=lambda kv: -kv[1])
+    header = (f"Today so far ({start.strftime('%d %b %Y')}, UTC): "
+              f"{len(msgs)} message(s) across {len(ranked)} chat(s).")
+    count_lines = [f"• {labels[cid]}: {n}" for cid, n in ranked[:10]]
+    if len(ranked) > 10:
+        count_lines.append(f"• …and {len(ranked) - 10} more chat(s)")
+    cache = {}
+    text_lines = [
+        f"[{labels[m.conversation_id]}] "
+        f"{_sender_name(db, cache, m.sender_id)}: {_clip(m.content, 200)}"
+        for m in msgs
+        if m.message_type in ("text", "ai") and (m.content or "").strip()
+    ]
+    head = header + "\n" + "\n".join(count_lines)
+    if text_lines:
+        ai = await _ai_text([
+            {"role": "system", "content":
+             "Summarize today's chat messages in under 120 words: main "
+             "topics, decisions, and anything someone still needs to do. "
+             "Plain text."},
+            {"role": "user", "content": "\n".join(text_lines[-80:])},
+        ])
+        if ai:
+            return _answer(f"{head}\n\n{ai}")
+        recent = "\n".join(f"• {_clip(line, 140)}"
+                           for line in text_lines[-6:])
+        return _answer(
+            f"{head}\n\nAI summary unavailable right now — "
+            f"here are the latest messages:\n{recent}")
+    return _answer(f"{head}\n\nNo text messages today to summarize — "
+                   "only media or other message types.")
+
+
+def _unread_digest(db, user):
+    chats = _my_chats(db, user)
+    if not chats:
+        return _answer("You have no chats yet, so nothing is unread.")
+    labels = {conv.id: label for _m, conv, label in chats}
+    # Same unread definition as the chat list: after the read cursor
+    # and clear watermark, not sent by me, not deleted.
+    unread_join = and_(
+        Message.conversation_id == ConversationMember.conversation_id,
+        Message.id > func.coalesce(
+            ConversationMember.last_read_message_id, 0),
+        Message.id > func.coalesce(ConversationMember.cleared_before_id, 0),
+        Message.sender_id != user.id,
+        Message.is_deleted.isnot(True),
+    )
+    rows = (
+        db.query(ConversationMember.conversation_id,
+                 func.count(Message.id))
+        .join(Message, unread_join)
+        .filter(ConversationMember.user_id == user.id)
+        .group_by(ConversationMember.conversation_id)
+        .all()
+    )
+    rows = [(cid, n) for cid, n in rows if n > 0 and cid in labels]
+    if not rows:
+        return _answer("You're all caught up — no unread messages.")
+    rows.sort(key=lambda kv: -kv[1])
+    total = sum(n for _cid, n in rows)
+    memberships = {mem.conversation_id: mem for mem, _c, _l in chats}
+    cache = {}
+    lines = [f"You have {total} unread message(s) in {len(rows)} chat(s):"]
+    for cid, n in rows[:10]:
+        mem = memberships[cid]
+        latest = (
+            db.query(Message)
+            .filter(
+                Message.conversation_id == cid,
+                Message.id > (mem.last_read_message_id or 0),
+                Message.id > (mem.cleared_before_id or 0),
+                Message.sender_id != user.id,
+                Message.is_deleted.isnot(True),
+            )
+            .order_by(desc(Message.id))
+            .first()
+        )
+        line = f"• {labels[cid]}: {n} unread"
+        if latest is not None:
+            line += (f" — latest from "
+                     f"{_sender_name(db, cache, latest.sender_id)}: "
+                     f"{_preview(latest)}")
+        lines.append(line)
+    if len(rows) > 10:
+        lines.append(f"• …and {len(rows) - 10} more chat(s) with unread "
+                     "messages")
+    return _answer("\n".join(lines))
+
+
+def _find_media(db, user, intent, current_id):
+    got = _quick_chat(db, user, intent, current_id)
+    if isinstance(got, dict):
+        return got
+    conv, label, _mem = got
+    chats = _my_chats(db, user)
+    if conv is not None:
+        chats = [c for c in chats if c[1].id == conv.id]
+    if not chats:
+        return _answer("You have no chats to look for media in yet.")
+    cleared = {mem.conversation_id: (mem.cleared_before_id or 0)
+               for mem, _c, _l in chats}
+    labels = {c.id: lbl for _m, c, lbl in chats}
+    kind = _norm(intent.get("media_kind")) or "media"
+    types = _MEDIA_TYPES.get(kind, _MEDIA_TYPES["media"])
+    rows = _visible(
+        db.query(Message).filter(
+            Message.conversation_id.in_(list(labels)),
+            Message.message_type.in_(types),
+        )
+    ).order_by(desc(Message.id)).limit(100).all()
+    msgs = [m for m in rows
+            if m.id > cleared.get(m.conversation_id, 0)][:10]
+    scope = f" in {label}" if label else ""
+    if not msgs:
+        return _answer(f"No recent media found{scope}.")
+    filenames = {}
+    for att in (db.query(Attachment)
+                .filter(Attachment.message_id.in_([m.id for m in msgs]))
+                .all()):
+        filenames.setdefault(att.message_id, att.original_filename)
+    cache = {}
+    lines = [f"Recent media{scope}:"]
+    for msg in msgs:
+        name = filenames.get(msg.id)
+        caption = (msg.content or "").strip()
+        detail = ""
+        if name:
+            detail = f" — {_clip(name, 80)}"
+        elif caption and not caption.lower().startswith(
+                ("http://", "https://", "data:")):
+            detail = f" — {_clip(caption, 80)}"
+        lines.append(
+            f"• [{labels[msg.conversation_id]}] "
+            f"{_sender_name(db, cache, msg.sender_id)} — "
+            f"{_TYPE_LABEL.get(msg.message_type, 'Media')}, "
+            f"{_fmt_dt(msg.created_at)}{detail}")
+    return _answer("\n".join(lines))
+
+
+async def _draft_reply(db, user, intent, current_id):
+    got = _quick_chat(db, user, intent, current_id)
+    if isinstance(got, dict):
+        return got
+    conv, label, mem = got
+    # Bare "draft a reply" inside an open chat drafts for that chat.
+    if conv is None and current_id:
+        open_conv = db.query(Conversation).filter_by(id=current_id).first()
+        open_mem = (_membership(db, current_id, user.id)
+                    if open_conv else None)
+        if open_conv and open_mem:
+            conv, mem = open_conv, open_mem
+            label = _conv_label(db, conv, user.id)
+    context = (intent.get("text") or "").strip()
+    if conv is not None and not context:
+        latest = _visible(
+            db.query(Message).filter(
+                Message.conversation_id == conv.id,
+                Message.id > ((mem.cleared_before_id or 0) if mem else 0),
+                Message.sender_id.isnot(None),
+                Message.sender_id != user.id,
+                Message.message_type.in_(("text", "ai")),
+            )
+        ).order_by(desc(Message.id)).first()
+        if latest is not None and (latest.content or "").strip():
+            context = latest.content.strip()
+        else:
+            return _answer(
+                f"I couldn't find a recent message in {label} to reply "
+                "to. Paste the message like “draft a reply for: …” and "
+                "I'll draft one.")
+    to_bit = f" to {label}" if label else ""
+    if context:
+        ai = await _ai_text([{"role": "user", "content":
+            "Draft a short, natural reply to the following message. "
+            "Reply with only the draft text, nothing else.\n\n"
+            + context[:2000]}])
+        if ai:
+            return _answer(f"Draft reply{to_bit} (not sent):\n{ai}")
+        low = context.lower()
+        if "thank" in low:
+            draft = "You're welcome! Happy to help."
+        elif "?" in context:
+            draft = ("Thanks for asking — let me check and I'll get "
+                     "back to you soon.")
+        elif re.search(r"\b(hi|hello|hey)\b", low):
+            draft = "Hi! How are you?"
+        else:
+            draft = ("Thanks for your message. I got it — I'll reply "
+                     "properly soon.")
+        return _answer(
+            f"Here's a draft reply{to_bit} — not sent. (AI is "
+            f"unavailable right now, so this is a simple template.)"
+            f"\n\n{draft}")
+    return _answer(
+        "Here's a draft reply — not sent. (Simple template; say "
+        "“draft a reply to <chat>” or “draft a reply for: <message>” "
+        "for a closer draft.)\n\n"
+        "Hi, thanks for your message. I'll check and get back to you "
+        "soon.")
+
+
 async def _read_only_answer(db, user, intent, current_id):
     type_ = intent["type"]
+    if type_ == "summarize_today":
+        return await _summarize_today(db, user)
+    if type_ == "unread_digest":
+        return _unread_digest(db, user)
+    if type_ == "find_media":
+        return _find_media(db, user, intent, current_id)
+    if type_ == "draft_reply":
+        return await _draft_reply(db, user, intent, current_id)
     if type_ == "search_people":
         q = (intent.get("query") or "").strip()
         if not q:
@@ -1838,11 +2243,18 @@ def _summary_for(type_, params, fallback=""):
         "add_member": f"Add {params.get('member_label') or 'member'} to {label}",
         "set_theme": f"Set theme to {params.get('value')}",
         "set_wallpaper": f"Set wallpaper to {params.get('value')}",
+        "summarize_today": "Summarize today",
+        "unread_digest": "Unread digest",
+        "find_media": f"Find media{f' in {label}' if label else ''}",
+        "draft_reply": f"Draft reply{f' to {label}' if label else ''}",
     }
     return (bits.get(type_) or fallback or type_.replace("_", " "))[:500]
 
 
 def _audit(db, user, type_, params, status, summary=None):
+    # Timeline status is "ok"/"failed"; legacy callers passing
+    # "success" are normalized so new rows never carry the old value.
+    status = "ok" if status in ("ok", "success") else "failed"
     row = AgentActionLog(
         user_id=user.id, action_type=str(type_)[:60],
         summary=(summary or _summary_for(type_, params))[:500],
@@ -1860,7 +2272,7 @@ def _audit(db, user, type_, params, status, summary=None):
 _AI_INTENT_FIELDS = {
     "target_name", "content", "title", "member_names", "member_name",
     "question", "options", "text", "query", "language", "value",
-    "when_text", "description", "location",
+    "when_text", "description", "location", "media_kind",
 }
 
 
@@ -1940,7 +2352,27 @@ async def plan_action(
                                 body.current_conversation_id)
     except Exception as e:
         print(f"[agent-actions] plan failed: {e}")
+        db.rollback()
+        if intent.get("type") in QUICK_ACTIONS:
+            log_id = _audit(db, current_user, intent["type"], intent,
+                            "failed")
+            return success_response({
+                "kind": "answer",
+                "answer": "Sorry, I couldn't do that just now. "
+                          "Please try again.",
+                "action_type": intent["type"], "log_id": log_id,
+            })
         return success_response({"kind": "chat"})
+    if intent.get("type") in QUICK_ACTIONS and plan.get("kind") == "answer":
+        # Quick actions answer in plan (no execute step), so log them
+        # here or they would never reach the action timeline.
+        plan["action_type"] = intent["type"]
+        try:
+            plan["log_id"] = _audit(db, current_user, intent["type"],
+                                    intent, "ok")
+        except Exception as e:  # logging must not break the answer
+            db.rollback()
+            print(f"[agent-actions] quick-action audit failed: {e}")
     return success_response(plan)
 
 
@@ -1959,11 +2391,12 @@ async def execute_endpoint(
                                     if k in _AI_INTENT_FIELDS}}
         if params.get("conversation_id"):
             intent["target_name"] = ""
+            intent["scoped_to_current"] = True
             current_id = _params_int(params, "conversation_id")
         else:
             current_id = None
         plan = await _read_only_answer(db, current_user, intent, current_id)
-        log_id = _audit(db, current_user, type_, params, "success",
+        log_id = _audit(db, current_user, type_, params, "ok",
                         summary=_summary_for(type_, params,
                                              f"{type_.replace('_', ' ')}"))
         return success_response({
@@ -1996,7 +2429,7 @@ async def execute_endpoint(
             "message": "That action couldn't be completed. Try again.",
             "link": None, "undo": None, "log_id": log_id,
         })
-    log_id = _audit(db, current_user, type_, params, "success")
+    log_id = _audit(db, current_user, type_, params, "ok")
     return success_response({**result, "log_id": log_id})
 
 
@@ -2027,7 +2460,7 @@ def undo_endpoint(
                summary=f"Undo {type_.replace('_', ' ')}")
         return success_response(
             {"ok": False, "message": "Undo couldn't be completed."})
-    _audit(db, current_user, f"undo:{type_}", params, "success",
+    _audit(db, current_user, f"undo:{type_}", params, "ok",
            summary=f"Undo {type_.replace('_', ' ')}")
     return success_response(result)
 
@@ -2044,13 +2477,24 @@ def action_log(
         .limit(50)
         .all()
     )
-    return success_response([
-        {
+    def _row(r):
+        # "ok"/"failed" for the timeline (legacy rows stored "success");
+        # created_at and timestamp are the same ISO-8601 UTC instant.
+        ok = r.status in ("ok", "success")
+        stamp = None
+        if r.created_at:
+            created = r.created_at
+            if created.tzinfo is None:
+                created = created.replace(tzinfo=timezone.utc)
+            stamp = created.astimezone(timezone.utc).isoformat()
+        return {
             "id": r.id,
             "action_type": r.action_type,
             "summary": r.summary,
-            "status": r.status,
-            "created_at": r.created_at.isoformat() if r.created_at else None,
+            "status": "ok" if ok else "failed",
+            "ok": ok,
+            "created_at": stamp,
+            "timestamp": stamp,
         }
-        for r in rows
-    ])
+
+    return success_response([_row(r) for r in rows])

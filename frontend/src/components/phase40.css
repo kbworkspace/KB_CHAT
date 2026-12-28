@@ -1,0 +1,170 @@
+/* Phase 40 — Kron Agent section polish.
+   Token-driven only (var(--…)) so light/dark flip with the theme.
+   Layout rule: header + composer are fixed rows, the message list is
+   the only flexible scroll region (flex min-height: 0), and the
+   log/code layers may shrink — the composer is never trapped. */
+
+.kz40-panel {
+  display: flex; flex-direction: column;
+  height: 100%; max-height: 100dvh; min-height: 0;
+  background: var(--bg-primary); color: var(--text-primary);
+}
+.kz40-panel .ai-panel-scroll {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto;
+  overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  touch-action: pan-y; scroll-padding-bottom: 16px;
+}
+
+/* ── Slim header: origami bird + Kron Agent + live status ── */
+.kz40-header { flex: 0 0 auto; min-height: 56px; gap: 4px; }
+.kz40-header .brand-logo { flex: 0 0 auto; border-radius: 10px; overflow: hidden; }
+.kz40-head-main { flex: 1 1 auto; min-width: 0; line-height: 1.15; }
+.kz40-head-name {
+  font-size: 15px; font-weight: 800; letter-spacing: -0.01em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.kz40-head-status {
+  display: flex; align-items: center; gap: 6px; margin-top: 1px;
+  font-size: 11.5px; font-weight: 600; color: var(--text-tertiary);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.kz40-status-dot { width: 7px; height: 7px; flex: 0 0 auto; border-radius: 999px; background: var(--text-tertiary); }
+.kz40-status-dot.is-live { background: var(--online); }
+.kz40-status-dot.is-busy { background: var(--accent-primary); animation: kz40Pulse 1s ease-in-out infinite; }
+@keyframes kz40Pulse { 0%, 100% { opacity: 0.4 } 50% { opacity: 1 } }
+.kz40-header .ai-panel-icon-button {
+  width: 44px; height: 44px; min-width: 44px; min-height: 44px; flex: 0 0 auto;
+  display: inline-flex; align-items: center; justify-content: center; border-radius: 999px;
+}
+.kz40-header .ai-panel-icon-button:focus-visible,
+.kz40-chip:focus-visible, .kz40-cap-example:focus-visible,
+.kz40-mic:focus-visible, .kz40-voice-lang:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--accent-primary)); outline-offset: 2px;
+}
+
+/* ── Capability home (empty state) ── */
+.kz40-home { display: flex; flex-direction: column; gap: 14px; }
+.kz40-home-head { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.kz40-section-label {
+  font-size: 11px; font-weight: 800; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--text-tertiary); margin-bottom: 7px;
+}
+.kz40-caps { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+@media (max-width: 359px) { .kz40-caps { grid-template-columns: 1fr; } }
+.kz40-cap {
+  padding: 12px; border-radius: 18px; min-width: 0;
+  background: var(--material-card); border: 1px solid var(--hairline);
+}
+.kz40-cap-title {
+  display: flex; align-items: center; gap: 7px;
+  font-size: 14px; font-weight: 800; color: var(--text-primary);
+}
+.kz40-cap-title svg { color: var(--accent-primary); flex: 0 0 auto; }
+.kz40-cap-blurb { font-size: 12px; line-height: 1.45; color: var(--text-secondary); margin-top: 3px; }
+.kz40-cap-examples { display: flex; flex-direction: column; gap: 6px; margin-top: 9px; }
+.kz40-cap-example {
+  min-height: 44px; padding: 8px 10px; border-radius: 12px; cursor: pointer; text-align: left;
+  border: 1px solid var(--hairline); background: var(--material-control);
+  color: var(--text-primary); font-size: 12.5px; font-weight: 650; line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.kz40-cap-example:hover:not(:disabled) { background: var(--material-control-hover); }
+.kz40-cap-example:disabled, .kz40-chip:disabled { opacity: 0.5; cursor: default; }
+
+.kz40-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+.kz40-chip {
+  min-height: 44px; padding: 8px 14px; border-radius: 999px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
+  border: 1px solid var(--hairline); background: var(--material-control);
+  color: var(--text-primary); font-size: 13px; font-weight: 650; line-height: 1.3;
+  overflow-wrap: anywhere; text-align: left;
+}
+.kz40-chip:hover:not(:disabled) { background: var(--material-control-hover); }
+.kz40-chip.is-quick { background: var(--accent-subtle); border-color: rgba(var(--accent-rgb), 0.4); }
+
+/* ── Working / typing dots ── */
+.kz40-typing { display: inline-flex; align-items: center; gap: 5px; min-height: 24px; }
+.kz40-typing i {
+  width: 7px; height: 7px; border-radius: 999px; background: var(--text-tertiary);
+  animation: kz40Bounce 1.1s ease-in-out infinite;
+}
+.kz40-typing i:nth-child(2) { animation-delay: 0.15s; }
+.kz40-typing i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes kz40Bounce { 0%, 60%, 100% { transform: translateY(0); opacity: 0.45 } 30% { transform: translateY(-4px); opacity: 1 } }
+
+/* ── Confirm / result / clarify cards ── */
+.kz40-card { border-radius: 18px; box-shadow: var(--shadow-sm); }
+.kz40-card .kz39-action-title svg { flex: 0 0 auto; }
+.kz40-card.is-destructive .kz39-action-title svg { color: var(--error); }
+.kz40-result-head { display: flex; align-items: flex-start; gap: 9px; }
+.kz40-result-icon { flex: 0 0 auto; margin-top: 1px; color: var(--success); }
+.kz40-card.is-error .kz40-result-icon { color: var(--error); }
+.kz40-result-head .kz39-action-summary { margin-top: 0; flex: 1; min-width: 0; }
+.kz40-card .kz39-action-btn { min-height: 44px; min-width: 44px; justify-content: center; }
+.kz40-candidate { min-height: 48px; overflow-wrap: anywhere; }
+
+/* ── Error card with Retry ── */
+.kz40-error {
+  border: 1px solid rgba(var(--error-rgb, 239, 68, 68), 0.45);
+  background: var(--material-card); border-radius: 16px;
+}
+.kz40-error-icon { color: var(--error); flex: 0 0 auto; }
+.kz40-error .ai-action-button { min-height: 44px; min-width: 44px; }
+
+/* ── History / audit timeline + code layer ── */
+.kz40-layer {
+  flex: 0 1 auto; min-height: 0; max-height: 42%;
+  overflow-y: auto; overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch; touch-action: pan-y;
+}
+.kz40-timeline { position: relative; }
+.kz40-timeline .kz39-log-row {
+  position: relative; border-top: none; padding: 7px 0 7px 20px; min-height: 44px;
+}
+.kz40-timeline .kz39-log-row::before {
+  content: ""; position: absolute; left: 5px; top: 0; bottom: 0;
+  width: 2px; background: var(--hairline);
+}
+.kz40-timeline .kz39-log-row::after {
+  content: ""; position: absolute; left: 1px; top: 14px;
+  width: 10px; height: 10px; border-radius: 999px;
+  background: var(--material-card); border: 2px solid var(--accent-primary);
+}
+.kz40-timeline .kz39-log-row.is-failed::after { border-color: var(--error); }
+.kz40-timeline .kz39-log-name { white-space: normal; overflow-wrap: anywhere; }
+
+/* ── Composer: voice, hint, safe-area ── */
+.kz40-composer {
+  flex: 0 0 auto; min-height: 0;
+  padding-bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  background: var(--bg-primary);
+}
+.kz40-composer-row { display: flex; gap: 6px; align-items: flex-end; }
+.kz40-composer .ai-panel-textarea { flex: 1 1 auto; min-width: 0; min-height: 44px; }
+.kz40-mic, .kz40-voice-lang {
+  min-width: 44px; min-height: 44px; height: 44px; flex: 0 0 auto;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 14px; border: 1px solid var(--hairline); cursor: pointer;
+  background: var(--material-control); color: var(--text-primary);
+}
+.kz40-voice-lang { padding: 0 8px; font-size: 12px; font-weight: 800; }
+.kz40-mic.is-listening {
+  background: var(--accent-subtle); border-color: rgba(var(--accent-rgb), 0.65);
+  color: var(--accent-primary); animation: kz40Pulse 1.1s ease-in-out infinite;
+}
+.kz40-mic:disabled, .kz40-voice-lang:disabled { opacity: 0.45; cursor: default; }
+.kz40-voice-note { font-size: 12px; line-height: 1.45; color: var(--text-secondary); margin-bottom: 7px; }
+.kz40-voice-note.is-error { color: var(--error); }
+.kz40-hint {
+  display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px;
+  font-size: 11px; line-height: 1.4; color: var(--text-tertiary);
+}
+.kz40-hint .kz40-hint-limit { margin-left: auto; white-space: nowrap; }
+
+@media (prefers-reduced-motion: reduce) {
+  .kz40-typing i, .kz40-status-dot.is-busy, .kz40-mic.is-listening { animation: none; }
+}
+@media (forced-colors: active) {
+  .kz40-cap, .kz40-chip, .kz40-cap-example, .kz40-mic, .kz40-voice-lang { border: 1px solid ButtonText; }
+  .kz40-typing i { background: ButtonText; }
+}

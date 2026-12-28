@@ -1,16 +1,23 @@
 import { useState, useRef, useEffect, lazy, Suspense } from 'react'
-import { Send, Plus, FileSearch, Database, X, Square, Copy, Check, RotateCcw, Volume2, Share2, History, Undo2, Zap } from 'lucide-react'
+import { Send, Plus, FileSearch, Database, X, Square, Copy, Check, RotateCcw, Volume2, Share2, History, Undo2, Zap, Mic, Search, PenLine, LayoutGrid, CheckCircle2, AlertCircle, AlertTriangle } from 'lucide-react'
 import { AiFace } from './AiFace'
+import { BrandLogo } from './BrandLogo'
 import { AiSuggestions } from './AiSuggestions'
 import { agentApi, type AgentActionPlan, type AgentPlannedAction } from '../services/api'
 import { useChatStore } from '../store/chat'
 import './phase39.css'
+import './phase40.css'
 import { useAuthStore } from '../store/auth'
 import {
   AI_LIMITS, agentConvKey, readAgentConvId,
   normalizeAiMessages, aiErrorMessage, aiFollowUps,
 } from '../utils/ai'
 import { speechSupported, speakText, stopSpeak } from '../utils/speech'
+import {
+  voiceInputSupported, startVoiceInput, readVoiceLang, saveVoiceLang,
+  nextVoiceLang, voiceLangLabel, voiceLangShort, type VoiceLang, type VoiceSession,
+} from '../utils/voiceInput'
+import { useEscapeKey } from '../hooks/useDismiss'
 
 const AiMarkdown = lazy(() => import('./AiMarkdown'))
 
@@ -39,6 +46,37 @@ export const AGENT_ACTION_CHIPS = [
   'Summarize Kb',
   'Mute Demo',
 ]
+
+/** Phase 40 quick actions — exact phrases the backend planner handles. */
+export const AGENT_QUICK_ACTIONS = [
+  'Summarize today',
+  'Unread digest',
+  'Find media',
+  'Draft a reply',
+] as const
+
+/** Phase 40 suggestion chips: Tanglish (Tamil in English letters) + English. */
+export const AGENT_SUGGESTION_CHIPS = [
+  'Kb group ku hi anuppu',
+  'Indha chat summarize pannu',
+  'Send hi to Kb',
+  'Create a group with Kb',
+] as const
+
+/** Phase 40 capability home: what Kron Agent can do, tappable examples. */
+export const AGENT_CAPABILITIES = [
+  { id: 'do', title: 'Do', blurb: 'Send, mute, pin and more — I confirm first.', examples: ['Send hi to Kb', 'Mute Demo'] },
+  { id: 'search', title: 'Search', blurb: 'Find messages and media across your chats.', examples: ['Find media', 'Search messages about invoice'] },
+  { id: 'create', title: 'Create', blurb: 'New groups, drafts and replies in seconds.', examples: ['Create a group with Kb', 'Draft a reply'] },
+  { id: 'organize', title: 'Organize', blurb: 'Summaries and digests so nothing is missed.', examples: ['Summarize today', 'Unread digest'] },
+] as const
+
+const CAPABILITY_ICONS = { do: Zap, search: Search, create: PenLine, organize: LayoutGrid } as const
+
+/** "Kb@kb" reads cramped — give a name/@handle pair its space back. */
+export function spaceHandle(label: string): string {
+  return String(label ?? '').replace(/(\S)@([A-Za-z0-9_]+)(?![\w.])/g, '$1 @$2')
+}
 
 export function AgentPanel({
   onClose,
@@ -80,6 +118,12 @@ export function AgentPanel({
   const [logRows, setLogRows] = useState<any[]>([])
   const [logLoading, setLogLoading] = useState(false)
   const [logError, setLogError] = useState<string | null>(null)
+  // Phase 40: voice input (EN/TA/HI cycle, same util as the AI page).
+  const [listening, setListening] = useState(false)
+  const [voiceLang, setVoiceLang] = useState<VoiceLang>(() => readVoiceLang())
+  const [voiceNote, setVoiceNote] = useState<string | null>(null)
+  const voiceRef = useRef<VoiceSession | null>(null)
+  const voiceBaseRef = useRef('')
   const msgIdRef = useRef(1)
   const nextId = () => msgIdRef.current++
 
@@ -116,6 +160,7 @@ export function AgentPanel({
 
   const newChat = async () => {
     if (loading) return
+    voiceRef.current?.stop()
     setMessages([])
     setError(null)
     setLastPrompt(null)
@@ -148,6 +193,45 @@ export function AgentPanel({
     } finally {
       setLogLoading(false)
     }
+  }
+
+  // Phase 40: Escape closes the log/code layer first, not the panel.
+  useEscapeKey(() => {
+    if (showLog) setShowLog(false)
+    else if (showCode) setShowCode(false)
+  }, showLog || showCode)
+  useEscapeKey(() => voiceRef.current?.stop(), listening)
+  useEffect(() => () => voiceRef.current?.stop(), [])
+
+  const toggleVoice = () => {
+    if (listening) {
+      voiceRef.current?.stop()
+      return
+    }
+    setVoiceNote(null)
+    voiceBaseRef.current = input ? `${input.trim()} ` : ''
+    const session = startVoiceInput({
+      lang: voiceLang,
+      onText: (text) => setInput((voiceBaseRef.current + text).slice(0, AI_LIMITS.chat)),
+      onError: (message) => setVoiceNote(message),
+      onEnd: () => {
+        setListening(false)
+        voiceRef.current = null
+        inputRef.current?.focus()
+      },
+    })
+    if (session) {
+      voiceRef.current = session
+      setListening(true)
+    } else {
+      setVoiceNote('Voice input is not supported in this browser.')
+    }
+  }
+
+  const cycleVoiceLang = () => {
+    const next = nextVoiceLang(voiceLang)
+    setVoiceLang(next)
+    saveVoiceLang(next)
   }
 
   useEffect(() => {
@@ -353,6 +437,7 @@ export function AgentPanel({
     setLastPrompt(currentInput)
     setInput('')
     setLoading(true)
+    voiceRef.current?.stop()
     stopSpeak()
     setSpeakingIdx(null)
     try {
@@ -466,16 +551,28 @@ export function AgentPanel({
 
   useEffect(() => () => { codeAbortRef.current?.abort() }, [])
 
+  const statusText = listening
+    ? `Listening in ${voiceLangLabel(voiceLang)}…`
+    : loading
+      ? 'Working…'
+      : provider
+        ? (live ? 'Live AI · ready' : 'Help-guide mode')
+        : 'Ready — ask, or say a task'
+
   return (
-    <div className="agent-panel flex flex-col h-full bg-card">
+    <div className="agent-panel kz40-panel flex flex-col h-full bg-card">
       {/* Header */}
-      <div className="ai-panel-header shrink-0 px-2 py-1 border-b border-border flex items-center justify-between">
-        <div className="flex items-center gap-2 min-w-0 pl-1">
-          <span
-            title={live ? 'Connected to a live AI model' : 'Answering from the built-in Kronizen help guide'}
-            className={`inline-block w-2 h-2 shrink-0 rounded-full ${live ? 'bg-emerald-400' : 'bg-amber-400'}`}
-          />
-          <h2 className="text-sm font-semibold whitespace-nowrap">Kronizen Assistant</h2>
+      <div className="ai-panel-header shrink-0 px-2 py-1 kz40-header border-b border-border flex items-center justify-between" aria-label="Kronizen Assistant">
+        <BrandLogo size={34} />
+        <div className="kz40-head-main pl-1">
+          <h2 className="kz40-head-name">Kron Agent</h2>
+          <p className="kz40-head-status" aria-hidden="true">
+            <span
+              title={live ? 'Connected to a live AI model' : 'Answering from the built-in Kronizen help guide'}
+              className={`kz40-status-dot ${listening || loading ? 'is-busy' : live ? 'is-live' : ''}`}
+            />
+            <span>{statusText}</span>
+          </p>
           <span className="sr-only" role="status">
             {loading ? 'Working…' : provider ? (live ? 'Live AI' : 'Help-guide mode') : 'Ask about Kronizen'}
           </span>
@@ -506,20 +603,58 @@ export function AgentPanel({
       {/* Messages */}
       <div ref={scrollRef} className="ai-panel-scroll flex-1 overflow-y-auto p-3 space-y-3 min-h-0">
         {messages.length === 0 && (
-          <div className="ai-panel-empty">
-            <AiFace size={40} state="idle" />
+          <div className="ai-panel-empty kz40-home">
+            <div className="kz40-home-head">
+              <AiFace size={40} state="idle" />
+              <div>
+                <p className="text-sm font-semibold">How can I help with Kronizen?</p>
+                <p className="text-xs text-muted-foreground mt-1">Ask anything, or tell me a task — I&apos;ll confirm before acting.</p>
+              </div>
+            </div>
             <div>
-              <p className="text-sm font-semibold">How can I help with Kronizen?</p>
-              <p className="text-xs text-muted-foreground mt-1">Features, settings, or troubleshooting.</p>
+              <p className="kz40-section-label">Quick actions</p>
+              <div className="kz40-chips" aria-label="Quick actions">
+                {AGENT_QUICK_ACTIONS.map(c => (
+                  <button key={c} type="button" className="kz40-chip is-quick" disabled={loading} onClick={() => void send(c)}>
+                    <Zap className="w-3.5 h-3.5" aria-hidden />{c}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="kz40-caps" aria-label="What Kron Agent can do">
+              {AGENT_CAPABILITIES.map(cap => {
+                const CapIcon = CAPABILITY_ICONS[cap.id]
+                return (
+                  <section key={cap.id} className="kz40-cap" aria-label={cap.title}>
+                    <p className="kz40-cap-title"><CapIcon className="w-4 h-4" aria-hidden />{cap.title}</p>
+                    <p className="kz40-cap-blurb">{cap.blurb}</p>
+                    <div className="kz40-cap-examples">
+                      {cap.examples.map(ex => (
+                        <button key={ex} type="button" className="kz40-cap-example" disabled={loading} onClick={() => void send(ex)}>{ex}</button>
+                      ))}
+                    </div>
+                  </section>
+                )
+              })}
+            </div>
+            <div>
+              <p className="kz40-section-label">Try saying — Tamil or English</p>
+              <div className="kz40-chips" aria-label="Suggestion chips">
+                {AGENT_SUGGESTION_CHIPS.map(c => (
+                  <button key={c} type="button" className="kz40-chip" disabled={loading} onClick={() => void send(c)}>{c}</button>
+                ))}
+              </div>
             </div>
             <AiSuggestions disabled={loading} onSelect={q => void send(q)} />
-            <p className="text-xs font-semibold mt-1">Or ask me to do something — I&apos;ll confirm before acting:</p>
-            <div className="ai-chip-row" aria-label="Agent action examples">
-              {AGENT_ACTION_CHIPS.map(c => (
-                <button key={c} type="button" className="ai-chip" disabled={loading} onClick={() => void send(c)}>
-                  <Zap className="w-3.5 h-3.5 inline mr-1" aria-hidden />{c}
-                </button>
-              ))}
+            <div>
+              <p className="kz40-section-label">Or ask me to do something</p>
+              <div className="ai-chip-row" aria-label="Agent action examples">
+                {AGENT_ACTION_CHIPS.map(c => (
+                  <button key={c} type="button" className="ai-chip" disabled={loading} onClick={() => void send(c)}>
+                    <Zap className="w-3.5 h-3.5 inline mr-1" aria-hidden />{c}
+                  </button>
+                ))}
+              </div>
             </div>
             <p className="ai-empty-privacy">AI can make mistakes — check important answers. Don&apos;t share passwords or secret keys.</p>
           </div>
@@ -535,12 +670,15 @@ export function AgentPanel({
                   <AiMarkdown text={m.content} />
                 </Suspense>
               ) : m.card ? null : (
-                <span className="ai-note" role="status">Working…</span>
+                <span className="kz40-typing" role="status" aria-label="Working">
+                  <i aria-hidden /><i aria-hidden /><i aria-hidden />
+                  <span className="sr-only">Working…</span>
+                </span>
               )}
             </div>
             {m.card?.kind === 'confirm' && (
-              <div className={`kz39-action ${m.card.action.destructive ? 'is-destructive' : ''}`} role="group" aria-label={m.card.action.title || 'Confirm action'}>
-                <p className="kz39-action-title"><Zap className="w-4 h-4" aria-hidden />{m.card.action.title || 'Do this?'}</p>
+              <div className={`kz39-action kz40-card ${m.card.action.destructive ? 'is-destructive' : ''}`} role="group" aria-label={m.card.action.title || 'Confirm action'}>
+                <p className="kz39-action-title">{m.card.action.destructive ? <AlertTriangle className="w-4 h-4" aria-hidden /> : <Zap className="w-4 h-4" aria-hidden />}{spaceHandle(m.card.action.title || 'Do this?')}</p>
                 {m.card.action.summary && <p className="kz39-action-summary">{m.card.action.summary}</p>}
                 {m.card.state === 'pending' && (
                   <div className="kz39-action-btns">
@@ -550,7 +688,11 @@ export function AgentPanel({
                     <button type="button" className="kz39-action-btn" onClick={() => m.id != null && m.card?.kind === 'confirm' && cancelAction(m.id, m.card)}>Cancel</button>
                   </div>
                 )}
-                {m.card.state === 'executing' && <p className="kz39-action-done" role="status">Working…</p>}
+                {m.card.state === 'executing' && (
+                  <p className="kz39-action-done" role="status">
+                    <span className="kz40-typing" aria-hidden><i /><i /><i /></span>{' '}Working…
+                  </p>
+                )}
                 {m.card.state === 'cancelled' && <p className="kz39-action-done">Cancelled — nothing was done.</p>}
               </div>
             )}
@@ -560,16 +702,21 @@ export function AgentPanel({
                   <button
                     key={`${c.label}-${ci}`}
                     type="button"
-                    className="kz39-candidate"
+                    className="kz39-candidate kz40-candidate"
                     disabled={m.card?.kind !== 'clarify' || m.card.state !== 'pending' || loading}
                     onClick={() => m.id != null && m.card?.kind === 'clarify' && void chooseCandidate(m.id, m.card, c)}
-                  >{c.label}</button>
+                  >{spaceHandle(c.label)}</button>
                 ))}
               </div>
             )}
             {m.card?.kind === 'result' && (
-              <div className={`kz39-action ${m.card.ok ? '' : 'is-error'}`} role="status">
-                <p className="kz39-action-summary" style={{ marginTop: 0 }}>{m.card.message}</p>
+              <div className={`kz39-action kz40-card ${m.card.ok ? '' : 'is-error'}`} role="status">
+                <div className="kz40-result-head">
+                  {m.card.ok
+                    ? <CheckCircle2 className="w-5 h-5 kz40-result-icon" aria-hidden />
+                    : <AlertCircle className="w-5 h-5 kz40-result-icon" aria-hidden />}
+                  <p className="kz39-action-summary">{spaceHandle(m.card.message)}</p>
+                </div>
                 {(m.card.link?.conversation_id != null || (m.card.undo && m.card.state !== 'undone')) && (
                   <div className="kz39-action-btns">
                     {m.card.link?.conversation_id != null && (
@@ -634,17 +781,19 @@ export function AgentPanel({
           </article>
         ))}
         {error && (
-          <div className="ai-error" role="alert">
+          <div className="ai-error kz40-error" role="alert">
+            <AlertCircle className="w-5 h-5 kz40-error-icon" aria-hidden />
             <p>{error}</p>
             {lastPrompt && (
               <button
                 type="button"
                 onClick={() => void send(lastPrompt, { appendUser: false })}
                 disabled={loading}
+                aria-label="Retry"
                 className="ai-action-button"
               >
                 <RotateCcw className="w-4 h-4" aria-hidden />
-                Try again
+                Retry
               </button>
             )}
           </div>
@@ -653,7 +802,7 @@ export function AgentPanel({
 
       {/* Phase 39: agent action audit log */}
       {showLog && (
-        <div className="kz39-log" aria-label="Agent action log">
+        <div className="kz39-log kz40-layer kz40-timeline" aria-label="Agent action log">
           <p className="kz39-log-title">Recent agent actions</p>
           {logLoading ? (
             <p className="kz39-log-empty" role="status">Loading…</p>
@@ -666,9 +815,9 @@ export function AgentPanel({
             <p className="kz39-log-empty">No actions yet. Ask me to do something and it will show up here.</p>
           ) : (
             logRows.map((row: any, i: number) => (
-              <div key={row.id ?? row.log_id ?? i} className="kz39-log-row">
+              <div key={row.id ?? row.log_id ?? i} className={`kz39-log-row ${row.ok === false ? 'is-failed' : ''}`}>
                 <div className="kz39-log-main">
-                  <p className="kz39-log-name">{row.title || row.summary || row.action_type || row.type || 'Action'}</p>
+                  <p className="kz39-log-name">{spaceHandle(String(row.title || row.summary || row.action_type || row.type || 'Action'))}</p>
                   {(row.message || row.status) && (
                     <p className="kz39-log-sub">{row.message || row.status}{row.ok === false ? ' · failed' : ''}</p>
                   )}
@@ -684,7 +833,7 @@ export function AgentPanel({
 
       {/* Code search over the server code index */}
       {showCode && (
-        <div className="shrink-0 border-t border-border p-3 space-y-2 max-h-[45%] overflow-y-auto min-h-0">
+        <div className="kz40-layer border-t border-border p-3 space-y-2" aria-label="Code search">
           <div className="flex gap-2">
             <label htmlFor="agent-code-query" className="sr-only">Search codebase</label>
             <input
@@ -740,8 +889,38 @@ export function AgentPanel({
       )}
 
       {/* Input */}
-      <div className="shrink-0 p-3 pb-[max(16px,env(safe-area-inset-bottom))] border-t border-border">
-        <div className="flex gap-2 items-end">
+      <div className="kz40-composer shrink-0 p-3 pb-[max(16px,env(safe-area-inset-bottom))] border-t border-border">
+        {listening && (
+          <p className="kz40-voice-note" role="status">
+            {`Listening in ${voiceLangLabel(voiceLang)}… tap the mic to stop. Voice is recognised by your browser.`}
+          </p>
+        )}
+        {!listening && voiceNote && (
+          <p className="kz40-voice-note is-error" role="alert">{voiceNote}</p>
+        )}
+        <div className="kz40-composer-row">
+          {voiceInputSupported() && (
+            <>
+              <button
+                type="button"
+                onClick={toggleVoice}
+                disabled={loading && !listening}
+                className={`kz40-mic${listening ? ' is-listening' : ''}`}
+                aria-label={listening ? 'Stop voice input' : 'Voice input'}
+                aria-pressed={listening}
+              >
+                <Mic className="w-5 h-5" aria-hidden />
+              </button>
+              <button
+                type="button"
+                className="kz40-voice-lang"
+                aria-label={`Voice language: ${voiceLangLabel(voiceLang)}. Tap to switch to ${voiceLangLabel(nextVoiceLang(voiceLang))}.`}
+                onClick={cycleVoiceLang}
+              >
+                {voiceLangShort(voiceLang)}
+              </button>
+            </>
+          )}
           <textarea
             ref={inputRef}
             value={input}
@@ -780,10 +959,14 @@ export function AgentPanel({
             </button>
           )}
         </div>
-        {/* Phase 11.5: hint/counter row removed visually; instruction
-            kept for screen readers, counter only near the limit. */}
+        {/* Phase 40: visible hint with proper spacing; the sr-only copy
+            stays the aria-describedby target so it is read once. */}
+        <p className="kz40-hint" aria-hidden="true">
+          <span>Enter to send · Shift+Enter for a new line</span>
+          <span className="kz40-hint-limit">{`Limit ${AI_LIMITS.chat.toLocaleString('en-IN')} characters`}</span>
+        </p>
         <p id="agent-composer-hint" className="sr-only">
-          Enter to send · Shift+Enter for a new line · chats are saved to your account. Limit {AI_LIMITS.chat} characters.
+          {`Enter to send · Shift+Enter for a new line · chats are saved to your account. Limit ${AI_LIMITS.chat.toLocaleString('en-IN')} characters.`}
         </p>
         {input.length >= AI_LIMITS.chat * 0.9 && (
           <p className="ai-composer-hint ai-composer-near-limit" role="status">
