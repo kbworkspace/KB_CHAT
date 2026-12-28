@@ -168,11 +168,16 @@ const fmtDay = (iso?: string | null) => {
     : 'Updates'
 }
 
+/* Phase 42.1: module cache survives panel unmount — reopening shows the
+   last channels/tab counts instantly, refetch is silent behind them. */
+let channelsCache: { userId: number | null; channels: ChannelWithMute[] } | null = null
+
 export function ChannelsPanel({ onClose }: { onClose: () => void }) {
   const openProfile = useProfileViewStore((s) => s.openProfile)
   const { user } = useAuthStore()
-  const [channels, setChannels] = useState<ChannelWithMute[]>([])
-  const [loading, setLoading] = useState(true)
+  const cached = channelsCache && channelsCache.userId === (user?.id ?? null) ? channelsCache : null
+  const [channels, setChannels] = useState<ChannelWithMute[]>(() => cached?.channels ?? [])
+  const [loading, setLoading] = useState(() => !cached)
   const [loadError, setLoadError] = useState(false)
   const [refreshError, setRefreshError] = useState(false)
   const [tab, setTab] = useState<ChannelTab>('discover')
@@ -253,7 +258,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
 
   const load = async (refresh = false) => {
     const seq = ++loadSeq.current
-    if (!refresh) setLoading(true)
+    if (!refresh && !channelsCache) setLoading(true)
     try {
       const r = await channelApi.list()
       if (seq !== loadSeq.current) return
@@ -264,6 +269,7 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
           (Array.isArray(r.data) ? r.data : []).map((row: any) => [Number(row?.id), row?.muted === true]),
         )
         const rows = normalizeChannels(r.data).map((c) => ({ ...c, muted: mutedById.get(c.id) === true }))
+        channelsCache = { userId: user?.id ?? null, channels: rows }
         setChannels(rows)
         /* Share-link landing (Phase 23): /channel/:id stashes the id,
            we open it once the list (and its real role flags) loads. */
@@ -294,6 +300,11 @@ export function ChannelsPanel({ onClose }: { onClose: () => void }) {
       if (seq === loadSeq.current) setLoading(false)
     }
   }
+  useEffect(() => {
+    if (channelsCache && channelsCache.userId === (user?.id ?? null))
+      channelsCache = { ...channelsCache, channels }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [channels])
   useEffect(() => {
     void load()
     // eslint-disable-next-line react-hooks/exhaustive-deps

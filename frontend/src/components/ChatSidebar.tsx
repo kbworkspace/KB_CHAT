@@ -366,7 +366,7 @@ export function ChatSidebar({
             className="sidebar-refresh-btn"
           >
             <RotateCw className={`w-4 h-4 ${refreshingChats || loadingConvs ? 'sidebar-refresh-spin' : ''}`} aria-hidden="true" />
-            <span>{refreshingChats ? 'Refreshing…' : 'Refresh chats'}</span>
+            <span className="sr-only">{refreshingChats ? 'Refreshing…' : 'Refresh chats'}</span>
           </button>
           {onSearch && (
             <button

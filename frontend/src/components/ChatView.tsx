@@ -345,6 +345,7 @@ export function ChatView({
   const isLoadingMoreRef = useRef(false)
   const scrollSnapshotRef = useRef<{ prevHeight: number; prevTop: number; convId: number } | null>(null)
   const prevMsgLenRef = useRef(0)
+  const initialBottomRef = useRef<number | null>(null)
   const lastFxIdRef = useRef<number | null>(null)
 
   const typingNames = typingSet && settings.typing_indicators ? Array.from(typingSet).map((uid: any) => {
@@ -420,7 +421,15 @@ export function ChatView({
   }, [currentMsgs.length])
 
   useEffect(() => {
-    setIsAtBottom(true); setShowNewIndicator(false); setTimeout(() => scrollToBottom(false), 100)
+    setIsAtBottom(true); setShowNewIndicator(false)
+    /* Phase 42.1: opening a chat (e.g. Kb) must land at the very bottom.
+       Messages/media settle after the first paint, so keep pinning until
+       they do — cancelled instantly if the user scrolls up themselves. */
+    initialBottomRef.current = currentConversationId
+    prevMsgLenRef.current = 0
+    ;[0, 100, 350, 800, 1500].forEach((ms) => setTimeout(() => {
+      if (initialBottomRef.current === currentConversationId) scrollToBottom(false)
+    }, ms))
     lastFxIdRef.current = null
     setConvWp(getConvWallpaper(currentConversationId))
     setConvAccentState(getConvAccent(currentConversationId))
@@ -1074,7 +1083,7 @@ export function ChatView({
         )}
 
         <div className="phase15-scroll-progress" aria-hidden="true"><span style={{ transform: `scaleX(${scrollProgress})` }} /></div>
-        <div className={`message-list flex-1 overflow-y-auto relative min-h-0 isolate z-0 ${convWallpaperView(currentConversationId, (settings as any)?.chat_wallpaper).className}`} ref={listRef} onScroll={handleMessageScroll} style={Object.assign({}, convWallpaperView(currentConversationId, (settings as any)?.chat_wallpaper).style, convAccent ? getAccentVars(convAccent) : null)} data-fontsize={settings.chat_font_size} data-density={settings.message_density} data-bubble={settings.bubble_style}
+        <div className={`message-list flex-1 overflow-y-auto relative min-h-0 isolate z-0 ${convWallpaperView(currentConversationId, (settings as any)?.chat_wallpaper).className}`} ref={listRef} onScroll={handleMessageScroll} onWheel={() => { initialBottomRef.current = null }} style={Object.assign({}, convWallpaperView(currentConversationId, (settings as any)?.chat_wallpaper).style, convAccent ? getAccentVars(convAccent) : null)} data-fontsize={settings.chat_font_size} data-density={settings.message_density} data-bubble={settings.bubble_style}
           onTouchStart={(e) => {
             if (e.touches.length === 2) {
               const [a, b] = [e.touches[0], e.touches[1]]
@@ -1082,6 +1091,7 @@ export function ChatView({
             }
           }}
           onTouchMove={(e) => {
+            initialBottomRef.current = null
             const pinch = pinchRef.current
             if (!pinch || pinch.done || e.touches.length !== 2) return
             const [a, b] = [e.touches[0], e.touches[1]]

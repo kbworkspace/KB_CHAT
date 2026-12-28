@@ -127,8 +127,13 @@ export function AgentPanel({
   const msgIdRef = useRef(1)
   const nextId = () => msgIdRef.current++
 
+  /* Phase 42.1: open at the TOP (capability home first). Restored history
+     must not yank the panel to mid/bottom; follow only after the user
+     sends something in this session. */
+  const engagedRef = useRef(false)
   useEffect(() => {
-    scrollRef.current?.scrollTo(0, scrollRef.current.scrollHeight)
+    if (engagedRef.current) scrollRef.current?.scrollTo(0, scrollRef.current.scrollHeight)
+    else if (scrollRef.current) scrollRef.current.scrollTop = 0
   }, [messages])
 
   // Restore persisted history for the active agent conversation.
@@ -161,6 +166,7 @@ export function AgentPanel({
   const newChat = async () => {
     if (loading) return
     voiceRef.current?.stop()
+    engagedRef.current = false
     setMessages([])
     setError(null)
     setLastPrompt(null)
@@ -175,6 +181,7 @@ export function AgentPanel({
     setMessages(prev => prev.map(m => (m.id === id ? { ...m, ...patch } : m)))
 
   const appendMessage = (m: Omit<AgentMessage, 'id' | 'timestamp'>): number => {
+    engagedRef.current = true
     const id = nextId()
     setMessages(prev => [...prev, { ...m, id, timestamp: new Date() }])
     return id

@@ -247,6 +247,10 @@ interface ReportState {
 const errorText = (e: any, fallback: string) =>
   e?.response?.data?.message || e?.response?.data?.detail || fallback
 
+/* Phase 42.1: module cache survives panel unmount — reopening shows the
+   last lists/counts instantly, refetch happens silently behind them. */
+let communitiesCache: { userId: number | null; lists: CommunityEx[]; discover: CommunityEx[] } | null = null
+
 export function CommunitiesPanel({
   onClose,
   conversations,
@@ -258,8 +262,9 @@ export function CommunitiesPanel({
 }) {
   const openProfile = useProfileViewStore((s) => s.openProfile)
   const { user } = useAuthStore()
-  const [lists, setLists] = useState<CommunityEx[]>([])
-  const [loading, setLoading] = useState(true)
+  const cached = communitiesCache && communitiesCache.userId === (user?.id ?? null) ? communitiesCache : null
+  const [lists, setLists] = useState<CommunityEx[]>(() => cached?.lists ?? [])
+  const [loading, setLoading] = useState(() => !cached)
   const [loadError, setLoadError] = useState(false)
   const [refreshError, setRefreshError] = useState(false)
   const [filter, setFilter] = useState<CommunityFilter | 'discover'>('all')
@@ -281,10 +286,10 @@ export function CommunitiesPanel({
   const [form, setForm] = useState<FormState | null>(null)
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null)
   const [showAllMembers, setShowAllMembers] = useState(false)
-  const [discoverLists, setDiscoverLists] = useState<CommunityEx[]>([])
+  const [discoverLists, setDiscoverLists] = useState<CommunityEx[]>(() => cached?.discover ?? [])
   const [discoverLoading, setDiscoverLoading] = useState(false)
   const [discoverError, setDiscoverError] = useState(false)
-  const [discoverLoaded, setDiscoverLoaded] = useState(false)
+  const [discoverLoaded, setDiscoverLoaded] = useState(() => !!cached?.discover.length)
   const [membershipBusyId, setMembershipBusyId] = useState<number | null>(null)
   const [discoverCategory, setDiscoverCategory] = useState('')
   const [discoverSort, setDiscoverSort] = useState<'newest' | 'members'>('newest')
@@ -386,13 +391,15 @@ export function CommunitiesPanel({
 
   const load = () => {
     const seq = ++loadSeq.current
-    setLoading(true)
+    if (!communitiesCache || communitiesCache.userId !== (user?.id ?? null)) setLoading(true)
     communityApi
       .list()
       .then((r: any) => {
         if (seq !== loadSeq.current) return
         if (r?.success) {
-          setLists(normalizeExList(r.data))
+          const rows = normalizeExList(r.data)
+          communitiesCache = { userId: user?.id ?? null, lists: rows, discover: communitiesCache?.discover ?? [] }
+          setLists(rows)
           setLoadError(false)
           setRefreshError(false)
         } else if (lists.length > 0) setRefreshError(true)
@@ -408,6 +415,11 @@ export function CommunitiesPanel({
       })
   }
   useEffect(load, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (communitiesCache && communitiesCache.userId === (user?.id ?? null))
+      communitiesCache = { ...communitiesCache, lists, discover: discoverLists }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lists, discoverLists])
 
   const loadDiscover = (q: string, category = discoverCategory, sort = discoverSort) => {
     const seq = ++discoverSeq.current
@@ -416,7 +428,9 @@ export function CommunitiesPanel({
       .then((r: any) => {
         if (seq !== discoverSeq.current) return
         if (r?.success) {
-          setDiscoverLists(normalizeExList(r.data))
+          const rows = normalizeExList(r.data)
+          if (communitiesCache) communitiesCache = { ...communitiesCache, discover: rows }
+          setDiscoverLists(rows)
           setDiscoverError(false)
           setDiscoverLoaded(true)
         } else setDiscoverError(true)

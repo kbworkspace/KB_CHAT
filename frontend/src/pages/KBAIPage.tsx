@@ -199,7 +199,7 @@ export default function KBAIPage() {
     readAgentConvId(localStorage, user?.id),
   )
   const scrollRef = useRef<HTMLDivElement>(null)
-  const nearBottomRef = useRef(true)
+  const nearBottomRef = useRef(false) // Phase 42.1: open at top, follow only after sending
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
   const busy = loading || imgLoading || anaLoading || searchLoading
@@ -217,6 +217,14 @@ export default function KBAIPage() {
     const el = scrollRef.current
     if (el && nearBottomRef.current) el.scrollTo(0, el.scrollHeight)
   }, [messages, loading])
+  /* Phase 42.1: land at the top on open even with restored history. */
+  useEffect(() => {
+    const el = scrollRef.current
+    if (el) el.scrollTop = 0
+    const t = setTimeout(() => { if (scrollRef.current && !nearBottomRef.current) scrollRef.current.scrollTop = 0 }, 120)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const onScrollMessages = () => {
     const el = scrollRef.current
@@ -431,6 +439,7 @@ export default function KBAIPage() {
   }
 
   const sendImage = async (promptText?: string) => {
+    nearBottomRef.current = true
     const prompt = (promptText ?? input).trim()
     if (!prompt || imgLoading || loading) return
     setError(null)
@@ -473,6 +482,7 @@ export default function KBAIPage() {
     promptText?: string,
     opts?: { appendUser?: boolean; chatMode?: 'normal' | 'regenerate' | 'edit'; replaceLastAssistant?: boolean },
   ) => {
+    nearBottomRef.current = true
     const text = (promptText ?? input).trim()
     if (!text || loading) return
     setError(null)
@@ -678,6 +688,7 @@ export default function KBAIPage() {
   }
 
   const sendSearch = async (queryText?: string) => {
+    nearBottomRef.current = true
     const query = (queryText ?? input).trim()
     if (!query || searchLoading || loading) return
     setError(null)
@@ -742,6 +753,7 @@ export default function KBAIPage() {
   }
 
   const sendFile = async () => {
+    nearBottomRef.current = true
     const file = attachFile
     if (!file || anaLoading || loading) return
     const audio = isAudioFile(file)

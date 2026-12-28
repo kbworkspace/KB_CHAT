@@ -7398,6 +7398,9 @@ html[data-reduce-motion="true"] .sidebar-refresh-spin { animation: none; }
 @media (max-width: 430px) {
   .sidebar-refresh-btn { padding: 0 10px; font-size: 12.5px; }
 }
+/* Phase 42.1: Refresh is an icon-only 44px pill so it never squeezes the
+   search box beside it (label stays for screen readers via sr-only). */
+.sidebar-refresh-btn { width: 44px; padding: 0; justify-content: center; margin-left: 8px; }
 /* Reserve the Actions column inside the row: timestamp/preview end
    before the button instead of sliding underneath it on hover/focus. */
 .phase151-row .conv-item { padding-right: 58px; }
