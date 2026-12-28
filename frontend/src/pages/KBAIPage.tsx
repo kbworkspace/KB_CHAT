@@ -18,6 +18,7 @@ import {
 } from '../utils/ai'
 import {
   voiceInputSupported, startVoiceInput, readVoiceLang, saveVoiceLang,
+  nextVoiceLang, voiceLangLabel, voiceLangShort,
   type VoiceLang, type VoiceSession,
 } from '../utils/voiceInput'
 import { speechSupported, speakText, stopSpeak } from '../utils/speech'
@@ -1151,7 +1152,7 @@ export default function KBAIPage() {
 
           {listening && (
             <p className="ai-note ai-listening-note" role="status">
-              Listening in {voiceLang === 'ta-IN' ? 'Tamil' : 'English'}… tap the mic to stop. Voice is recognised by your browser.
+              Listening in {voiceLangLabel(voiceLang)}… tap the mic to stop. Voice is recognised by your browser.
             </p>
           )}
           <div className="ai-composer">
@@ -1190,10 +1191,10 @@ export default function KBAIPage() {
                 <button
                   type="button"
                   className="ai-voice-lang"
-                  aria-label={`Voice language: ${voiceLang === 'ta-IN' ? 'Tamil' : 'English'}. Tap to switch.`}
-                  onClick={() => { const n = voiceLang === 'ta-IN' ? 'en-IN' : 'ta-IN'; setVoiceLang(n); saveVoiceLang(n) }}
+                  aria-label={`Voice language: ${voiceLangLabel(voiceLang)}. Tap to switch to ${voiceLangLabel(nextVoiceLang(voiceLang))}.`}
+                  onClick={() => { const n = nextVoiceLang(voiceLang); setVoiceLang(n); saveVoiceLang(n) }}
                 >
-                  {voiceLang === 'ta-IN' ? 'தமிழ்' : 'EN'}
+                  {voiceLangShort(voiceLang)}
                 </button>
               </>
             )}

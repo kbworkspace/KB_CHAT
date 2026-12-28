@@ -6,9 +6,31 @@
  * Note: Chrome sends audio to its speech service — the UI says so.
  */
 
-export type VoiceLang = 'en-IN' | 'ta-IN'
+export type VoiceLang = 'en-IN' | 'ta-IN' | 'hi-IN'
 
 export const VOICE_LANG_KEY = 'kb_ai_voice_lang'
+
+/** Phase 35: dictation languages in cycle order (English → Tamil → Hindi).
+ * Recognition is the browser's Web Speech service — whether a language
+ * actually works depends on the browser, and the UI says so honestly. */
+export const VOICE_LANGS: { code: VoiceLang; label: string; short: string }[] = [
+  { code: 'en-IN', label: 'English', short: 'EN' },
+  { code: 'ta-IN', label: 'Tamil', short: 'தமிழ்' },
+  { code: 'hi-IN', label: 'Hindi', short: 'हिन्दी' },
+]
+
+export function voiceLangLabel(lang: VoiceLang): string {
+  return VOICE_LANGS.find((l) => l.code === lang)?.label ?? 'English'
+}
+
+export function voiceLangShort(lang: VoiceLang): string {
+  return VOICE_LANGS.find((l) => l.code === lang)?.short ?? 'EN'
+}
+
+export function nextVoiceLang(lang: VoiceLang): VoiceLang {
+  const i = VOICE_LANGS.findIndex((l) => l.code === lang)
+  return VOICE_LANGS[(i + 1) % VOICE_LANGS.length].code
+}
 
 export function voiceInputSupported(): boolean {
   try {
@@ -23,7 +45,8 @@ export function voiceInputSupported(): boolean {
 
 export function readVoiceLang(): VoiceLang {
   try {
-    return localStorage.getItem(VOICE_LANG_KEY) === 'ta-IN' ? 'ta-IN' : 'en-IN'
+    const saved = localStorage.getItem(VOICE_LANG_KEY)
+    return saved === 'ta-IN' || saved === 'hi-IN' ? saved : 'en-IN'
   } catch {
     return 'en-IN'
   }
