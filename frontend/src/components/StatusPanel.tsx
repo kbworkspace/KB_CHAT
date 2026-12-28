@@ -5,12 +5,14 @@ import {
   groupStatuses, firstUnseenIndex, STATUS_BACKGROUNDS, resolveStatusBackground,
   statusTextClass, privacyLabel, timeLeftLabel, statusTimeLabel, statusTitle,
   STATUS_FONTS, statusFontClass, reactionSummary,
-  type StatusGroup, type StatusLike,
+  statusKindBadge, groupHasFeather, featherDismissKey, isFeatherDismissed,
+  planeSenderLabel, canSendPlane, PLANE_THANKS,
+  type StatusGroup, type StatusLike, type FeatherToday, type PaperPlaneLike,
 } from '../utils/status'
 import {
   Plus, Eye, Trash2, Image as ImageIcon, Video, Type, Send, Mic,
   Users, UserCheck, Lock, ChevronDown, RefreshCw, CircleDashed, Check, Search,
-  Bell, BellOff, Heart, Download, Archive, RotateCcw, Link2, AtSign,
+  Bell, BellOff, Heart, Download, Archive, RotateCcw, Link2, AtSign, Feather, X,
 } from 'lucide-react'
 import { VoiceRecorder } from './VoiceRecorder'
 import { PanelHeader, CloseButton } from './PanelHeader'
@@ -75,6 +77,8 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
   const [showComposer, setShowComposer] = useState(false)
+  // Phase 41: feather answer handed to the composer (prefilled).
+  const [composerSeed, setComposerSeed] = useState<{ content: string; promptId: string; promptText: string } | null>(null)
   const [expandedViews, setExpandedViews] = useState<number | null>(null)
   const [deletingId, setDeletingId] = useState<number | null>(null)
   // Own statuses with full viewer lists (/my includes viewers with names).
@@ -221,6 +225,9 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
           <span className="status-person-name">
             {g.displayName}
             {isFresh && <span className="status-new-pill">New</span>}
+            {groupHasFeather(g.statuses) && (
+              <span className="status-kind-badge41"><Feather className="w-3 h-3" aria-hidden="true" /> Feather</span>
+            )}
           </span>
           <span className="status-person-meta">
             {g.statuses.length} {g.statuses.length === 1 ? 'update' : 'updates'} · {statusTimeLabel(g.latestAt)}
@@ -268,6 +275,16 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
       )}
 
       <div className="status-scroll">
+        {/* ── Phase 41: Morning Feather + Paper Plane ────────────── */}
+        <FeatherCard
+          onPosted={load}
+          onUseComposer={(content, promptId, promptText) => {
+            setComposerSeed({ content, promptId, promptText })
+            setShowComposer(true)
+          }}
+        />
+        <PaperPlaneSection />
+
         {/* ── My status ─────────────────────────────────────────── */}
         <section aria-labelledby="status-mine-heading">
           <h3 id="status-mine-heading" className="status-section-label">My status</h3>
@@ -303,8 +320,9 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
 
           {showComposer && (
             <StatusComposer
-              onCreated={() => { setShowComposer(false); load() }}
-              onClose={closeComposer}
+              seed={composerSeed}
+              onCreated={() => { setShowComposer(false); setComposerSeed(null); load() }}
+              onClose={() => { setComposerSeed(null); closeComposer() }}
             />
           )}
 
@@ -332,6 +350,7 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
                             {statusTimeLabel(s.created_at)}
                             {s.expires_at ? ` · ${timeLeftLabel(s.expires_at)}` : ''}
                             {' · '}{privacyLabel(s.privacy, s.viewers ? undefined : undefined)}
+                            {statusKindBadge(s) ? ` · ${statusKindBadge(s)}` : ''}
                           </span>
                         </span>
                       </button>
@@ -544,9 +563,12 @@ const AUDIENCES = [
   { id: 'nobody', label: 'Only me', hint: 'Nobody else can see it', icon: Lock },
 ] as const
 
-function StatusComposer({ onCreated, onClose }: { onCreated: () => void; onClose: () => void }) {
+function StatusComposer({ onCreated, onClose, seed }: {
+  onCreated: () => void; onClose: () => void
+  seed?: { content: string; promptId: string; promptText: string } | null
+}) {
   const [tab, setTab] = useState<ComposerTab>('text')
-  const [content, setContent] = useState('')
+  const [content, setContent] = useState(seed?.content || '')
   const [caption, setCaption] = useState('')
   const [bg, setBg] = useState(STATUS_BACKGROUNDS[1].className)
   const [file, setFile] = useState<File | null>(null)
@@ -706,6 +728,7 @@ function StatusComposer({ onCreated, onClose }: { onCreated: () => void; onClose
         if (allowed) fd.append('allowed_ids', allowed)
         if (linkUrl.trim()) fd.append('link_url', linkUrl.trim())
         if (mentionIds.length > 0) fd.append('mentioned_ids', JSON.stringify(mentionIds))
+        if (seed) { fd.append('kind', 'feather'); fd.append('prompt_id', seed.promptId) }
         r = await statusApi.create(fd)
       } else {
         const fd = new FormData()
@@ -731,6 +754,12 @@ function StatusComposer({ onCreated, onClose }: { onCreated: () => void; onClose
 
   return (
     <div className="status-composer" role="group" aria-label="Create a status">
+      {seed && (
+        <p className="status-feather-banner41" role="status">
+          <Feather className="w-4 h-4" aria-hidden="true" />
+          Morning Feather — {seed.promptText}
+        </p>
+      )}
       <div className="status-tabs" role="tablist" aria-label="Status type">
         {TABS.map(({ id, label, icon: Icon }) => (
           <button
@@ -964,5 +993,371 @@ function StatusComposer({ onCreated, onClose }: { onCreated: () => void; onClose
         </div>
       </div>
     </div>
+  )
+}
+
+/* ═══════════ Phase 41: Morning Feather card ═══════════ */
+
+function FeatherCard({ onPosted, onUseComposer }: {
+  onPosted: () => void
+  onUseComposer: (content: string, promptId: string, promptText: string) => void
+}) {
+  const [today, setToday] = useState<FeatherToday | null>(null)
+  const [answer, setAnswer] = useState('')
+  const [dismissed, setDismissed] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const toast = useToastStore((st) => st.push)
+
+  useEffect(() => {
+    let alive = true
+    statusApi.featherToday()
+      .then((r: any) => {
+        if (!alive || !r?.success) return
+        setToday(r.data)
+        setDismissed(isFeatherDismissed(
+          typeof localStorage !== 'undefined' ? localStorage : null, r.data.date,
+        ))
+      })
+      .catch(() => { /* card simply stays hidden offline */ })
+    return () => { alive = false }
+  }, [])
+
+  if (!today || dismissed) return null
+
+  const dismiss = () => {
+    try { localStorage.setItem(featherDismissKey(today.date), '1') } catch { /* private mode */ }
+    setDismissed(true)
+  }
+
+  const post = async () => {
+    const text = answer.trim()
+    if (!text || busy) return
+    setBusy(true); setError(null)
+    try {
+      let privacy = 'contacts'
+      try {
+        const v = JSON.parse(localStorage.getItem('kb_setting_status_default_audience') || '"contacts"')
+        if (['contacts', 'close_friends', 'selected', 'nobody'].includes(v) && v !== 'selected') privacy = v
+      } catch { /* default contacts */ }
+      const r: any = await statusApi.postFeather(text, today.prompt_id, privacy)
+      if (r?.success === false) throw new Error(r.message || 'post failed')
+      setToday({ ...today, already_answered: true })
+      toast('Your feather is drifting for 24 hours', 'success')
+      onPosted()
+    } catch (e: any) {
+      setError(e?.response?.data?.detail || 'Your feather could not be shared. Try again.')
+    } finally { setBusy(false) }
+  }
+
+  return (
+    <section aria-labelledby="status-feather-heading" className="status-feather41">
+      <div className="status-feather-head41">
+        <h3 id="status-feather-heading" className="status-feather-title41">
+          <Feather className="w-4 h-4" aria-hidden="true" /> Morning Feather
+        </h3>
+        <button type="button" className="status-feather-dismiss41" aria-label="Dismiss today's feather" onClick={dismiss}>
+          <X className="w-4 h-4" aria-hidden="true" />
+        </button>
+      </div>
+      <p className="status-feather-prompt41">{today.prompt_en}</p>
+      <p className="status-feather-prompt-ta41" lang="ta">{today.prompt_ta}</p>
+      {today.already_answered ? (
+        <p className="status-feather-done41" role="status">
+          <Check className="w-4 h-4" aria-hidden="true" />
+          You shared today's feather. It drifts away in 24 hours — replies land in chat.
+        </p>
+      ) : (
+        <>
+          <label className="sr-only" htmlFor="feather-answer">Your answer</label>
+          <textarea
+            id="feather-answer"
+            value={answer}
+            onChange={(e) => setAnswer(e.target.value)}
+            placeholder="One line is enough…"
+            maxLength={200}
+            rows={2}
+            className="status-feather-input41"
+            onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void post() }}
+          />
+          {error && <p role="alert" className="status-composer-error">{error}</p>}
+          <div className="status-feather-actions41">
+            <button
+              type="button"
+              className="status-feather-composer41"
+              onClick={() => onUseComposer(answer.trim(), today.prompt_id, today.prompt_en)}
+            >
+              Open in composer
+            </button>
+            <button
+              type="button"
+              className="status-publish-btn"
+              disabled={!answer.trim() || busy}
+              onClick={() => void post()}
+            >
+              <Feather className="w-4 h-4" aria-hidden="true" />
+              {busy ? 'Sharing…' : 'Share feather'}
+            </button>
+          </div>
+          <p className="status-feather-hint41">Visible to your status audience for 24 hours.</p>
+        </>
+      )}
+    </section>
+  )
+}
+
+/* ═══════════ Phase 41: Paper Plane section ═══════════ */
+
+function PaperPlaneSection() {
+  const [inbox, setInbox] = useState<PaperPlaneLike[]>([])
+  const [sent, setSent] = useState<PaperPlaneLike[]>([])
+  const [loaded, setLoaded] = useState(false)
+  const [sendOpen, setSendOpen] = useState(false)
+  const [contacts, setContacts] = useState<any[]>([])
+  const [recipientId, setRecipientId] = useState<number | null>(null)
+  const [note, setNote] = useState('')
+  const [prompt, setPrompt] = useState('')
+  const [reveal, setReveal] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [replyDrafts, setReplyDrafts] = useState<Record<number, string>>({})
+  const toast = useToastStore((st) => st.push)
+
+  const load = async () => {
+    try {
+      const r: any = await statusApi.planes()
+      if (r?.success) {
+        setInbox(r.data?.inbox || [])
+        setSent(r.data?.sent || [])
+      }
+    } catch { /* honest empty state below */ } finally { setLoaded(true) }
+  }
+  useEffect(() => { void load() }, [])
+
+  // Escape closes the fold-a-plane form first, staying in Status.
+  useEffect(() => {
+    if (!sendOpen) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault(); e.stopPropagation(); setSendOpen(false)
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [sendOpen])
+
+  useEffect(() => {
+    if (!sendOpen || contacts.length > 0) return
+    extendedApi.contacts()
+      .then((r: any) => { if (r?.success) setContacts(r.data || []) })
+      .catch(() => setError('Contacts could not be loaded. Check your connection.'))
+  }, [sendOpen, contacts.length])
+
+  const send = async () => {
+    if (!canSendPlane(note, recipientId) || busy) return
+    setBusy(true); setError(null)
+    try {
+      const r: any = await statusApi.sendPlane(recipientId as number, note.trim(), reveal, prompt.trim() || undefined)
+      if (r?.success === false) throw new Error(r.message || 'send failed')
+      toast(reveal ? 'Paper plane sent' : 'Anonymous paper plane sent', 'success')
+      setNote(''); setPrompt(''); setRecipientId(null); setSendOpen(false)
+      void load()
+    } catch (e: any) {
+      setError(e?.response?.data?.detail || 'Your plane could not fly. Try again.')
+    } finally { setBusy(false) }
+  }
+
+  const reply = async (plane: PaperPlaneLike) => {
+    const text = (replyDrafts[plane.id] || '').trim()
+    if (!text || busy) return
+    setBusy(true)
+    try {
+      const r: any = await statusApi.replyPlane(plane.id, text)
+      if (r?.success === false) throw new Error(r.message || 'reply failed')
+      toast(r.data?.conversation_id ? 'Reply sent to chat' : 'Reply flown back', 'success')
+      void load()
+    } catch (e: any) {
+      toast(e?.response?.data?.detail || 'Reply could not be sent.', 'error')
+    } finally { setBusy(false) }
+  }
+
+  const thank = async (plane: PaperPlaneLike, emoji: string) => {
+    if (busy) return
+    setBusy(true)
+    try {
+      const r: any = await statusApi.thankPlane(plane.id, emoji)
+      if (r?.success === false) throw new Error(r.message || 'thank failed')
+      void load()
+    } catch {
+      toast('Thank-you could not be sent.', 'error')
+    } finally { setBusy(false) }
+  }
+
+  return (
+    <section aria-labelledby="status-plane-heading" className="status-plane41">
+      <div className="status-feather-head41">
+        <h3 id="status-plane-heading" className="status-feather-title41">
+          <Send className="w-4 h-4" aria-hidden="true" /> Paper Planes
+        </h3>
+        <button
+          type="button"
+          className="status-feather-composer41"
+          aria-expanded={sendOpen}
+          onClick={() => setSendOpen((v) => !v)}
+        >
+          {sendOpen ? 'Close' : 'Fold a plane'}
+        </button>
+      </div>
+
+      {sendOpen && (
+        <div className="status-plane-send41">
+          <p className="status-feather-hint41">
+            A kind note to one person you chat with. It lands in their Status for 24 hours.
+          </p>
+          {contacts.length === 0 ? (
+            <p className="status-contacts-note">No contacts yet — chat with someone first.</p>
+          ) : (
+            <div className="status-plane-contacts41" role="radiogroup" aria-label="Who receives this plane?">
+              {contacts.map((c: any) => (
+                <label key={c.id} className={`status-plane-contact41${recipientId === c.id ? ' status-plane-contact-picked41' : ''}`}>
+                  <input
+                    type="radio"
+                    name="plane-recipient"
+                    className="sr-only"
+                    checked={recipientId === c.id}
+                    onChange={() => setRecipientId(c.id)}
+                  />
+                  <Avatar url={c.avatar_url} name={c.display_name || c.username} size={32} />
+                  <span>{c.display_name || c.username}</span>
+                  {recipientId === c.id && <Check className="w-4 h-4" aria-hidden="true" />}
+                </label>
+              ))}
+            </div>
+          )}
+          <label className="sr-only" htmlFor="plane-note">Kind note</label>
+          <textarea
+            id="plane-note"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="Write a kind note…"
+            maxLength={500}
+            rows={3}
+            className="status-feather-input41"
+          />
+          <label className="sr-only" htmlFor="plane-prompt">Question (optional)</label>
+          <input
+            id="plane-prompt"
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            placeholder="Add a question (optional)"
+            maxLength={200}
+            className="status-caption-input"
+          />
+          <label className="status-plane-reveal41">
+            <input type="checkbox" checked={reveal} onChange={(e) => setReveal(e.target.checked)} />
+            <span>
+              Show my name
+              <small>{reveal
+                ? 'They will see it is from you, and replies can continue in chat.'
+                : 'Anonymous: your name is never shown. Their reply flies back on the plane.'}</small>
+            </span>
+          </label>
+          {error && <p role="alert" className="status-composer-error">{error}</p>}
+          <button
+            type="button"
+            className="status-publish-btn status-plane-send-btn41"
+            disabled={!canSendPlane(note, recipientId) || busy}
+            onClick={() => void send()}
+          >
+            <Send className="w-4 h-4" aria-hidden="true" />
+            {busy ? 'Folding…' : 'Send plane'}
+          </button>
+        </div>
+      )}
+
+      {loaded && inbox.length === 0 && sent.length === 0 && !sendOpen && (
+        <p className="status-plane-empty41">
+          No paper planes yet. Fold one for a friend — kind notes only, gone in 24 hours.
+        </p>
+      )}
+
+      {inbox.length > 0 && (
+        <ul className="status-plane-list41" aria-label="Planes you received">
+          {inbox.map((plane) => (
+            <li key={plane.id} className="status-plane-card41">
+              <p className="status-plane-from41">
+                <span className="status-kind-badge41"><Send className="w-3 h-3" aria-hidden="true" /> Paper Plane</span>
+                {' '}from {planeSenderLabel(plane)}
+                {plane.expires_at ? ` · ${timeLeftLabel(plane.expires_at)}` : ''}
+              </p>
+              {plane.prompt && <p className="status-plane-prompt41">{plane.prompt}</p>}
+              <p className="status-plane-note41">{plane.note}</p>
+              <div className="status-plane-thanks41" role="group" aria-label="Thank the sender">
+                {PLANE_THANKS.map(({ emoji, label }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-label={`Thank with ${label}`}
+                    aria-pressed={plane.thank_emoji === emoji}
+                    disabled={busy}
+                    onClick={() => void thank(plane, emoji)}
+                    className={`status-reaction${plane.thank_emoji === emoji ? ' status-reaction-sent' : ''}`}
+                  >
+                    <span aria-hidden="true">{emoji}</span>
+                  </button>
+                ))}
+              </div>
+              {plane.reply_text ? (
+                <p className="status-plane-replied41" role="status">You replied: “{plane.reply_text}”</p>
+              ) : (
+                <div className="status-reply-row">
+                  <input
+                    aria-label={`Reply to ${planeSenderLabel(plane)}`}
+                    value={replyDrafts[plane.id] || ''}
+                    onChange={(e) => setReplyDrafts((d) => ({ ...d, [plane.id]: e.target.value }))}
+                    placeholder={plane.reveal_sender ? 'Reply — continues in chat…' : 'Reply flies back anonymously…'}
+                    maxLength={500}
+                    className="status-reply-input"
+                    onKeyDown={(e) => { if (e.key === 'Enter') void reply(plane) }}
+                  />
+                  <button
+                    type="button"
+                    aria-label="Send plane reply"
+                    disabled={!(replyDrafts[plane.id] || '').trim() || busy}
+                    onClick={() => void reply(plane)}
+                    className="status-reply-send"
+                  >
+                    <Send className="w-5 h-5" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {sent.length > 0 && (
+        <>
+          <h4 className="status-section-label">Planes you sent</h4>
+          <ul className="status-plane-list41" aria-label="Planes you sent">
+            {sent.map((plane) => (
+              <li key={plane.id} className="status-plane-card41">
+                <p className="status-plane-from41">
+                  To {plane.recipient?.display_name || plane.recipient?.username || 'a friend'}
+                  {plane.reveal_sender ? '' : ' · sent anonymously'}
+                  {plane.expires_at ? ` · ${timeLeftLabel(plane.expires_at)}` : ''}
+                </p>
+                <p className="status-plane-note41">{plane.note}</p>
+                {plane.thank_emoji && (
+                  <p className="status-plane-replied41" role="status">{plane.thank_emoji} They thanked your plane</p>
+                )}
+                {plane.reply_text && (
+                  <p className="status-plane-replied41" role="status">Reply: “{plane.reply_text}”</p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
   )
 }

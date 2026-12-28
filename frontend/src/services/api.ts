@@ -509,6 +509,17 @@ export const statusApi = {
   closeFriends: () => api.get('/api/status/close-friends').then(r=>r.data),
   saveCloseFriends: (friendIds:number[]) => api.put('/api/status/close-friends', { friend_ids: friendIds }).then(r=>r.data),
   archive: () => api.get('/api/status/archive').then(r=>r.data),
+  // Phase 41: Morning Feather daily prompt + Paper Plane kind notes.
+  featherToday: () => api.get('/api/status/feather/today').then(r=>r.data),
+  postFeather: (content:string, promptId:string, privacy:string) =>
+    api.post('/api/status/feather', { content, prompt_id: promptId, privacy }).then(r=>r.data),
+  sendPlane: (recipientId:number, note:string, revealSender:boolean, prompt?:string) =>
+    api.post('/api/status/paper-plane', { recipient_id: recipientId, note, reveal_sender: revealSender, prompt: prompt || undefined }).then(r=>r.data),
+  planes: () => api.get('/api/status/paper-planes').then(r=>r.data),
+  replyPlane: (id:number, content:string) =>
+    api.post(`/api/status/paper-planes/${id}/reply`, { content }).then(r=>r.data),
+  thankPlane: (id:number, emoji:string) =>
+    api.post(`/api/status/paper-planes/${id}/thank`, { emoji }).then(r=>r.data),
   repost: (id:number) => api.post(`/api/status/${id}/repost`).then(r=>r.data),
   highlights: {
     list: (signal?:AbortSignal) => api.get('/api/status/highlights', { signal }).then(r=>r.data),

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Eye, Send, ChevronLeft, ChevronRight, Pause, Play, Mic, Link2, AtSign } from 'lucide-react'
+import { Eye, Send, ChevronLeft, ChevronRight, Pause, Play, Mic, Link2, AtSign, Feather } from 'lucide-react'
 import { CloseButton } from './PanelHeader'
 import { statusApi } from '../services/api'
 import { useFocusTrap } from '../hooks/useDismiss'
 import { pageSwipeDecision } from '../utils/motion'
 import {
   resolveStatusBackground, statusTextClass, statusTimeLabel, STATUS_REACTIONS,
-  statusFontClass, reactionSummary, linkHost,
+  statusFontClass, reactionSummary, linkHost, statusKindBadge,
 } from '../utils/status'
 
 /**
@@ -191,6 +191,11 @@ export function StatusViewer({ statuses, startIndex, onClose }: {
             <span className="status-viewer-meta">
               {statusTimeLabel(cur.created_at)} · {idx + 1} of {statuses.length}
               {paused ? ' · Paused' : ''}
+              {statusKindBadge(cur) && (
+                <span className="status-kind-badge41">
+                  <Feather className="w-3 h-3" aria-hidden="true" /> {statusKindBadge(cur)}
+                </span>
+              )}
             </span>
           </span>
           {cur.is_own && (
@@ -264,7 +269,12 @@ export function StatusViewer({ statuses, startIndex, onClose }: {
           title="Tap left or right for previous or next, centre to pause, hold to pause, swipe down to close"
         >
           {isText ? (
-            <p className={`status-stage-text ${statusTextClass(cur.content)} ${statusFontClass(cur.font_style)}`}>{cur.content}</p>
+            <div className="status-stage-feather41">
+              {cur.kind === 'feather' && cur.prompt_text && (
+                <p className="status-stage-prompt41">{cur.prompt_text}</p>
+              )}
+              <p className={`status-stage-text ${statusTextClass(cur.content)} ${statusFontClass(cur.font_style)}`}>{cur.content}</p>
+            </div>
           ) : cur.media_type === 'image' ? (
             <img
               src={cur.media_url}

@@ -7,6 +7,7 @@ from app.database.connection import get_db
 from app.auth.dependencies import get_current_user
 from app.models.user import User
 from app.models.status import (
+    PaperPlane,
     Status,
     StatusCloseFriend,
     StatusMute,
@@ -23,6 +24,36 @@ router = APIRouter(prefix="/api/status", tags=["status"])
 STATUS_REACTION_EMOJIS = ("❤️", "😂", "😮", "👏", "🔥", "😢", "🙏")
 STATUS_FONT_STYLES = ("classic", "bold", "serif", "mono")
 STATUS_PRIVACIES = ("contacts", "selected", "close_friends", "nobody")
+
+# ── Phase 41: Morning Feather prompts ───────────────────────────────
+# One shared prompt per day, deterministic by date (same for everyone,
+# no per-user tracking): index = date.toordinal() % len. EN + Tamil.
+FEATHER_PROMPTS = (
+    ("small-joy", "One small thing that made you smile recently?", "சமீபத்தில் உங்களை சிரிக்க வைத்த ஒரு சிறிய விஷயம்?"),
+    ("today-hope", "What is one thing you hope happens today?", "இன்று நடக்க வேண்டும் என்று நீங்கள் விரும்பும் ஒரு விஷயம் என்ன?"),
+    ("grateful", "Who are you grateful for this morning, and why?", "இந்த காலையில் யாருக்கு நன்றி சொல்ல விரும்புகிறீர்கள், ஏன்?"),
+    ("song", "Which song is living in your head right now?", "இப்போது உங்கள் மனதில் ஓடிக்கொண்டிருக்கும் பாடல் எது?"),
+    ("learn", "What is one thing you want to learn this week?", "இந்த வாரம் நீங்கள் கற்றுக்கொள்ள விரும்பும் ஒரு விஷயம் என்ன?"),
+    ("kindness", "A kind thing someone did for you that you still remember?", "ஒருவர் உங்களுக்கு செய்த, இன்னும் நினைவில் இருக்கும் ஒரு நல்ல செயல்?"),
+    ("morning-drink", "Tea, coffee, or something else to start your day?", "உங்கள் நாளைத் தொடங்க தேநீர், காபி, அல்லது வேறு ஏதாவதா?"),
+    ("proud", "One small thing you did lately that you are proud of?", "சமீபத்தில் நீங்கள் செய்த, பெருமைப்படும் ஒரு சிறிய விஷயம்?"),
+    ("place", "A place you would love to visit one day?", "ஒரு நாள் செல்ல விரும்பும் ஒரு இடம்?"),
+    ("weather-mood", "If your mood today was weather, what would it be?", "இன்றைய உங்கள் மனநிலை வானிலை என்றால், அது எப்படி இருக்கும்?"),
+    ("friend-memory", "A favourite memory with a friend?", "ஒரு நண்பருடனான உங்களுக்கு பிடித்த நினைவு?"),
+    ("one-word", "Describe your week so far in one word.", "இந்த வாரத்தை இதுவரை ஒரே வார்த்தையில் விவரிக்கவும்."),
+    ("tomorrow-self", "One kind sentence for your tomorrow self?", "நாளைய உங்களுக்கான ஒரு அன்பான வாக்கியம்?"),
+    ("breakfast", "What did (or will) you have for breakfast today?", "இன்று காலை உணவாக என்ன சாப்பிட்டீர்கள் (அல்லது சாப்பிடுவீர்கள்)?"),
+)
+FEATHER_PROMPTS_BY_ID = {p[0]: p for p in FEATHER_PROMPTS}
+# Paper Plane abuse guard: generous for kind notes, stops spam folds.
+PLANE_DAILY_LIMIT = 10
+PLANE_PER_RECIPIENT_DAILY_LIMIT = 3
+PLANE_THANK_EMOJIS = ("❤️", "🙏", "😊", "👏")
+
+
+def feather_prompt_for_date(day):
+    pid, en, ta = FEATHER_PROMPTS[day.toordinal() % len(FEATHER_PROMPTS)]
+    return {"prompt_id": pid, "date": day.isoformat(), "prompt_en": en, "prompt_ta": ta}
 
 
 def _clean_link(raw):
@@ -361,6 +392,9 @@ def statuses_to_dict(
                 # My-Status list).
                 "view_count": len(seen) if is_own else 0,
                 "viewers": viewers if include_viewers else None,
+                "kind": getattr(s, "kind", None) or "regular",
+                "prompt_id": getattr(s, "prompt_id", None),
+                "prompt_text": getattr(s, "prompt_text", None),
                 "link_url": getattr(s, "link_url", None),
                 "font_style": getattr(s, "font_style", None),
                 "mentions": mentions,
@@ -392,15 +426,22 @@ def create_status(
     link_url: Optional[str] = Form(None),
     font_style: Optional[str] = Form(None),
     mentioned_ids: Optional[str] = Form(None),
+    kind: Optional[str] = Form(None),
+    prompt_id: Optional[str] = Form(None),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     if not content and media_type == "text":
         raise HTTPException(status_code=400, detail="Content required for text status")
     privacy, allowed = _resolve_audience(db, current_user, privacy, allowed_ids)
+    # Phase 41: composer may publish a feather answer; only the
+    # whitelisted kind with a known prompt is stored, anything else
+    # falls back to a regular status (never a spoofed plane).
+    feather = _feather_fields(kind, prompt_id)
     s = Status(
         user_id=current_user.id,
         content=content,
+        **feather,
         media_type=media_type if media_type in ("text", "image", "video") else "text",
         background=background,
         caption=caption,
@@ -1007,6 +1048,9 @@ def repost_status(
         link_url=getattr(s, "link_url", None),
         font_style=getattr(s, "font_style", None),
         mentioned_user_ids=list(getattr(s, "mentioned_user_ids", None) or []),
+        kind=getattr(s, "kind", None),
+        prompt_id=getattr(s, "prompt_id", None),
+        prompt_text=getattr(s, "prompt_text", None),
         expires_at=datetime.now(timezone.utc) + timedelta(hours=24),
     )
     db.add(clone)
@@ -1016,3 +1060,389 @@ def repost_status(
     return success_response(
         status_to_dict(clone, db, current_user.id), "Status reposted"
     )
+
+
+# ── Phase 41: Morning Feather + Paper Plane ─────────────────────────
+# Feather = a text status (kind="feather") answering the shared daily
+# prompt, so audience/reactions/replies/archive/viewer all reuse the
+# existing status machinery. Paper Plane = a directed kind note to one
+# contact in its own table; sender revealed only with sender consent.
+
+
+def _feather_fields(kind, prompt_id):
+    if kind != "feather":
+        return {}
+    prompt = FEATHER_PROMPTS_BY_ID.get(prompt_id or "")
+    if prompt is None:
+        prompt = FEATHER_PROMPTS[
+            datetime.now(timezone.utc).date().toordinal() % len(FEATHER_PROMPTS)
+        ]
+    return {"kind": "feather", "prompt_id": prompt[0], "prompt_text": prompt[1]}
+
+
+def _blocked_either_way(db, a_id, b_id) -> bool:
+    from app.models.user import BlockedUser
+
+    return (
+        db.query(BlockedUser)
+        .filter(
+            ((BlockedUser.blocker_id == a_id) & (BlockedUser.blocked_id == b_id))
+            | ((BlockedUser.blocker_id == b_id) & (BlockedUser.blocked_id == a_id))
+        )
+        .first()
+        is not None
+    )
+
+
+@router.get("/feather/today")
+def feather_today(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Today's shared prompt (deterministic, EN + Tamil) and whether
+    the caller already answered it with a live feather status."""
+    today = feather_prompt_for_date(datetime.now(timezone.utc).date())
+    mine = (
+        db.query(Status)
+        .filter_by(
+            user_id=current_user.id,
+            kind="feather",
+            prompt_id=today["prompt_id"],
+            is_deleted=False,
+        )
+        .order_by(desc(Status.created_at))
+        .first()
+    )
+    answered = mine is not None and not is_expired(mine)
+    return success_response(
+        {**today, "already_answered": answered, "my_status_id": mine.id if answered else None}
+    )
+
+
+@router.post("/feather")
+def post_feather(
+    payload: dict,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Answer today's prompt as a feather text status (24h, audience
+    rules identical to any status). One live feather per prompt."""
+    content = ((payload or {}).get("content") or "").strip()
+    if not content:
+        raise HTTPException(status_code=400, detail="Write your answer first")
+    if len(content) > 200:
+        raise HTTPException(status_code=400, detail="Keep your feather to 200 characters")
+    today = feather_prompt_for_date(datetime.now(timezone.utc).date())
+    prompt_id = (payload or {}).get("prompt_id") or today["prompt_id"]
+    if prompt_id not in FEATHER_PROMPTS_BY_ID:
+        raise HTTPException(status_code=400, detail="Unknown prompt")
+    existing = (
+        db.query(Status)
+        .filter_by(
+            user_id=current_user.id, kind="feather", prompt_id=prompt_id, is_deleted=False
+        )
+        .order_by(desc(Status.created_at))
+        .first()
+    )
+    if existing is not None and not is_expired(existing):
+        raise HTTPException(status_code=409, detail="You already shared today's feather")
+    privacy, allowed = _resolve_audience(
+        db, current_user, (payload or {}).get("privacy") or "contacts",
+        (payload or {}).get("allowed_ids"),
+    )
+    s = Status(
+        user_id=current_user.id,
+        content=content,
+        media_type="text",
+        background=(payload or {}).get("background"),
+        privacy=privacy,
+        allowed_user_ids=allowed,
+        kind="feather",
+        prompt_id=prompt_id,
+        prompt_text=FEATHER_PROMPTS_BY_ID[prompt_id][1],
+        expires_at=datetime.now(timezone.utc) + timedelta(hours=24),
+    )
+    db.add(s)
+    db.commit()
+    db.refresh(s)
+    return success_response(status_to_dict(s, db, current_user.id), "Feather shared")
+
+
+def _plane_expired(plane: PaperPlane) -> bool:
+    now = _now_aware()
+    exp = _make_aware(plane.expires_at)
+    created = _make_aware(plane.created_at)
+    if exp and exp < now:
+        return True
+    return bool(created and (now - created) > timedelta(hours=24))
+
+
+def _plane_dict(db, plane: PaperPlane, viewer_id: int) -> dict:
+    """Serialize for one side. Anonymous planes NEVER carry sender
+    id/name/avatar to the recipient — fields are present but null so
+    the client shape is stable and nothing can leak by accident."""
+    is_recipient = plane.recipient_id == viewer_id
+    sender = db.query(User).filter_by(id=plane.sender_id).first()
+    recipient = db.query(User).filter_by(id=plane.recipient_id).first()
+    reveal = bool(plane.reveal_sender) or not is_recipient
+    return {
+        "id": plane.id,
+        "note": plane.note,
+        "prompt": plane.prompt,
+        "reveal_sender": bool(plane.reveal_sender),
+        "sender": (
+            {
+                "user_id": sender.id,
+                "display_name": sender.display_name,
+                "username": sender.username,
+                "avatar_url": sender.avatar_url,
+            }
+            if reveal and sender
+            else None
+        ),
+        "recipient": (
+            {
+                "user_id": recipient.id,
+                "display_name": recipient.display_name,
+                "username": recipient.username,
+                "avatar_url": recipient.avatar_url,
+            }
+            if recipient and not is_recipient
+            else None
+        ),
+        "reply_text": plane.reply_text,
+        "replied_at": plane.replied_at.isoformat() if plane.replied_at else None,
+        "thank_emoji": plane.thank_emoji,
+        "created_at": plane.created_at.isoformat() if plane.created_at else None,
+        "expires_at": plane.expires_at.isoformat() if plane.expires_at else None,
+    }
+
+
+@router.post("/paper-plane")
+def send_paper_plane(
+    payload: dict,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Fold a kind note to one contact. Real delivery: it lands in
+    their paper-plane inbox for 24 hours. Sender name is shown only
+    when reveal_sender is true (sender's consent choice)."""
+    payload = payload or {}
+    try:
+        recipient_id = int(payload.get("recipient_id"))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="Pick who this plane flies to")
+    note = (payload.get("note") or "").strip()
+    if not note:
+        raise HTTPException(status_code=400, detail="Write a kind note first")
+    if len(note) > 500:
+        raise HTTPException(status_code=400, detail="Keep your note to 500 characters")
+    prompt = (payload.get("prompt") or "").strip()[:200] or None
+    if recipient_id == current_user.id:
+        raise HTTPException(status_code=400, detail="Send your plane to someone else")
+    recipient = db.query(User).filter_by(id=recipient_id).first()
+    if not recipient:
+        raise HTTPException(status_code=404, detail="Person not found")
+    if _blocked_either_way(db, current_user.id, recipient_id):
+        raise HTTPException(status_code=403, detail="You cannot send a plane to this person")
+    if recipient_id not in _contact_ids(db, current_user.id):
+        raise HTTPException(
+            status_code=403, detail="Paper planes fly to people you already chat with"
+        )
+    since = datetime.now(timezone.utc) - timedelta(hours=24)
+    sent_today = (
+        db.query(PaperPlane)
+        .filter(PaperPlane.sender_id == current_user.id, PaperPlane.created_at >= since)
+        .count()
+    )
+    if sent_today >= PLANE_DAILY_LIMIT:
+        raise HTTPException(
+            status_code=429, detail="You have folded enough planes for today. Try tomorrow."
+        )
+    to_recipient = (
+        db.query(PaperPlane)
+        .filter(
+            PaperPlane.sender_id == current_user.id,
+            PaperPlane.recipient_id == recipient_id,
+            PaperPlane.created_at >= since,
+        )
+        .count()
+    )
+    if to_recipient >= PLANE_PER_RECIPIENT_DAILY_LIMIT:
+        raise HTTPException(
+            status_code=429, detail="Give this person a little sky — try again tomorrow."
+        )
+    plane = PaperPlane(
+        sender_id=current_user.id,
+        recipient_id=recipient_id,
+        note=note,
+        prompt=prompt,
+        reveal_sender=bool(payload.get("reveal_sender", True)),
+        expires_at=datetime.now(timezone.utc) + timedelta(hours=24),
+    )
+    db.add(plane)
+    db.commit()
+    db.refresh(plane)
+    if plane.reveal_sender:
+        name = current_user.display_name or current_user.username
+        title, body = f"{name} sent you a paper plane", "Open Status to unfold it"
+        event = {"plane_id": plane.id, "sender_id": current_user.id, "sender_display_name": name}
+    else:
+        # Anonymous: notification must not identify the sender either.
+        title, body = "A paper plane landed for you", "Open Status to unfold it"
+        event = {"plane_id": plane.id}
+    _notify_status_users(db, [recipient_id], "status.paper_plane", event, title, body)
+    return success_response(_plane_dict(db, plane, current_user.id), "Paper plane sent")
+
+
+@router.get("/paper-planes")
+def list_paper_planes(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Inbox (planes to me) + sent (planes I folded), unexpired only."""
+    inbox = (
+        db.query(PaperPlane)
+        .filter_by(recipient_id=current_user.id)
+        .order_by(desc(PaperPlane.created_at))
+        .limit(50)
+        .all()
+    )
+    sent = (
+        db.query(PaperPlane)
+        .filter_by(sender_id=current_user.id)
+        .order_by(desc(PaperPlane.created_at))
+        .limit(50)
+        .all()
+    )
+    return success_response(
+        {
+            "inbox": [
+                _plane_dict(db, p, current_user.id) for p in inbox if not _plane_expired(p)
+            ],
+            "sent": [
+                _plane_dict(db, p, current_user.id) for p in sent if not _plane_expired(p)
+            ],
+        }
+    )
+
+
+def _inbox_plane_or_404(db, plane_id, current_user):
+    plane = db.query(PaperPlane).filter_by(id=plane_id).first()
+    if not plane or plane.recipient_id != current_user.id or _plane_expired(plane):
+        raise HTTPException(status_code=404, detail="Plane not found")
+    return plane
+
+
+@router.post("/paper-planes/{plane_id}/reply")
+def reply_paper_plane(
+    plane_id: int,
+    payload: dict,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Answer flies back to the sender on the plane itself. Only a
+    revealed plane also starts a chat message — a chat would name an
+    anonymous sender, so anonymous replies stay on the plane."""
+    text = ((payload or {}).get("content") or "").strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="Write your reply first")
+    if len(text) > 500:
+        raise HTTPException(status_code=400, detail="Keep your reply to 500 characters")
+    plane = _inbox_plane_or_404(db, plane_id, current_user)
+    if plane.reply_text:
+        raise HTTPException(status_code=409, detail="You already replied to this plane")
+    if _blocked_either_way(db, current_user.id, plane.sender_id):
+        raise HTTPException(status_code=403, detail="You cannot reply to this plane")
+    plane.reply_text = text
+    plane.replied_at = datetime.now(timezone.utc)
+    conversation_id = None
+    if plane.reveal_sender:
+        from app.models.conversation import Conversation, ConversationMember
+        from app.models.message import Message
+
+        conv = None
+        candidates = (
+            db.query(Conversation)
+            .join(ConversationMember, Conversation.id == ConversationMember.conversation_id)
+            .filter(Conversation.is_group == False)  # noqa: E712
+            .filter(ConversationMember.user_id.in_([current_user.id, plane.sender_id]))
+            .all()
+        )
+        for c in candidates:
+            mids = {
+                m.user_id
+                for m in db.query(ConversationMember).filter_by(conversation_id=c.id).all()
+            }
+            if mids == {current_user.id, plane.sender_id}:
+                conv = c
+                break
+        if conv is None:
+            conv = Conversation(is_group=False, created_by=current_user.id)
+            db.add(conv)
+            db.flush()
+            db.add(ConversationMember(conversation_id=conv.id, user_id=current_user.id, role="member"))
+            db.add(ConversationMember(conversation_id=conv.id, user_id=plane.sender_id, role="member"))
+        content = f"✈️ Replied to your paper plane: “{plane.note[:120]}”\n\n{text}"
+        msg = Message(
+            conversation_id=conv.id, sender_id=current_user.id,
+            content=content, message_type="text",
+        )
+        db.add(msg)
+        conv.updated_at = datetime.now(timezone.utc)
+        conversation_id = conv.id
+        db.flush()
+        try:
+            from app.api.messages import _broadcast_soon
+
+            _broadcast_soon(
+                conv.id,
+                {"type": "message.new", "payload": {
+                    "id": msg.id, "conversation_id": conv.id,
+                    "sender_id": current_user.id, "content": content,
+                    "message_type": "text", "is_deleted": False,
+                    "reactions": [], "attachments": [], "status": "sent",
+                    "created_at": msg.created_at.isoformat() if msg.created_at else None,
+                }},
+                member_ids=[current_user.id, plane.sender_id],
+            )
+        except Exception:
+            pass
+    db.commit()
+    db.refresh(plane)
+    name = current_user.display_name or current_user.username
+    _notify_status_users(
+        db, [plane.sender_id], "status.paper_plane_reply",
+        {"plane_id": plane.id, "conversation_id": conversation_id},
+        f"{name} replied to your paper plane", text[:140],
+    )
+    data = _plane_dict(db, plane, current_user.id)
+    data["conversation_id"] = conversation_id
+    return success_response(data, "Reply sent")
+
+
+@router.post("/paper-planes/{plane_id}/thank")
+def thank_paper_plane(
+    plane_id: int,
+    payload: dict = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Recipient thanks/reacts; the thank flies back to the sender."""
+    emoji = ((payload or {}).get("emoji") or "🙏")
+    if emoji not in PLANE_THANK_EMOJIS:
+        raise HTTPException(status_code=400, detail="Unsupported thank-you")
+    plane = _inbox_plane_or_404(db, plane_id, current_user)
+    if _blocked_either_way(db, current_user.id, plane.sender_id):
+        raise HTTPException(status_code=403, detail="You cannot thank this plane")
+    plane.thank_emoji = None if plane.thank_emoji == emoji else emoji
+    db.commit()
+    db.refresh(plane)
+    if plane.thank_emoji:
+        name = current_user.display_name or current_user.username
+        _notify_status_users(
+            db, [plane.sender_id], "status.paper_plane_thank",
+            {"plane_id": plane.id, "emoji": emoji},
+            f"{name} thanked your paper plane", f"{emoji} on your paper plane",
+        )
+    return success_response(_plane_dict(db, plane, current_user.id), "Thank-you saved")

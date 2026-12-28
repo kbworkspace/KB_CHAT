@@ -31,6 +31,9 @@ export interface StatusLike {
   reaction_counts?: Record<string, number>
   reaction_count?: number
   reactions?: any[] | null
+  kind?: string | null
+  prompt_id?: string | null
+  prompt_text?: string | null
 }
 
 export interface StatusGroup {
@@ -227,4 +230,69 @@ export const STATUS_REACTIONS = [
   { emoji: '😮', label: 'Wow' },
   { emoji: '👏', label: 'Applause' },
   { emoji: '🔥', label: 'Fire' },
+] as const
+
+/* ── Phase 41: Morning Feather + Paper Plane ─────────────────────── */
+export interface FeatherToday {
+  prompt_id: string
+  date: string
+  prompt_en: string
+  prompt_ta: string
+  already_answered?: boolean
+  my_status_id?: number | null
+}
+
+export interface PaperPlaneLike {
+  id: number
+  note: string
+  prompt?: string | null
+  reveal_sender?: boolean
+  sender?: { user_id: number; display_name?: string | null; username?: string | null; avatar_url?: string | null } | null
+  recipient?: { user_id: number; display_name?: string | null; username?: string | null; avatar_url?: string | null } | null
+  reply_text?: string | null
+  thank_emoji?: string | null
+  created_at?: string | null
+  expires_at?: string | null
+}
+
+/** Badge label for a status kind; null for ordinary statuses. */
+export function statusKindBadge(s: Pick<StatusLike, 'kind'>): string | null {
+  if (s?.kind === 'feather') return 'Morning Feather'
+  if (s?.kind === 'plane') return 'Paper Plane'
+  return null
+}
+
+/** True when any status in a person's group is a feather. */
+export function groupHasFeather(statuses: StatusLike[]): boolean {
+  return (statuses || []).some((s) => s.kind === 'feather')
+}
+
+/** localStorage key remembering today's feather-card dismissal. */
+export function featherDismissKey(dateIso: string): string {
+  return `kz_feather_dismissed_${dateIso}`
+}
+
+export function isFeatherDismissed(
+  storage: Pick<Storage, 'getItem'> | null | undefined,
+  dateIso: string,
+): boolean {
+  try { return !!storage?.getItem(featherDismissKey(dateIso)) } catch { return false }
+}
+
+/** Honest sender label: anonymous planes never guess a name. */
+export function planeSenderLabel(plane: PaperPlaneLike): string {
+  if (!plane.reveal_sender || !plane.sender) return 'Anonymous friend'
+  return plane.sender.display_name || plane.sender.username || 'Someone'
+}
+
+export function canSendPlane(note: string, recipientId: number | null): boolean {
+  const n = note.trim()
+  return !!recipientId && n.length > 0 && n.length <= 500
+}
+
+export const PLANE_THANKS = [
+  { emoji: '🙏', label: 'Thank you' },
+  { emoji: '❤️', label: 'Love' },
+  { emoji: '😊', label: 'Smile' },
+  { emoji: '👏', label: 'Applause' },
 ] as const

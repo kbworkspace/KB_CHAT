@@ -181,7 +181,7 @@ from app.models.message import Message, MessageReaction, Attachment, PassportHop
 from app.models.settings import UserSettings
 from app.models.saved import SavedMessage
 from app.models.call import CallHistory, CallLink  # noqa: F401 (register call_links)
-from app.models.status import Status, StatusMute, StatusViewer, StatusReaction, StatusCloseFriend  # noqa: F401 (register status tables)
+from app.models.status import Status, StatusMute, StatusViewer, StatusReaction, StatusCloseFriend, PaperPlane  # noqa: F401 (register status tables)
 from app.models.poll import Poll, PollOption, PollVote
 from app.models.highlight import StatusHighlight, StatusHighlightItem
 from app.models.event import GroupEvent, EventResponse
