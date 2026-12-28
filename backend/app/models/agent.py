@@ -44,3 +44,26 @@ class AgentMessage(Base):
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     conversation = relationship("AgentConversation", back_populates="messages")
+
+
+class AgentActionLog(Base):
+    """Phase 39: audit trail for Kron Agent actions.
+
+    One row per execute/undo attempt (success or failure), own-rows-only
+    when read back. ``params`` is the server-sanitized action params so a
+    user can see exactly what the agent was asked to do.
+    """
+
+    __tablename__ = "agent_action_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    action_type = Column(String(60), nullable=False, index=True)
+    summary = Column(String(500), nullable=False, default="")
+    status = Column(String(20), nullable=False, default="success")  # success|failed
+    params = Column(JSON, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
+
+    user = relationship("User")

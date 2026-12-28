@@ -190,7 +190,7 @@ from app.models.notification_setting import NotificationSetting
 from app.models.session import UserSession
 from app.models.auth_session import AuthSession
 from app.models.sticker import StickerPack, Sticker, UserSticker
-from app.models.agent import AgentConversation, AgentMessage
+from app.models.agent import AgentActionLog, AgentConversation, AgentMessage  # noqa: F401 (register agent_action_logs)
 from app.models.push_token import DeviceToken  # noqa: F401 (register table)
 from app.models.verification import VerificationCode  # noqa: F401 (register table)
 from app.models.live_location import LiveLocationSession  # noqa: F401 (register table)
@@ -230,6 +230,7 @@ from app.api.insights import router as insights_router
 from app.api.stickers import router as stickers_router
 from app.api.ai import router as ai_router
 from app.api.agent import router as agent_router
+from app.api.agent_actions import router as agent_actions_router
 from app.api.push import router as push_router
 from app.api.live_location import router as live_location_router
 from app.api.group_calls import router as group_calls_router
@@ -292,6 +293,7 @@ app.include_router(insights_router)
 app.include_router(stickers_router)
 app.include_router(ai_router)
 app.include_router(agent_router)
+app.include_router(agent_actions_router)
 app.include_router(push_router)
 app.include_router(live_location_router)
 app.include_router(group_calls_router)

@@ -22,6 +22,8 @@ class Conversation(Base):
     title = Column(String(100), nullable=True)  # group name
     description = Column(Text, nullable=True)
     avatar_url = Column(String(500), nullable=True)
+    # Phase 39: emoji group icon chosen at creation. Nullable additive.
+    icon = Column(String(16), nullable=True)
     created_by = Column(
         Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )

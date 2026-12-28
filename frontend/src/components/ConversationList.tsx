@@ -68,6 +68,8 @@ function ConversationItemInner({ conv, active, onClick, isTyping, currentUserId,
         style={{ background: avatar ? 'none' : getAvatarGradient(conv.id), boxShadow: '0 1px 5px rgba(0,0,0,0.24), 0 0 0 1px var(--hairline)' }}>
         {avatar ? (
           <img src={avatar} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover rounded-[16px]" />
+        ) : isGroup && (conv as any).icon ? (
+          <span className="text-lg" aria-hidden="true">{(conv as any).icon}</span>
         ) : isGroup ? (
           <Users className="w-5 h-5 text-white" />
         ) : (

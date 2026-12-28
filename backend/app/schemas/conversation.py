@@ -11,6 +11,8 @@ class ConversationCreate(BaseModel):
     description: Optional[str] = None
     member_ids: Optional[List[int]] = None  # for group
     member_usernames: Optional[List[str]] = None
+    icon: Optional[str] = Field(None, max_length=16)
+    only_admins_can_send: Optional[bool] = None
 
 
 class GroupUpdate(BaseModel):

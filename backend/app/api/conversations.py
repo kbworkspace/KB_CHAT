@@ -152,6 +152,7 @@ def conversation_to_dict(db: Session, conv: Conversation, current_user_id: int):
         "title": title,
         "description": conv.description,
         "avatar_url": avatar,
+        "icon": getattr(conv, "icon", None),
         "created_by": conv.created_by,
         "created_at": conv.created_at.isoformat() if conv.created_at else None,
         "updated_at": conv.updated_at.isoformat() if conv.updated_at else None,
@@ -392,6 +393,7 @@ def list_conversations(
             "title": title,
             "description": c.description,
             "avatar_url": avatar,
+            "icon": getattr(c, "icon", None),
             "created_by": c.created_by,
             "created_at": c.created_at.isoformat() if c.created_at else None,
             "updated_at": c.updated_at.isoformat() if c.updated_at else None,
@@ -491,6 +493,13 @@ def create_conversation(
             member_ids=payload.member_ids,
             member_usernames=payload.member_usernames,
         )
+        if payload.icon:
+            conv.icon = payload.icon[:16]
+        if payload.only_admins_can_send is not None:
+            conv.only_admins_can_send = bool(payload.only_admins_can_send)
+        if payload.icon or payload.only_admins_can_send is not None:
+            db.commit()
+            db.refresh(conv)
         msg = "Group created"
         if skipped:
             msg += f" ({', '.join(skipped[:3])} blocked by group privacy)"

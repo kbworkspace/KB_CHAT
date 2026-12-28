@@ -1,8 +1,10 @@
 import { useState, useRef, useEffect, lazy, Suspense } from 'react'
-import { Send, Plus, FileSearch, Database, X, Square, Copy, Check, RotateCcw, Volume2, Share2 } from 'lucide-react'
+import { Send, Plus, FileSearch, Database, X, Square, Copy, Check, RotateCcw, Volume2, Share2, History, Undo2, Zap } from 'lucide-react'
 import { AiFace } from './AiFace'
 import { AiSuggestions } from './AiSuggestions'
-import { agentApi } from '../services/api'
+import { agentApi, type AgentActionPlan, type AgentPlannedAction } from '../services/api'
+import { useChatStore } from '../store/chat'
+import './phase39.css'
 import { useAuthStore } from '../store/auth'
 import {
   AI_LIMITS, agentConvKey, readAgentConvId,
@@ -12,11 +14,31 @@ import { speechSupported, speakText, stopSpeak } from '../utils/speech'
 
 const AiMarkdown = lazy(() => import('./AiMarkdown'))
 
+/** Phase 39 action cards attached to an assistant message. */
+type ActionCard =
+  | { kind: 'confirm'; action: AgentPlannedAction; state: 'pending' | 'executing' | 'cancelled' }
+  | { kind: 'clarify'; candidates: { label: string; params?: Record<string, any> }[]; originalText: string; state: 'pending' | 'chosen' }
+  | {
+      kind: 'result'; ok: boolean; message: string
+      link?: { conversation_id?: number; channel_id?: number; label?: string } | null
+      undo?: { type: string; params?: Record<string, any>; label?: string } | null
+      state: 'done' | 'undoing' | 'undone'
+    }
+
 interface AgentMessage {
+  id?: number
   role: 'user' | 'assistant' | 'system'
   content: string
   timestamp: Date
+  card?: ActionCard
 }
+
+export const AGENT_ACTION_CHIPS = [
+  'Send hi to Kb',
+  'Create a group with Kb',
+  'Summarize Kb',
+  'Mute Demo',
+]
 
 export function AgentPanel({
   onClose,
@@ -53,6 +75,13 @@ export function AgentPanel({
   const [indexInfo, setIndexInfo] = useState<{ total_vectors?: number } | null>(null)
   const [indexLoading, setIndexLoading] = useState(false)
   const [indexMsg, setIndexMsg] = useState<string | null>(null)
+  // Phase 39: action audit log (header toggle).
+  const [showLog, setShowLog] = useState(false)
+  const [logRows, setLogRows] = useState<any[]>([])
+  const [logLoading, setLogLoading] = useState(false)
+  const [logError, setLogError] = useState<string | null>(null)
+  const msgIdRef = useRef(1)
+  const nextId = () => msgIdRef.current++
 
   useEffect(() => {
     scrollRef.current?.scrollTo(0, scrollRef.current.scrollHeight)
@@ -64,7 +93,7 @@ export function AgentPanel({
     let cancelled = false
     agentApi.history(conversationId).then((res: any) => {
       if (cancelled || !res?.success) return
-      setMessages(normalizeAiMessages(res.data?.messages))
+      setMessages(normalizeAiMessages(res.data?.messages).map((m: any) => ({ ...m, id: nextId() })))
     }).catch(() => {
       // Conversation was deleted elsewhere — start fresh.
       if (!cancelled) {
@@ -97,55 +126,186 @@ export function AgentPanel({
     inputRef.current?.focus()
   }
 
-  const send = async (promptText?: string, opts?: { appendUser?: boolean; regenerate?: boolean }) => {
-    const currentInput = (promptText ?? input).trim()
-    if (!currentInput || loading) return
-    setError(null)
-    setLastPrompt(currentInput)
-    setInput('')
-    setLoading(true)
-    abortRef.current = new AbortController()
-    const signal = abortRef.current.signal
+  const patchMessage = (id: number, patch: Partial<AgentMessage>) =>
+    setMessages(prev => prev.map(m => (m.id === id ? { ...m, ...patch } : m)))
 
-    // Append the user's message and an assistant placeholder immediately
-    // (Phase 11 fix: previously neither was added, so the user's own
-    // message only appeared after a reload).
-    stopSpeak()
-    setSpeakingIdx(null)
-    const base = messages.length
-    const slotIdx = opts?.regenerate ? base - 1 : base + (opts?.appendUser === false ? 0 : 1)
-    setMessages(prev => {
-      if (opts?.regenerate) {
-        const next = [...prev]
-        if (next[slotIdx]?.role === 'assistant') next[slotIdx] = { role: 'assistant', content: '', timestamp: new Date() }
-        return next
-      }
-      return [
-        ...prev,
-        ...(opts?.appendUser === false
-          ? []
-          : [{ role: 'user' as const, content: currentInput, timestamp: new Date() }]),
-        { role: 'assistant' as const, content: '', timestamp: new Date() },
-      ]
-    })
-    const fillSlot = (text: string) => {
-      setMessages(prev => {
-        const next = [...prev]
-        if (next[slotIdx] && next[slotIdx].role === 'assistant') {
-          next[slotIdx] = { ...next[slotIdx], content: text }
-          return next
-        }
-        return [...prev, { role: 'assistant', content: text, timestamp: new Date() } as AgentMessage]
+  const appendMessage = (m: Omit<AgentMessage, 'id' | 'timestamp'>): number => {
+    const id = nextId()
+    setMessages(prev => [...prev, { ...m, id, timestamp: new Date() }])
+    return id
+  }
+
+  const loadLog = async () => {
+    if (typeof agentApi.actionLog !== 'function') { setLogError('Action log is not available yet.'); return }
+    setLogLoading(true)
+    setLogError(null)
+    try {
+      const res: any = await agentApi.actionLog()
+      const rows = res?.data ?? res
+      setLogRows(Array.isArray(rows) ? rows : [])
+    } catch {
+      setLogError('Could not load the action log — try again.')
+    } finally {
+      setLogLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    if (showLog) void loadLog()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showLog])
+
+  /** Execute a planned action and swap its card for the result card. */
+  const executePlanned = async (action: AgentPlannedAction, msgId: number) => {
+    patchMessage(msgId, { card: { kind: 'confirm', action, state: 'executing' } })
+    try {
+      const res: any = await agentApi.executeAction({ type: action.type, params: action.params || {} })
+      const data = res?.data ?? res ?? {}
+      const ok = data.ok !== false && res?.success !== false
+      patchMessage(msgId, {
+        card: {
+          kind: 'result', ok,
+          message: String(data.message || (ok ? 'Done.' : 'That action could not be completed.')),
+          link: data.link || null,
+          undo: ok ? (data.undo || null) : null,
+          state: 'done',
+        },
+      })
+    } catch (e: any) {
+      patchMessage(msgId, {
+        card: {
+          kind: 'result', ok: false, state: 'done', link: null, undo: null,
+          message: String(e?.response?.data?.detail || e?.response?.data?.message || 'That action failed — nothing was changed. Try again.'),
+        },
       })
     }
-    const dropSlot = () => setMessages(prev => prev.filter((_, i) => i !== slotIdx))
+    if (showLog) void loadLog()
+  }
 
+  const confirmAction = (msgId: number, card: Extract<ActionCard, { kind: 'confirm' }>) => {
+    if (card.state !== 'pending') return
+    void executePlanned(card.action, msgId)
+  }
+
+  const cancelAction = (msgId: number, card: Extract<ActionCard, { kind: 'confirm' }>) =>
+    patchMessage(msgId, { card: { ...card, state: 'cancelled' } })
+
+  const undoResult = async (msgId: number, card: Extract<ActionCard, { kind: 'result' }>) => {
+    if (!card.undo || card.state !== 'done') return
+    patchMessage(msgId, { card: { ...card, state: 'undoing' } })
+    try {
+      const res: any = await agentApi.undoAction(card.undo)
+      const data = res?.data ?? res ?? {}
+      if (data.ok === false || res?.success === false) throw new Error(data.message || 'undo failed')
+      patchMessage(msgId, {
+        card: { ...card, state: 'undone', undo: null, message: String(data.message || 'Undone.') },
+      })
+    } catch (e: any) {
+      patchMessage(msgId, {
+        card: {
+          ...card, state: 'done',
+          message: String(e?.response?.data?.detail || e?.message || 'Undo failed — the action is still in place.'),
+        },
+      })
+    }
+    if (showLog) void loadLog()
+  }
+
+  const openLinkedChat = (conversationId: number) => {
+    window.dispatchEvent(new CustomEvent('kb:open-conversation', { detail: { id: conversationId } }))
+    onClose()
+  }
+
+  /**
+   * Handle a plan result. Returns 'chat' when the caller should fall
+   * through to the existing streaming chat; everything else is rendered
+   * here (answer / clarify candidates / confirm card / immediate result).
+   * A requires_confirmation action is NEVER executed before Confirm.
+   */
+  const handlePlan = (plan: AgentActionPlan, originalText: string): 'chat' | 'handled' => {
+    if (!plan || plan.kind === 'chat') return 'chat'
+    if (plan.kind === 'answer') {
+      appendMessage({ role: 'assistant', content: String(plan.answer || '').trim() || 'Done.' })
+      return 'handled'
+    }
+    if (plan.kind === 'clarify') {
+      const candidates = Array.isArray(plan.candidates) ? plan.candidates.filter(c => c?.label) : []
+      if (candidates.length === 0) {
+        appendMessage({ role: 'assistant', content: String(plan.answer || 'Could you say a bit more about what you mean?') })
+        return 'handled'
+      }
+      appendMessage({
+        role: 'assistant',
+        content: String(plan.answer || 'Which one do you mean?'),
+        card: { kind: 'clarify', candidates, originalText, state: 'pending' },
+      })
+      return 'handled'
+    }
+    if (plan.kind === 'action' && plan.action?.type) {
+      const action = plan.action
+      const msgId = appendMessage({
+        role: 'assistant', content: '',
+        card: { kind: 'confirm', action, state: action.requires_confirmation ? 'pending' : 'executing' },
+      })
+      if (!action.requires_confirmation) void executePlanned(action, msgId)
+      return 'handled'
+    }
+    return 'chat'
+  }
+
+  const chooseCandidate = async (
+    msgId: number,
+    card: Extract<ActionCard, { kind: 'clarify' }>,
+    candidate: { label: string; params?: Record<string, any> },
+  ) => {
+    if (card.state !== 'pending' || loading) return
+    patchMessage(msgId, { card: { ...card, state: 'chosen' } })
+    appendMessage({ role: 'user', content: candidate.label })
+    setError(null)
+    setLoading(true)
+    try {
+      // A candidate carrying an action type goes through the same
+      // confirm gate; otherwise re-plan the original request with the
+      // candidate's params as the disambiguation.
+      if (candidate.params?.type) {
+        const action: AgentPlannedAction = {
+          type: String(candidate.params.type),
+          title: candidate.label,
+          params: candidate.params.params || candidate.params,
+          requires_confirmation: candidate.params.requires_confirmation !== false,
+          destructive: !!candidate.params.destructive,
+        }
+        handlePlan({ kind: 'action', action }, card.originalText)
+        return
+      }
+      const res: any = await agentApi.planAction(
+        card.originalText,
+        useChatStore.getState().currentConversationId,
+        candidate.params,
+      )
+      const plan = (res?.data ?? res) as AgentActionPlan
+      if (handlePlan(plan, card.originalText) === 'chat') {
+        await streamReply(card.originalText, appendMessage({ role: 'assistant', content: '' }), 'normal')
+      }
+    } catch (e: any) {
+      setError(aiErrorMessage(e))
+    } finally {
+      setLoading(false)
+      inputRef.current?.focus()
+    }
+  }
+
+  /** Existing streaming chat into an already-appended assistant slot. */
+  const streamReply = async (currentInput: string, slotId: number, mode: 'normal' | 'regenerate') => {
+    abortRef.current = new AbortController()
+    const signal = abortRef.current.signal
+    const fillSlot = (text: string) => patchMessage(slotId, { content: text })
+    const dropSlot = () => setMessages(prev => prev.filter(m => m.id !== slotId))
     let streamed = ''
     let partialError = false
     try {
-      // Shared-brain streaming chat (same helper KBAI uses).
       const full = await agentApi.chatStream(currentInput, conversationId, {
-        mode: opts?.regenerate && conversationId != null ? 'regenerate' : 'normal',
+        mode: mode === 'regenerate' && conversationId != null ? 'regenerate' : 'normal',
         onConversation: (id, provider) => {
           persistConversation(id)
           if (provider) setProvider(provider)
@@ -164,9 +324,8 @@ export function AgentPanel({
         fillSlot(streamed)
         setError(signal.aborted ? 'Stopped — partial answer shown.' : 'Reply was cut short — partial answer shown.')
       } else if (!signal.aborted) {
-        // Fallback to non-streaming (fills the placeholder, never duplicates)
         try {
-          const res = await agentApi.chat(currentInput, conversationId, opts?.regenerate && conversationId != null ? 'regenerate' : 'normal')
+          const res = await agentApi.chat(currentInput, conversationId, mode === 'regenerate' && conversationId != null ? 'regenerate' : 'normal')
           persistConversation(res.data?.conversation_id)
           if (res.data?.provider) setProvider(res.data.provider)
           if (typeof res.data?.response === 'string' && res.data.response.trim()) {
@@ -184,6 +343,54 @@ export function AgentPanel({
       }
     } finally {
       abortRef.current = null
+    }
+  }
+
+  const send = async (promptText?: string, opts?: { appendUser?: boolean; regenerate?: boolean }) => {
+    const currentInput = (promptText ?? input).trim()
+    if (!currentInput || loading) return
+    setError(null)
+    setLastPrompt(currentInput)
+    setInput('')
+    setLoading(true)
+    stopSpeak()
+    setSpeakingIdx(null)
+    try {
+      if (opts?.regenerate) {
+        const last = [...messages].reverse().find(m => m.role === 'assistant')
+        const slotId = last?.id ?? appendMessage({ role: 'assistant', content: '' })
+        if (last?.id != null) patchMessage(slotId, { content: '', card: undefined })
+        await streamReply(currentInput, slotId, 'regenerate')
+        return
+      }
+      if (opts?.appendUser !== false) appendMessage({ role: 'user', content: currentInput })
+
+      // Phase 39: plan first — actions/answers/clarifications are
+      // handled as cards; plain chat falls through to streaming. If
+      // planning itself is unavailable, keep the existing chat working
+      // rather than breaking the assistant.
+      let handled = false
+      if (typeof agentApi.planAction === 'function') {
+        abortRef.current = new AbortController()
+        try {
+          const res: any = await agentApi.planAction(
+            currentInput,
+            useChatStore.getState().currentConversationId,
+            undefined,
+            abortRef.current.signal,
+          )
+          handled = handlePlan((res?.data ?? res) as AgentActionPlan, currentInput) === 'handled'
+        } catch (e: any) {
+          if (abortRef.current.signal.aborted) return
+          handled = false
+        } finally {
+          abortRef.current = null
+        }
+      }
+      if (!handled) {
+        await streamReply(currentInput, appendMessage({ role: 'assistant', content: '' }), 'normal')
+      }
+    } finally {
       setLoading(false)
       inputRef.current?.focus()
     }
@@ -274,6 +481,9 @@ export function AgentPanel({
           </span>
         </div>
         <div className="flex items-center gap-1">
+          <button onClick={() => setShowLog(v => !v)} className={`icon-btn ai-panel-icon-button ${showLog ? 'text-primary' : ''}`} title="Agent action log" aria-label="Toggle agent action log" aria-expanded={showLog}>
+            <History className="w-4 h-4" />
+          </button>
           <button onClick={() => setShowCode(v => !v)} className={`icon-btn ai-panel-icon-button ${showCode ? 'text-primary' : ''}`} title="Code search" aria-label="Toggle code search" aria-expanded={showCode}>
             <FileSearch className="w-4 h-4" />
           </button>
@@ -303,11 +513,19 @@ export function AgentPanel({
               <p className="text-xs text-muted-foreground mt-1">Features, settings, or troubleshooting.</p>
             </div>
             <AiSuggestions disabled={loading} onSelect={q => void send(q)} />
+            <p className="text-xs font-semibold mt-1">Or ask me to do something — I&apos;ll confirm before acting:</p>
+            <div className="ai-chip-row" aria-label="Agent action examples">
+              {AGENT_ACTION_CHIPS.map(c => (
+                <button key={c} type="button" className="ai-chip" disabled={loading} onClick={() => void send(c)}>
+                  <Zap className="w-3.5 h-3.5 inline mr-1" aria-hidden />{c}
+                </button>
+              ))}
+            </div>
             <p className="ai-empty-privacy">AI can make mistakes — check important answers. Don&apos;t share passwords or secret keys.</p>
           </div>
         )}
         {messages.map((m, i) => (
-          <article key={i} className={`ai-message is-${m.role === 'user' ? 'user' : 'assistant'}`}>
+          <article key={m.id ?? i} className={`ai-message is-${m.role === 'user' ? 'user' : 'assistant'}`}>
             <p className="ai-message-role">{m.role === 'user' ? 'You' : 'Kronizen AI'}</p>
             <div className="ai-message-body">
               {m.role === 'user' ? (
@@ -316,10 +534,59 @@ export function AgentPanel({
                 <Suspense fallback={<span className="ai-user-text">{m.content}</span>}>
                   <AiMarkdown text={m.content} />
                 </Suspense>
-              ) : (
+              ) : m.card ? null : (
                 <span className="ai-note" role="status">Working…</span>
               )}
             </div>
+            {m.card?.kind === 'confirm' && (
+              <div className={`kz39-action ${m.card.action.destructive ? 'is-destructive' : ''}`} role="group" aria-label={m.card.action.title || 'Confirm action'}>
+                <p className="kz39-action-title"><Zap className="w-4 h-4" aria-hidden />{m.card.action.title || 'Do this?'}</p>
+                {m.card.action.summary && <p className="kz39-action-summary">{m.card.action.summary}</p>}
+                {m.card.state === 'pending' && (
+                  <div className="kz39-action-btns">
+                    <button type="button" className={`kz39-action-btn ${m.card.action.destructive ? 'is-danger' : 'is-primary'}`} onClick={() => m.id != null && m.card?.kind === 'confirm' && confirmAction(m.id, m.card)}>
+                      {m.card.action.destructive ? 'Yes, do it' : 'Confirm'}
+                    </button>
+                    <button type="button" className="kz39-action-btn" onClick={() => m.id != null && m.card?.kind === 'confirm' && cancelAction(m.id, m.card)}>Cancel</button>
+                  </div>
+                )}
+                {m.card.state === 'executing' && <p className="kz39-action-done" role="status">Working…</p>}
+                {m.card.state === 'cancelled' && <p className="kz39-action-done">Cancelled — nothing was done.</p>}
+              </div>
+            )}
+            {m.card?.kind === 'clarify' && (
+              <div className="kz39-candidates">
+                {m.card.candidates.map((c, ci) => (
+                  <button
+                    key={`${c.label}-${ci}`}
+                    type="button"
+                    className="kz39-candidate"
+                    disabled={m.card?.kind !== 'clarify' || m.card.state !== 'pending' || loading}
+                    onClick={() => m.id != null && m.card?.kind === 'clarify' && void chooseCandidate(m.id, m.card, c)}
+                  >{c.label}</button>
+                ))}
+              </div>
+            )}
+            {m.card?.kind === 'result' && (
+              <div className={`kz39-action ${m.card.ok ? '' : 'is-error'}`} role="status">
+                <p className="kz39-action-summary" style={{ marginTop: 0 }}>{m.card.message}</p>
+                {(m.card.link?.conversation_id != null || (m.card.undo && m.card.state !== 'undone')) && (
+                  <div className="kz39-action-btns">
+                    {m.card.link?.conversation_id != null && (
+                      <button type="button" className="kz39-action-btn is-primary" onClick={() => m.card?.kind === 'result' && m.card.link?.conversation_id != null && openLinkedChat(m.card.link.conversation_id)}>
+                        {m.card.link.label || 'Open chat'}
+                      </button>
+                    )}
+                    {m.card.undo && m.card.state !== 'undone' && (
+                      <button type="button" className="kz39-action-btn" disabled={m.card.state === 'undoing'} onClick={() => m.id != null && m.card?.kind === 'result' && void undoResult(m.id, m.card)}>
+                        <Undo2 className="w-4 h-4" aria-hidden />{m.card.state === 'undoing' ? 'Undoing…' : (m.card.undo.label || 'Undo')}
+                      </button>
+                    )}
+                  </div>
+                )}
+                {m.card.state === 'undone' && <p className="kz39-action-done">Undone.</p>}
+              </div>
+            )}
             {m.role === 'assistant' && m.content && (
               <div className="ai-message-actions">
                 <button
@@ -383,6 +650,37 @@ export function AgentPanel({
           </div>
         )}
       </div>
+
+      {/* Phase 39: agent action audit log */}
+      {showLog && (
+        <div className="kz39-log" aria-label="Agent action log">
+          <p className="kz39-log-title">Recent agent actions</p>
+          {logLoading ? (
+            <p className="kz39-log-empty" role="status">Loading…</p>
+          ) : logError ? (
+            <div className="kz39-log-empty" role="alert">
+              {logError}{' '}
+              <button type="button" className="ai-action-button" onClick={() => void loadLog()}>Retry</button>
+            </div>
+          ) : logRows.length === 0 ? (
+            <p className="kz39-log-empty">No actions yet. Ask me to do something and it will show up here.</p>
+          ) : (
+            logRows.map((row: any, i: number) => (
+              <div key={row.id ?? row.log_id ?? i} className="kz39-log-row">
+                <div className="kz39-log-main">
+                  <p className="kz39-log-name">{row.title || row.summary || row.action_type || row.type || 'Action'}</p>
+                  {(row.message || row.status) && (
+                    <p className="kz39-log-sub">{row.message || row.status}{row.ok === false ? ' · failed' : ''}</p>
+                  )}
+                </div>
+                {row.created_at && (
+                  <span className="kz39-log-time">{new Date(row.created_at).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</span>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+      )}
 
       {/* Code search over the server code index */}
       {showCode && (
@@ -456,7 +754,7 @@ export function AgentPanel({
             }}
             aria-label="Ask Kronizen assistant"
             aria-describedby="agent-composer-hint"
-            placeholder="Ask me anything about Kronizen..."
+            placeholder="Ask anything, or say: Send hi to Kb..."
             rows={1}
             maxLength={AI_LIMITS.chat}
             className="ai-panel-textarea flex-1 min-w-0 resize-none px-3 py-2.5 rounded-xl bg-secondary text-base max-h-24"

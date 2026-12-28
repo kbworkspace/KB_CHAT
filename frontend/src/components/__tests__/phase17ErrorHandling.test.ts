@@ -202,7 +202,8 @@ describe('Phase 17 source pins for large files', () => {
     expect(src).toContain('await convApi.pin(id)\n    await fetchConversations()')
     expect(src).toContain('await convApi.archive(id)\n    await fetchConversations()')
     expect(src).toContain("toast('Could not start the chat")
-    expect(src).toContain("toast('Could not create the group")
+    // Phase 39: create-group error toast lives in the NewChatSheet.
+    expect(read('src/components/NewChatSheet.tsx')).toContain("toast('Could not create the group")
     expect(src).not.toContain('console.error')
   })
 

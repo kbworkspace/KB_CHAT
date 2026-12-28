@@ -794,6 +794,29 @@ export const pushApi = {
 
 export type AgentChatMode = 'normal' | 'regenerate' | 'edit'
 
+/** Phase 39 Kron Agent actions ("do anything"): plan → confirm → execute → undo. */
+export interface AgentPlannedAction {
+  type: string
+  title?: string
+  summary?: string
+  params?: Record<string, any>
+  requires_confirmation?: boolean
+  destructive?: boolean
+}
+export interface AgentActionPlan {
+  kind: 'action' | 'answer' | 'clarify' | 'chat'
+  action?: AgentPlannedAction
+  answer?: string
+  candidates?: { label: string; params?: Record<string, any> }[]
+}
+export interface AgentActionResult {
+  ok: boolean
+  message?: string
+  link?: { conversation_id?: number; channel_id?: number; label?: string } | null
+  undo?: { type: string; params?: Record<string, any>; label?: string } | null
+  log_id?: number | string
+}
+
 export const agentApi = {
   chat: (message: string, conversationId?: number | null, mode: AgentChatMode = 'normal') =>
     api.post('/api/ai/agent/chat', { message, conversation_id: conversationId ?? null, mode, ...getAiSelection() }).then(r=>r.data),
@@ -890,4 +913,18 @@ export const agentApi = {
     api.get('/api/ai/agent/index/status').then(r=>r.data),
   listTools: () =>
     api.get('/api/ai/agent/tools').then(r=>r.data),
+  // Phase 39 actions. plan never executes; execute is only called after
+  // the user confirms when the plan says requires_confirmation.
+  planAction: (text: string, currentConversationId?: number | null, params?: Record<string, any>, signal?: AbortSignal) =>
+    api.post('/api/ai/agent/actions/plan', {
+      text,
+      ...(currentConversationId != null ? { current_conversation_id: currentConversationId } : {}),
+      ...(params && Object.keys(params).length ? { params } : {}),
+    }, { signal }).then(r=>r.data),
+  executeAction: (action: { type: string; params?: Record<string, any> }) =>
+    api.post('/api/ai/agent/actions/execute', { action }).then(r=>r.data),
+  undoAction: (undo: { type: string; params?: Record<string, any>; label?: string }) =>
+    api.post('/api/ai/agent/actions/undo', { undo }).then(r=>r.data),
+  actionLog: (signal?: AbortSignal) =>
+    api.get('/api/ai/agent/actions/log', { signal }).then(r=>r.data),
 }

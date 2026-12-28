@@ -3,7 +3,7 @@ import { AnchoredMenu } from './AnchoredMenu'
 import { useAuthStore } from '../store/auth'
 import { useChatStore } from '../store/chat'
 import { ConversationList } from './ConversationList'
-import { UserSearch } from './UserSearch'
+import { NewChatSheet, type CreateGroupData, type NewChatTab } from './NewChatSheet'
 import { ContactsPanel } from './ContactsPanel'
 import { SavedMessagesPanel } from './SavedMessagesPanel'
 import { BroadcastPanel } from './BroadcastPanel'
@@ -65,7 +65,8 @@ export function ChatSidebar({
   const fetchMessages = useChatStore((s: any) => s.fetchMessages)
 
   const [search, setSearch] = useState('')
-  const [showUserSearch, setShowUserSearch] = useState(false)
+  // Phase 39: New chat / New group premium sheet (replaces inline blocks).
+  const [sheet, setSheet] = useState<{ open: boolean; tab: NewChatTab }>({ open: false, tab: 'chat' })
   const [showContacts, setShowContacts] = useState(false)
   const [showSaved, setShowSaved] = useState(false)
   const [showBroadcasts, setShowBroadcasts] = useState(false)
@@ -78,9 +79,6 @@ export function ChatSidebar({
   // on the same escape stack after this, so they close first.
   useEscapeKey(() => { setShowSaved(false); setShowBroadcasts(false) }, showSaved || showBroadcasts)
   const [shareContact, setShareContact] = useState<any | null>(null)
-  const [showNewGroup, setShowNewGroup] = useState(false)
-  const [groupTitle, setGroupTitle] = useState('')
-  const [groupMembers, setGroupMembers] = useState<any[]>([])
   const [showMenu, setShowMenu] = useState(false)
   const [menuFromKeyboard, setMenuFromKeyboard] = useState(false)
   const [refreshingChats, setRefreshingChats] = useState(false)
@@ -109,13 +107,11 @@ export function ChatSidebar({
   }
   const openNewChat = () => {
     closeSidebarSubPanels()
-    setShowNewGroup(false)
-    setShowUserSearch(true)
+    setSheet({ open: true, tab: 'chat' })
   }
   const openNewGroup = () => {
     closeSidebarSubPanels()
-    setShowUserSearch(false)
-    setShowNewGroup(true)
+    setSheet({ open: true, tab: 'group' })
   }
 
   // Opened from anywhere (assistive ball, command palette) via 'kb:new-group'.
@@ -123,6 +119,24 @@ export function ChatSidebar({
     const open = () => openNewGroup()
     window.addEventListener('kb:new-group', open)
     return () => window.removeEventListener('kb:new-group', open)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Phase 39: Kron Agent result cards open a chat via
+  // 'kb:open-conversation' (detail: { id }).
+  useEffect(() => {
+    const open = (e: Event) => {
+      const id = (e as CustomEvent).detail?.id
+      if (typeof id !== 'number') return
+      setSheet((sh) => ({ ...sh, open: false }))
+      closeSidebarSubPanels()
+      onTabChange('chats')
+      setCurrent(id)
+      fetchMessages(id)
+      onMobileViewChange('chat')
+    }
+    window.addEventListener('kb:open-conversation', open)
+    return () => window.removeEventListener('kb:open-conversation', open)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -154,49 +168,44 @@ export function ChatSidebar({
     onSelect(id)
     setShowContacts(false)
     setShowSaved(false)
-    setShowUserSearch(false)
+    setSheet((sh) => ({ ...sh, open: false }))
     onMobileViewChange('chat')
   }
 
-  const handleStartChat = async (targetUser: any) => {
+  // Phase 39: sheet handlers resolve true/false; the sheet owns the
+  // creating state and the error toast, the sidebar owns navigation.
+  const handleStartChat = async (targetUser: any): Promise<boolean> => {
     try {
       const res = await convApi.create({ participant_id: targetUser.id })
-      if (res.success) {
-        await fetchConversations()
-        setCurrent(res.data.id)
-        fetchMessages(res.data.id)
-        setShowUserSearch(false)
-        setShowContacts(false)
-        onTabChange('chats')
-        onMobileViewChange('chat')
-      } else {
-        toast('Could not start the chat — try again.', 'error')
-      }
+      if (!res.success) return false
+      await fetchConversations()
+      setCurrent(res.data.id)
+      fetchMessages(res.data.id)
+      setSheet((sh) => ({ ...sh, open: false }))
+      setShowContacts(false)
+      onTabChange('chats')
+      onMobileViewChange('chat')
+      return true
     } catch {
-      toast('Could not start the chat — try again.', 'error')
+      return false
     }
   }
 
-  const handleCreateGroup = async () => {
-    if (!groupTitle.trim() || groupMembers.length === 0) return
+  const handleCreateGroup = async (data: CreateGroupData): Promise<boolean> => {
     try {
-      const res = await convApi.create({
-        is_group: true,
-        title: groupTitle,
-        member_ids: groupMembers.map((m: any) => m.id)
-      })
-      if (res.success) {
-        await fetchConversations()
-        setCurrent(res.data.id)
-        fetchMessages(res.data.id)
-        setShowNewGroup(false)
-        setGroupTitle('')
-        setGroupMembers([])
-      } else {
-        toast('Could not create the group — try again.', 'error')
-      }
+      // description / icon / only_admins_can_send pass through in the
+      // create payload (convApi.create takes data:any).
+      const res = await convApi.create({ is_group: true, ...data })
+      if (!res.success) return false
+      await fetchConversations()
+      setCurrent(res.data.id)
+      fetchMessages(res.data.id)
+      setSheet((sh) => ({ ...sh, open: false }))
+      onTabChange('chats')
+      onMobileViewChange('chat')
+      return true
     } catch {
-      toast('Could not create the group — try again.', 'error')
+      return false
     }
   }
 
@@ -393,7 +402,7 @@ export function ChatSidebar({
       {/* Content */}
       <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
         {showContacts ? (
-          <ContactsPanel onClose={() => setShowContacts(false)} onChat={handleStartChat} onShare={(u: any) => setShareContact(u)} onSelectConversation={(cid: number) => { setCurrent(cid); fetchMessages(cid); setShowContacts(false); onMobileViewChange('chat') }} />
+          <ContactsPanel onClose={() => setShowContacts(false)} onChat={(u: any) => { void handleStartChat(u).then((ok) => { if (!ok) toast('Could not start the chat — try again.', 'error') }) }} onShare={(u: any) => setShareContact(u)} onSelectConversation={(cid: number) => { setCurrent(cid); fetchMessages(cid); setShowContacts(false); onMobileViewChange('chat') }} />
         ) : showSaved ? (
           <SavedMessagesPanel onClose={() => setShowSaved(false)} onJump={(cid: number, mid?: number) => { if (mid) useChatStore.getState().jumpToMessageId(cid, mid); else { setCurrent(cid); fetchMessages(cid) } setShowSaved(false); onMobileViewChange('chat') }} />
         ) : showBroadcasts ? (
@@ -406,47 +415,6 @@ export function ChatSidebar({
           <PredictionsPanel onClose={() => setShowPredictions(false)} />
         ) : (
           <>
-            {showUserSearch && (
-              <div className="animate-slide-down">
-                <UserSearch onSelect={handleStartChat} />
-                <button
-                  onClick={() => setShowUserSearch(false)}
-                  className="w-full py-3 text-sm text-secondary hover:bg-elevated transition-colors"
-                >
-                  Close
-                </button>
-              </div>
-            )}
-            {showNewGroup && (
-              <div className="p-4 space-y-3 animate-slide-down border-b border-subtle">
-                <h3 className="font-semibold text-sm">New Group</h3>
-                <input
-                  value={groupTitle}
-                  onChange={e => setGroupTitle(e.target.value)}
-                  placeholder="Group name" aria-label="Group name"
-                  className="w-full min-h-[44px] px-3 py-2.5 rounded-xl bg-elevated border border-medium outline-none text-base"
-                />
-                <div className="flex flex-wrap gap-1.5">
-                  {groupMembers.map((m: any) => (
-                    <span key={m.id} className="pl-3 pr-1 py-0.5 rounded-full gradient-primary text-white text-xs flex items-center gap-1">
-                      {m.display_name}
-                      <button onClick={() => setGroupMembers(gm => gm.filter((x: any) => x.id !== m.id))} aria-label={`Remove ${m.display_name || m.username || 'member'}`} title="Remove member" className="w-11 h-11 -my-2 flex items-center justify-center rounded-full text-white/90 hover:bg-white/15"><span aria-hidden="true">×</span></button>
-                    </span>
-                  ))}
-                </div>
-                <UserSearch onSelect={(u: any) => {
-                  if (!groupMembers.find((m: any) => m.id === u.id)) setGroupMembers([...groupMembers, u])
-                }} />
-                <div className="flex gap-2">
-                  <button onClick={handleCreateGroup} className="flex-1 py-2.5 rounded-xl btn-primary text-sm font-medium">
-                    Create
-                  </button>
-                  <button onClick={() => setShowNewGroup(false)} className="px-4 py-2.5 rounded-xl btn-secondary text-sm">
-                    Cancel
-                  </button>
-                </div>
-              </div>
-            )}
             <div className="flex-1 min-h-0">
               <ConversationList
                 conversations={filteredByTab}
@@ -517,6 +485,15 @@ export function ChatSidebar({
           </div>
         )}
       </div>
+      <NewChatSheet
+        open={sheet.open}
+        initialTab={sheet.tab}
+        conversations={conversations}
+        currentUserId={user?.id}
+        onClose={() => setSheet((sh) => ({ ...sh, open: false }))}
+        onStartChat={handleStartChat}
+        onCreateGroup={handleCreateGroup}
+      />
       {!showContacts && !showSaved && !showBroadcasts && !showMemories && !showCatchUp && !showPredictions && (
         <AssistiveBall
           onNewChat={openNewChat}

@@ -175,8 +175,9 @@ describe('phase32 wiring in sidebar / ChatPage / CSS', () => {
     expect(sidebar).toContain('<AssistiveBall')
     expect(sidebar).toContain('onNewChat={openNewChat}')
     expect(sidebar).toContain('onNewGroup={openNewGroup}')
-    expect(sidebar).toContain('setShowUserSearch(true)')
-    expect(sidebar).toContain('setShowNewGroup(true)')
+    // Phase 39: both entries open the NewChatSheet at their tab.
+    expect(sidebar).toContain("setSheet({ open: true, tab: 'chat' })")
+    expect(sidebar).toContain("setSheet({ open: true, tab: 'group' })")
     // Command-palette path into the same group form stays.
     expect(sidebar).toContain("window.addEventListener('kb:new-group'")
     expect(palette).toContain("id: 'new-chat'")

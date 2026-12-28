@@ -31,6 +31,20 @@ ENUM_FIELD_ALLOWLISTS = {
     "media_upload_quality": ("standard", "original"),
 }
 DEFAULT_DISAPPEARING_VALUES = (86400, 604800, 7776000)
+# Phase 39: chat wallpaper ids the client ships (frontend wallpapers.ts)
+# plus "custom" (user-uploaded). Deliberately NOT in ENUM_FIELD_ALLOWLISTS:
+# the settings PATCH keeps its legacy accept-any-string behaviour so a new
+# client wallpaper id never breaks saving; the Kron Agent validates
+# set_wallpaper against this list before writing.
+CHAT_WALLPAPER_VALUES = (
+    "default", "dots", "gradient", "waves", "grid", "sunset", "ocean",
+    "mono", "cinema", "aurora", "synthwave", "galaxy", "bokeh", "noir",
+    "royal", "tide", "ember", "prism", "monsoon", "diwali", "neon-party",
+    "midnight-cinema", "neon-horizon", "aurora-veil", "golden-reel",
+    "deep-galaxy", "porcelain-glow", "tidal-drift", "ember-rise",
+    "prism-flow", "noir-premiere", "royal-velvet", "mint-fresh",
+    "diwali-glow", "monsoon-night", "neon-carnival", "custom",
+)
 
 
 class SettingsUpdate(BaseModel):
