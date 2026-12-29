@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { User } from '../types'
-import { authApi } from '../services/api'
+import { authApi, getLastRefreshUser } from '../services/api'
 import {
   clearAccessToken,
   clearStoredRefreshToken,
@@ -66,6 +66,15 @@ export const useAuthStore = create<AuthState>((set, get)=> ({
       // Silent refresh first: cookie → memory access token. Null when logged
       // out; silent so public pages never bounce on a missing session.
       const fresh = await refreshAccessToken({ silent: true })
+      // Phase 44: refresh payload carries the user — no second /me wait.
+      const refreshUser = fresh ? getLastRefreshUser() : null
+      if (fresh && refreshUser?.id) {
+        setAccessToken(fresh)
+        try { localStorage.setItem('kb_user', JSON.stringify(refreshUser)) } catch {}
+        set({ token: fresh, user: refreshUser, initialized: true })
+        wsService.connect(fresh)
+        return
+      }
       if (fresh && (await applySession(fresh))) {
         set({ initialized: true })
         return
@@ -140,6 +149,7 @@ export const useAuthStore = create<AuthState>((set, get)=> ({
       localStorage.removeItem('kb_token') // legacy residue (never written now)
       localStorage.removeItem('kb_refresh_token')
       localStorage.removeItem('kb_user')
+      localStorage.removeItem('kb_instant_cache_v1')
     } catch {}
     // Don't leak the previous account's agent chat into the next login.
     try { localStorage.removeItem('kb_agent_conv_id') } catch {}

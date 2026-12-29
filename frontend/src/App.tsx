@@ -83,7 +83,15 @@ export default function App() {
   const [boot, setBoot] = useState(true)
   const endBoot = useCallback(() => setBoot(false), [])
   // Preset engine first so the settings accent (init) wins deterministically on boot.
-  useEffect(()=>{ initTheme(); init() }, [])
+  useEffect(()=>{ initTheme(); init()
+    try {
+      if (localStorage.getItem('kb_user')) {
+        const warm = () => { void import('./pages/ChatPage') }
+        if ('requestIdleCallback' in window) (window as any).requestIdleCallback(warm, { timeout: 1500 })
+        else setTimeout(warm, 300)
+      }
+    } catch {}
+  }, [])
   // Auto-magic themes: apply the time-of-day pack on boot and re-check
   // every 15 minutes. No-op unless the Auto toggle is on; a manual edit
   // anywhere switches auto back off (see settings.update).

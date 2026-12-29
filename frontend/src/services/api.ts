@@ -106,6 +106,11 @@ const nativeRefreshTokenStorage = isNativeApp()
     }
   : null
 
+// Phase 44: /api/auth/refresh already returns the user; stash it so boot
+// init skips the serial /api/auth/me round-trip before first paint.
+let lastRefreshUser: any = null
+export function getLastRefreshUser(): any { return lastRefreshUser }
+
 configureSessionAuth({
   refreshTokenStorage: nativeRefreshTokenStorage,
   fetchRefresh: async () => {
@@ -115,6 +120,7 @@ configureSessionAuth({
         '/api/auth/refresh',
         stored ? { refresh_token: stored } : {}
       )
+      lastRefreshUser = r.data?.data?.user ?? null
       const t = r.data?.data?.access_token
       const rotated = r.data?.data?.refresh_token
       if (typeof rotated === 'string' && rotated) {

@@ -121,9 +121,44 @@ function previewContentFor(m: Message): string {
   return m.content || ''
 }
 
-export const useChatStore = create<ChatState>((set, get)=> ({  conversations: [],
+
+// Phase 44 instant paint: last chat list + recent messages cached locally
+// (per-user, sanitized) so reopening paints immediately while the network
+// refresh runs behind it. Encrypted/view-once bodies never persist.
+const INSTANT_KEY = 'kb_instant_cache_v1'
+function instantUid(): number | null {
+  try { return JSON.parse(localStorage.getItem('kb_user') || 'null')?.id ?? null } catch { return null }
+}
+function readInstant(): { conversations: any[]; messages: Record<number, any[]> } {
+  try {
+    const raw = JSON.parse(localStorage.getItem(INSTANT_KEY) || 'null')
+    if (!raw || raw.uid !== instantUid()) return { conversations: [], messages: {} }
+    return { conversations: raw.conversations || [], messages: raw.messages || {} }
+  } catch { return { conversations: [], messages: {} } }
+}
+let instantTimer: ReturnType<typeof setTimeout> | null = null
+function writeInstant(conversations: any[], messages: Record<number, any[]>) {
+  if (instantTimer) clearTimeout(instantTimer)
+  instantTimer = setTimeout(() => {
+    try {
+      const uid = instantUid(); if (!uid) return
+      const msgs: Record<number, any[]> = {}
+      for (const [cid, list] of Object.entries(messages).slice(-10)) {
+        msgs[Number(cid)] = (list as any[]).filter((m) => m.id > 0).slice(-30).map((m) => ({
+          ...m,
+          content: m.is_encrypted ? '' : m.view_once ? '' : m.content,
+          attachments: (m.attachments || []).slice(0, 4),
+        }))
+      }
+      localStorage.setItem(INSTANT_KEY, JSON.stringify({ uid, conversations: conversations.slice(0, 50), messages: msgs }))
+    } catch {}
+  }, 400)
+}
+const instantBoot = readInstant()
+
+export const useChatStore = create<ChatState>((set, get)=> ({  conversations: instantBoot.conversations,
   currentConversationId: null,
-  messages: {},
+  messages: instantBoot.messages,
   hasMore: {},
   loadingConvs: false,
   loadingMessages: {},
@@ -144,7 +179,7 @@ export const useChatStore = create<ChatState>((set, get)=> ({  conversations: []
     try {
       const res = await convApi.list(search, undefined, ctrl.signal)
       if (ctrl.signal.aborted || fetchSeq[key] !== seq) return
-      if (res.success) set({conversations: res.data})
+      if (res.success) { set({conversations: res.data}); writeInstant(res.data, get().messages) }
     } catch (e) {
       if (!isCancel(e)) throw e
     } finally {
@@ -173,7 +208,7 @@ export const useChatStore = create<ChatState>((set, get)=> ({  conversations: []
     const seq = (fetchSeq[key] = (fetchSeq[key] || 0) + 1)
     set(state=>({ loadingMessages: { ...state.loadingMessages, [convId]: true } }))
     try {
-      const res = await msgApi.list(convId, { before, limit: 50 }, ctrl.signal)
+      const res = await msgApi.list(convId, { before, limit: before ? 50 : 30 }, ctrl.signal)
       if (ctrl.signal.aborted || fetchSeq[key] !== seq) return
       if (res.success) {
         const { messages, has_more } = res.data
@@ -195,6 +230,7 @@ export const useChatStore = create<ChatState>((set, get)=> ({  conversations: []
           })
           return { messages: {...state.messages, [convId]: reconciled }, hasMore: {...state.hasMore, [convId]: has_more } }
         })
+        writeInstant(get().conversations, get().messages)
         // First open races setCurrent: the cache was empty so its markRead
         // no-oped — now that history is actually in, mark the newest once.
         if (convId === get().currentConversationId) {

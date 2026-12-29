@@ -1,0 +1,15 @@
+/* Phase 44 lightning: backdrop blur is the priciest paint on phones.
+   Cap it hard on small screens; look stays glassy, GPU cost collapses. */
+@media (max-width: 768px) {
+  .glass, .glass-subtle, .glass-elevated, .glass-strong, .kryzen-glass-strong,
+  .kryzen-dropdown-glass, .kryzen-menu-popover, .kryzen-msg-actions,
+  .bottom-nav, .bottom-sheet, .composer-wrapper, .panel-head,
+  .kz29-header, .kz29-menu, .modal-content, .ai-header, .ai-composer-wrap {
+    backdrop-filter: blur(8px) saturate(140%) !important;
+    -webkit-backdrop-filter: blur(8px) saturate(140%) !important;
+  }
+  .bottom-sheet-overlay, .confirm-scrim {
+    backdrop-filter: blur(4px) !important;
+    -webkit-backdrop-filter: blur(4px) !important;
+  }
+}

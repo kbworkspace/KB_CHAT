@@ -99,7 +99,7 @@ describe('phase 15.3 first click after initial load', () => {
     expect(host.querySelector('.boot-overlay')).toBeNull()
     act(() => { root.render(React.createElement(Shell, { key: 'fresh', conversations: [conv(1, 'Kb')] })) })
     expect(host.querySelector('.boot-overlay')).not.toBeNull()
-    act(() => { vi.advanceTimersByTime(2450) })
+    act(() => { vi.advanceTimersByTime(600) })
     expect(host.querySelector('.boot-overlay')).toBeNull()
   })
 

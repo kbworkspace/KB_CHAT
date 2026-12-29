@@ -2861,7 +2861,7 @@ body {
   width: 40%;
   border-radius: 2px;
   background: linear-gradient(90deg, #8a6d1c, #e8c85a, #fff3c4);
-  animation: bootBar 1.9s ease-in-out 0.1s both;
+  animation: bootBar 0.45s ease-in-out both;
 }
 
 @keyframes bootLogoIn {

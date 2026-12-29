@@ -13,7 +13,7 @@
  * - Versioned cache; old caches are purged on activate.
  */
 
-const VERSION = 'kryzen-shell-v3';
+const VERSION = 'kryzen-shell-v4';
 const SHELL = [
   '/',
   '/index.html',
@@ -92,7 +92,7 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate') {
     // Phase 19 cold start: a waking free-tier server can hang the
     // navigation for ~a minute while a cached shell sits unused. Race the
-    // network against 3.5s; on timeout serve the cached shell (the in-app
+    // network against 800ms (Phase 44 instant paint from cache); on timeout serve the cached shell (the in-app
     // waking notice covers the API wait) and keep refreshing the cache in
     // the background. No cached shell -> wait for the network as before.
     const network = fetch(request).then(async (response) => {
@@ -106,7 +106,7 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       Promise.race([
         network,
-        new Promise((resolve) => setTimeout(() => resolve(null), 3500)),
+        new Promise((resolve) => setTimeout(() => resolve(null), 800)),
       ]).then(async (response) => {
         if (response) return response;
         const cached = await caches.match('/index.html');

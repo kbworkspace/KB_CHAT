@@ -2,7 +2,7 @@
  * Phase 19 track B — Render free-tier cold start (~1 min).
  *
  * The shell/JS can paint long before the API/auth answers. Before this,
- * BootSplash expired at 2450ms regardless and revealed a bare
+ * BootSplash expired at 600ms regardless and revealed a bare
  * "Initializing..." spinner with no explanation. Now App passes
  * ready={auth initialized}: while not ready the splash holds, at ~4s it
  * says the free server is waking (up to a minute), at ~15s it offers a
@@ -48,24 +48,24 @@ afterEach(() => {
 })
 
 describe('phase 19 cold-start splash', () => {
-  it('warm load (ready default): unchanged intro, gone at 2450ms, no waking text', () => {
+  it('warm load (ready default): unchanged intro, gone at 600ms, no waking text', () => {
     render()
     expect(overlay()).not.toBeNull()
-    act(() => { vi.advanceTimersByTime(1950) })
+    act(() => { vi.advanceTimersByTime(350) })
     expect(overlay()!.className).toContain('boot-leaving')
     expect(host.textContent).not.toContain('Waking Kronizen')
-    act(() => { vi.advanceTimersByTime(500) })
+    act(() => { vi.advanceTimersByTime(250) })
     expect(onDone).toHaveBeenCalledTimes(1)
   })
 
-  it('cold start: holds past 2450ms, waking text at ~4s, Retry at ~15s', () => {
+  it('cold start: holds past 600ms, waking text at ~4s, Retry at ~15s', () => {
     render(false)
-    act(() => { vi.advanceTimersByTime(2450) })
+    act(() => { vi.advanceTimersByTime(600) })
     expect(onDone).not.toHaveBeenCalled()
     expect(overlay()).not.toBeNull()
     expect(overlay()!.className).not.toContain('boot-leaving')
     expect(host.textContent).not.toContain('Waking Kronizen')
-    act(() => { vi.advanceTimersByTime(1550) }) // t=4000
+    act(() => { vi.advanceTimersByTime(3400) }) // t=4000
     expect(host.textContent).toContain('Waking Kronizen')
     expect(host.textContent).toContain('up to a minute')
     expect(retryBtn()).toBeNull()
@@ -116,7 +116,7 @@ describe('phase 19 cold-start splash', () => {
     expect(host.textContent).toContain('Waking Kronizen')
     render(true)
     expect(overlay()!.className).toContain('boot-leaving')
-    act(() => { vi.advanceTimersByTime(500) })
+    act(() => { vi.advanceTimersByTime(250) })
     expect(onDone).toHaveBeenCalledTimes(1)
   })
 

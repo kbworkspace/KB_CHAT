@@ -9,7 +9,7 @@ import { BrandLogo } from './BrandLogo'
  *
  * Phase 19 (cold start): `ready` is auth-init completion. On a warm load
  * init finishes inside the intro and behaviour is unchanged (leave at
- * ~1950ms, gone ~2450ms). On a Render free-tier cold start the shell/JS
+ * ~350ms, gone ~600ms (Phase 44: no artificial 2.45s wait)). On a Render free-tier cold start the shell/JS
  * can paint long before the API answers, so while not ready the splash
  * stays up instead of revealing a bare "Initializing..." spinner: after
  * ~4s it says honestly that the free server is waking (up to a minute),
@@ -30,7 +30,7 @@ export function BootSplash({ onDone: onDoneProp, ready = true }: { onDone: () =>
   beginLeaveRef.current = () => {
     if (doneTimerRef.current) return
     setLeaving(true)
-    doneTimerRef.current = setTimeout(onDoneProp, 500)
+    doneTimerRef.current = setTimeout(onDoneProp, 250)
   }
 
   useEffect(() => {
@@ -39,8 +39,8 @@ export function BootSplash({ onDone: onDoneProp, ready = true }: { onDone: () =>
     // gated on `ready` below and this onDone wrapper re-checks it — so
     // the splash holds until init lands instead of expiring at 2450ms.
     const onDone = () => { if (readyRef.current) onDoneProp() }
-    const t1 = setTimeout(() => setLeaving(true), 1950)
-    const t2 = setTimeout(onDone, 2450)
+    const t1 = setTimeout(() => setLeaving(true), 350)
+    const t2 = setTimeout(onDone, 600)
     const t3 = setTimeout(() => { if (!readyRef.current) setStage('waking') }, 4000)
     const t4 = setTimeout(() => { if (!readyRef.current) setStage('retry') }, 15000)
     // Phase 15.3: the splash is opaque (z-9999) but pointer-events-none,
@@ -69,7 +69,7 @@ export function BootSplash({ onDone: onDoneProp, ready = true }: { onDone: () =>
   // Init finished after the intro window (cold start): fade out now
   // instead of waiting for a timer that already passed.
   useEffect(() => {
-    if (ready && Date.now() - startRef.current >= 1950) beginLeaveRef.current()
+    if (ready && Date.now() - startRef.current >= 350) beginLeaveRef.current()
   }, [ready])
 
   const waking = stage !== 'intro'
