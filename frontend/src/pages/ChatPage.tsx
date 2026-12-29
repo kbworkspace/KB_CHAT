@@ -32,6 +32,7 @@ import { canDeleteMessage, canEditMessage, canReplyToMessage, replyTargetForMess
 import { useNavigate } from 'react-router-dom'
 import wsService from '../services/websocket'
 import { withViewTransition } from '../utils/motion'
+import { schedulePanelDataPrefetch } from '../utils/prefetchPanelData'
 
 // Stable empty-array identity for selectors (see ChatView).
 const EMPTY_PAGE_MSGS: any[] = []
@@ -209,6 +210,15 @@ export default function ChatPage() {
     const off3 = wsService.on('call.accepted', () => {})
     return () => { off1(); off2(); off3() }
   }, [])
+
+  // Phase 46: after the chat list loads, warm Status/Calls/Communities/
+  // Channels data on idle (staggered, data-saver aware) so first tap on
+  // a tab paints instantly. One-time per account inside the scheduler.
+  const dataSaver = settings.data_saver
+  useEffect(() => {
+    if (!user || loadingConvs) return
+    schedulePanelDataPrefetch(user.id, { dataSaver })
+  }, [user, loadingConvs, dataSaver])
 
   // ─── First-run onboarding (PE-1C): new accounts with no chats yet.
   // Invite joins land straight into a group (conversations > 0), so

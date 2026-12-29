@@ -207,6 +207,88 @@ function writeInstant(conversations: any[], messages: Record<number, any[]>) {
 const instantBoot = readInstant()
 
 
+/* Phase 46: send plain text over the already-authenticated WebSocket —
+ * no HTTP request setup / cold connection on the hot path. Protocol:
+ *   -> { type:'message.send', conversation_id, client_id, content,
+ *        reply_to_id?, message_type:'text', payload:{ ...same fields } }
+ *      (flat per spec, payload mirror for the legacy envelope handlers)
+ *   <- { type:'message.ack', client_id, message }        (flat or payload)
+ *   <- { type:'message.error', client_id, error, retryable }
+ * Any doubt (socket down, ~4s ack timeout, socket drop mid-flight,
+ * retryable/unsupported error) falls back to the existing HTTP send with
+ * the SAME client_id, so server idempotency makes the fallback
+ * duplicate-safe. Attachments, view-once, encrypted and passport sends
+ * stay on HTTP: they carry upload/sealed/burn-once semantics the WS path
+ * does not need to replicate for the speed win. */
+export const WS_ACK_TIMEOUT_MS = 4000
+
+export function isWsEligibleSend(stash: PendingSend): boolean {
+  return (stash.type || 'text') === 'text'
+    && !(stash.attachmentIds && stash.attachmentIds.length)
+    && !stash.extra?.view_once
+    && !stash.extra?.is_encrypted
+    && !stash.extra?.passport
+    && stash.extra?.voice_duration == null
+}
+
+class WsFallback extends Error {}
+
+/** Resolve with the server message on ack; reject WsFallback when the
+ *  caller should retry over HTTP; reject a plain Error (with an
+ *  HTTP-like .response when the server gave a status) for a terminal,
+ *  non-retryable refusal so the queue marks the bubble failed. */
+function wsSendMessage(convId: number, body: Record<string, any>): Promise<Message> {
+  return new Promise<Message>((resolve, reject) => {
+    let settled = false
+    const offs: Array<() => void> = []
+    const finish = (fn: () => void) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      for (const off of offs) { try { off() } catch {} }
+      fn()
+    }
+    const timer = setTimeout(
+      () => finish(() => reject(new WsFallback('ws ack timeout'))),
+      WS_ACK_TIMEOUT_MS,
+    )
+    const matches = (p: any) =>
+      p && (p.client_id === body.client_id || p.message?.client_id === body.client_id)
+    offs.push(wsService.on('message.ack', (p: any) => {
+      if (!matches(p)) return
+      const msg = p.message ?? (p.payload?.id ? p.payload : null) ?? p.data ?? (p.id && p.content != null ? p : null)
+      if (msg && msg.id > 0) finish(() => resolve(msg as Message))
+      else finish(() => reject(new WsFallback('ws ack without message')))
+    }))
+    offs.push(wsService.on('message.error', (p: any) => {
+      if (!matches(p)) return
+      const raw = p.error
+      const text = typeof raw === 'string' ? raw : raw?.message || raw?.detail || 'Send failed'
+      const status = typeof raw === 'object' ? raw?.status ?? raw?.status_code : undefined
+      // Retryable, or a server that does not know message.send yet
+      // (frontend deployed ahead of backend): HTTP path still works.
+      if (p.retryable === true || /unknown|unsupported|not implemented|unrecognized/i.test(text)) {
+        finish(() => reject(new WsFallback(text)))
+        return
+      }
+      const err: any = new Error(text)
+      // A status lets retryDelayMs classify (429/5xx retry, other 4xx
+      // terminal); without one, default to terminal — the server
+      // explicitly said non-retryable.
+      err.response = { status: status ?? 400, data: { detail: text } }
+      finish(() => reject(err))
+    }))
+    // Socket dropped while waiting: fall back now, not after the timeout.
+    offs.push(wsService.on('_close', () => finish(() => reject(new WsFallback('ws closed')))))
+    const fields = { conversation_id: convId, ...body }
+    let sent = false
+    try {
+      sent = wsService.send({ type: 'message.send', ...fields, payload: fields }) !== false
+    } catch { sent = false }
+    if (!sent) finish(() => reject(new WsFallback('ws not open')))
+  })
+}
+
 /** One send attempt for a stashed optimistic row. Shared by first send,
  * manual retry, backoff timer and reconnect flush. In-flight guard makes
  * concurrent attempts for the same temp id impossible; the stable
@@ -222,15 +304,31 @@ async function attemptSend(get:any, set:any, tempId:number): Promise<void> {
   const { convId, body, replyTo, attachmentIds, type, clientId, extra } = stash
   get().setMessageStatus(convId, tempId, 'sending')
   try {
-    const res = await msgApi.send(convId, { content: body, reply_to_id: replyTo, attachment_ids: attachmentIds, message_type: type, client_id: clientId, ...(extra?.voice_duration != null ? { voice_duration: extra.voice_duration } : {}), ...(extra?.is_encrypted ? { is_encrypted: true, nonce: extra.nonce } : {}), ...(extra?.view_once ? { view_once: true } : {}), ...(extra?.passport ? { passport: true } : {}) })
-    if (!res.success) throw new Error(res.message || 'Send failed')
+    const sendBody = { content: body, reply_to_id: replyTo, attachment_ids: attachmentIds, message_type: type, client_id: clientId, ...(extra?.voice_duration != null ? { voice_duration: extra.voice_duration } : {}), ...(extra?.is_encrypted ? { is_encrypted: true, nonce: extra.nonce } : {}), ...(extra?.view_once ? { view_once: true } : {}), ...(extra?.passport ? { passport: true } : {}) }
+    let real: Message | null = null
+    // Phase 46 fast path: plain text over the live socket. The optimistic
+    // bubble is already on screen; the ack reconciles temp -> server id
+    // through the same replaceMessage the HTTP response uses.
+    if (isWsEligibleSend(stash) && typeof wsService.isConnected === 'function' && wsService.isConnected()) {
+      try {
+        real = await wsSendMessage(convId, sendBody)
+      } catch (e) {
+        if (!(e instanceof WsFallback)) throw e
+        // Fall through to HTTP with the same client_id (idempotent).
+      }
+    }
+    if (!real) {
+      const res = await msgApi.send(convId, sendBody)
+      if (!res.success) throw new Error(res.message || 'Send failed')
+      real = res.data
+    }
     set((state:any)=> {
       const pending = { ...state.pendingSends }
       delete pending[tempId]
       return { pendingSends: pending }
     })
     persistPending(get().pendingSends)
-    get().replaceMessage(tempId, res.data)
+    get().replaceMessage(tempId, real)
   } catch (e:any) {
     const attempts = (stash.attempts || 0) + 1
     const delay = retryDelayMs(e, attempts)

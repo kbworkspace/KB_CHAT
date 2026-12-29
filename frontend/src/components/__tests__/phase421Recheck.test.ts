@@ -13,11 +13,13 @@ const chatView = read('src/components/ChatView.tsx')
 
 describe('Phase 42.1', () => {
   it('Communities/Channels reopen from module cache, no skeleton refetch', () => {
-    expect(comm).toContain('let communitiesCache')
+    // Phase 46: caches moved to the shared panel cache (prefetchable);
+    // seeding / no-skeleton behaviour is unchanged.
+    expect(comm).toContain("getPanelCache<CommunitiesCache>('communities'")
     expect(comm).toContain('useState(() => !cached)')
-    expect(chan).toContain('let channelsCache')
+    expect(chan).toContain("getPanelCache<ChannelsCache>('channels'")
     expect(chan).toContain('useState(() => !cached)')
-    expect(chan).toContain('if (!refresh && !channelsCache) setLoading(true)')
+    expect(chan).toContain("if (!refresh && !getPanelCache('channels', user?.id ?? null)) setLoading(true)")
   })
   it('Agent/AI open at top, follow only after sending', () => {
     expect(agent).toContain('engagedRef')

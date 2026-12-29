@@ -20,6 +20,12 @@ class ConnectionManager:
     # Sockets per user: tabs + phone + desktop comfortably fit; beyond this
     # the oldest reconnect loop is almost certainly a runaway client.
     MAX_SOCKETS_PER_USER = 10
+    # Phase 46 message.send flood bound: 30 sends per rolling 10s per user
+    # (all sockets combined). Far above human rapid-fire (~1/s sustained),
+    # far below scripted spam; HTTP sends keep their 120/min/IP middleware
+    # cap. Single-process only, like the typing coalescer.
+    MESSAGE_SEND_LIMIT = 30
+    MESSAGE_SEND_WINDOW_S = 10.0
 
     def __init__(self):
         self.user_connections: Dict[int, Set[WebSocket]] = defaultdict(set)
@@ -31,6 +37,8 @@ class ConnectionManager:
         # (user_id, conversation_id) -> last broadcast typing.start epoch.
         # Pruned opportunistically; bounded by concurrently-typing pairs.
         self._typing_last: Dict[tuple, float] = {}
+        # user_id -> [send epochs inside the window] (message.send limit).
+        self._send_epochs: Dict[int, list] = {}
         self.lock = asyncio.Lock()
         self._loop = None
 
@@ -121,8 +129,14 @@ class ConnectionManager:
                 pass
         return closed
 
-    async def send_to_user(self, user_id: int, data: dict = None, text: str = None):
-        conns = list(self.user_connections.get(user_id, []))
+    async def send_to_user(
+        self, user_id: int, data: dict = None, text: str = None, exclude_socket=None
+    ):
+        conns = [
+            ws
+            for ws in self.user_connections.get(user_id, [])
+            if ws is not exclude_socket
+        ]
         if not conns:
             return
         # Phase 42: broadcasters pass pre-serialized text so one event
@@ -165,12 +179,37 @@ class ConnectionManager:
         self._typing_last[key] = ts
         return True
 
+    def message_send_allowed(self, user_id: int, now: float = None):
+        """Sliding-window limiter for WS message.send frames.
+
+        Returns (allowed, retry_after_seconds). Pure predicate over the
+        in-memory epoch list — unit-testable, no I/O. A rejected send is
+        not recorded, so retry_after counts from the oldest in-window send.
+        """
+        import time as _time
+
+        ts = now if now is not None else _time.time()
+        cutoff = ts - self.MESSAGE_SEND_WINDOW_S
+        epochs = [t for t in self._send_epochs.get(user_id, []) if t > cutoff]
+        if len(epochs) >= self.MESSAGE_SEND_LIMIT:
+            self._send_epochs[user_id] = epochs
+            retry = int(epochs[0] + self.MESSAGE_SEND_WINDOW_S - ts) + 1
+            return False, max(retry, 1)
+        epochs.append(ts)
+        self._send_epochs[user_id] = epochs
+        # Opportunistic prune so idle users don't accumulate forever.
+        if len(self._send_epochs) > 1000:
+            for uid in [u for u, e in self._send_epochs.items() if not e or e[-1] <= cutoff]:
+                del self._send_epochs[uid]
+        return True, 0
+
     async def broadcast_to_conversation(
         self,
         conversation_id: int,
         data: dict,
         exclude_user: int = None,
         member_ids: List[int] = None,
+        exclude_socket=None,
     ):
         targets = (
             member_ids
@@ -183,7 +222,7 @@ class ConnectionManager:
         # FANOUT_CHUNK_SIZE behave exactly as before (single gather).
         text = json.dumps(data)
         jobs = [
-            self.send_to_user(uid, text=text)
+            self.send_to_user(uid, text=text, exclude_socket=exclude_socket)
             for uid in targets
             if exclude_user is None or uid != exclude_user
         ]

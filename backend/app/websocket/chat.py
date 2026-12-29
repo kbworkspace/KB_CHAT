@@ -1,8 +1,10 @@
 import json
 import asyncio
 import logging
+import time
 from datetime import datetime, timezone
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query
+from starlette.concurrency import run_in_threadpool
 from app.database.connection import SessionLocal
 from app.auth.security import decode_token
 from app.models.user import User
@@ -11,6 +13,18 @@ from app.websocket.manager import manager
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+# Phase 46: session liveness for an established socket is re-checked at
+# most this often (was: one DB query per inbound frame, ping included).
+# Revocation sweeps (logout / device delete / password events) still close
+# sockets immediately; this bound only covers revocations that happen
+# without a sweep, which now land within ~30s + next frame instead of on
+# the very next frame. The re-check also refreshes the sender identity
+# snapshot used for message.send echoes.
+SID_RECHECK_INTERVAL_S = 30.0
+# message.send frames: content is capped at 5000 chars by schema; 64KB
+# leaves generous room for attachment id lists and rejects abuse early.
+MAX_SEND_FRAME_BYTES = 64 * 1024
 
 
 def _get_user(token: str):
@@ -72,6 +86,11 @@ async def _handle_ws(websocket: WebSocket, token: str | None):
 
     await manager.connect(websocket, user.id, sid)
 
+    from app.services.message_create import SenderIdentity
+
+    sender = SenderIdentity.from_user(user)
+    last_sid_check = time.monotonic()
+
     db = SessionLocal()
     try:
         db_user = db.query(User).filter(User.id == user.id).first()
@@ -95,16 +114,25 @@ async def _handle_ws(websocket: WebSocket, token: str | None):
                 break
 
             # Session liveness: a revoked/expired session must not keep an
-            # indefinitely authenticated socket. Checked per message (indexed
-            # PK lookup); clients ping every 30s, so revocation lands within
-            # ~30-60s even without an explicit sweep. Explicit sweeps (logout,
-            # device delete, password events) close sooner with 4401 too.
-            if sid is not None and not _sid_live(sid, user.id):
-                try:
-                    await websocket.close(code=4401)
-                except Exception:
-                    pass
-                break
+            # indefinitely authenticated socket. Phase 46: re-checked at
+            # most every SID_RECHECK_INTERVAL_S (was per frame — a DB round
+            # trip taxing every typing/ping/send frame). Explicit sweeps
+            # (logout, device delete, password events) close sooner with
+            # 4401; clients ping every 30s, so an unswept revocation still
+            # lands within ~30-60s. The re-check refreshes the sender
+            # identity snapshot so renames reach message echoes.
+            if sid is not None and (
+                time.monotonic() - last_sid_check >= SID_RECHECK_INTERVAL_S
+            ):
+                last_sid_check = time.monotonic()
+                fresh_user, fresh_sid = _get_user(token)
+                if not fresh_user or fresh_sid != sid:
+                    try:
+                        await websocket.close(code=4401)
+                    except Exception:
+                        pass
+                    break
+                sender = SenderIdentity.from_user(fresh_user)
 
             try:
                 msg = json.loads(data)
@@ -127,6 +155,8 @@ async def _handle_ws(websocket: WebSocket, token: str | None):
                 await websocket.send_text(json.dumps({"type": "pong", "payload": {}}))
             elif mtype == "message.read":
                 await _handle_read_receipt(user.id, payload)
+            elif mtype in ("message.send", "message.create"):
+                await _handle_message_send(websocket, sender, msg, data)
             elif mtype in ("call.offer", "call.answer", "call.ice_candidate"):
                 await _handle_call_signaling(user.id, mtype, payload)
             elif mtype == "call.chat":
@@ -173,19 +203,176 @@ async def _handle_ws(websocket: WebSocket, token: str | None):
         finally:
             db.close()
 
+async def _send_message_error(
+    websocket: WebSocket,
+    client_id,
+    conversation_id,
+    code: str,
+    detail: str,
+    retryable: bool = False,
+    retry_after=None,
+):
+    body = {
+        "client_id": client_id,
+        "conversation_id": conversation_id,
+        "error": detail,
+        "code": code,
+        "retryable": retryable,
+        "retry_after": retry_after,
+    }
+    await websocket.send_text(
+        json.dumps({"type": "message.error", **body, "payload": body})
+    )
 
-def _sid_live(sid: str, user_id: int) -> bool:
-    """True while a socket's session still authorizes traffic."""
-    from app.services import auth_sessions as sessions
+
+def _create_via_ws(sender, conv_id: int, payload, origin_socket):
+    """Sync worker (threadpool): one session, shared service, close.
+
+    The socket was authenticated at connect and session liveness is
+    re-checked in the receive loop, so no per-message auth query here —
+    that is the round trip this path exists to remove.
+    """
+    from app.services.message_create import create_message
 
     db = SessionLocal()
     try:
-        return sessions.is_access_session_valid(db, sid, user_id) is None
-    except Exception:
-        # DB blip must not massacre live sockets; next message retries.
-        return True
+        return create_message(
+            db,
+            sender,
+            conv_id,
+            payload,
+            origin_socket=origin_socket,
+            defer_fanout=True,
+        )
     finally:
         db.close()
+
+
+async def _handle_message_send(websocket: WebSocket, sender, msg: dict, raw: str):
+    """Phase 46 WS send: {type:'message.send', conversation_id, client_id,
+    content, ...} (fields may also be nested under 'payload', like other
+    frame types; flat fields win). Replies on the same socket with
+    message.ack / message.error; delivery to other members (and the
+    sender's other devices) is the existing message.new broadcast,
+    excluding only this socket. Sends from one socket are processed
+    sequentially, so ack order matches send order."""
+    nested = msg.get("payload") if isinstance(msg.get("payload"), dict) else {}
+    fields = {**nested, **{k: v for k, v in msg.items() if k not in ("type", "payload")}}
+    client_id = fields.get("client_id")
+    if not isinstance(client_id, str) or not client_id.strip():
+        client_id = None
+    try:
+        conv_id = int(fields.get("conversation_id"))
+    except (TypeError, ValueError):
+        conv_id = None
+
+    if len(raw.encode("utf-8", "ignore")) > MAX_SEND_FRAME_BYTES:
+        await _send_message_error(
+            websocket, client_id, conv_id, "frame_too_large", "Message frame too large"
+        )
+        return
+    if conv_id is None:
+        await _send_message_error(
+            websocket,
+            client_id,
+            None,
+            "bad_request",
+            "conversation_id is required",
+        )
+        return
+    if client_id is None:
+        # client_id is the idempotency key that makes a lost ack safe to
+        # retry; without it a WS send cannot be made duplicate-safe.
+        await _send_message_error(
+            websocket,
+            None,
+            conv_id,
+            "bad_request",
+            "client_id is required for WebSocket sends",
+        )
+        return
+
+    allowed, retry_after = manager.message_send_allowed(sender.id)
+    if not allowed:
+        await _send_message_error(
+            websocket,
+            client_id,
+            conv_id,
+            "rate_limited",
+            "Too many messages, slow down",
+            retryable=True,
+            retry_after=retry_after,
+        )
+        return
+
+    from pydantic import ValidationError
+
+    from app.schemas.message import MessageCreate
+    from app.services.message_create import MessageSendError
+
+    try:
+        payload = MessageCreate(
+            **{k: fields[k] for k in MessageCreate.model_fields if k in fields}
+        )
+    except ValidationError as e:
+        first = e.errors()[0] if e.errors() else {}
+        detail = first.get("msg", "Invalid message payload")
+        await _send_message_error(
+            websocket, client_id, conv_id, "bad_request", str(detail)
+        )
+        return
+
+    try:
+        result = await run_in_threadpool(
+            _create_via_ws, sender, conv_id, payload, websocket
+        )
+    except MessageSendError as e:
+        await _send_message_error(
+            websocket,
+            client_id,
+            conv_id,
+            e.code,
+            e.detail,
+            retryable=e.retryable,
+            retry_after=e.retry_after,
+        )
+        return
+    except Exception as e:
+        logger.error(f"WS message.send failed: {e}")
+        await _send_message_error(
+            websocket,
+            client_id,
+            conv_id,
+            "server_error",
+            "Could not send message, retry",
+            retryable=True,
+        )
+        return
+
+    # Fan-out scheduled here, on the event loop (the DB worker thread has
+    # none); backgrounded so recipients never delay the ack.
+    if result.fanout:
+        from app.services.message_create import _schedule_fanout
+
+        _schedule_fanout(**result.fanout)
+    message = result.message
+    await websocket.send_text(
+        json.dumps(
+            {
+                "type": "message.ack",
+                "client_id": client_id,
+                "conversation_id": conv_id,
+                "message_id": message["id"],
+                "id": message["id"],
+                "status": message.get("status", "sent"),
+                "replayed": result.replayed,
+                "message": message,
+                "payload": message,
+            }
+        )
+    )
+
+
 
 
 async def _handle_typing(user_id: int, payload: dict, is_typing: bool):

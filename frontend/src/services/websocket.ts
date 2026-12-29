@@ -145,7 +145,10 @@ class WSService {
         const data = JSON.parse(e.data)
         if (data.type === 'pong') { this.lastPong = Date.now(); return }
         const t = data.type
-        this.emit(t, data.payload)
+        // Legacy events wrap fields in `payload`; Phase 46 message.ack /
+        // message.error arrive flat ({type, client_id, message|error}).
+        // Emit whichever shape the server sent so handlers see the fields.
+        this.emit(t, data.payload !== undefined ? data.payload : data)
       } catch {}
     }
     this.ws.onclose = (e) => {
@@ -183,10 +186,16 @@ class WSService {
     }
   }
 
-  send(obj:any) {
+  /** Returns false when the frame could not go out (socket not open),
+   *  so callers like the Phase 46 WS send can fall back immediately. */
+  send(obj:any): boolean {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify(obj))
+      try {
+        this.ws.send(JSON.stringify(obj))
+        return true
+      } catch { return false }
     }
+    return false
   }
 
   on(type:string, handler:Handler) {

@@ -19,6 +19,7 @@ import { PanelHeader, CloseButton } from './PanelHeader'
 import { LongPressable } from './LongPressable'
 import { useAuthStore } from '../store/auth'
 import { useToastStore } from '../store/toast'
+import { getPanelCache, setPanelCache } from '../utils/panelCache'
 
 /**
  * Phase 7 — Status home redesign.
@@ -68,13 +69,26 @@ function Avatar({ url, name, size = 44 }: { url?: string | null; name?: string |
   )
 }
 
+type StatusCache = {
+  feed: { my_status: any[]; recent: any[]; viewed: any[]; muted: any[] }
+  myFull: any[]
+  archive: any[]
+}
+
 export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onViewer: (statuses: any[], idx: number) => void }) {
+  // Phase 46: seed from the shared panel cache (prefilled on idle after
+  // chat load) so first open paints instantly; load() then refreshes
+  // silently behind the cached rows instead of a loading skeleton.
+  const cachedStatus = getPanelCache<StatusCache>('status', useAuthStore.getState().user?.id ?? null)
+  const hasStatusDataRef = useRef(!!cachedStatus)
   // Phase 17: feed also carries a `muted` bucket (people whose
   // statuses you muted server-side); older responses may omit it.
-  const [feed, setFeed] = useState<{ my_status: any[]; recent: any[]; viewed: any[]; muted: any[] }>({ my_status: [], recent: [], viewed: [], muted: [] })
+  const [feed, setFeed] = useState<{ my_status: any[]; recent: any[]; viewed: any[]; muted: any[] }>(
+    () => cachedStatus?.feed ?? { my_status: [], recent: [], viewed: [], muted: [] },
+  )
   const [mutedExpanded, setMutedExpanded] = useState(false)
   const [busyMuteUserId, setBusyMuteUserId] = useState<number | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(() => !cachedStatus)
   const [loadError, setLoadError] = useState(false)
   const [showComposer, setShowComposer] = useState(false)
   // Phase 41: feather answer handed to the composer (prefilled).
@@ -82,9 +96,9 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
   const [expandedViews, setExpandedViews] = useState<number | null>(null)
   const [deletingId, setDeletingId] = useState<number | null>(null)
   // Own statuses with full viewer lists (/my includes viewers with names).
-  const [myFull, setMyFull] = useState<any[]>([])
+  const [myFull, setMyFull] = useState<any[]>(() => cachedStatus?.myFull ?? [])
   // Phase 25: own expired statuses archive.
-  const [archive, setArchive] = useState<any[]>([])
+  const [archive, setArchive] = useState<any[]>(() => cachedStatus?.archive ?? [])
   const [archiveExpanded, setArchiveExpanded] = useState(false)
   const [repostingId, setRepostingId] = useState<number | null>(null)
   const addBtnRef = useRef<HTMLButtonElement>(null)
@@ -92,11 +106,17 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
   const toast = useToastStore((s) => s.push)
 
   const load = async () => {
-    setLoading(true); setLoadError(false)
+    // Silent refresh when cached rows are already on screen: a failed
+    // refresh keeps them instead of replacing content with an error.
+    const silent = hasStatusDataRef.current
+    if (!silent) { setLoading(true); setLoadError(false) }
     try {
       const r = await statusApi.feed()
-      if (r.success) setFeed({ my_status: [], recent: [], viewed: [], muted: [], ...r.data }); else setLoadError(true)
-    } catch { setLoadError(true) } finally { setLoading(false) }
+      if (r.success) {
+        hasStatusDataRef.current = true
+        setFeed({ my_status: [], recent: [], viewed: [], muted: [], ...r.data })
+      } else if (!silent) setLoadError(true)
+    } catch { if (!silent) setLoadError(true) } finally { setLoading(false) }
     try {
       const m = await statusApi.my()
       if (m.success) setMyFull(m.data || [])
@@ -108,6 +128,14 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
   }
   const myList: StatusLike[] = myFull.length > 0 || !loading ? myFull : feed.my_status
   useEffect(() => { load() }, [])
+  // Write through so reopening (and the next prefetch freshness check)
+  // sees the latest rows, including optimistic mute moves. Guarded by
+  // hasStatusDataRef so the initial empty state never poisons the cache.
+  useEffect(() => {
+    if (!hasStatusDataRef.current) return
+    setPanelCache<StatusCache>('status', user?.id ?? null, { feed, myFull, archive })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [feed, myFull, archive])
 
   const { fresh, seen } = useMemo(() => groupStatuses(feed.recent, feed.viewed), [feed.recent, feed.viewed])
   const mutedGroups = useMemo(() => {

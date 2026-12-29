@@ -4,6 +4,7 @@ import {
 } from 'lucide-react'
 import { callsApi } from '../services/api'
 import { useAuthStore } from '../store/auth'
+import { getPanelCache, setPanelCache } from '../utils/panelCache'
 import { useChatStore } from '../store/chat'
 import {
   groupCallsByDay, normalizeCalls, recentCallPeople,
@@ -24,10 +25,10 @@ export type CallBackTarget = {
 
 type Filter = 'all' | 'missed'
 
-// Session cache of the last successful history, keyed by account. Reopening
-// Calls paints this immediately and refreshes silently instead of showing a
-// "Loading calls" skeleton/status over (or instead of) known content.
-let historyCache: { ownerId: number | null | undefined; calls: CallHistoryItem[] } | null = null
+// Phase 46: shared panel cache of the last successful history, keyed by
+// account and prefilled on idle after chat load. First open / reopening
+// Calls paints this immediately and refreshes silently instead of showing
+// a "Loading calls" skeleton/status over (or instead of) known content.
 
 function timeLabel(date: Date | null): string {
   if (!date) return ''
@@ -48,7 +49,7 @@ export function CallsPanel({ onClose, onCallBack, onMessage }: {
   onMessage?: (conversationId: number) => void
 }) {
   const meId = useAuthStore((s) => s.user?.id)
-  const cachedCalls = historyCache && historyCache.ownerId === meId ? historyCache.calls : null
+  const cachedCalls = getPanelCache<CallHistoryItem[]>('calls', meId)
   const [rawCalls, setRawCalls] = useState<CallHistoryItem[]>(() => cachedCalls ?? [])
   const [hasLoaded, setHasLoaded] = useState(() => cachedCalls != null)
   const [loading, setLoading] = useState(true)
@@ -76,7 +77,7 @@ export function CallsPanel({ onClose, onCallBack, onMessage }: {
         if (sequence !== loadSequenceRef.current) return
         if (r.success) {
           const next = Array.isArray(r.data) ? r.data : []
-          historyCache = { ownerId: meId, calls: next }
+          setPanelCache<CallHistoryItem[]>('calls', meId, next)
           setRawCalls(next)
           setHasLoaded(true)
         } else setError(r.message || 'Could not load your calls.')

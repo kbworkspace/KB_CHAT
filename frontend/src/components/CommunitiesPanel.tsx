@@ -41,6 +41,8 @@ import {
 } from '../utils/announcementChat'
 import { PanelHeader, BackButton, CloseButton, DialogHeader } from './PanelHeader'
 import { useAuthStore } from '../store/auth'
+import { getPanelCache, setPanelCache } from '../utils/panelCache'
+import { normalizeCommunityEx as normalizeEx, normalizeCommunityExList, type CommunityEx } from '../utils/communityEx'
 import { useFocusTrap } from '../hooks/useDismiss'
 import { formatTime, plural } from '../utils/format'
 import { prettyPreview } from '../utils/messageEffects'
@@ -53,7 +55,6 @@ import {
   communityStats,
   communityTheme,
   groupCommunities,
-  normalizeCommunity,
   parseTags,
   peopleLabel,
   validateCommunityForm,
@@ -72,60 +73,6 @@ import {
  * Pending join requests grant no access. Counts are real deduplicated
  * member totals; sort is newest or most members, never "trending".
  */
-
-/** Community plus the Phase 18 fields the shared normalizer strips. */
-type CommunityRoleEx = 'owner' | 'admin' | 'member' | 'pending' | 'linked' | null
-type CommunityEx = Community & {
-  is_public: boolean
-  role: CommunityRoleEx
-  joined: boolean
-  member_count: number | null
-  group_count: number | null
-  muted: boolean
-  pending_count: number
-  invite_code: string | null
-  invite_expires_at: string | null
-  invite_max_uses: number | null
-  invite_uses: number | null
-}
-
-const finiteOrNull = (v: unknown): number | null => {
-  const n = typeof v === 'number' ? v : Number(v)
-  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null
-}
-
-function normalizeEx(raw: any): CommunityEx | null {
-  const base = normalizeCommunity(raw)
-  if (!base) return null
-  const role = ['owner', 'admin', 'member', 'pending', 'linked'].includes(raw?.role) ? raw.role : null
-  return {
-    ...base,
-    is_public: raw?.is_public === true,
-    role,
-    joined: raw?.joined === true || role === 'owner' || role === 'admin' || role === 'member',
-    member_count: finiteOrNull(raw?.member_count),
-    group_count: finiteOrNull(raw?.group_count),
-    muted: raw?.muted === true,
-    pending_count: finiteOrNull(raw?.pending_count) ?? 0,
-    invite_code: typeof raw?.invite_code === 'string' ? raw.invite_code : null,
-    invite_expires_at: typeof raw?.invite_expires_at === 'string' ? raw.invite_expires_at : null,
-    invite_max_uses: finiteOrNull(raw?.invite_max_uses),
-    invite_uses: finiteOrNull(raw?.invite_uses),
-  }
-}
-
-function normalizeExList(raw: unknown): CommunityEx[] {
-  if (!Array.isArray(raw)) return []
-  const seen = new Set<number>()
-  const out: CommunityEx[] = []
-  for (const row of raw) {
-    const c = normalizeEx(row)
-    if (!c || seen.has(c.id)) continue
-    seen.add(c.id)
-    out.push(c)
-  }
-  return out
-}
 
 /* Phase 18 endpoints. Prefer communityApi methods when present; fall back
    to the shared axios instance so this panel works before api.ts grows
@@ -247,9 +194,10 @@ interface ReportState {
 const errorText = (e: any, fallback: string) =>
   e?.response?.data?.message || e?.response?.data?.detail || fallback
 
-/* Phase 42.1: module cache survives panel unmount — reopening shows the
-   last lists/counts instantly, refetch happens silently behind them. */
-let communitiesCache: { userId: number | null; lists: CommunityEx[]; discover: CommunityEx[] } | null = null
+/* Phase 42.1/46: shared panel cache survives unmount and is prefilled on
+   idle after chat load — first open and reopening show the last
+   lists/counts instantly, refetch happens silently behind them. */
+type CommunitiesCache = { lists: CommunityEx[]; discover: CommunityEx[] }
 
 export function CommunitiesPanel({
   onClose,
@@ -262,7 +210,7 @@ export function CommunitiesPanel({
 }) {
   const openProfile = useProfileViewStore((s) => s.openProfile)
   const { user } = useAuthStore()
-  const cached = communitiesCache && communitiesCache.userId === (user?.id ?? null) ? communitiesCache : null
+  const cached = getPanelCache<CommunitiesCache>('communities', user?.id ?? null)
   const [lists, setLists] = useState<CommunityEx[]>(() => cached?.lists ?? [])
   const [loading, setLoading] = useState(() => !cached)
   const [loadError, setLoadError] = useState(false)
@@ -391,14 +339,17 @@ export function CommunitiesPanel({
 
   const load = () => {
     const seq = ++loadSeq.current
-    if (!communitiesCache || communitiesCache.userId !== (user?.id ?? null)) setLoading(true)
+    if (!getPanelCache('communities', user?.id ?? null)) setLoading(true)
     communityApi
       .list()
       .then((r: any) => {
         if (seq !== loadSeq.current) return
         if (r?.success) {
-          const rows = normalizeExList(r.data)
-          communitiesCache = { userId: user?.id ?? null, lists: rows, discover: communitiesCache?.discover ?? [] }
+          const rows = normalizeCommunityExList(r.data)
+          setPanelCache<CommunitiesCache>('communities', user?.id ?? null, {
+            lists: rows,
+            discover: getPanelCache<CommunitiesCache>('communities', user?.id ?? null)?.discover ?? [],
+          })
           setLists(rows)
           setLoadError(false)
           setRefreshError(false)
@@ -416,8 +367,8 @@ export function CommunitiesPanel({
   }
   useEffect(load, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (communitiesCache && communitiesCache.userId === (user?.id ?? null))
-      communitiesCache = { ...communitiesCache, lists, discover: discoverLists }
+    if (getPanelCache('communities', user?.id ?? null))
+      setPanelCache<CommunitiesCache>('communities', user?.id ?? null, { lists, discover: discoverLists })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lists, discoverLists])
 
@@ -428,8 +379,9 @@ export function CommunitiesPanel({
       .then((r: any) => {
         if (seq !== discoverSeq.current) return
         if (r?.success) {
-          const rows = normalizeExList(r.data)
-          if (communitiesCache) communitiesCache = { ...communitiesCache, discover: rows }
+          const rows = normalizeCommunityExList(r.data)
+          const prevCache = getPanelCache<CommunitiesCache>('communities', user?.id ?? null)
+          if (prevCache) setPanelCache<CommunitiesCache>('communities', user?.id ?? null, { ...prevCache, discover: rows })
           setDiscoverLists(rows)
           setDiscoverError(false)
           setDiscoverLoaded(true)

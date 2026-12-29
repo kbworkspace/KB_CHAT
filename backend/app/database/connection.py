@@ -10,20 +10,64 @@ if is_sqlite:
 
 # PostgreSQL connection pool settings (env-tunable; SQLite ignores the
 # sizing knobs below and only keeps pre-ping, which is safe there too)
-engine_kwargs = dict(pool_pre_ping=settings.DB_POOL_PRE_PING)
+#
+# Phase 46: pool_pre_ping issues a SELECT 1 on EVERY checkout — one extra
+# DB round trip per request/session, which is real money when the DB is
+# not co-located with the web service. It is replaced below by an
+# idle-aware checkout ping: connections used within PING_IDLE_S skip the
+# ping (they were just proven alive), idle ones still get pinged and
+# transparently replaced if the platform dropped them. pool_use_lifo
+# keeps reusing the warmest connection so the skip actually happens and
+# surplus connections age out via pool_recycle instead of round-robining.
+PING_IDLE_S = 60.0
+engine_kwargs = dict(pool_pre_ping=settings.DB_POOL_PRE_PING and is_sqlite)
 if not is_sqlite:
     engine_kwargs.update(
         pool_size=settings.DB_POOL_SIZE,
         max_overflow=settings.DB_MAX_OVERFLOW,
         pool_recycle=settings.DB_POOL_RECYCLE,
         pool_timeout=settings.DB_POOL_TIMEOUT,
+        pool_use_lifo=True,
     )
+
+
+def _should_ping(last_used, now: float, idle_s: float = PING_IDLE_S) -> bool:
+    """Idle-aware pre-ping predicate (pure; unit-tested)."""
+    return last_used is None or (now - last_used) > idle_s
 
 engine = create_engine(
     settings.DATABASE_URL,
     connect_args=connect_args,
     **engine_kwargs,
 )
+
+if not is_sqlite and settings.DB_POOL_PRE_PING:
+    import time as _time
+
+    from sqlalchemy import event as _sa_event
+    from sqlalchemy.exc import DisconnectionError as _DisconnectionError
+
+    @_sa_event.listens_for(engine, "checkout")
+    def _idle_aware_ping(dbapi_conn, connection_record, _proxy):
+        now = _time.monotonic()
+        if _should_ping(connection_record.info.get("kb_last_used"), now):
+            try:
+                cursor = dbapi_conn.cursor()
+                try:
+                    cursor.execute("SELECT 1")
+                    cursor.fetchone()
+                finally:
+                    cursor.close()
+            except Exception as exc:
+                # Dead connection: pool discards it and retries checkout
+                # with a fresh one (same contract as pool_pre_ping).
+                raise _DisconnectionError() from exc
+        connection_record.info["kb_last_used"] = now
+
+    @_sa_event.listens_for(engine, "checkin")
+    def _stamp_last_used(_dbapi_conn, connection_record):
+        connection_record.info["kb_last_used"] = _time.monotonic()
+
 
 if is_sqlite:
     # Concurrent readers/writers (request handlers + WS fan-out tasks) hit
