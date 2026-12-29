@@ -360,6 +360,9 @@ def _message_to_dict(msg: Message, receipts: dict = None, viewer_id: int = None)
         if receipts is not None
         else "sent",
         "voice_cloudinary_url": voice_cloudinary_url,
+        # Phase 45: lets a history refetch reconcile (drop) the matching
+        # optimistic temp row instead of showing both copies.
+        "client_id": getattr(msg, "client_id", None),
     }
 
 
@@ -461,101 +464,172 @@ def create_message(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    if not _is_member(db, conv_id, current_user.id):
-        raise HTTPException(status_code=403, detail="Not a member")
-    # Blocked users cannot exchange 1-1 messages in either direction.
-    from app.models.conversation import Conversation as _Conv
-    from app.api.extended import _blocked_pair as _is_blocked
+    """Phase 45 fast send path.
 
-    _conv = db.query(_Conv).filter_by(id=conv_id).first()
-    if _conv is not None and bool(getattr(_conv, "only_admins_can_send", False)):
-        _my_role = (
-            db.query(ConversationMember)
-            .filter_by(conversation_id=conv_id, user_id=current_user.id)
+    Query budget (happy path, excluding auth's single JOIN): membership+
+    conversation+role in ONE join, one indexed idempotency probe when the
+    client sends a client_id, DM block check in one outer-join, reply
+    preview in one column query, attachments in one IN query, then a
+    single commit. Everything the response/fan-out needs is captured into
+    plain locals BEFORE commit, so expire-on-commit never triggers the
+    reload queries the old path paid (message refresh + sender reload +
+    conversation reload). WS fan-out, push and group @AI stay background.
+    """
+    from datetime import datetime, timezone
+
+    from sqlalchemy.exc import IntegrityError
+
+    from app.models.conversation import Conversation as _Conv
+
+    # Capture sender identity now: after commit the ORM object expires and
+    # any attribute touch costs a reload query.
+    me_id = current_user.id
+    me_username = current_user.username
+    me_display = current_user.display_name
+    me_avatar = current_user.avatar_url
+
+    row = (
+        db.query(_Conv, ConversationMember.role)
+        .join(
+            ConversationMember,
+            ConversationMember.conversation_id == _Conv.id,
+        )
+        .filter(_Conv.id == conv_id, ConversationMember.user_id == me_id)
+        .first()
+    )
+    if row is None:
+        raise HTTPException(status_code=403, detail="Not a member")
+    conv, my_role = row
+    is_group = bool(conv.is_group)
+    conv_title = conv.title
+    only_admins = bool(getattr(conv, "only_admins_can_send", False))
+    slow_seconds = getattr(conv, "slow_mode_seconds", None) or 0
+
+    client_id = (payload.client_id or "").strip() or None
+
+    def _existing_response():
+        """Idempotent replay: return the already-accepted original row."""
+        existing = (
+            _get_messages_query(db, conv_id)
+            .filter(Message.sender_id == me_id, Message.client_id == client_id)
             .first()
         )
-        if not _my_role or (_my_role.role not in ("owner", "admin")):
-            raise HTTPException(
-                status_code=403,
-                detail="Only admins can send messages in this group",
-            )
-    if _conv is not None and not _conv.is_group:
-        _other = (
-            db.query(ConversationMember.user_id)
-            .filter(
-                ConversationMember.conversation_id == conv_id,
-                ConversationMember.user_id != current_user.id,
-            )
-            .first()
+        if existing is None:
+            return None
+        return success_response(
+            _message_to_dict(existing, receipt_map(db, conv_id), me_id),
+            "Message sent",
         )
-        if _other and _is_blocked(db, current_user.id, _other[0]):
-            raise HTTPException(status_code=403, detail="You cannot message this user")
-    if (
-        _conv is not None
-        and _conv.is_group
-        and bool(getattr(_conv, "only_admins_can_send", False))
-    ):
-        _role = (
-            db.query(ConversationMember.role)
+
+    # Replay of an already-accepted send (lost response / offline retry):
+    # return the original instead of duplicating or re-running gates like
+    # slow mode against a message that is already in the conversation.
+    if client_id:
+        seen_id = (
+            db.query(Message.id)
             .filter(
-                ConversationMember.conversation_id == conv_id,
-                ConversationMember.user_id == current_user.id,
+                Message.sender_id == me_id,
+                Message.conversation_id == conv_id,
+                Message.client_id == client_id,
             )
             .scalar()
         )
-        if _role not in ("owner", "admin"):
-            raise HTTPException(
-                status_code=403, detail="Only admins can send in this group"
-            )
-    # Slow mode (Telegram-style): members must wait X seconds between sends.
-    # Owners/admins are exempt, like Telegram.
-    if _conv is not None and _conv.is_group:
-        _slow = getattr(_conv, "slow_mode_seconds", None) or 0
-        if _slow and _slow > 0:
-            _my_role = (
-                db.query(ConversationMember.role)
-                .filter(
-                    ConversationMember.conversation_id == conv_id,
-                    ConversationMember.user_id == current_user.id,
-                )
-                .scalar()
-            )
-            if _my_role not in ("owner", "admin"):
-                from datetime import datetime, timezone as _tz
+        if seen_id is not None:
+            replay = _existing_response()
+            if replay is not None:
+                return replay
 
-                _last = (
-                    db.query(Message)
-                    .filter(
-                        Message.conversation_id == conv_id,
-                        Message.sender_id == current_user.id,
-                    )
-                    .order_by(desc(Message.id))
-                    .first()
+    if only_admins and my_role not in ("owner", "admin"):
+        raise HTTPException(
+            status_code=403,
+            detail="Only admins can send messages in this group",
+        )
+    if not is_group:
+        # Other member + either-direction block in one outer join.
+        from app.models.user import BlockedUser
+
+        other = (
+            db.query(ConversationMember.user_id, BlockedUser.id)
+            .outerjoin(
+                BlockedUser,
+                or_(
+                    (BlockedUser.blocker_id == me_id)
+                    & (BlockedUser.blocked_id == ConversationMember.user_id),
+                    (BlockedUser.blocker_id == ConversationMember.user_id)
+                    & (BlockedUser.blocked_id == me_id),
+                ),
+            )
+            .filter(
+                ConversationMember.conversation_id == conv_id,
+                ConversationMember.user_id != me_id,
+            )
+            .first()
+        )
+        if other and other[1] is not None:
+            raise HTTPException(status_code=403, detail="You cannot message this user")
+    # Slow mode (Telegram-style): members wait X seconds between sends.
+    # Owners/admins are exempt, like Telegram.
+    if is_group and slow_seconds > 0 and my_role not in ("owner", "admin"):
+        last_created = (
+            db.query(Message.created_at)
+            .filter(
+                Message.conversation_id == conv_id,
+                Message.sender_id == me_id,
+            )
+            .order_by(desc(Message.id))
+            .limit(1)
+            .scalar()
+        )
+        if last_created is not None:
+            created = last_created
+            if created.tzinfo is None:
+                created = created.replace(tzinfo=timezone.utc)
+            elapsed = (datetime.now(timezone.utc) - created).total_seconds()
+            if elapsed < slow_seconds:
+                retry = int(slow_seconds - elapsed) + 1
+                raise HTTPException(
+                    status_code=429,
+                    detail=f"Slow mode: wait {retry}s before sending again",
+                    headers={"Retry-After": str(retry)},
                 )
-                if _last is not None and _last.created_at is not None:
-                    _created = _last.created_at
-                    if _created.tzinfo is None:
-                        _created = _created.replace(tzinfo=_tz.utc)
-                    _elapsed = (datetime.now(_tz.utc) - _created).total_seconds()
-                    if _elapsed < _slow:
-                        _retry = int(_slow - _elapsed) + 1
-                        raise HTTPException(
-                            status_code=429,
-                            detail=f"Slow mode: wait {_retry}s before sending again",
-                            headers={"Retry-After": str(_retry)},
-                        )
     if not payload.content and not payload.attachment_ids:
         raise HTTPException(
             status_code=400, detail="Message content or attachment required"
         )
+    # Reply preview captured once, column-only (was: validate fetch, then
+    # a second fetch + lazy sender load after commit).
+    reply_content = None
+    reply_sender = None
+    reply_type = None
     if payload.reply_to_id:
         replied = (
-            db.query(Message)
-            .filter_by(id=payload.reply_to_id, conversation_id=conv_id)
+            db.query(
+                Message.content,
+                Message.message_type,
+                Message.is_deleted,
+                Message.view_once,
+                Message.is_encrypted,
+                Message.sender_id,
+                User.display_name,
+                User.username,
+            )
+            .outerjoin(User, User.id == Message.sender_id)
+            .filter(Message.id == payload.reply_to_id)
+            .filter(Message.conversation_id == conv_id)
             .first()
         )
         if not replied:
             raise HTTPException(status_code=404, detail="Replied message not found")
+        reply_type = replied[1]
+        reply_sender = replied[6] or replied[7]
+        if not replied[2]:
+            if replied[3] and me_id != replied[5]:
+                reply_content = "👁 View-once message"
+            else:
+                # Never leak ciphertext into quoted previews.
+                reply_content = "🔒 Encrypted message" if replied[4] else replied[0]
+        else:
+            reply_content = "Message deleted"
 
     content = payload.content or ""
     if len(content) > 5000:
@@ -578,10 +652,6 @@ def create_message(
 
     voice_duration = payload.voice_duration
 
-    # Client dedupe key: echoed in the HTTP response and the WS broadcast
-    # so the sender reconciles its optimistic row. Never stored (no schema).
-    client_id = (payload.client_id or "").strip() or None
-
     # View-once v1: plain 1-1 text only. Groups stay out because a single
     # global burn flag cannot express per-recipient viewing.
     view_once = bool(payload.view_once)
@@ -590,8 +660,7 @@ def create_message(
             raise HTTPException(
                 status_code=400, detail="View-once supports plain text only (v1)"
             )
-        _vo_conv = db.query(_Conv).filter_by(id=conv_id).first()
-        if _vo_conv is not None and _vo_conv.is_group:
+        if is_group:
             raise HTTPException(status_code=400, detail="View-once is 1-1 only in v1")
 
     # E2EE removed: clients send plaintext. Flags still stored verbatim so
@@ -604,9 +673,53 @@ def create_message(
     if want_passport and (view_once or is_encrypted or msg_type != "text"):
         raise HTTPException(status_code=400, detail="Passports support plain text only")
 
+    # Attachments: one IN query for attachment_ids + voice_file_id
+    # (was one query per attachment, plus a reload of each after commit).
+    wanted_att_ids = list(payload.attachment_ids or [])
+    if (
+        msg_type == "voice"
+        and payload.voice_file_id
+        and payload.voice_file_id not in wanted_att_ids
+    ):
+        wanted_att_ids.append(payload.voice_file_id)
+    linked_atts = []
+    if wanted_att_ids:
+        found = (
+            db.query(Attachment)
+            .filter(
+                Attachment.id.in_(wanted_att_ids),
+                Attachment.uploader_id == me_id,
+            )
+            .all()
+        )
+        by_id = {a.id: a for a in found}
+        # Preserve the client's attachment order in the echo.
+        linked_atts = [by_id[i] for i in wanted_att_ids if i in by_id]
+    att_dicts = [
+        {
+            "id": a.id,
+            "filename": a.filename,
+            "original_filename": a.original_filename,
+            "file_path": a.file_path,
+            "file_size": a.file_size,
+            "mime_type": a.mime_type,
+            "cloudinary_url": a.cloudinary_url,
+        }
+        for a in linked_atts
+    ]
+    voice_cloudinary_url = next(
+        (
+            a["cloudinary_url"]
+            for a in att_dicts
+            if a["mime_type"] and a["mime_type"].startswith("audio/")
+        ),
+        None,
+    )
+
+    now = datetime.now(timezone.utc)
     msg = Message(
         conversation_id=conv_id,
-        sender_id=current_user.id,
+        sender_id=me_id,
         content=content,
         message_type=msg_type,
         reply_to_id=payload.reply_to_id,
@@ -614,94 +727,53 @@ def create_message(
         is_encrypted=is_encrypted,
         nonce=nonce,
         view_once=view_once,
+        client_id=client_id,
+        # Explicit timestamps: no post-commit refresh to learn them.
+        created_at=now,
+        updated_at=now,
     )
     db.add(msg)
-    db.flush()
-    if want_passport:
-        from app.models.message import PassportHop as _Hop
+    try:
+        db.flush()
+        msg_id = msg.id
+        if want_passport:
+            from app.models.message import PassportHop as _Hop
 
-        msg.is_passport = True
-        msg.passport_root_id = msg.id
-        db.add(_Hop(root_message_id=msg.id, message_id=msg.id, user_id=current_user.id))
-
-    # attach attachments if any (collect them for the echo below)
-    linked_atts = []
-    if payload.attachment_ids:
-        for aid in payload.attachment_ids:
-            att = (
-                db.query(Attachment)
-                .filter_by(id=aid, uploader_id=current_user.id)
-                .first()
+            msg.is_passport = True
+            msg.passport_root_id = msg_id
+            db.add(
+                _Hop(root_message_id=msg_id, message_id=msg_id, user_id=me_id)
             )
-            if att:
-                att.message_id = msg.id
-                linked_atts.append(att)
-
-    # Voice messages may reference the audio attachment via voice_file_id
-    # instead of (or in addition to) attachment_ids — link it if not already.
-    if msg_type == "voice" and payload.voice_file_id:
-        if not payload.attachment_ids or payload.voice_file_id not in (
-            payload.attachment_ids or []
-        ):
-            voice_att = (
-                db.query(Attachment)
-                .filter_by(id=payload.voice_file_id, uploader_id=current_user.id)
-                .first()
-            )
-            if voice_att:
-                voice_att.message_id = msg.id
-                linked_atts.append(voice_att)
-
-    # Single commit for message + attachments + conversation updated_at
-    from app.models.conversation import Conversation
-    from datetime import datetime, timezone
-
-    conv = db.query(Conversation).filter_by(id=conv_id).first()
-    if conv:
-        conv.updated_at = datetime.now(timezone.utc)
+        for att in linked_atts:
+            att.message_id = msg_id
+        conv.updated_at = now
         # Group Pet grows as the group chats (+1 XP per message).
-        if conv.is_group:
+        if is_group:
             try:
                 conv.pet_xp = (conv.pet_xp or 0) + 1
             except Exception:
                 pass
+        # Single commit: message + attachments + conversation + passport.
+        db.commit()
+    except IntegrityError:
+        # Concurrent duplicate (same client_id raced us): the unique index
+        # kept exactly one row — return it, never a second copy/fan-out.
+        db.rollback()
+        if client_id:
+            replay = _existing_response()
+            if replay is not None:
+                return replay
+        raise
 
-    db.commit()
-    # Columns only (id, server timestamps) — no joined reload. The echo is
-    # built from in-memory state below: a brand-new id is above every read
-    # cursor by construction, so its sender-side status is always "sent"
-    # and reactions are always empty. Saves 3 round trips per send.
-    db.refresh(msg)
-    reply_content = None
-    reply_sender = None
-    reply_type = None
-    if msg.reply_to_id:
-        replied = db.query(Message).filter_by(id=msg.reply_to_id).first()
-        if replied:
-            reply_type = replied.message_type
-            rs = getattr(replied, "sender", None)
-            reply_sender = (rs.display_name or rs.username) if rs else None
-        if replied and not replied.is_deleted:
-            if replied.view_once and current_user.id != replied.sender_id:
-                reply_content = "👁 View-once message"
-            else:
-                reply_content = (
-                    "🔒 Encrypted message" if replied.is_encrypted else replied.content
-                )
-        elif replied and replied.is_deleted:
-            reply_content = "Message deleted"
-    voice_cloudinary_url = None
-    for a in linked_atts:
-        if a.mime_type and a.mime_type.startswith("audio/"):
-            voice_cloudinary_url = a.cloudinary_url
-            break
+    # A brand-new id is above every read cursor by construction, so its
+    # sender-side status is always "sent" and reactions are always empty.
     msg_dict = {
-        "id": msg.id,
+        "id": msg_id,
         "conversation_id": conv_id,
-        "sender_id": current_user.id,
-        "sender_username": current_user.username,
-        "sender_display_name": current_user.display_name,
-        "sender_avatar": current_user.avatar_url,
+        "sender_id": me_id,
+        "sender_username": me_username,
+        "sender_display_name": me_display,
+        "sender_avatar": me_avatar,
         "content": content,
         "message_type": msg_type,
         "is_encrypted": is_encrypted,
@@ -709,7 +781,7 @@ def create_message(
         "view_once": view_once,
         "viewed_once": False,
         "voice_duration": voice_duration,
-        "reply_to_id": msg.reply_to_id,
+        "reply_to_id": payload.reply_to_id,
         "reply_to_content": reply_content,
         "reply_to_sender": reply_sender,
         "reply_to_type": reply_type,
@@ -718,34 +790,18 @@ def create_message(
         "is_pinned": False,
         "pinned_at": None,
         "is_passport": want_passport,
-        "passport_root_id": msg.id if want_passport else None,
-        "created_at": msg.created_at.isoformat() if msg.created_at else None,
-        "updated_at": msg.updated_at.isoformat() if msg.updated_at else None,
-        "attachments": [
-            {
-                "id": a.id,
-                "filename": a.filename,
-                "original_filename": a.original_filename,
-                "file_path": a.file_path,
-                "file_size": a.file_size,
-                "mime_type": a.mime_type,
-                "cloudinary_url": a.cloudinary_url,
-            }
-            for a in linked_atts
-        ],
+        "passport_root_id": msg_id if want_passport else None,
+        "created_at": now.isoformat(),
+        "updated_at": now.isoformat(),
+        "attachments": att_dicts,
         "reactions": [],
         "status": "sent",
         "voice_cloudinary_url": voice_cloudinary_url,
         "client_id": client_id,
     }
-    is_view_once = view_once
 
     # Fan-out AFTER responding: slow/offline recipients must not delay the
-    # sender's HTTP round-trip (this was adding seconds on production).
-    # Uses only plain-data locals: the request session may be closed.
-    _fanout_sender_id = current_user.id
-    _fanout_view_once = is_view_once
-
+    # sender's HTTP round-trip. Plain-data locals only.
     async def _fanout():
         from app.database.connection import SessionLocal
 
@@ -755,19 +811,19 @@ def create_message(
         finally:
             pdb.close()
         try:
-            if _fanout_view_once:
+            if view_once:
                 # Never push view-once plaintext: the sender gets the full
                 # echo, everyone else an empty shell. Content is served only
                 # by the explicit view-once call, which burns it.
                 masked = {**msg_dict, "content": "", "nonce": None}
                 await manager.send_to_user(
-                    _fanout_sender_id,
+                    me_id,
                     {"type": "message.new", "payload": msg_dict},
                 )
                 await manager.broadcast_to_conversation(
                     conv_id,
                     {"type": "message.new", "payload": masked},
-                    member_ids=[m for m in member_ids if m != _fanout_sender_id],
+                    member_ids=[m for m in member_ids if m != me_id],
                 )
             else:
                 await manager.broadcast_to_conversation(
@@ -777,14 +833,22 @@ def create_message(
                 )
         except Exception as e:
             print(f"[messages] message.new fan-out failed: {e}")
-        # Push members with no live socket.
+        # Push members with no live socket (background; gates inside).
         try:
             from app.database.connection import SessionLocal
             from app.utils.fcm import notify_new_message
 
             pdb = SessionLocal()
             try:
-                await notify_new_message(pdb, conv_id, msg_dict, _fanout_sender_id)
+                await notify_new_message(
+                    pdb,
+                    conv_id,
+                    msg_dict,
+                    me_id,
+                    conv_is_group=is_group,
+                    conv_title=conv_title,
+                    member_ids=member_ids,
+                )
             finally:
                 pdb.close()
         except Exception as e:
@@ -796,8 +860,8 @@ def create_message(
         _maybe_answer_group_mention(
             conv_id,
             content,
-            current_user.display_name or current_user.username or "Someone",
-            bool(conv and conv.is_group),
+            me_display or me_username or "Someone",
+            is_group,
         )
     except Exception as e:
         print(f"[ai-mention] trigger failed: {e}")

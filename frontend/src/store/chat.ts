@@ -52,12 +52,13 @@ interface ChatState {
   bumpHiddenTick: ()=>void
   // Unsent payloads keyed by optimistic temp id — kept so a failed send
   // can be retried verbatim (including the sealed E2EE body).
-  pendingSends: Record<number, { convId:number, body:string, replyTo?:number, attachmentIds?:number[], type:string, clientId:string, extra?:{voice_duration?:number, is_encrypted?:boolean, nonce?:string, displayContent?:string, view_once?:boolean, passport?:boolean} }>
+  pendingSends: Record<number, PendingSend>
   // actions
   fetchConversations: (search?:string)=>Promise<void>
   setCurrent: (id:number|null)=>void
   fetchMessages: (convId:number, before?:number)=>Promise<void>
-  sendMessage: (convId:number, content:string, replyTo?:number, attachmentIds?:number[], type?:string, extra?:{voice_duration?:number, is_encrypted?:boolean, nonce?:string, displayContent?:string, view_once?:boolean, passport?:boolean})=>Promise<void>
+  sendMessage: (convId:number, content:string, replyTo?:number, attachmentIds?:number[], type?:string, extra?:SendExtra)=>Promise<void>
+  restorePendingSends: ()=>number
   retryMessage: (tempId:number)=>Promise<void>
   retryAllFailed: (convId?:number)=>void
   addMessage: (msg:Message)=>void
@@ -92,6 +93,55 @@ function makeTempId(): number {
 /** Stable dedupe key linking optimistic row -> HTTP echo -> WS echo. */
 function makeClientId(): string {
   return `c${Date.now().toString(36)}${(tempSeq++).toString(36)}${Math.random().toString(36).slice(2, 6)}`
+}
+
+export interface SendExtra { voice_duration?:number, is_encrypted?:boolean, nonce?:string, displayContent?:string, view_once?:boolean, passport?:boolean, attachments?:any[] }
+export interface PendingSend { convId:number, body:string, replyTo?:number, attachmentIds?:number[], type:string, clientId:string, attempts?:number, createdAt?:number, extra?:SendExtra }
+
+// Phase 45 retry queue: failed/offline sends survive a refresh (bounded,
+// per-user). View-once and encrypted bodies NEVER persist — they stay
+// memory-only, same rule as the instant-paint cache.
+export const MAX_PENDING_SENDS = 50
+const PENDING_KEY = 'kb_pending_sends_v1'
+const RETRY_DELAYS_MS = [2000, 5000, 10000, 20000, 30000]
+const inFlightSends = new Set<number>()
+const retryTimers = new Map<number, ReturnType<typeof setTimeout>>()
+
+function persistPending(pending: Record<number, PendingSend>) {
+  try {
+    const uid = instantUid()
+    if (!uid) return
+    const rows = Object.entries(pending)
+      .filter(([, v]) => !v.extra?.view_once && !v.extra?.is_encrypted)
+      .slice(-MAX_PENDING_SENDS)
+      .map(([tempId, v]) => ({ tempId: Number(tempId), ...v, extra: v.extra ? { ...v.extra, attachments: undefined } : undefined }))
+    if (rows.length) localStorage.setItem(PENDING_KEY, JSON.stringify({ uid, rows }))
+    else localStorage.removeItem(PENDING_KEY)
+  } catch {}
+}
+function readPersistedPending(): { tempId:number, stash:PendingSend }[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PENDING_KEY) || 'null')
+    if (!raw || raw.uid !== instantUid() || !Array.isArray(raw.rows)) return []
+    return raw.rows
+      .filter((r:any)=> r && typeof r.tempId === 'number' && r.tempId < 0 && typeof r.convId === 'number' && typeof r.clientId === 'string')
+      .slice(-MAX_PENDING_SENDS)
+      .map((r:any)=> { const { tempId, ...stash } = r; return { tempId, stash } })
+  } catch { return [] }
+}
+/** Network/5xx/429 are worth an automatic retry; other 4xx are answers. */
+function retryDelayMs(err:any, attempts:number): number | null {
+  const status = err?.response?.status
+  if (status != null && status !== 429 && status < 500) return null
+  if (attempts > RETRY_DELAYS_MS.length) return null
+  if (status === 429) {
+    const hdr = Number(err?.response?.headers?.['retry-after'])
+    const detail = String(err?.response?.data?.detail || '')
+    const m = detail.match(/(\d+)s/)
+    const wait = Number.isFinite(hdr) && hdr > 0 ? hdr : m ? parseInt(m[1], 10) : 0
+    if (wait > 0) return Math.min(wait * 1000 + 250, 60000)
+  }
+  return RETRY_DELAYS_MS[attempts - 1]
 }
 
 /** Tick order is monotonic: a message must never move backwards
@@ -156,6 +206,54 @@ function writeInstant(conversations: any[], messages: Record<number, any[]>) {
 }
 const instantBoot = readInstant()
 
+
+/** One send attempt for a stashed optimistic row. Shared by first send,
+ * manual retry, backoff timer and reconnect flush. In-flight guard makes
+ * concurrent attempts for the same temp id impossible; the stable
+ * client_id + server idempotency makes sequential retries duplicate-safe.
+ * Retryable failures (offline/5xx/429) reschedule with bounded backoff
+ * and keep the clock ('sending') tick; the original error still throws so
+ * callers can toast slow-mode etc. Final/non-retryable failure marks the
+ * bubble 'failed' for tap-to-retry. */
+async function attemptSend(get:any, set:any, tempId:number): Promise<void> {
+  const stash: PendingSend | undefined = get().pendingSends[tempId]
+  if (!stash || inFlightSends.has(tempId)) return
+  inFlightSends.add(tempId)
+  const { convId, body, replyTo, attachmentIds, type, clientId, extra } = stash
+  get().setMessageStatus(convId, tempId, 'sending')
+  try {
+    const res = await msgApi.send(convId, { content: body, reply_to_id: replyTo, attachment_ids: attachmentIds, message_type: type, client_id: clientId, ...(extra?.voice_duration != null ? { voice_duration: extra.voice_duration } : {}), ...(extra?.is_encrypted ? { is_encrypted: true, nonce: extra.nonce } : {}), ...(extra?.view_once ? { view_once: true } : {}), ...(extra?.passport ? { passport: true } : {}) })
+    if (!res.success) throw new Error(res.message || 'Send failed')
+    set((state:any)=> {
+      const pending = { ...state.pendingSends }
+      delete pending[tempId]
+      return { pendingSends: pending }
+    })
+    persistPending(get().pendingSends)
+    get().replaceMessage(tempId, res.data)
+  } catch (e:any) {
+    const attempts = (stash.attempts || 0) + 1
+    const delay = retryDelayMs(e, attempts)
+    if (delay != null && get().pendingSends[tempId]) {
+      set((state:any)=> ({ pendingSends: { ...state.pendingSends, [tempId]: { ...stash, attempts } } }))
+      persistPending(get().pendingSends)
+      // Stay on the clock tick while a retry is scheduled.
+      get().setMessageStatus(convId, tempId, 'sending')
+      const old = retryTimers.get(tempId)
+      if (old) clearTimeout(old)
+      retryTimers.set(tempId, setTimeout(()=> {
+        retryTimers.delete(tempId)
+        attemptSend(get, set, tempId).catch(()=>{})
+      }, delay))
+    } else {
+      get().setMessageStatus(convId, tempId, 'failed')
+    }
+    throw e
+  } finally {
+    inFlightSends.delete(tempId)
+  }
+}
+
 export const useChatStore = create<ChatState>((set, get)=> ({  conversations: instantBoot.conversations,
   currentConversationId: null,
   messages: instantBoot.messages,
@@ -214,7 +312,12 @@ export const useChatStore = create<ChatState>((set, get)=> ({  conversations: in
         const { messages, has_more } = res.data
         set(state=>{
           const oldById = new Map<number, Message>((state.messages[convId]||[]).map((m:Message)=>[m.id,m] as [number, Message]))
-          const existing = before ? (state.messages[convId]||[]) : []
+          // Phase 45: optimistic temp rows (sending/failed) are not on the
+          // server yet — a refetch (reconnect backfill) must not eat them.
+          // Drop only temps whose client_id the server page now carries.
+          const serverClientIds = new Set(messages.map((m:Message)=> (m as Message).client_id).filter(Boolean))
+          const temps = (state.messages[convId]||[]).filter((m:Message)=> m.id < 0 && !serverClientIds.has((m as Message).client_id))
+          const existing = before ? (state.messages[convId]||[]).filter((m:Message)=> m.id > 0) : []
           const merged = before ? [...messages, ...existing] : messages
           // dedupe by id
           const map = new Map<number, Message>(merged.map((m:Message)=>[m.id,m] as [number, Message]))
@@ -223,11 +326,11 @@ export const useChatStore = create<ChatState>((set, get)=> ({  conversations: in
           if (unique.length > MAX_MESSAGES_PER_CONV) unique = unique.slice(-MAX_MESSAGES_PER_CONV)
           // Server snapshots can lag the live tick state (status events
           // arrive ahead of the next history fetch) — never move backwards.
-          const reconciled = unique.map(m=> {
+          const reconciled = [...unique.map(m=> {
             const old = oldById.get(m.id)
             if (old && old.status !== m.status) return { ...m, status: mergeStatus(old.status, m.status) }
             return m
-          })
+          }), ...temps]
           return { messages: {...state.messages, [convId]: reconciled }, hasMore: {...state.hasMore, [convId]: has_more } }
         })
         writeInstant(get().conversations, get().messages)
@@ -269,73 +372,72 @@ export const useChatStore = create<ChatState>((set, get)=> ({  conversations: in
       content: extra?.displayContent ?? content, message_type: type, reply_to_id: replyTo ?? null,
       is_deleted: false, is_edited: false,
       created_at: new Date().toISOString(),
-      attachments: [], reactions: [], status: 'sending' as any,
+      // Attachment preview rides along when the caller has it (upload
+      // response) so image/file bubbles render fully before the ack.
+      attachments: extra?.attachments ?? [], reactions: [], status: 'sending' as any,
     }
     if (extra?.view_once) (temp as any).view_once = true
     if (extra?.passport) (temp as any).is_passport = true
     get().addOptimistic(temp)
-    // Plaintext sends (E2EE removed). Retries reuse the exact same body.
-    const body = content
-    const finalExtra: NonNullable<ChatState['pendingSends'][number]['extra']> =
+    // Plaintext sends (E2EE removed). Retries reuse the exact same body
+    // and client_id; the server stores the key, so a retry after a lost
+    // response returns the original row instead of duplicating it.
+    const finalExtra: SendExtra =
       extra?.voice_duration != null ? { voice_duration: extra.voice_duration } : {}
     if (extra?.view_once) finalExtra.view_once = true
     if (extra?.passport) finalExtra.passport = true
-    const stash = { convId, body, replyTo, attachmentIds, type: type || 'text', clientId, extra: finalExtra }
+    if (extra?.displayContent) finalExtra.displayContent = extra.displayContent
+    const stash: PendingSend = { convId, body: content, replyTo, attachmentIds, type: type || 'text', clientId, attempts: 0, createdAt: Date.now(), extra: finalExtra }
     set(state=> ({ pendingSends: { ...state.pendingSends, [tempId]: stash } }))
-    try {
-      const res = await msgApi.send(convId, { content: body, reply_to_id: replyTo, attachment_ids: attachmentIds, message_type: type, client_id: clientId, ...(finalExtra.voice_duration != null ? { voice_duration: finalExtra.voice_duration } : {}), ...(finalExtra.is_encrypted ? { is_encrypted: true, nonce: finalExtra.nonce } : {}), ...(finalExtra.view_once ? { view_once: true } : {}), ...(finalExtra.passport ? { passport: true } : {}) })
-      if (res.success) {
-        set(state=> {
-          const pending = { ...state.pendingSends }
-          delete pending[tempId]
-          return { pendingSends: pending }
-        })
-        get().replaceMessage(tempId, res.data)
-      } else {
-        get().setMessageStatus(convId, tempId, 'failed')
-        throw new Error(res.message || 'Send failed')
-      }
-    } catch (e) {
-      // Keep the bubble (marked failed, retryable) — a flaky tunnel must
-      // never eat the user's message.
-      get().setMessageStatus(convId, tempId, 'failed')
-      throw e
-    }
+    persistPending(get().pendingSends)
+    await attemptSend(get, set, tempId)
   },
   retryMessage: async (tempId)=>{
+    // Manual tap-to-retry: cancel any scheduled backoff, fresh budget.
+    const timer = retryTimers.get(tempId)
+    if (timer) { clearTimeout(timer); retryTimers.delete(tempId) }
     const stash = get().pendingSends[tempId]
     if (!stash) return
-    const { convId, body, replyTo, attachmentIds, type, clientId, extra } = stash
-    get().setMessageStatus(convId, tempId, 'sending')
-    try {
-      const res = await msgApi.send(convId, { content: body, reply_to_id: replyTo, attachment_ids: attachmentIds, message_type: type, client_id: clientId, ...(extra?.voice_duration != null ? { voice_duration: extra.voice_duration } : {}), ...(extra?.is_encrypted ? { is_encrypted: true, nonce: extra.nonce } : {}), ...(extra?.view_once ? { view_once: true } : {}), ...(extra?.passport ? { passport: true } : {}) })
-      if (res.success) {
-        set(state=> {
-          const pending = { ...state.pendingSends }
-          delete pending[tempId]
-          return { pendingSends: pending }
-        })
-        get().replaceMessage(tempId, res.data)
-      } else {
-        get().setMessageStatus(convId, tempId, 'failed')
-        throw new Error(res.message || 'Send failed')
-      }
-    } catch (e) {
-      get().setMessageStatus(convId, tempId, 'failed')
-      throw e
-    }
+    set(state=> ({ pendingSends: { ...state.pendingSends, [tempId]: { ...stash, attempts: 0 } } }))
+    await attemptSend(get, set, tempId)
   },
   retryAllFailed: (convId)=>{
     const st = get()
-    const temps = Object.keys(st.pendingSends).map(Number)
-    for (const tempId of temps) {
+    for (const tempId of Object.keys(st.pendingSends).map(Number)) {
       const s = st.pendingSends[tempId]
       if (!s || (convId != null && s.convId !== convId)) continue
-      const list = st.messages[s.convId] || []
-      const row = list.find(m=> m.id === tempId)
-      if (!row || (row as any).status !== 'failed') continue
-      st.retryMessage(tempId).catch(()=>{})
+      if (inFlightSends.has(tempId)) continue
+      const row = (st.messages[s.convId] || []).find(m=> m.id === tempId)
+      if (!row || ((row as any).status !== 'failed' && (row as any).status !== 'sending')) continue
+      // Reconnect/online: don't wait out the backoff timer.
+      const timer = retryTimers.get(tempId)
+      if (timer) { clearTimeout(timer); retryTimers.delete(tempId) }
+      attemptSend(get, set, tempId).catch(()=>{})
     }
+  },
+  restorePendingSends: ()=>{
+    // After a refresh/app restart, persisted unsent messages come back as
+    // failed bubbles (tap to retry / auto-retry on reconnect) instead of
+    // vanishing. Idempotent: rows already tracked are skipped.
+    const me = useAuthStore.getState().user
+    let restored = 0
+    for (const { tempId, stash } of readPersistedPending()) {
+      if (get().pendingSends[tempId]) continue
+      const temp: Message = {
+        id: tempId, conversation_id: stash.convId, client_id: stash.clientId,
+        sender_id: me?.id ?? null, sender_username: me?.username ?? null,
+        sender_display_name: me?.display_name ?? null, sender_avatar: me?.avatar_url ?? null,
+        content: stash.extra?.displayContent ?? stash.body, message_type: stash.type as any,
+        reply_to_id: stash.replyTo ?? null, is_deleted: false, is_edited: false,
+        created_at: new Date(stash.createdAt || Date.now()).toISOString(),
+        attachments: [], reactions: [], status: 'failed' as any,
+      }
+      if (stash.extra?.passport) (temp as any).is_passport = true
+      set(state=> ({ pendingSends: { ...state.pendingSends, [tempId]: stash } }))
+      get().addOptimistic(temp)
+      restored++
+    }
+    return restored
   },
   replaceMessage: (tempId, real)=>{
     set(state=>{
@@ -458,6 +560,15 @@ export const useChatStore = create<ChatState>((set, get)=> ({  conversations: in
       // dedup
       if (list.some(m=>m.id===msg.id)) return state
       return { messages: {...state.messages, [msg.conversation_id]: trimMessages([...list, msg])} }
+    })
+    // Phase 45: sidebar preview moves instantly too, not on ack.
+    const previewContent = previewContentFor(msg)
+    set(state=>{
+      const convs = state.conversations.map(c=> c.id===msg.conversation_id
+        ? { ...c, last_message: { id: msg.id, content: previewContent, sender_id: msg.sender_id, sender_username: msg.sender_username, created_at: msg.created_at, message_type: msg.message_type } as any }
+        : c)
+      convs.sort((a,b)=> (b.last_message?.created_at || b.updated_at || '').localeCompare(a.last_message?.created_at || a.updated_at || ''))
+      return { conversations: convs }
     })
   },
   updateMessage: (msg)=>{
@@ -657,8 +768,16 @@ export function initChatWS() {
   // Reconnect backfill: the server keeps no per-device queue, so anything
   // that arrived while the socket was down was never delivered — refresh on
   // every (re)connect instead of waiting for a manual refresh.
+  try {
+    window.addEventListener('online', ()=> {
+      const st = useChatStore.getState()
+      st.restorePendingSends()
+      st.retryAllFailed()
+    })
+  } catch {}
   wsService.on('_open', ()=>{
     const st = useChatStore.getState()
+    st.restorePendingSends()
     st.fetchConversations().catch(()=>{})
     const cur = st.currentConversationId
     if (cur) st.fetchMessages(cur).catch(()=>{})

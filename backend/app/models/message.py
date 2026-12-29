@@ -10,7 +10,7 @@ from sqlalchemy import (
     UniqueConstraint,
 )
 from sqlalchemy.orm import relationship
-from sqlalchemy.sql import func
+from sqlalchemy.sql import func, text
 from app.database.connection import Base
 
 
@@ -62,6 +62,10 @@ class Message(Base):
     # message of the chain. Nullable for online-migration safety.
     is_passport = Column(Boolean, default=False, nullable=True)
     passport_root_id = Column(Integer, nullable=True, index=True)
+    # Phase 45: client-generated idempotency key, stored so a retry after
+    # a lost response returns the original row instead of duplicating it.
+    # Nullable for online-migration safety; NULL = no dedupe requested.
+    client_id = Column(String(64), nullable=True)
 
     conversation = relationship("Conversation", back_populates="messages")
     sender = relationship("User", foreign_keys=[sender_id])
@@ -78,6 +82,20 @@ class Message(Base):
         Index("ix_messages_conv_id", "conversation_id", "id"),
         Index("ix_messages_sender", "sender_id"),
         Index("ix_messages_pinned_conv", "conversation_id", "is_pinned", "pinned_at"),
+        # One row per (sender, conversation, client_id): the send retry
+        # path relies on this to be duplicate-safe. Partial so legacy /
+        # system rows with NULL client_id never collide. Existing tables
+        # get the same index from polyglot.ensure_phase45 (create_all
+        # never alters an existing table).
+        Index(
+            "uq_messages_sender_conv_client",
+            "sender_id",
+            "conversation_id",
+            "client_id",
+            unique=True,
+            sqlite_where=text("client_id IS NOT NULL"),
+            postgresql_where=text("client_id IS NOT NULL"),
+        ),
     )
 
 

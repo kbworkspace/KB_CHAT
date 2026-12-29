@@ -30,7 +30,7 @@ class MessageCreate(BaseModel):
     client_id: Optional[str] = Field(
         default=None,
         max_length=64,
-        description="Client-generated dedupe key echoed back, never stored",
+        description="Client-generated idempotency key: stored, echoed back; a retry with the same key returns the original message",
     )
 
 

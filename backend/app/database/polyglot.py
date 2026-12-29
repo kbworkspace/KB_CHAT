@@ -180,6 +180,28 @@ def ensure_ai_memory(engine):
     return "exists" if "ai_memories" in tables else "created"
 
 
+def ensure_phase45(engine):
+    """Phase 45: unique partial index backing send idempotency.
+
+    messages.client_id is added by _ensure_missing_columns; this adds the
+    unique index on existing tables (create_all never alters them).
+    Fail-soft: if legacy duplicate client_ids somehow exist, index
+    creation is skipped and sends keep working without dedupe.
+    """
+    tables, columns = _existing_schema(engine)
+    if "messages" not in tables or "client_id" not in columns.get("messages", set()):
+        return []
+    is_pg = engine.dialect.name == "postgresql"
+    concurrent = "CONCURRENTLY " if is_pg else ""
+    sql = (
+        f'CREATE UNIQUE INDEX {concurrent}IF NOT EXISTS '
+        '"uq_messages_sender_conv_client" '
+        "ON messages (sender_id, conversation_id, client_id) "
+        "WHERE client_id IS NOT NULL"
+    )
+    return _run(engine, [sql], concurrently=is_pg)
+
+
 def ensure_phase38(engine):
     """All Phase 38 DDL. Fail-soft overall; safe to call on every boot."""
     try:
@@ -194,3 +216,7 @@ def ensure_phase38(engine):
         ensure_ai_memory(engine)
     except Exception as e:
         print(f"[phase38] AI memory skipped: {e}")
+    try:
+        ensure_phase45(engine)
+    except Exception as e:
+        print(f"[phase45] idempotency index skipped: {e}")

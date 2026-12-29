@@ -14,7 +14,7 @@ import { startLiveTracking } from '../utils/liveLocation'
 import { geolocationPermissionError, requestCurrentPosition } from '../utils/permissions'
 import { useSettingsStore } from '../store/settings'
 export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onCancelReply, disabled }: {
-  onSend: (content: string, attachmentIds?: number[], type?: string, voiceDuration?: number, opts?: { view_once?: boolean, passport?: boolean }) => void,
+  onSend: (content: string, attachmentIds?: number[], type?: string, voiceDuration?: number, opts?: { view_once?: boolean, passport?: boolean, attachments?: any[] }) => void,
   onTyping: (isTyping: boolean) => void,
   conversationId: number,
   replyTo?: { id: number; content: string; sender: string } | null,
@@ -31,7 +31,6 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
   const [uploading, setUploading] = useState(false)
   const [progress, setProgress] = useState(0)
   const [uploadError, setUploadError] = useState<string | null>(null)
-  const [sending, setSending] = useState(false)
   const [showMore, setShowMore] = useState(false)
   const [showGames, setShowGames] = useState(false)
   const [showWatchInput, setShowWatchInput] = useState(false)
@@ -487,9 +486,12 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
   }
 
   const handleSend = () => {
+    // Phase 45: no send lock. The optimistic bubble renders synchronously
+    // inside onSend, so rapid-fire messages (hi / how / are / you) each
+    // appear instantly; the old 1.5s lock + spinner made every send feel
+    // slow. sendingRef only blocks a same-tick double-fire (double Enter).
     if (!text.trim() || sendingRef.current || uploading || disabled) return
     sendingRef.current = true
-    setSending(true)
     const body = text.trim()
     const vo = viewOnce
     const pp = passport
@@ -504,12 +506,14 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
     emitTyping(false)
     closeSubPopups()
     if (textareaRef.current) textareaRef.current.style.height = 'auto'
-    // Call onSend and reset sending state after a delay (onSend is void, not async).
     // A chosen effect rides along as a marker tag so the RECEIVER celebrates
     // too; it still plays locally for the sender right away.
-    onSend(fx ? withFxMarker(body, fx) : body, undefined, 'text', undefined, (vo || pp) ? { ...(vo ? { view_once: true } : {}), ...(pp ? { passport: true } : {}) } : undefined)
+    try {
+      onSend(fx ? withFxMarker(body, fx) : body, undefined, 'text', undefined, (vo || pp) ? { ...(vo ? { view_once: true } : {}), ...(pp ? { passport: true } : {}) } : undefined)
+    } finally {
+      sendingRef.current = false
+    }
     if (fx) setTimeout(() => fireEffect(fx), 250)
-    setTimeout(() => { sendingRef.current = false; setSending(false) }, 1500)
   }
 
   const handleEmoji = (e: EmojiClickData) => {
@@ -537,7 +541,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
       const res = await uploadApi.upload(file, (p) => setProgress(p), abortRef.current.signal)
       if (res.success) {
         const att = res.data
-        onSend(text || 'Meme', [att.id], 'image' as any, undefined)
+        onSend(text || 'Meme', [att.id], 'image' as any, undefined, { attachments: [att] })
         setText('')
       }
     } catch (err: any) {
@@ -570,7 +574,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
             if (voiceDur != null) voiceDur = Math.min(voiceDur, 300)
           }
           const fallback = isImage ? (text || 'Image') : isVoice ? `Voice${voiceDur != null ? ` ${Math.floor(voiceDur / 60)}:${String(voiceDur % 60).padStart(2, '0')}` : ` ${Math.round(att.file_size / 1024)}KB`}` : `File: ${att.original_filename}`
-          onSend(fallback, [att.id], type as any, voiceDur)
+          onSend(fallback, [att.id], type as any, voiceDur, { attachments: [att] })
           setText('')
           if (isImage) writeDraft(conversationId, '')
         }
@@ -652,7 +656,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
       if (res.success) {
         const att = res.data
         const secs = Math.max(1, Math.min(Math.round(duration), 60))
-        onSend(`Video ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`, [att.id], 'video_note' as any, secs)
+        onSend(`Video ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`, [att.id], 'video_note' as any, secs, { attachments: [att] })
       } else {
         setUploadError('Video message upload failed')
       }
@@ -674,7 +678,7 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
       const res = await uploadApi.upload(file, (p) => setProgress(p))
       if (res.success) {
         const att = res.data
-        onSend(`Voice ${Math.floor(duration / 60)}:${String(duration % 60).padStart(2, '0')}`, [att.id], 'voice' as any, Math.min(Math.round(duration), 300))
+        onSend(`Voice ${Math.floor(duration / 60)}:${String(duration % 60).padStart(2, '0')}`, [att.id], 'voice' as any, Math.min(Math.round(duration), 300), { attachments: [att] })
       }
     } catch {
       setUploadError('Voice upload failed')
@@ -805,16 +809,13 @@ export function MessageComposer({ onSend, onTyping, conversationId, replyTo, onC
         {text.trim() ? (
           <button
             onClick={handleSend}
-            disabled={uploading || sending}
+            disabled={uploading}
             className="composer-send-btn send-morph"
 
             aria-label="Send message"
             title="Send message"
           >
             <Send className="w-5 h-5" />
-            {sending && (
-              <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center"><span className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin" /></span>
-            )}
           </button>
         ) : (
           <VoiceRecorder onSend={handleVoiceSend} />

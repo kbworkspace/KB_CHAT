@@ -398,7 +398,10 @@ export const msgApi = {
     if (params.search) q.set('search', params.search)
     return api.get(`/api/conversations/${cid}/messages?${q.toString()}`, { signal }).then(r=>r.data)
   },
-  send: (cid:number, data:any) => api.post(`/api/conversations/${cid}/messages`, data).then(r=>r.data),
+  // Phase 45: 20s cap (vs 60s global) — a half-dead connection fails
+  // fast into the bounded retry queue; client_id idempotency makes the
+  // retry duplicate-safe even if the first attempt landed server-side.
+  send: (cid:number, data:any) => api.post(`/api/conversations/${cid}/messages`, data, { timeout: 20000 }).then(r=>r.data),
   viewOnce: (mid:number) => api.post(`/api/messages/${mid}/view-once`).then(r=>r.data),
   edit: (mid:number, content:string) => api.patch(`/api/messages/${mid}`, { content }).then(r=>r.data),
   delete: (mid:number) => api.delete(`/api/messages/${mid}`).then(r=>r.data),

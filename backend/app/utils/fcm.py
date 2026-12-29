@@ -111,30 +111,54 @@ async def send_to_token(
         return False
 
 
-async def notify_new_message(db, conv_id: int, msg: dict, sender_id) -> int:
-    """Push offline members about a new message. Never leaks ciphertext:
-    encrypted bodies always arrive as a generic line."""
+async def notify_new_message(
+    db,
+    conv_id: int,
+    msg: dict,
+    sender_id,
+    conv_is_group=None,
+    conv_title=None,
+    member_ids=None,
+) -> int:
+    """Push offline members about a new message. Never leaks ciphertext
+    or view-once plaintext: both always arrive as a generic line.
+
+    Phase 45: callers that already know the conversation shape pass it in
+    (conv_is_group/conv_title/member_ids) so the background fan-out does
+    not re-query them; member rows are still read for mute state, which
+    is the notification gate and must stay authoritative.
+    """
     from datetime import datetime, timezone
     from app.models.conversation import Conversation, ConversationMember
     from app.websocket.manager import manager
 
     members = db.query(ConversationMember).filter_by(conversation_id=conv_id).all()
+    if member_ids is not None:
+        wanted = set(member_ids)
+        members = [m for m in members if m.user_id in wanted]
     if not members:
         return 0
-    conv = db.query(Conversation).filter_by(id=conv_id).first()
+    if conv_is_group is None:
+        conv = db.query(Conversation).filter_by(id=conv_id).first()
+        conv_is_group = bool(conv is not None and conv.is_group)
+        conv_title = conv.title if conv is not None else None
+    conv = None  # shape now carried by conv_is_group/conv_title locals
     sender_name = (
         msg.get("sender_display_name") or msg.get("sender_username") or "Someone"
     )
-    if conv is not None and conv.is_group:
-        title = f"{sender_name} in {conv.title or 'a group'}"
+    if conv_is_group:
+        title = f"{sender_name} in {conv_title or 'a group'}"
     else:
         title = sender_name
     if msg.get("is_encrypted"):
         body = "🔒 New message"
+    elif msg.get("view_once"):
+        body = "👁 View-once message"
     else:
         body = (msg.get("content") or "New message")[:140]
     now = datetime.now(timezone.utc)
     sent = 0
+    usernames = None
     for m in members:
         if m.user_id == sender_id:
             continue
@@ -156,15 +180,22 @@ async def notify_new_message(db, conv_id: int, msg: dict, sender_id) -> int:
                 pass
         # Phase 26: category = mention when this member is @mentioned in a
         # group (alerts even with group alerts off), else group/message.
-        category = "group" if (conv is not None and conv.is_group) else "message"
+        category = "group" if conv_is_group else "message"
         if category == "group" and not msg.get("is_encrypted"):
             content = msg.get("content") or ""
             if "@" in content:
-                from app.models.user import User
+                # Phase 45: usernames for every member in ONE query
+                # (was one query per offline member on @-messages).
+                if usernames is None:
+                    from app.models.user import User
 
-                uname = (
-                    db.query(User.username).filter_by(id=m.user_id).scalar() or ""
-                )
+                    usernames = {
+                        uid: uname
+                        for uid, uname in db.query(User.id, User.username)
+                        .filter(User.id.in_([x.user_id for x in members]))
+                        .all()
+                    }
+                uname = usernames.get(m.user_id) or ""
                 if uname and f"@{uname.lower()}" in content.lower():
                     category = "mention"
         sent += await notify_user_tokens(

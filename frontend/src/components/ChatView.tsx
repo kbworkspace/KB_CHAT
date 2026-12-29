@@ -566,7 +566,7 @@ export function ChatView({
     } catch {}
   }
 
-  const handleSend = async (content: string, attachmentIds?: number[], type?: string, voiceDuration?: number, opts?: { view_once?: boolean, passport?: boolean }) => {
+  const handleSend = async (content: string, attachmentIds?: number[], type?: string, voiceDuration?: number, opts?: { view_once?: boolean, passport?: boolean, attachments?: any[] }) => {
     if (!currentConversationId) return
     if (editTarget) {
       if ((editTarget as any).view_once) { setEditTarget(null); setEditText(''); return }
@@ -581,10 +581,11 @@ export function ChatView({
       if (slash?.kind === 'send') body = slash.text
     }
     try {
-      const extra: { voice_duration?: number; view_once?: boolean; passport?: boolean } =
+      const extra: { voice_duration?: number; view_once?: boolean; passport?: boolean; attachments?: any[] } =
         voiceDuration != null ? { voice_duration: voiceDuration } : {}
       if (opts?.view_once) extra.view_once = true
       if (opts?.passport) extra.passport = true
+      if (opts?.attachments?.length) extra.attachments = opts.attachments
       await sendMessage(currentConversationId, body, replyTo?.id, attachmentIds, type, extra)
       awardActivity(true)
     }

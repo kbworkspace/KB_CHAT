@@ -167,7 +167,9 @@ describe('optimistic send + echo race', () => {
     const p = useChatStore.getState().sendMessage(CID, 'retry me')
     await expect(p).rejects.toThrow()
     const temp = rows()[0]
-    expect(temp.status).toBe('failed')
+    // Phase 45: retryable failure keeps the clock tick while the bounded
+    // backoff retry is scheduled (manual retry below cancels the timer).
+    expect(temp.status).toBe('sending')
     const firstClient = (msgApi.send as any).mock.calls[0][1].client_id
     expect(firstClient).toBeTruthy()
 
