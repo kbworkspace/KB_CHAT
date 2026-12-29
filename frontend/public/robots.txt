@@ -5,6 +5,13 @@ Allow: /signup$
 Disallow: /chat
 Disallow: /ai
 Disallow: /settings
+Disallow: /admin
+Disallow: /forgot-password
+Disallow: /u/
+Disallow: /join/
+Disallow: /channel/
+Disallow: /community-invite/
+Disallow: /call/
 Disallow: /api/
 Disallow: /ws/
 

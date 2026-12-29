@@ -45,6 +45,7 @@ reference-frames/
 !frontend/public/icon-192.png
 !frontend/public/icon-512.png
 !frontend/public/icon-maskable-512.png
+!frontend/public/og-image.png
 !frontend/android/app/src/main/res/mipmap-*/ic_launcher*.png
 !frontend/android/app/src/main/res/drawable/splash.png
 !frontend/android/app/src/main/res/drawable-port-*/splash.png

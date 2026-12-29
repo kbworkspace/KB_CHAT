@@ -5,7 +5,9 @@
     <link rel="icon" type="image/svg+xml" href="/kronizen-logo.svg" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Kronizen — fast, modern messaging. Real-time 1-1 and group chat with voice notes, polls, statuses, stories, calls, and end-to-end encrypted direct messages." />
+    <meta name="description" content="Kronizen — fast, private messaging for web and Android. Real-time 1-1 and group chat, voice notes, polls, statuses, calls, channels and communities." />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <meta name="application-name" content="Kronizen" />
     <meta name="theme-color" content="#06060e" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
@@ -16,15 +18,57 @@
     <link rel="canonical" href="https://kb-chat-1.onrender.com/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Kronizen" />
+    <meta property="og:locale" content="en_US" />
     <meta property="og:title" content="Kronizen — Connect. Chat. Share." />
-    <meta property="og:description" content="Fast, modern messaging: real-time chat, voice notes, polls, statuses, calls, and end-to-end encrypted direct messages." />
+    <meta property="og:description" content="Fast, private messaging for web and Android: real-time chat, voice notes, polls, statuses, calls, channels and communities." />
     <meta property="og:url" content="https://kb-chat-1.onrender.com/" />
-    <meta property="og:image" content="https://kb-chat-1.onrender.com/krizen-logo.png" />
-    <meta name="twitter:card" content="summary" />
+    <meta property="og:image" content="https://kb-chat-1.onrender.com/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Kronizen — Connect. Chat. Share. Fast, private messaging for web and Android." />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Kronizen — Connect. Chat. Share." />
-    <meta name="twitter:description" content="Fast, modern messaging: real-time chat, voice notes, polls, statuses, calls, and end-to-end encrypted direct messages." />
-    <meta name="twitter:image" content="https://kb-chat-1.onrender.com/krizen-logo.png" />
+    <meta name="twitter:description" content="Fast, private messaging for web and Android: real-time chat, voice notes, polls, statuses, calls, channels and communities." />
+    <meta name="twitter:image" content="https://kb-chat-1.onrender.com/og-image.png" />
+    <meta name="twitter:image:alt" content="Kronizen — Connect. Chat. Share. Fast, private messaging for web and Android." />
     <title>Kronizen — Connect. Chat. Share.</title>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://kb-chat-1.onrender.com/#website",
+            "url": "https://kb-chat-1.onrender.com/",
+            "name": "Kronizen",
+            "alternateName": "Kronizen Chat",
+            "description": "Fast, private messaging for web and Android.",
+            "inLanguage": "en",
+            "publisher": { "@id": "https://kb-chat-1.onrender.com/#organization" }
+          },
+          {
+            "@type": "Organization",
+            "@id": "https://kb-chat-1.onrender.com/#organization",
+            "name": "Kronizen",
+            "url": "https://kb-chat-1.onrender.com/",
+            "logo": "https://kb-chat-1.onrender.com/icon-512.png"
+          },
+          {
+            "@type": ["WebApplication", "MobileApplication"],
+            "name": "Kronizen",
+            "url": "https://kb-chat-1.onrender.com/",
+            "description": "Fast, private messaging for web and Android: real-time 1-1 and group chat, voice notes, polls, statuses, calls, channels and communities.",
+            "applicationCategory": "CommunicationApplication",
+            "operatingSystem": "Android, Web",
+            "softwareVersion": "1.2.5",
+            "image": "https://kb-chat-1.onrender.com/og-image.png",
+            "downloadUrl": "https://github.com/kbworkspace/KB_CHAT/releases/latest",
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+          }
+        ]
+      }
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
@@ -89,6 +133,17 @@
       /* Phase 18 no-flash paint: correct ground before the CSS bundle. */
       html { background: #050507; color-scheme: dark; }
       html[data-theme="light"] { background: #f5f5f7; color-scheme: light; }
+      body { margin: 0; }
+      /* Crawlable / no-JS fallback shown until React mounts into #root. */
+      #seo-fallback { min-height: 100vh; display: flex; flex-direction: column; justify-content: center; max-width: 720px; margin: 0 auto; padding: 32px 24px; font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; background: #050507; color: #f5f5f7; }
+      #seo-fallback h1 { font-size: clamp(32px, 6vw, 56px); line-height: 1.05; margin: 0; font-weight: 800; letter-spacing: -0.03em; }
+      #seo-fallback p { margin: 16px 0 0; font-size: 18px; line-height: 1.55; color: #b8b8c7; }
+      #seo-fallback .seo-fallback-links { margin-top: 24px; font-size: 16px; line-height: 1.6; color: #f5f5f7; }
+      #seo-fallback a { color: #9a7cf0; }
+      html[data-theme="light"] #seo-fallback { background: #f5f5f7; color: #111; }
+      html[data-theme="light"] #seo-fallback p { color: #444; }
+      html[data-theme="light"] #seo-fallback .seo-fallback-links { color: #111; }
+      #root:not(:empty) + #seo-fallback { display: none; }
     </style>
     <script>
       (function() {
@@ -121,6 +176,18 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- Crawlable / no-JS fallback. Hidden as soon as React mounts into #root;
+         kept outside #root so cold-start and stale-chunk recovery still detect
+         an empty app root. -->
+    <main id="seo-fallback" aria-label="Kronizen">
+      <h1>Kronizen — Connect. Chat. Share.</h1>
+      <p>Fast, private messaging for web and Android: real-time 1-1 and group chat, voice notes, polls, statuses, calls, channels and communities.</p>
+      <p class="seo-fallback-links">
+        <a href="/signup">Create a free account</a> &middot;
+        <a href="/login">Sign in</a> &middot;
+        <a href="https://github.com/kbworkspace/KB_CHAT/releases/latest">Download the Android app</a>
+      </p>
+    </main>
     <script>
       // Phase 19 cold start, pre-React half: if the cached shell painted
       // but the JS bundle is still waiting on a waking free server, #root

@@ -5,6 +5,7 @@ from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from app.database.config import settings
+from app.seo import render_index_html, seo_for_path
 
 # Ensure upload dir exists
 os.makedirs(settings.upload_dir_abs, exist_ok=True)
@@ -188,7 +189,14 @@ from app.models.message import Message, MessageReaction, Attachment, PassportHop
 from app.models.settings import UserSettings
 from app.models.saved import SavedMessage
 from app.models.call import CallHistory, CallLink  # noqa: F401 (register call_links)
-from app.models.status import Status, StatusMute, StatusViewer, StatusReaction, StatusCloseFriend, PaperPlane  # noqa: F401 (register status tables)
+from app.models.status import (
+    Status,
+    StatusMute,
+    StatusViewer,
+    StatusReaction,
+    StatusCloseFriend,
+    PaperPlane,
+)  # noqa: F401 (register status tables)
 from app.models.poll import Poll, PollOption, PollVote
 from app.models.highlight import StatusHighlight, StatusHighlightItem
 from app.models.event import GroupEvent, EventResponse
@@ -356,7 +364,9 @@ _MAX_JSON_BODY = 1024 * 1024
 async def body_size_middleware(request: _Request, call_next):
     if request.method in ("POST", "PUT", "PATCH"):
         path = request.url.path
-        is_upload = path.startswith(("/api/uploads", "/api/status", "/api/ai/analyze", "/api/ai/transcribe"))
+        is_upload = path.startswith(
+            ("/api/uploads", "/api/status", "/api/ai/analyze", "/api/ai/transcribe")
+        )
         if not is_upload:
             length = request.headers.get("content-length")
             if length and length.isdigit() and int(length) > _MAX_JSON_BODY:
@@ -426,9 +436,7 @@ def public_config(response: Response):
     """
     # Public, identical-for-everyone config fetched on every app load:
     # cacheable for 5 minutes (key rotation propagates within that).
-    response.headers["Cache-Control"] = (
-        "public, max-age=300, stale-while-revalidate=60"
-    )
+    response.headers["Cache-Control"] = "public, max-age=300, stale-while-revalidate=60"
     firebase = None
     if settings.FIREBASE_PROJECT_ID:
         firebase = {
@@ -474,7 +482,7 @@ def api_root():
 # Serve frontend static files with SPA catch-all fallback
 # Frontend dist is copied to ../frontend/dist in Docker (from /app/frontend/dist relative to /app/backend)
 import pathlib
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 
 frontend_dist = pathlib.Path(__file__).resolve().parents[2] / "frontend" / "dist"
 if not frontend_dist.exists():
@@ -503,6 +511,18 @@ if frontend_dist.exists():
             "/assets", _CacheStaticFiles(directory=str(assets_dir)), name="assets"
         )
 
+    def _spa_response(index_file: pathlib.Path, route_path: str) -> HTMLResponse:
+        """Serve the SPA shell with per-route SEO head metadata baked in."""
+        template = index_file.read_text(encoding="utf-8")
+        seo = seo_for_path(route_path)
+        headers = {"Cache-Control": "no-store"}
+        if not seo.indexable:
+            headers["X-Robots-Tag"] = "noindex, nofollow"
+        return HTMLResponse(
+            content=render_index_html(template, route_path),
+            headers=headers,
+        )
+
     @app.get("/{full_path:path}")
     async def serve_spa(full_path: str):
         # Don't intercept api, ws, docs, redoc, openapi.json
@@ -522,9 +542,12 @@ if frontend_dist.exists():
             and target_file.is_file()
             and str(target_file).startswith(str(frontend_dist.resolve()))
         ):
+            if full_path == "index.html":
+                # Explicit /index.html is the root shell with root-route SEO.
+                return _spa_response(target_file, "/")
             cache_control = (
                 "no-store"
-                if full_path in ("index.html", "app-sw.js", "firebase-messaging-sw.js")
+                if full_path in ("app-sw.js", "firebase-messaging-sw.js")
                 else "no-cache, must-revalidate"
             )
             return FileResponse(
@@ -535,21 +558,38 @@ if frontend_dist.exists():
         # deleted hashed JS/CSS chunk makes the browser report a MIME-type
         # module error; a plain 404 lets the shell recovery reload cleanly.
         static_suffixes = {
-            ".js", ".css", ".map", ".json", ".webmanifest", ".png", ".jpg",
-            ".jpeg", ".gif", ".webp", ".avif", ".svg", ".ico", ".woff",
-            ".woff2", ".ttf", ".txt", ".xml",
+            ".js",
+            ".css",
+            ".map",
+            ".json",
+            ".webmanifest",
+            ".png",
+            ".jpg",
+            ".jpeg",
+            ".gif",
+            ".webp",
+            ".avif",
+            ".svg",
+            ".ico",
+            ".woff",
+            ".woff2",
+            ".ttf",
+            ".txt",
+            ".xml",
         }
-        if full_path.startswith("assets/") or pathlib.Path(full_path).suffix.lower() in static_suffixes:
+        if (
+            full_path.startswith("assets/")
+            or pathlib.Path(full_path).suffix.lower() in static_suffixes
+        ):
             from fastapi import HTTPException
 
             raise HTTPException(status_code=404, detail="Not Found")
 
         # Fallback to index.html for all React Router SPA paths (/chat, /login, /signup, etc.)
+        # with route-specific SEO head tags (unknown/app routes become noindex).
         index_file = frontend_dist / "index.html"
         if index_file.is_file():
-            return FileResponse(
-                str(index_file), headers={"Cache-Control": "no-store"}
-            )
+            return _spa_response(index_file, "/" + full_path)
         return {"detail": "Frontend not found"}
 else:
 
@@ -680,7 +720,9 @@ async def rate_limit_middleware(
             # Only throttle writes; reads stay unlimited.
             if request.method not in ("POST", "PUT", "PATCH", "DELETE"):
                 break
-            if _rate_limit_hit(_rate_limit_key(request), prefix, time.time(), window, limit):
+            if _rate_limit_hit(
+                _rate_limit_key(request), prefix, time.time(), window, limit
+            ):
                 return JSONResponse(
                     status_code=429,
                     headers={"Retry-After": str(window)},
@@ -717,8 +759,7 @@ async def security_headers(request: Request, call_next):
     # cannot. Empty allowlists silently blocked camera/location
     # prompts while microphone worked.
     response.headers["Permissions-Policy"] = (
-        "camera=(self), microphone=(self), geolocation=(self), "
-        "display-capture=(self)"
+        "camera=(self), microphone=(self), geolocation=(self), display-capture=(self)"
     )
     # minimal CSP for API + SPA; allow self, inline styles/scripts needed for Vite + Tailwind
     # NOTE: media-src must include res.cloudinary.com — voice clips served from

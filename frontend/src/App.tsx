@@ -1,5 +1,6 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { useEffect, useState, useCallback, lazy, Suspense } from 'react'
+import { applyRouteSeo } from './utils/seo'
 import { useAuthStore } from './store/auth'
 import { initTheme } from './store/theme'
 import { useSettingsStore } from './store/settings'
@@ -29,6 +30,14 @@ const UserPage = lazy(() => import('./pages/UserPage'))
 const SettingsPage = lazy(() => import('./pages/SettingsPage'))
 const KBAIPage = lazy(() => import('./pages/KBAIPage'))
 const AdminPage = lazy(() => import('./pages/AdminPage'))
+
+function SeoRouteSync() {
+  const { pathname } = useLocation()
+  useEffect(() => {
+    applyRouteSeo(pathname)
+  }, [pathname])
+  return null
+}
 
 function Protected({ children }: { children: React.ReactNode }) {
   const { user, token, initialized } = useAuthStore()
@@ -193,6 +202,7 @@ export default function App() {
     <ErrorBoundary>
       {boot && <BootSplash onDone={endBoot} ready={initialized} />}
       <BrowserRouter>
+        <SeoRouteSync />
         <Suspense fallback={<div className="h-screen flex items-center justify-center"><LoadingState text="Loading..." /></div>}>
           <Routes>
             {/* Marketing landing is web-only: inside the native shell there is
