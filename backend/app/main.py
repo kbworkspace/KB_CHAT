@@ -149,11 +149,16 @@ async def lifespan(app):
         reindex_task.cancel()
 
 
+_is_prod = settings.APP_ENV == "production"
 app = FastAPI(
     title="Kronizen API",
     version="3.0.0",
     description="Kronizen - Connect. Chat. Share. AI-Powered.",
     lifespan=lifespan,
+    # Phase 47: no public API explorer/schema in production.
+    docs_url=None if _is_prod else "/docs",
+    redoc_url=None if _is_prod else "/redoc",
+    openapi_url=None if _is_prod else "/openapi.json",
 )
 
 app.add_middleware(
@@ -308,6 +313,91 @@ app.include_router(feedback_router)
 app.include_router(reminders_router)
 app.include_router(backup_router)
 app.include_router(ws_router)
+
+
+# Phase 47: sanitized 500s. Unhandled errors return a plain message plus
+# a request id that matches the server log line — never a stack trace,
+# SQL text, or provider error body to the client.
+import logging as _logging
+import uuid as _uuid
+
+from fastapi import Request as _Request
+from fastapi.responses import JSONResponse as _JSONResponse
+
+_logger = _logging.getLogger("kronizen")
+
+
+@app.exception_handler(Exception)
+async def _unhandled_error(request: _Request, exc: Exception):
+    request_id = _uuid.uuid4().hex[:12]
+    _logger.exception(
+        "[error] %s %s request_id=%s", request.method, request.url.path, request_id
+    )
+    return _JSONResponse(
+        status_code=500,
+        headers={"X-Request-Id": request_id},
+        content={
+            "success": False,
+            "data": None,
+            "message": "Something went wrong. Please try again.",
+            "request_id": request_id,
+        },
+    )
+
+
+# Phase 47: cap non-upload request bodies. JSON payloads here are small
+# (message content caps at 5000 chars); 1MB is generous headroom and
+# stops memory abuse from giant bodies. Upload routes enforce their
+# own per-file caps while streaming (app.utils.upload_limits).
+_MAX_JSON_BODY = 1024 * 1024
+
+
+@app.middleware("http")
+async def body_size_middleware(request: _Request, call_next):
+    if request.method in ("POST", "PUT", "PATCH"):
+        path = request.url.path
+        is_upload = path.startswith(("/api/uploads", "/api/status", "/api/ai/analyze", "/api/ai/transcribe"))
+        if not is_upload:
+            length = request.headers.get("content-length")
+            if length and length.isdigit() and int(length) > _MAX_JSON_BODY:
+                return _JSONResponse(
+                    status_code=413,
+                    content={
+                        "success": False,
+                        "data": None,
+                        "message": "Request too large.",
+                    },
+                )
+    return await call_next(request)
+
+
+@app.get("/api/health/ready")
+def health_ready():
+    """Readiness: DB reachable + pool state. /api/health stays cheap
+    (no DB) for the platform health check; this is for humans/monitors."""
+    from app.database.connection import engine as _engine
+
+    db_ok = False
+    try:
+        with _engine.connect() as _conn:
+            _conn.exec_driver_sql("SELECT 1")
+        db_ok = True
+    except Exception:
+        db_ok = False
+    pool = getattr(_engine, "pool", None)
+    return _JSONResponse(
+        status_code=200 if db_ok else 503,
+        content={
+            "success": db_ok,
+            "data": {
+                "status": "ready" if db_ok else "db-unreachable",
+                "db": db_ok,
+                "pool_checked_out": pool.checkedout() if pool else None,
+                "pool_size": pool.size() if pool and hasattr(pool, "size") else None,
+            },
+            "message": None,
+        },
+    )
 
 
 @app.api_route("/api/health", methods=["GET", "HEAD"])
@@ -518,6 +608,30 @@ def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
+def _rate_limit_key(request: Request) -> str:
+    """Phase 47: bucket by user, not IP, when authenticated.
+
+    Per-IP buckets punish everyone behind one NAT (college/hostel Wi-Fi,
+    mobile carrier CGNAT): 50 real users share one 120/min bucket and
+    get 429s while each is behaving. The bearer token's subject is the
+    fair key; unauthenticated traffic (auth endpoints) stays per-IP.
+    Token is only decoded for its subject claim here — signature
+    verification still happens in the auth dependency, and a forged
+    subject only rate-limits the forger's own bucket.
+    """
+    auth = request.headers.get("authorization", "")
+    if auth.lower().startswith("bearer "):
+        try:
+            from app.auth.security import decode_token
+
+            payload = decode_token(auth[7:].strip())
+            if payload and payload.get("sub"):
+                return f"u:{payload['sub']}"
+        except Exception:
+            pass
+    return f"ip:{_client_ip(request)}"
+
+
 def _rate_limit_hit(ip: str, scope: str, now: float, window: int, limit: int) -> bool:
     return _cache_rate_limit_hit(f"{scope}:{ip}", now, window, limit)
 
@@ -566,7 +680,7 @@ async def rate_limit_middleware(
             # Only throttle writes; reads stay unlimited.
             if request.method not in ("POST", "PUT", "PATCH", "DELETE"):
                 break
-            if _rate_limit_hit(_client_ip(request), prefix, time.time(), window, limit):
+            if _rate_limit_hit(_rate_limit_key(request), prefix, time.time(), window, limit):
                 return JSONResponse(
                     status_code=429,
                     headers={"Retry-After": str(window)},

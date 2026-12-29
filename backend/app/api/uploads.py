@@ -10,6 +10,7 @@ from app.models.message import Attachment
 from app.schemas.common import success_response
 from app.database.config import settings
 from app.utils.helpers import sanitize_filename, validate_file, generate_stored_filename
+from app.utils.upload_limits import read_capped
 
 router = APIRouter(prefix="/api/uploads", tags=["uploads"])
 
@@ -76,7 +77,7 @@ async def upload_file(
 ):
     if not file.filename:
         raise HTTPException(status_code=400, detail="No filename")
-    content = await file.read()
+    content = await read_capped(file, settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024)
     size = len(content)
     safe_name = sanitize_filename(file.filename)
     mime = (
@@ -315,7 +316,7 @@ async def upload_avatar(
 ):
     if not file.filename:
         raise HTTPException(status_code=400, detail="No file")
-    content = await file.read()
+    content = await read_capped(file, 5 * 1024 * 1024, 'Avatar')
     size = len(content)
     safe_name = sanitize_filename(file.filename)
     mime = file.content_type or mimetypes.guess_type(safe_name)[0] or ""

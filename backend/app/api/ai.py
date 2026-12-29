@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from typing import Optional, List
+from app.utils.upload_limits import read_capped
 from app.database.connection import get_db
 from app.database.search import text_search_condition
 from app.auth.dependencies import get_current_user
@@ -923,7 +924,7 @@ async def ai_analyze_file(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    content_bytes = await file.read()
+    content_bytes = await read_capped(file, 10 * 1024 * 1024)
     text = ""
     ext = os.path.splitext(file.filename or "")[1].lower()
     if ext in (
@@ -1024,7 +1025,7 @@ async def ai_transcribe_audio(
     """
     from app.ai.provider import transcribe_audio, transcription_target
 
-    content_bytes = await file.read()
+    content_bytes = await read_capped(file, 25 * 1024 * 1024, 'Audio file')
     if len(content_bytes) > 25 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="Audio file is over 25 MB")
     if transcription_target() is None:

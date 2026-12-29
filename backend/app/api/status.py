@@ -498,7 +498,8 @@ async def create_status_with_media(
     import pathlib
 
     # read file
-    content = file.file.read()
+    from app.utils.upload_limits import read_capped_sync
+    content = read_capped_sync(file, 10 * 1024 * 1024)
     size = len(content)
     if size > 10 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="File too large (max 10MB)")
