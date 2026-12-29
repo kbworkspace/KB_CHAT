@@ -48,16 +48,17 @@ describe('phase26 settings wiring contracts', () => {
     }
     expect(s).toContain('high_contrast')
   })
-  it('settings UI exposes categories, quiet hours, data saver, clear cache, high contrast, Tamil', () => {
+  it('settings UI exposes categories, quiet hours, data saver, clear cache, high contrast, English language', () => {
     const shared = read('../settings/shared.tsx')
     expect(shared).toContain('QuietHoursRow')
     expect(shared).toContain('notif_communities')
-    expect(shared).toContain("l.id === 'ta'")
+    expect(shared).toContain("l.id === 'en'")
+    expect(shared).not.toContain("label: 'Tamil'")
     const ws = read('../settings/WhatsAppSettings.tsx')
     expect(ws).toContain('by_conversation')
     expect(ws).toContain('Clear cache (keeps you signed in)')
     expect(ws).toContain('high_contrast')
-    expect(ws).toContain('அமைப்புகள்')
+    expect(ws).not.toMatch(/[\u0B80-\u0BFF]/)
     expect(ws).toContain('quiet hours')
   })
   it('consumers actually apply: bubble data saver, composer default audience, chat gating', () => {

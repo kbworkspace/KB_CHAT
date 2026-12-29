@@ -55,12 +55,12 @@ export const AGENT_QUICK_ACTIONS = [
   'Draft a reply',
 ] as const
 
-/** Phase 40 suggestion chips: Tanglish (Tamil in English letters) + English. */
+/** Phase 43 suggestion chips: English only. */
 export const AGENT_SUGGESTION_CHIPS = [
-  'Kb group ku hi anuppu',
-  'Indha chat summarize pannu',
   'Send hi to Kb',
+  'Summarize this chat',
   'Create a group with Kb',
+  'Search messages about invoice',
 ] as const
 
 /** Phase 40 capability home: what Kron Agent can do, tappable examples. */
@@ -118,7 +118,7 @@ export function AgentPanel({
   const [logRows, setLogRows] = useState<any[]>([])
   const [logLoading, setLogLoading] = useState(false)
   const [logError, setLogError] = useState<string | null>(null)
-  // Phase 40: voice input (EN/TA/HI cycle, same util as the AI page).
+  // Phase 43: voice input (EN/HI cycle, same util as the AI page).
   const [listening, setListening] = useState(false)
   const [voiceLang, setVoiceLang] = useState<VoiceLang>(() => readVoiceLang())
   const [voiceNote, setVoiceNote] = useState<string | null>(null)
@@ -645,7 +645,7 @@ export function AgentPanel({
               })}
             </div>
             <div>
-              <p className="kz40-section-label">Try saying — Tamil or English</p>
+              <p className="kz40-section-label">Try saying</p>
               <div className="kz40-chips" aria-label="Suggestion chips">
                 {AGENT_SUGGESTION_CHIPS.map(c => (
                   <button key={c} type="button" className="kz40-chip" disabled={loading} onClick={() => void send(c)}>{c}</button>

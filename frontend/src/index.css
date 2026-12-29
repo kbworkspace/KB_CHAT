@@ -8975,10 +8975,6 @@ img:where(.settings13-avatar,.calls-avatar-img){aspect-ratio:1/1;flex-shrink:0}
   background: transparent; border: 1px solid var(--hairline, rgba(255,255,255,0.09));
 }
 .status-feather-prompt41 { font-size: 17px; font-weight: 650; line-height: 1.4; margin: 8px 0 2px; }
-.status-feather-prompt-ta41 {
-  font-size: 14.5px; line-height: 1.5; margin: 0 0 12px;
-  color: var(--text-secondary, #b8b8c7);
-}
 .status-feather-input41 {
   width: 100%; box-sizing: border-box; resize: vertical; min-height: 44px;
   padding: 12px 14px; border-radius: 14px; font-size: 16px; line-height: 1.45;

@@ -40,6 +40,11 @@ import { isAutoWriting, isThemeAutoOn, setThemeAutoOn } from '../utils/wallpaper
  */
 
 export type Theme = 'light' | 'dark' | 'system'
+
+/** Phase 43: removed app languages migrate to English, never break. */
+export function normalizeAppLanguage(lang: unknown): string {
+  return lang === 'ta' ? 'en' : typeof lang === 'string' && lang ? lang : 'en'
+}
 export type ChatFontSize = 'small' | 'medium' | 'large'
 export type MessageDensity = 'comfortable' | 'compact'
 export type BubbleStyle = 'cozy' | 'sharp' | 'cloud' | 'pop'
@@ -440,11 +445,15 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       const legacy = localStorage.getItem('kb_theme') as Theme | null
       if (legacy) cached.theme = legacy
     }
+    if (cached.app_language != null) {
+      cached.app_language = normalizeAppLanguage(cached.app_language)
+      writeLocal('app_language', cached.app_language)
+    }
     const hadLocalTheme = cached.theme != null
     if (Object.keys(cached).length) set(cached as any)
     applyTheme(get().theme, get().accent_color)
     applyAccessibilityPrefs(get())
-    if (get().app_language) document.documentElement.lang = get().app_language
+    document.documentElement.lang = normalizeAppLanguage(get().app_language)
 
     // 2. Server truth (only when logged in); server wins for server keys.
     try {
@@ -487,9 +496,13 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     if (patch.theme) applyTheme(patch.theme, patch.accent_color ?? previous.accent_color)
     else if (patch.accent_color) applyAccent(patch.accent_color)
     if ('reduce_motion' in patch || 'reduce_transparency' in patch || 'larger_text' in patch || 'motion_intensity' in patch || 'high_contrast' in patch) applyAccessibilityPrefs(get())
-    // Phase 26: app language drives the document language (Tamil Settings
-    // strings key off app_language in WhatsAppSettings).
-    if (patch.app_language) document.documentElement.lang = patch.app_language
+    // Phase 43: app language drives the document language; removed
+    // languages migrate to English.
+    if (patch.app_language) {
+      patch = { ...patch, app_language: normalizeAppLanguage(patch.app_language) }
+      set(patch as any)
+      document.documentElement.lang = normalizeAppLanguage(patch.app_language)
+    }
     if (patch.desktop_notifications !== undefined) {
       applyDesktopPref(patch.desktop_notifications)
     }

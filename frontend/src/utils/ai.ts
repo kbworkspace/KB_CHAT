@@ -243,7 +243,7 @@ export const AI_PROMPT_LIBRARY: AiPromptCategory[] = [
       { text: 'Write a polite leave message for my manager', mode: 'chat' },
       { text: 'Explain photosynthesis in simple words', mode: 'chat' },
       { text: 'Give me 5 ideas for a small online business', mode: 'chat' },
-      { text: 'Translate "thank you, see you tomorrow" to Tamil', mode: 'chat' },
+      { text: 'Translate "thank you, see you tomorrow" to Hindi', mode: 'chat' },
     ],
   },
   {
@@ -259,8 +259,8 @@ export const AI_PROMPT_LIBRARY: AiPromptCategory[] = [
 
 /**
  * Follow-up chips derived from the last answer (client-side only — no
- * extra model call, no invented context). Tamil chip only when the
- * answer is not already mostly Tamil script.
+ * extra model call, no invented context). Hindi chip only when the
+ * answer is not already mostly Hindi script.
  */
 export function aiFollowUps(lastAnswer: string): string[] {
   const text = (lastAnswer || '').trim()
@@ -268,8 +268,8 @@ export function aiFollowUps(lastAnswer: string): string[] {
   const out = ['Explain that more simply', 'Give me an example']
   if (text.length > 600) out.push('Summarize that in 3 lines')
   else out.push('Tell me more')
-  const tamilChars = (text.match(/[\u0B80-\u0BFF]/g) || []).length
-  if (tamilChars < text.length * 0.2) out.push('Say that in Tamil')
+  const hindiChars = (text.match(/[\u0900-\u097F]/g) || []).length
+  if (hindiChars < text.length * 0.2) out.push('Say that in Hindi')
   return out.slice(0, 4)
 }
 

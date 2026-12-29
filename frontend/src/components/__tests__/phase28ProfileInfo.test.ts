@@ -89,7 +89,7 @@ const richProfile = {
   blocked_by_me: false, has_blocked_me: false,
   status_message: 'Busy building', active_status_count: 2, conversation_id: 42,
   common_groups: [{ id: 9, title: 'Builders', avatar_url: null, member_count: 5 }],
-  common_communities: [{ id: 3, name: 'Tamil Makers', avatar_url: null }],
+  common_communities: [{ id: 3, name: 'Makers', avatar_url: null }],
   common_channels: [{ id: 4, name: 'Daily Tips', avatar_url: null }],
 }
 

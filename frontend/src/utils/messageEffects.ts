@@ -53,7 +53,7 @@ const GREETINGS: { kind: EffectKind; test: RegExp }[] = [
   { kind: 'fireworks', test: /^good\s?night\b/i },
   {
     kind: 'confetti',
-    test: /^(hi+|hello+|hey+|he+y+|good\s?(morning|afternoon|evening)|morning|welcome|vanakkam|namaste)\b/i,
+    test: /^(hi+|hello+|hey+|he+y+|good\s?(morning|afternoon|evening)|morning|welcome|namaste)\b/i,
   },
 ]
 

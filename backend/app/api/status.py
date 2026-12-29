@@ -27,22 +27,22 @@ STATUS_PRIVACIES = ("contacts", "selected", "close_friends", "nobody")
 
 # ── Phase 41: Morning Feather prompts ───────────────────────────────
 # One shared prompt per day, deterministic by date (same for everyone,
-# no per-user tracking): index = date.toordinal() % len. EN + Tamil.
+# no per-user tracking): index = date.toordinal() % len. English only.
 FEATHER_PROMPTS = (
-    ("small-joy", "One small thing that made you smile recently?", "சமீபத்தில் உங்களை சிரிக்க வைத்த ஒரு சிறிய விஷயம்?"),
-    ("today-hope", "What is one thing you hope happens today?", "இன்று நடக்க வேண்டும் என்று நீங்கள் விரும்பும் ஒரு விஷயம் என்ன?"),
-    ("grateful", "Who are you grateful for this morning, and why?", "இந்த காலையில் யாருக்கு நன்றி சொல்ல விரும்புகிறீர்கள், ஏன்?"),
-    ("song", "Which song is living in your head right now?", "இப்போது உங்கள் மனதில் ஓடிக்கொண்டிருக்கும் பாடல் எது?"),
-    ("learn", "What is one thing you want to learn this week?", "இந்த வாரம் நீங்கள் கற்றுக்கொள்ள விரும்பும் ஒரு விஷயம் என்ன?"),
-    ("kindness", "A kind thing someone did for you that you still remember?", "ஒருவர் உங்களுக்கு செய்த, இன்னும் நினைவில் இருக்கும் ஒரு நல்ல செயல்?"),
-    ("morning-drink", "Tea, coffee, or something else to start your day?", "உங்கள் நாளைத் தொடங்க தேநீர், காபி, அல்லது வேறு ஏதாவதா?"),
-    ("proud", "One small thing you did lately that you are proud of?", "சமீபத்தில் நீங்கள் செய்த, பெருமைப்படும் ஒரு சிறிய விஷயம்?"),
-    ("place", "A place you would love to visit one day?", "ஒரு நாள் செல்ல விரும்பும் ஒரு இடம்?"),
-    ("weather-mood", "If your mood today was weather, what would it be?", "இன்றைய உங்கள் மனநிலை வானிலை என்றால், அது எப்படி இருக்கும்?"),
-    ("friend-memory", "A favourite memory with a friend?", "ஒரு நண்பருடனான உங்களுக்கு பிடித்த நினைவு?"),
-    ("one-word", "Describe your week so far in one word.", "இந்த வாரத்தை இதுவரை ஒரே வார்த்தையில் விவரிக்கவும்."),
-    ("tomorrow-self", "One kind sentence for your tomorrow self?", "நாளைய உங்களுக்கான ஒரு அன்பான வாக்கியம்?"),
-    ("breakfast", "What did (or will) you have for breakfast today?", "இன்று காலை உணவாக என்ன சாப்பிட்டீர்கள் (அல்லது சாப்பிடுவீர்கள்)?"),
+    ("small-joy", "One small thing that made you smile recently?"),
+    ("today-hope", "What is one thing you hope happens today?"),
+    ("grateful", "Who are you grateful for this morning, and why?"),
+    ("song", "Which song is living in your head right now?"),
+    ("learn", "What is one thing you want to learn this week?"),
+    ("kindness", "A kind thing someone did for you that you still remember?"),
+    ("morning-drink", "Tea, coffee, or something else to start your day?"),
+    ("proud", "One small thing you did lately that you are proud of?"),
+    ("place", "A place you would love to visit one day?"),
+    ("weather-mood", "If your mood today was weather, what would it be?"),
+    ("friend-memory", "A favourite memory with a friend?"),
+    ("one-word", "Describe your week so far in one word."),
+    ("tomorrow-self", "One kind sentence for your tomorrow self?"),
+    ("breakfast", "What did (or will) you have for breakfast today?"),
 )
 FEATHER_PROMPTS_BY_ID = {p[0]: p for p in FEATHER_PROMPTS}
 # Paper Plane abuse guard: generous for kind notes, stops spam folds.
@@ -52,8 +52,8 @@ PLANE_THANK_EMOJIS = ("❤️", "🙏", "😊", "👏")
 
 
 def feather_prompt_for_date(day):
-    pid, en, ta = FEATHER_PROMPTS[day.toordinal() % len(FEATHER_PROMPTS)]
-    return {"prompt_id": pid, "date": day.isoformat(), "prompt_en": en, "prompt_ta": ta}
+    pid, en = FEATHER_PROMPTS[day.toordinal() % len(FEATHER_PROMPTS)]
+    return {"prompt_id": pid, "date": day.isoformat(), "prompt_en": en}
 
 
 def _clean_link(raw):
@@ -462,7 +462,7 @@ def create_status(
         user_id=current_user.id,
         content=content,
         **feather,
-        media_type=media_type if media_type in ("text", "image", "video") else "text",
+        media_type=media_type if media_type in ("text", "image") else "text",
         background=background,
         caption=caption,
         privacy=privacy,
@@ -506,7 +506,7 @@ async def create_status_with_media(
     ext = os.path.splitext(safe.lower())[1]
     if media_type == "image" and ext not in (".jpg", ".jpeg", ".png", ".webp", ".gif"):
         raise HTTPException(status_code=400, detail="Invalid image type")
-    if media_type == "video" and ext not in (".mp4", ".webm", ".mov"):
+    if media_type == "video" and ext not in (".mp4", ".webm"):
         raise HTTPException(status_code=400, detail="Invalid video type")
     if media_type == "audio" and ext not in (
         ".m4a",
@@ -1131,7 +1131,7 @@ def feather_today(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Today's shared prompt (deterministic, EN + Tamil) and whether
+    """Today's shared prompt (deterministic, English) and whether
     the caller already answered it with a live feather status."""
     today = feather_prompt_for_date(datetime.now(timezone.utc).date())
     mine = (

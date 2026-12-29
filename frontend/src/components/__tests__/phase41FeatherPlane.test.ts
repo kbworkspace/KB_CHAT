@@ -57,11 +57,11 @@ describe('Phase 41 utils', () => {
 })
 
 describe('Phase 41 panel + viewer contracts', () => {
-  it('feather card: today prompt EN+Tamil, answer, dismiss, composer prefill', () => {
+  it('feather card: today prompt English only, answer, dismiss, composer prefill', () => {
     expect(panel).toContain('statusApi.featherToday()')
     expect(panel).toContain('today.prompt_en')
-    expect(panel).toContain('today.prompt_ta')
-    expect(panel).toContain('lang="ta"')
+    expect(panel).not.toContain('prompt_ta')
+    expect(panel).not.toContain('lang="ta"')
     expect(panel).toContain('statusApi.postFeather(text, today.prompt_id, privacy)')
     expect(panel).toContain('featherDismissKey(today.date)')
     expect(panel).toContain('already_answered')

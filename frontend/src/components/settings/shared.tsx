@@ -456,7 +456,6 @@ const APP_LANGUAGES = [
   { id: 'hi', label: 'Hindi', native: 'हिन्दी' },
   { id: 'mr', label: 'Marathi', native: 'मराठी' },
   { id: 'gu', label: 'Gujarati', native: 'ગુજરાતી' },
-  { id: 'ta', label: 'Tamil', native: 'தமிழ்' },
   { id: 'bn', label: 'Bengali', native: 'বাংলা' },
   { id: 'te', label: 'Telugu', native: 'తెలుగు' },
   { id: 'kn', label: 'Kannada', native: 'ಕನ್ನಡ' },
@@ -466,13 +465,14 @@ const APP_LANGUAGES = [
 ]
 
 export function LanguagePicker() {
-  const lang = useSettingsStore((s) => s.app_language)
+  const storedLang = useSettingsStore((s) => s.app_language)
+  const lang = APP_LANGUAGES.some((l) => l.id === storedLang) ? storedLang : 'en'
   const update = useSettingsStore((s) => s.update)
   return (
     <div>
       {APP_LANGUAGES.map((l) => {
         const selected = lang === l.id
-        const available = l.id === 'en' || l.id === 'ta'
+        const available = l.id === 'en'
         return (
           <button
             key={l.id}
@@ -499,7 +499,7 @@ export function LanguagePicker() {
         )
       })}
       <p className="text-xs text-muted-foreground mt-1">
-        Tamil covers Settings and the main navigation now; the rest of Kronizen is still English while translation continues. Other languages are coming soon.
+        Kronizen is in English now. Other languages are coming soon.
       </p>
     </div>
   )

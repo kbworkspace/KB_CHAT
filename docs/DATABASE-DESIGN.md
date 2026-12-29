@@ -32,7 +32,7 @@ until then. Nothing here requires a paid plan.
   `polyglot.FTS_INDEXES`): GIN `tsvector('simple', …)` indexes on
   `messages.content`, `users(username, display_name)`,
   `channel_posts.content`, `channels(name, description)`. Queries keep the
-  old substring `ILIKE` (partial words/handles/Tamil/Hindi keep working)
+  old substring `ILIKE` (partial words/handles/Hindi and other scripts keep working)
   and OR the FTS match on Postgres. `'simple'` = no English stemming
   assumptions. Kill switch: `SEARCH_FTS_ENABLED=false`.
 - **Hot-path indexes** (`polyglot.HOT_INDEXES`): conversation list order,

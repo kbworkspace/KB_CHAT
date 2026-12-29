@@ -1,6 +1,6 @@
 // Chat weather: ambient vibe from recent chatter. 100% local — no backend,
 // no tracking. Activity (msgs/hour over the loaded window) + a tiny
-// lexicon sentiment scan (English + common Tanglish + emoji).
+// lexicon sentiment scan (English + emoji).
 
 export interface ChatWeather {
   kind: 'storm' | 'sunny' | 'cloudy' | 'rain' | 'calm'
@@ -12,12 +12,12 @@ const POS_WORDS = [
   'happy', 'love', 'congrats', 'congratulations', 'super', 'awesome',
   'great', 'nice', 'jolly', 'fun', 'party', 'win', 'won', 'birthday',
   'thanks', 'thank', 'welcome', 'good', 'best', 'lol', 'haha',
-  'semma', 'jolly', 'mass', 'vera level',
+  'jolly', 'mass',
 ]
 const POS_EMOJI = ['😂', '❤️', '🧡', '🎉', '🥳', '😍', '👍', '🙏', '😊', '😋', '🔥', '⭐', '💯']
 const NEG_WORDS = [
   'sad', 'angry', 'hate', 'fight', 'stupid', 'idiot', 'shut up',
-  'sandai', 'kovam', 'tension', 'problem', 'complaint', 'spam',
+  'tension', 'problem', 'complaint', 'spam',
   'boring', 'worst', 'bad', 'cry', 'crying', 'miss',
 ]
 const NEG_EMOJI = ['😡', '😢', '😭', '👿', '💔', '😞', '😤', '🤬']

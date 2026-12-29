@@ -22,7 +22,7 @@ type NavProps = {
 // One source of truth for the main sections: the mobile bottom bar and the
 // desktop rail render the same items, order, labels and badges. `label`
 // stays the English name; Phase 26.1 renders the visible label/aria/title
-// through utils/i18n so Tamil app_language translates the navigation.
+// through utils/i18n (English labels; legacy stored values fall back).
 // ChatPage
 // mounts exactly one of them (desktop >= 1024px, bottom bar below that), so
 // no breakpoint ever exposes two main navigations.

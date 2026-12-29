@@ -64,12 +64,12 @@ describe('speech', () => {
     for (const u of synth.utterances) expect(u.text.length).toBeLessThanOrEqual(220)
   })
 
-  it('strips markdown and picks Tamil voice for Tamil script', () => {
-    speakText('## வணக்கம் நண்பரே, இது ஒரு **சோதனை** செய்தி.')
+  it('strips markdown and picks Hindi voice for Hindi script', () => {
+    speakText('## नमस्ते दोस्त, यह एक **परीक्षण** संदेश है।')
     const synth: any = (window as any).speechSynthesis
     expect(synth.utterances[0].text).not.toContain('#')
     expect(synth.utterances[0].text).not.toContain('*')
-    expect(synth.utterances[0].lang).toBe('ta-IN')
+    expect(synth.utterances[0].lang).toBe('hi-IN')
   })
 
   it('refuses empty text and stops on demand', () => {

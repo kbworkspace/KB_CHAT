@@ -80,39 +80,9 @@ import {
  * category, nothing is a dead mock.
  */
 
-/* Phase 26 Tamil: Settings chrome (groups, row titles/subtitles, search)
- * is translated; Phase 26.1 adds the main navigation (utils/i18n).
- * Detail bodies and the rest of the app remain English while translation
- * continues — the Language row says exactly that. */
-const TA_CHROME: Record<string, string> = {
-  Settings: 'அமைப்புகள்',
-  'Search settings': 'அமைப்புகளைத் தேடு',
-  Account: 'கணக்கு',
-  'Privacy and safety': 'தனியுரிமை மற்றும் பாதுகாப்பு',
-  Notifications: 'அறிவிப்புகள்',
-  'Appearance and accessibility': 'தோற்றம் மற்றும் அணுகல்',
-  'Chats and media': 'அரட்டைகள் மற்றும் ஊடகம்',
-  'Storage and data': 'சேமிப்பு மற்றும் தரவு',
-  'Help and about': 'உதவி மற்றும் பற்றி',
-  'Linked devices': 'இணைக்கப்பட்ட சாதனங்கள்',
-  Privacy: 'தனியுரிமை',
-  Lists: 'பட்டியல்கள்',
-  Chats: 'அரட்டைகள்',
-  Appearance: 'தோற்றம்',
-  Broadcasts: 'ஒளிபரப்புகள்',
-  'Parental controls': 'பெற்றோர் கட்டுப்பாடுகள்',
-  Accessibility: 'அணுகல்',
-  'App language': 'செயலி மொழி',
-  'Help and feedback': 'உதவி மற்றும் கருத்து',
-  'Invite a friend': 'நண்பரை அழைக்கவும்',
-  'App updates': 'செயலி புதுப்பிப்புகள்',
-  'Install app': 'செயலியை நிறுவு',
-  'Accounts Centre': 'கணக்குகள் மையம்',
-  Edit: 'திருத்து',
-}
+/* Phase 43: Settings chrome is English only. */
 function useChrome() {
-  const lang = useSettingsStore((s) => s.app_language)
-  return (s: string) => (lang === 'ta' ? TA_CHROME[s] || s : s)
+  return (s: string) => s
 }
 
 const fieldStyle = {
@@ -853,7 +823,7 @@ export function WhatsAppSettings({
     storage: 'data network download upload quality photo compress smaller original clear local cache size delete erase wipe data saver by chat export',
     parental: 'family safety children app lock',
     accessibility: 'contrast high contrast text size spacing animation large reduce motion transparency gestures haptics vibration motion intensity calm expressive shortcuts keyboard tutorial guide pinch swipe',
-    language: 'language english hindi tamil navigation nav menu labels translate translation',
+    language: 'language english hindi navigation nav menu labels translate translation',
     help: 'feedback support contact terms policy version debug',
     invite: 'invite friend share link contacts',
     moderation: 'admin reports safety',

@@ -20,34 +20,24 @@ afterEach(() => {
   act(() => useSettingsStore.setState({ app_language: 'en' }))
 })
 
-describe('phase26.1 Tamil main navigation', () => {
-  it('i18n map is complete for every nav tab in en + ta', () => {
+describe('phase43 English main navigation (legacy values migrate)', () => {
+  it('i18n map is complete for every nav tab in English only', () => {
     for (const tab of NAV_TABS) {
       expect(NAV_LABELS.en[tab.id]).toBe(tab.label)
-      expect(NAV_LABELS.ta[tab.id]).toBeTruthy()
     }
-    expect(NAV_LABELS.ta).toEqual({
-      chats: 'அரட்டைகள்',
-      status: 'நிலை',
-      calls: 'அழைப்புகள்',
-      communities: 'சமூகங்கள்',
-      channels: 'சேனல்கள்',
-      ai: 'AI',
-    })
-    expect(NAV_STRINGS.ta.mainNavigation).toBeTruthy()
-    expect(NAV_STRINGS.ta.unread).toBeTruthy()
-    expect(navLabel('chats', 'ta')).toBe('அரட்டைகள்')
+    expect(Object.keys(NAV_LABELS)).toEqual(['en'])
+    expect(Object.keys(NAV_STRINGS)).toEqual(['en'])
+    expect(navLabel('chats', 'ta')).toBe('Chats')
     expect(navLabel('chats', 'en')).toBe('Chats')
-    expect(navLabel('chats', 'hi')).toBe('Chats') // unknown falls back
+    expect(navLabel('chats', 'hi')).toBe('Chats')
     expect(navLabel('chats', undefined)).toBe('Chats')
-    expect(mainNavigationLabel('ta')).toBe(NAV_STRINGS.ta.mainNavigation)
+    expect(mainNavigationLabel('ta')).toBe('Main navigation')
     expect(navAriaLabel('chats', 3, 'en')).toBe('Chats, 3 unread')
-    expect(navAriaLabel('chats', 3, 'ta')).toContain('அரட்டைகள்')
-    expect(navAriaLabel('chats', 3, 'ta')).toContain(NAV_STRINGS.ta.unread)
-    expect(navAriaLabel('status', null, 'ta')).toBe('நிலை')
+    expect(navAriaLabel('chats', 3, 'ta')).toBe('Chats, 3 unread')
+    expect(navAriaLabel('status', null, 'ta')).toBe('Status')
   })
 
-  it('MobileNav + DesktopNav render Tamil labels/aria/title from app_language', () => {
+  it('MobileNav + DesktopNav render English labels even from legacy app_language', () => {
     act(() => useSettingsStore.setState({ app_language: 'ta' }))
     const host = document.createElement('div')
     document.body.appendChild(host)
@@ -63,12 +53,13 @@ describe('phase26.1 Tamil main navigation', () => {
         )
       })
       const nav = host.querySelector('nav')!
-      expect(nav.getAttribute('aria-label')).toBe(NAV_STRINGS.ta.mainNavigation)
+      expect(nav.getAttribute('aria-label')).toBe('Main navigation')
       const buttons = Array.from(host.querySelectorAll('[data-nav-tab]'))
       expect(buttons.map((b) => b.textContent?.replace(/[0-9+]/g, '').trim())).toEqual([
-        'அரட்டைகள்', 'நிலை', 'அழைப்புகள்', 'சமூகங்கள்', 'சேனல்கள்', 'AI',
+        'Chats', 'Status', 'Calls', 'Communities', 'Channels', 'AI',
       ])
-      expect(buttons[0].getAttribute('aria-label')).toContain(NAV_STRINGS.ta.unread)
+      expect(buttons[0].getAttribute('aria-label')).toContain('unread')
+      expect(host.textContent).not.toMatch(/[\u0B80-\u0BFF]/)
 
       act(() => {
         root.render(
@@ -80,18 +71,19 @@ describe('phase26.1 Tamil main navigation', () => {
         )
       })
       const desktopButtons = Array.from(host.querySelectorAll('[data-nav-tab]'))
-      expect(desktopButtons[0].getAttribute('title')).toBe('அரட்டைகள்')
-      expect(desktopButtons[1].textContent?.trim()).toBe('நிலை')
+      expect(desktopButtons[0].getAttribute('title')).toBe('Chats')
+      expect(desktopButtons[1].textContent?.trim()).toBe('Status')
     } finally {
       act(() => root.unmount())
       host.remove()
     }
   })
 
-  it('language row honestly says Settings + main navigation', () => {
+  it('language row honestly says English now', () => {
     const shared = read('../settings/shared.tsx')
-    expect(shared).toContain('Tamil covers Settings and the main navigation now')
-    expect(shared).toContain('the rest of Kronizen is still English')
+    expect(shared).toContain('Kronizen is in English now')
+    expect(shared).not.toContain("label: 'Tamil'")
+    expect(shared).not.toMatch(/[\u0B80-\u0BFF]/)
   })
 })
 
@@ -153,9 +145,9 @@ describe('phase26.1 preview privacy copy + search keywords', () => {
     const shared = read('../settings/shared.tsx')
     expect(shared).toContain('popups and offline notifications')
   })
-  it('settings search keywords cover export/preview/quality/tamil/nav', () => {
+  it('settings search keywords cover export/preview/quality/language/nav', () => {
     const ws = read('../settings/WhatsAppSettings.tsx')
-    for (const term of ['export', 'preview privacy', 'compress', 'tamil', 'navigation']) {
+    for (const term of ['export', 'preview privacy', 'compress', 'language', 'navigation']) {
       expect(ws).toContain(term)
     }
   })

@@ -1,7 +1,7 @@
 """Phase 38: Postgres full-text search with an identical SQLite fallback.
 
 Search today is substring ``ILIKE '%q%'``. On Postgres we keep that exact
-substring match (partial words, handles, Tamil/Hindi text all keep working)
+substring match (partial words, handles, Hindi and other scripts text all keep working)
 and OR it with a ``tsvector @@ plainto_tsquery`` match backed by GIN
 indexes (see polyglot.py), so whole-word search gets index support and
 tokenised matching without losing any result the old query returned.

@@ -71,9 +71,9 @@ afterEach(() => {
 
 describe('phase20 helpers', () => {
   it('follow-ups adapt to length and language', () => {
-    expect(aiFollowUps('short answer')).toContain('Say that in Tamil')
+    expect(aiFollowUps('short answer')).toContain('Say that in Hindi')
     expect(aiFollowUps('x'.repeat(900))).toContain('Summarize that in 3 lines')
-    expect(aiFollowUps('வணக்கம் '.repeat(30))).not.toContain('Say that in Tamil')
+    expect(aiFollowUps('नमस्ते '.repeat(30))).not.toContain('Say that in Hindi')
     expect(aiFollowUps('')).toEqual([])
   })
 

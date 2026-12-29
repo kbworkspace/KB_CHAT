@@ -1,7 +1,7 @@
 /** Read-aloud (Text-to-Speech) via the browser Web Speech API.
  * Zero backend: speech happens on-device. Phase 20: long answers are
  * spoken in sentence chunks instead of being cut at 500 chars, markdown
- * syntax is stripped, and Tamil-script text uses a Tamil voice. */
+ * syntax is stripped, and Hindi-script text uses a Hindi voice. */
 
 export function speechSupported(): boolean {
   try {
@@ -56,8 +56,8 @@ export function speechChunks(text: string, max = 220): string[] {
 }
 
 export function speechLang(text: string): string {
-  const tamil = (text.match(/[\u0B80-\u0BFF]/g) || []).length
-  return tamil > 10 ? 'ta-IN' : 'en-IN'
+  const hindi = (text.match(/[\u0900-\u097F]/g) || []).length
+  return hindi > 10 ? 'hi-IN' : 'en-IN'
 }
 
 /** Speak text; returns false when unsupported. `onEnd` fires when done. */

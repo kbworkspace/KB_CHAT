@@ -419,17 +419,10 @@ def parse_intent(text):
 
     # --- Phase 40 quick actions (read-only answers, checked first so ---
     # --- e.g. "summarize today" is not a chat named "today") ------------
-    _tamil_today = r"(?:inniki|iniki|innaikku|indru|indha\s+naal)"
     if (
         re.match(r"(?:summari[sz]e|summary of)\s+(?:my\s+)?today(?:'s)?"
                  r"(?:\s+(?:messages?|chats?|day))?[?.!]*$", t, re.I)
         or re.match(r"today(?:'s)?\s+(?:summary|summari[sz]e)[?.!]*$",
-                    t, re.I)
-        or re.match(rf"summari[sz]e\s+{_tamil_today}"
-                    r"(?:\s+(?:messages?|chats?))?(?:\s+pannu)?[?.!]*$",
-                    t, re.I)
-        or re.match(rf"{_tamil_today}(?:\s+(?:messages?|chats?))?\s+"
-                    r"(?:summari[sz]e|summary)(?:\s+pannu)?[?.!]*$",
                     t, re.I)
     ):
         return {"type": "summarize_today"}

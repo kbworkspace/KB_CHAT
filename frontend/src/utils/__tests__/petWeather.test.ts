@@ -38,7 +38,7 @@ describe('chat weather', () => {
     expect(computeWeather(msgs, now).kind).toBe('sunny')
   })
   it('detects storm in heated debates', () => {
-    const msgs = Array.from({ length: 20 }, (_, i) => m(`sandai kovam fight ${i} 😡`))
+    const msgs = Array.from({ length: 20 }, (_, i) => m(`angry fight ${i} 😡`))
     expect(computeWeather(msgs, now).kind).toBe('storm')
   })
   it('detects rain in low mood', () => {

@@ -166,7 +166,7 @@ def test_plan_parse_send_mute_reminder_theme_poll():
     assert plan["kind"] == "chat"
 
     # Translate with no live provider is an honest unavailable answer.
-    plan = _plan(ha, "translate hello to Tamil")
+    plan = _plan(ha, "translate hello to Hindi")
     assert plan["kind"] == "answer"
     assert "can't translate" in plan["answer"]
 

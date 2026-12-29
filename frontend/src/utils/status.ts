@@ -237,7 +237,6 @@ export interface FeatherToday {
   prompt_id: string
   date: string
   prompt_en: string
-  prompt_ta: string
   already_answered?: boolean
   my_status_id?: number | null
 }

@@ -1061,7 +1061,6 @@ function FeatherCard({ onPosted, onUseComposer }: {
         </button>
       </div>
       <p className="status-feather-prompt41">{today.prompt_en}</p>
-      <p className="status-feather-prompt-ta41" lang="ta">{today.prompt_ta}</p>
       {today.already_answered ? (
         <p className="status-feather-done41" role="status">
           <Check className="w-4 h-4" aria-hidden="true" />

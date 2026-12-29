@@ -99,10 +99,10 @@ describe('Phase 40 constants', () => {
   it('quick actions are the exact backend phrases', () => {
     expect([...AGENT_QUICK_ACTIONS]).toEqual(['Summarize today', 'Unread digest', 'Find media', 'Draft a reply'])
   })
-  it('suggestion chips mix Tanglish and English', () => {
-    expect(AGENT_SUGGESTION_CHIPS).toContain('Kb group ku hi anuppu')
-    expect(AGENT_SUGGESTION_CHIPS).toContain('Indha chat summarize pannu')
+  it('suggestion chips are English only', () => {
+    expect(AGENT_SUGGESTION_CHIPS).toContain('Summarize this chat')
     expect(AGENT_SUGGESTION_CHIPS).toContain('Send hi to Kb')
+    expect(AGENT_SUGGESTION_CHIPS.join(' ')).not.toMatch(/pannu|anuppu|indha/i)
   })
   it('capability home is Do/Search/Create/Organize with examples', () => {
     expect(AGENT_CAPABILITIES.map(c => c.title)).toEqual(['Do', 'Search', 'Create', 'Organize'])
@@ -127,15 +127,16 @@ describe('Phase 40 header + capability home (rendered)', () => {
     expect(host.querySelector('.kz40-header .sr-only[role="status"]')).not.toBeNull()
   })
 
-  it('empty home: quick actions, capability cards, Tamil+English chips, visible hint', async () => {
+  it('empty home: quick actions, capability cards, English chips, visible hint', async () => {
     renderPanel()
     await act(async () => {})
     for (const q of AGENT_QUICK_ACTIONS) expect(buttonByText(q)).toBeTruthy()
     for (const title of ['Do', 'Search', 'Create', 'Organize']) {
       expect(host.querySelector(`section[aria-label="${title}"]`)).not.toBeNull()
     }
-    expect(buttonByText('Kb group ku hi anuppu')).toBeTruthy()
-    expect(buttonByText('Indha chat summarize pannu')).toBeTruthy()
+    expect(buttonByText('Send hi to Kb')).toBeTruthy()
+    expect(buttonByText('Summarize this chat')).toBeTruthy()
+    expect(host.textContent).not.toMatch(/pannu|anuppu|indha/i)
     // Visible hint, correctly spaced and grouped.
     expect(host.querySelector('.kz40-hint')?.textContent).toContain('Limit 4,000 characters')
     expect(host.querySelector('#agent-composer-hint')?.textContent).toContain('Limit 4,000 characters')
@@ -153,17 +154,15 @@ describe('Phase 40 header + capability home (rendered)', () => {
 })
 
 describe('Phase 40 voice input', () => {
-  it('mic appends transcript to existing input; lang cycles EN → Tamil → Hindi', async () => {
+  it('mic appends transcript to existing input; lang cycles EN → Hindi', async () => {
     ;(window as any).SpeechRecognition = FakeRecognition
     renderPanel()
     await act(async () => {})
     const langBtn = () => host.querySelector('button.kz40-voice-lang')!
     expect(langBtn().textContent).toBe('EN')
     click(langBtn())
-    expect(langBtn().textContent).toBe('தமிழ்')
-    expect(langBtn().getAttribute('aria-label')).toContain('Tamil')
-    click(langBtn())
     expect(langBtn().textContent).toBe('हिन्दी')
+    expect(langBtn().getAttribute('aria-label')).toContain('Hindi')
     click(langBtn())
     expect(langBtn().textContent).toBe('EN')
 
@@ -171,8 +170,8 @@ describe('Phase 40 voice input', () => {
     click(host.querySelector('button[aria-label="Voice input"]')!)
     expect(host.textContent).toContain('Listening in English')
     expect(host.querySelector('button[aria-label="Stop voice input"]')).not.toBeNull()
-    act(() => { FakeRecognition.last!.emit('Kb ku hi anuppu') })
-    expect(ta.value).toBe('Hello Kb ku hi anuppu')
+    act(() => { FakeRecognition.last!.emit('send hi to Kb') })
+    expect(ta.value).toBe('Hello send hi to Kb')
     click(host.querySelector('button[aria-label="Stop voice input"]')!)
     expect(host.textContent).not.toContain('Listening in English')
   })

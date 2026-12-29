@@ -143,10 +143,8 @@ def test_parse_quick_intents_and_phase39_untouched():
     assert parse_intent("summarize today") == {"type": "summarize_today"}
     assert parse_intent("summarize today's messages")["type"] == \
         "summarize_today"
-    assert parse_intent("inniki summarize")["type"] == "summarize_today"
-    assert parse_intent("indha naal summarize pannu")["type"] == \
-        "summarize_today"
-    assert parse_intent("summarize inniki")["type"] == "summarize_today"
+    # Phase 43: removed-language phrasing no longer maps to the action.
+    assert parse_intent("inniki summarize") is None
     assert parse_intent("unread digest") == {"type": "unread_digest"}
     assert parse_intent("show my unread")["type"] == "unread_digest"
     assert parse_intent("find media")["type"] == "find_media"

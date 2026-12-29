@@ -1,15 +1,12 @@
 /**
- * Phase 26.1 — Tamil main navigation.
- *
- * Tamil coverage so far: Settings chrome (WhatsAppSettings) + the main
- * navigation labels/aria here. The rest of the app is still English;
- * the Language row in Settings says exactly that. Unknown languages
- * fall back to English.
+ * Phase 43 — main navigation labels are English only.
+ * Stored legacy language values fall back to English so old settings
+ * never break or resurrect removed labels.
  */
 
 export type NavTabId = 'chats' | 'status' | 'calls' | 'communities' | 'channels' | 'ai'
 
-export const NAV_LABELS: Record<'en' | 'ta', Record<NavTabId, string>> = {
+export const NAV_LABELS: Record<'en', Record<NavTabId, string>> = {
   en: {
     chats: 'Chats',
     status: 'Status',
@@ -18,23 +15,14 @@ export const NAV_LABELS: Record<'en' | 'ta', Record<NavTabId, string>> = {
     channels: 'Channels',
     ai: 'AI',
   },
-  ta: {
-    chats: 'அரட்டைகள்',
-    status: 'நிலை',
-    calls: 'அழைப்புகள்',
-    communities: 'சமூகங்கள்',
-    channels: 'சேனல்கள்',
-    ai: 'AI',
-  },
 }
 
-export const NAV_STRINGS: Record<'en' | 'ta', { mainNavigation: string; unread: string }> = {
+export const NAV_STRINGS: Record<'en', { mainNavigation: string; unread: string }> = {
   en: { mainNavigation: 'Main navigation', unread: 'unread' },
-  ta: { mainNavigation: 'முதன்மை வழிசெலுத்தல்', unread: 'படிக்காதவை' },
 }
 
-function langKey(lang: string | null | undefined): 'en' | 'ta' {
-  return lang === 'ta' ? 'ta' : 'en'
+function langKey(_lang: string | null | undefined): 'en' {
+  return 'en'
 }
 
 export function navLabel(tab: NavTabId, lang: string | null | undefined): string {
@@ -45,7 +33,7 @@ export function mainNavigationLabel(lang: string | null | undefined): string {
   return NAV_STRINGS[langKey(lang)].mainNavigation
 }
 
-/** Accessible name for a nav item, e.g. "Chats, 3 unread" / Tamil twin. */
+/** Accessible name for a nav item, e.g. "Chats, 3 unread". */
 export function navAriaLabel(
   tab: NavTabId,
   badge: number | null | undefined,

@@ -99,7 +99,7 @@ def test_feather_today_deterministic_and_post_audience():
     r = client.get("/api/status/feather/today", headers=h["own"])
     assert r.status_code == 200, r.text
     today = r.json()["data"]
-    assert today["prompt_en"] and today["prompt_ta"] and today["prompt_id"]
+    assert today["prompt_en"] and today["prompt_id"] and "prompt_ta" not in today
     assert today["already_answered"] is False
     # Same prompt for everyone today.
     other = client.get("/api/status/feather/today", headers=h["pal"]).json()["data"]

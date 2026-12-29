@@ -163,7 +163,10 @@ export function ChatView({
     try {
       const raw = localStorage.getItem('kb_autotranslate')
       const m = raw ? JSON.parse(raw) : {}
-      return m && typeof m === 'object' ? m : {}
+      if (!m || typeof m !== 'object') return {}
+      // Phase 43: saved targets for removed languages migrate to English.
+      for (const k of Object.keys(m)) if (m[k] === 'Tamil') m[k] = 'English'
+      return m
     } catch {
       return {}
     }
@@ -178,7 +181,7 @@ export function ChatView({
     } else {
       const code = (settings as any)?.app_language || 'en'
       const hit = (languages || []).find((l: any) => l.code === code)
-      const fallback: Record<string, string> = { en: 'English', ta: 'Tamil', hi: 'Hindi', es: 'Spanish', fr: 'French', de: 'German', ar: 'Arabic', zh: 'Chinese (Simplified)', ja: 'Japanese', ko: 'Korean', pt: 'Portuguese', ru: 'Russian' }
+      const fallback: Record<string, string> = { en: 'English', hi: 'Hindi', es: 'Spanish', fr: 'French', de: 'German', ar: 'Arabic', zh: 'Chinese (Simplified)', ja: 'Japanese', ko: 'Korean', pt: 'Portuguese', ru: 'Russian' }
       const lang = hit?.name || fallback[code] || 'English'
       next[currentConversationId] = lang
       toast(`Auto-translating incoming messages to ${lang}`, 'success')
@@ -1355,7 +1358,7 @@ export function ChatView({
                       className="min-h-[48px] py-2.5 px-3 rounded-xl glass-subtle hover:bg-primary/10 text-sm text-left flex items-center justify-between border border-border/50 transition-all active:scale-[0.98]"
                     >
                       <span className="flex items-center gap-2">
-                        <span className="text-lg">{lang.code === 'en' ? '🇺🇸' : lang.code === 'es' ? '🇪🇸' : lang.code === 'fr' ? '🇫🇷' : lang.code === 'de' ? '🇩🇪' : lang.code === 'it' ? '🇮🇹' : lang.code === 'pt' ? '🇵🇹' : lang.code === 'ru' ? '🇷🇺' : lang.code === 'zh' ? '🇨🇳' : lang.code === 'ja' ? '🇯🇵' : lang.code === 'ko' ? '🇰🇷' : lang.code === 'ar' ? '🇸🇦' : lang.code === 'hi' ? '🇮🇳' : lang.code === 'ta' ? '🇮🇳' : '🌐'}</span>
+                        <span className="text-lg">{lang.code === 'en' ? '🇺🇸' : lang.code === 'es' ? '🇪🇸' : lang.code === 'fr' ? '🇫🇷' : lang.code === 'de' ? '🇩🇪' : lang.code === 'it' ? '🇮🇹' : lang.code === 'pt' ? '🇵🇹' : lang.code === 'ru' ? '🇷🇺' : lang.code === 'zh' ? '🇨🇳' : lang.code === 'ja' ? '🇯🇵' : lang.code === 'ko' ? '🇰🇷' : lang.code === 'ar' ? '🇸🇦' : lang.code === 'hi' ? '🇮🇳' : '🌐'}</span>
                         <span className="font-medium">{lang.name}</span>
                         {lang.native !== lang.name && <span className="text-xs text-muted-foreground">({lang.native})</span>}
                       </span>
