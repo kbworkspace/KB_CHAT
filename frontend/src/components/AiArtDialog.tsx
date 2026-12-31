@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { X, Sparkles, RefreshCw, Check } from 'lucide-react'
 import { aiApi } from '../services/api'
+import { useEscapeKey, useFocusTrap } from '../hooks/useDismiss'
 
 /** Image model ids accepted by POST /api/ai/image (see backend/app/ai/images.py).
  * flux/turbo are keyless; Cloudflare models need server keys and fall
@@ -30,6 +31,11 @@ export function AiArtDialog({ onClose, onPick, cta = 'Use this' }: {
   const [error, setError] = useState<string | null>(null)
   const [fallbackNote, setFallbackNote] = useState<string | null>(null)
   const [model, setModel] = useState<ImageModelId>('flux')
+  const dialogRef = useRef<HTMLDivElement>(null)
+  /* Phase 48: Escape closes only this dialog (capture + stack), focus
+     stays inside it and returns to the opener on close. */
+  useEscapeKey(onClose, true)
+  useFocusTrap(dialogRef, true)
 
   const generate = async () => {
     const p = prompt.trim()
@@ -61,10 +67,13 @@ export function AiArtDialog({ onClose, onPick, cta = 'Use this' }: {
     <div
       className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
       onClick={onClose}
-      role="dialog"
-      aria-label="Generate AI art"
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Generate AI art"
         className="bg-card border border-border rounded-t-3xl sm:rounded-3xl w-full sm:max-w-md p-5 animate-slide-up max-h-[90dvh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
@@ -72,7 +81,7 @@ export function AiArtDialog({ onClose, onPick, cta = 'Use this' }: {
           <p className="font-bold text-[17px] tracking-tight flex items-center gap-1.5">
             <Sparkles className="w-4 h-4 text-primary" /> AI art
           </p>
-          <button onClick={onClose} className="p-2 rounded-full hover:bg-muted" aria-label="Close">
+          <button onClick={onClose} className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full hover:bg-muted shrink-0" aria-label="Close">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -101,7 +110,7 @@ export function AiArtDialog({ onClose, onPick, cta = 'Use this' }: {
             value={model}
             onChange={(e) => setModel(e.target.value as ImageModelId)}
             disabled={busy}
-            className="image-model-select w-full px-3 py-2 rounded-xl border bg-muted text-xs font-medium outline-none min-h-[40px] disabled:opacity-50"
+            className="image-model-select w-full px-3 py-2 rounded-xl border bg-muted text-xs font-medium outline-none min-h-[44px] disabled:opacity-50"
             aria-label="Image model"
           >
             {(['Keyless', 'Cloudflare'] as const).map((g) => (

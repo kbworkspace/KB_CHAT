@@ -30,8 +30,10 @@ describe('Phase 25 status utils', () => {
 
 describe('Phase 25 status viewer', () => {
   it('reactions and reply go through the real status endpoints', () => {
-    expect(viewer).toContain('statusApi.react(cur.id, emoji)')
-    expect(viewer).toContain('statusApi.reply(cur.id, t)')
+    // Phase 48: id captured at send time so completion cannot land on
+    // a different status; same real endpoints.
+    expect(viewer).toContain('statusApi.react(statusId, emoji)')
+    expect(viewer).toContain('statusApi.reply(statusId, t)')
     expect(viewer).not.toContain('convApi.create')
     expect(viewer).toContain('aria-pressed={myReaction === emoji}')
     expect(viewer).toContain('Reaction removed')

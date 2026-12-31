@@ -20,14 +20,19 @@ import {
 const DURATIONS: Record<string, number> = { video: 15000, audio: 30000 }
 const DEFAULT_DURATION = 5000
 
+const reducedMotion = () => typeof window !== 'undefined'
+  && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
 export function StatusViewer({ statuses, startIndex, onClose }: {
   statuses: any[]; startIndex: number; onClose: () => void
 }) {
-  const [idx, setIdx] = useState(startIndex)
-  const [paused, setPaused] = useState(
-    () => typeof window !== 'undefined'
-      && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
-  )
+  // Phase 48: never start (or stay) out of range.
+  const [idx, setIdx] = useState(() => Math.min(Math.max(startIndex, 0), Math.max(statuses.length - 1, 0)))
+  const [paused, setPaused] = useState(reducedMotion)
+  const [mediaDurationMs, setMediaDurationMs] = useState<number | null>(null)
+  const mediaRef = useRef<HTMLMediaElement | null>(null)
+  const currentIdRef = useRef<any>(null)
+  const closedEmptyRef = useRef(false)
   const [progress, setProgress] = useState(0)
   const [reply, setReply] = useState('')
   const [replyState, setReplyState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle')
@@ -42,7 +47,15 @@ export function StatusViewer({ statuses, startIndex, onClose }: {
   const holding = useRef(false)
   const wasPaused = useRef(false)
   const cur = statuses[idx]
+  currentIdRef.current = cur?.id ?? null
   useFocusTrap(dialogRef, !!cur, 'container')
+
+  // Empty queue closes; a shrunk queue clamps instead of blanking.
+  useEffect(() => {
+    if (statuses.length === 0) {
+      if (!closedEmptyRef.current) { closedEmptyRef.current = true; onClose() }
+    } else if (idx > statuses.length - 1) setIdx(statuses.length - 1)
+  }, [statuses.length, idx, onClose])
 
   const goNext = useCallback(() => {
     if (idx < statuses.length - 1) setIdx(idx + 1)
@@ -70,19 +83,33 @@ export function StatusViewer({ statuses, startIndex, onClose }: {
     setIdx(first)
   }, [idx, statuses, goPrev])
 
-  // Reset per-status state when moving.
+  // Reset per-status state when moving. Pause does not carry over to
+  // the next status — except reduced-motion, which stays paused.
   useEffect(() => {
     elapsedRef.current = 0
     setProgress(0)
     setReply('')
     setReplyState('idle')
     setSentReaction(null)
+    setMediaDurationMs(null)
+    setPaused(reducedMotion()
+      || !!document.activeElement?.classList?.contains('status-reply-input'))
   }, [idx])
+
+  // Phase 48: pause/play actually drives the media element.
+  useEffect(() => {
+    const el = mediaRef.current
+    if (!el) return
+    if (paused) el.pause()
+    else void el.play()?.catch(() => { /* autoplay policy: timer still runs */ })
+  }, [paused, idx, cur?.id])
 
   // Progress timer: pause/resume keeps elapsed time instead of restarting.
   useEffect(() => {
     if (!cur || paused) return
-    const duration = DURATIONS[cur.media_type] || DEFAULT_DURATION
+    // Real media length once metadata loads; fixed caps are only the
+    // fallback before/without metadata (onEnded also advances).
+    const duration = mediaDurationMs ?? DURATIONS[cur.media_type] ?? DEFAULT_DURATION
     const startedAt = Date.now() - elapsedRef.current
     const timer = setInterval(() => {
       elapsedRef.current = Date.now() - startedAt
@@ -94,10 +121,13 @@ export function StatusViewer({ statuses, startIndex, onClose }: {
       }
     }, 50)
     return () => clearInterval(timer)
-  }, [idx, cur, paused, goNext])
+  }, [idx, cur, paused, goNext, mediaDurationMs])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Arrows/Escape/Space belong to the reply input while typing.
+      const t = e.target as HTMLElement | null
+      if (t && (/INPUT|TEXTAREA|SELECT/.test(t.tagName || '') || t.isContentEditable)) return
       if (e.key === 'Escape') onClose()
       if (e.key === 'ArrowLeft') goPrev()
       if (e.key === 'ArrowRight') {
@@ -125,27 +155,33 @@ export function StatusViewer({ statuses, startIndex, onClose }: {
   const sendReply = async () => {
     const t = reply.trim()
     if (!t || !cur || replyState === 'sending') return
+    const statusId = cur.id
     setReplyState('sending')
     try {
-      const r: any = await statusApi.reply(cur.id, t)
+      const r: any = await statusApi.reply(statusId, t)
       if (r?.success === false) throw new Error(r.message || 'reply failed')
+      // Moved on meanwhile: do not wipe the new status's draft or
+      // claim the reply was sent to the person now on screen.
+      if (currentIdRef.current !== statusId) return
       setReply('')
       setSentReaction('Reply sent')
       setReplyState('sent')
-    } catch { setReplyState('error') }
+    } catch { if (currentIdRef.current === statusId) setReplyState('error') }
   }
 
   const sendReaction = async (emoji: string, label: string) => {
     if (!cur || cur.is_own || replyState === 'sending') return
+    const statusId = cur.id
     setReplyState('sending')
     try {
-      const r: any = await statusApi.react(cur.id, emoji)
+      const r: any = await statusApi.react(statusId, emoji)
       if (r?.success === false) throw new Error(r.message || 'react failed')
+      if (currentIdRef.current !== statusId) return
       const next = r?.data?.my_reaction ?? null
       setMyReaction(next)
       setSentReaction(next ? `${label} reaction sent` : 'Reaction removed')
       setReplyState('sent')
-    } catch { setReplyState('error') }
+    } catch { if (currentIdRef.current === statusId) setReplyState('error') }
   }
 
   if (!cur) return null
@@ -229,6 +265,7 @@ export function StatusViewer({ statuses, startIndex, onClose }: {
         <div
           className={`status-stage ${isText ? resolveStatusBackground(cur.background) : ''}`}
           onPointerDown={(e) => {
+            if ((e.target as HTMLElement).closest('video, audio, a, button, .status-stage-stickers')) return
             swipeRef.current = { x: e.clientX, y: e.clientY, t: performance.now() }
             swipeConsumed.current = false
             wasPaused.current = paused
@@ -236,6 +273,7 @@ export function StatusViewer({ statuses, startIndex, onClose }: {
             holdTimer.current = setTimeout(() => { holding.current = true; setPaused(true) }, 220)
           }}
           onPointerUp={(e) => {
+            if ((e.target as HTMLElement).closest('video, audio, a, button, .status-stage-stickers')) return
             if (holdTimer.current) { clearTimeout(holdTimer.current); holdTimer.current = null }
             if (holding.current) {
               holding.current = false
@@ -282,13 +320,34 @@ export function StatusViewer({ statuses, startIndex, onClose }: {
               className="status-stage-media"
             />
           ) : cur.media_type === 'audio' ? (
-            <div className="status-stage-audio" onClick={(e) => e.stopPropagation()}>
+            <div
+              className="status-stage-audio"
+              onClick={(e) => e.stopPropagation()}
+              onPointerDown={(e) => e.stopPropagation()}
+              onPointerUp={(e) => e.stopPropagation()}
+            >
               <span className="status-audio-icon"><Mic className="w-8 h-8" aria-hidden="true" /></span>
               <p className="status-audio-label">Voice status from {cur.is_own ? 'you' : name}</p>
-              <audio src={cur.media_url} controls autoPlay={!paused} aria-label={`Voice status from ${name}`} />
+              <audio
+                key={cur.id}
+                ref={(el) => { mediaRef.current = el }}
+                src={cur.media_url}
+                controls
+                autoPlay={!paused}
+                aria-label={`Voice status from ${name}`}
+                onLoadedMetadata={(e) => {
+                  const d = e.currentTarget.duration
+                  if (Number.isFinite(d) && d > 0) setMediaDurationMs(d * 1000)
+                }}
+                onEnded={() => { if (currentIdRef.current === cur.id) goNext() }}
+                onPlay={() => { if (currentIdRef.current === cur.id) setPaused(false) }}
+                onPause={(e) => { if (currentIdRef.current === cur.id && !e.currentTarget.ended) setPaused(true) }}
+              />
             </div>
           ) : (
             <video
+              key={cur.id}
+              ref={(el) => { mediaRef.current = el }}
               src={cur.media_url}
               controls
               autoPlay={!paused}
@@ -296,13 +355,27 @@ export function StatusViewer({ statuses, startIndex, onClose }: {
               aria-label={`Status video from ${name}`}
               className="status-stage-media"
               onClick={(e) => e.stopPropagation()}
+              onPointerDown={(e) => e.stopPropagation()}
+              onPointerUp={(e) => e.stopPropagation()}
+              onLoadedMetadata={(e) => {
+                const d = e.currentTarget.duration
+                if (Number.isFinite(d) && d > 0) setMediaDurationMs(d * 1000)
+              }}
+              onEnded={() => { if (currentIdRef.current === cur.id) goNext() }}
+              onPlay={() => { if (currentIdRef.current === cur.id) setPaused(false) }}
+              onPause={(e) => { if (currentIdRef.current === cur.id && !e.currentTarget.ended) setPaused(true) }}
             />
           )}
           {!isText && cur.caption && (
             <p className="status-stage-caption">{cur.caption}</p>
           )}
           {(cur.link_url || (cur.mentions && cur.mentions.length > 0)) && (
-            <div className="status-stage-stickers" onClick={(e) => e.stopPropagation()}>
+            <div
+              className="status-stage-stickers"
+              onClick={(e) => e.stopPropagation()}
+              onPointerDown={(e) => e.stopPropagation()}
+              onPointerUp={(e) => e.stopPropagation()}
+            >
               {cur.link_url && (
                 <a
                   className="status-link-sticker25"

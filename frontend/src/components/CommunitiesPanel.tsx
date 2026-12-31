@@ -44,6 +44,7 @@ import { useAuthStore } from '../store/auth'
 import { getPanelCache, setPanelCache } from '../utils/panelCache'
 import { normalizeCommunityEx as normalizeEx, normalizeCommunityExList, type CommunityEx } from '../utils/communityEx'
 import { useFocusTrap } from '../hooks/useDismiss'
+import { ConfirmDialog } from './ConfirmDialog'
 import { formatTime, plural } from '../utils/format'
 import { prettyPreview } from '../utils/messageEffects'
 import {
@@ -233,6 +234,15 @@ export function CommunitiesPanel({
   const [notice, setNotice] = useState<{ kind: 'status' | 'alert'; text: string } | null>(null)
   const [form, setForm] = useState<FormState | null>(null)
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null)
+  /* Phase 48: Block / discover Leave+Cancel-request / invite Regenerate
+     go through the shared Cancel-first ConfirmDialog (the older custom
+     confirm above still serves detail-view delete/leave/etc.). */
+  const [sharedConfirm, setSharedConfirm] = useState<
+    | { kind: 'block'; userId: number; userName: string; busy: boolean }
+    | { kind: 'discoverLeave'; community: CommunityEx; busy: boolean }
+    | { kind: 'regenerateInvite'; community: CommunityEx; busy: boolean }
+    | null
+  >(null)
   const [showAllMembers, setShowAllMembers] = useState(false)
   const [discoverLists, setDiscoverLists] = useState<CommunityEx[]>(() => cached?.discover ?? [])
   const [discoverLoading, setDiscoverLoading] = useState(false)
@@ -755,6 +765,9 @@ export function CommunitiesPanel({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
+      /* Shared ConfirmDialog's capture handler closes only itself;
+         never let this panel handler also close the detail view. */
+      if (sharedConfirm) return
       if (report) {
         if (report.busy) return
         e.preventDefault(); e.stopPropagation(); closeReport()
@@ -1567,6 +1580,62 @@ export function CommunitiesPanel({
     </div>
   )
 
+  const runSharedConfirm = async () => {
+    if (!sharedConfirm || sharedConfirm.busy) return
+    const pending = sharedConfirm
+    setSharedConfirm({ ...pending, busy: true })
+    try {
+      if (pending.kind === 'block') {
+        const r = await (blockApi as any).block(pending.userId)
+        if (r && r.success === false) throw new Error(r.message || 'Failed')
+        setNotice({ kind: 'status', text: `Blocked ${pending.userName}. They can no longer message you directly.` })
+      } else if (pending.kind === 'discoverLeave') {
+        await leaveCommunity(pending.community)
+      } else {
+        await manageInvite(pending.community, 'create')
+      }
+    } catch (e: any) {
+      setNotice({ kind: 'alert', text: errorText(e, 'Could not block this person.') })
+    } finally {
+      setSharedConfirm(null)
+    }
+  }
+
+  const sharedConfirmDialog = sharedConfirm && (
+    <ConfirmDialog
+      title={
+        sharedConfirm.kind === 'block'
+          ? `Block ${sharedConfirm.userName}?`
+          : sharedConfirm.kind === 'regenerateInvite'
+            ? 'Regenerate invite link?'
+            : sharedConfirm.community.role === 'pending'
+              ? `Cancel join request to “${sharedConfirm.community.name}”?`
+              : `Leave “${sharedConfirm.community.name}”?`
+      }
+      body={
+        sharedConfirm.kind === 'block'
+          ? `${sharedConfirm.userName} will no longer be able to message you directly. They stay in this community unless an admin removes them.`
+          : sharedConfirm.kind === 'regenerateInvite'
+            ? 'The old invite link and QR code will stop working immediately — anyone who has them will no longer be able to join. People who already joined stay members.'
+            : sharedConfirm.community.role === 'pending'
+              ? 'Your join request will be cancelled. You can request again later while the community stays public.'
+              : 'You will lose access to its announcements and groups. You can rejoin later if it stays public or you get an invite.'
+      }
+      confirmLabel={
+        sharedConfirm.kind === 'block'
+          ? 'Block'
+          : sharedConfirm.kind === 'regenerateInvite'
+            ? 'Regenerate link'
+            : sharedConfirm.community.role === 'pending'
+              ? 'Cancel request'
+              : 'Leave community'
+      }
+      busy={sharedConfirm.busy}
+      onCancel={() => { if (!sharedConfirm.busy) setSharedConfirm(null) }}
+      onConfirm={runSharedConfirm}
+    />
+  )
+
   const reportDialog = report && openData && (
     <div className="communities-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget && !report.busy) closeReport() }}>
       <div ref={reportRef} className="communities-dialog communities-dialog-small" role="dialog" aria-modal="true" aria-labelledby="community-report-title" tabIndex={-1}>
@@ -1716,7 +1785,7 @@ export function CommunitiesPanel({
             {m.is_online && <span className="communities-online-dot" aria-label="Online" />}
           </button>
           <span className="communities-row-text">
-            <button type="button" disabled={!m.username} onClick={() => m.username && openProfile(m.username)} aria-label={`View ${name}'s profile`} style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left', cursor: m.username ? 'pointer' : 'default', minHeight: 28 }}>
+            <button type="button" disabled={!m.username} onClick={() => m.username && openProfile(m.username)} aria-label={`View ${name}'s profile`} style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left', cursor: m.username ? 'pointer' : 'default', minHeight: 44 }}>
               <span className="communities-member-name">{name}</span>
               {m.username && m.display_name !== m.username && <span className="communities-row-meta" style={{ display: 'block' }}>@{m.username}</span>}
             </button>
@@ -1758,15 +1827,7 @@ export function CommunitiesPanel({
               )}
               {m.user_id !== user?.id && typeof (blockApi as any)?.block === 'function' && (
                 <button type="button" disabled={busy}
-                  onClick={async () => {
-                    try {
-                      const r = await (blockApi as any).block(m.user_id)
-                      if (r && r.success === false) throw new Error(r.message || 'Failed')
-                      setNotice({ kind: 'status', text: `Blocked ${name}. They can no longer message you directly.` })
-                    } catch (e: any) {
-                      setNotice({ kind: 'alert', text: errorText(e, 'Could not block this person.') })
-                    }
-                  }}>
+                  onClick={() => setSharedConfirm({ kind: 'block', userId: m.user_id, userName: name, busy: false })}>
                   Block
                 </button>
               )}
@@ -2607,7 +2668,9 @@ export function CommunitiesPanel({
                     </div>
                     <div className="communities-about-actions">
                       <button type="button" className="communities-primary-btn" disabled={inviteBusy}
-                        onClick={() => manageInvite(c, 'create')}>
+                        onClick={() => inviteLink
+                          ? setSharedConfirm({ kind: 'regenerateInvite', community: c, busy: false })
+                          : manageInvite(c, 'create')}>
                         {inviteBusy ? 'Working…' : inviteLink ? 'Regenerate link' : 'Create invite link'}
                       </button>
                       {inviteLink && (
@@ -2719,6 +2782,7 @@ export function CommunitiesPanel({
         )}
         {formDialog}
         {confirmDialog}
+        {sharedConfirmDialog}
         {reportDialog}
       </section>
     )
@@ -2819,14 +2883,14 @@ export function CommunitiesPanel({
           {c.role === 'member' || c.role === 'admin' ? (
             <>
               <span className="communities-pill" role="status">{c.role === 'admin' ? 'Admin' : 'Joined'}</span>
-              <button type="button" className="communities-secondary-btn" disabled={busy} onClick={() => leaveCommunity(c)}>
+              <button type="button" className="communities-secondary-btn" disabled={busy} onClick={() => setSharedConfirm({ kind: 'discoverLeave', community: c, busy: false })}>
                 {busy ? 'Leaving…' : 'Leave'}
               </button>
             </>
           ) : c.role === 'pending' ? (
             <>
               <span className="communities-pill" role="status">Request sent</span>
-              <button type="button" className="communities-secondary-btn" disabled={busy} onClick={() => leaveCommunity(c)}>
+              <button type="button" className="communities-secondary-btn" disabled={busy} onClick={() => setSharedConfirm({ kind: 'discoverLeave', community: c, busy: false })}>
                 {busy ? 'Working…' : 'Cancel request'}
               </button>
             </>
@@ -3057,6 +3121,7 @@ export function CommunitiesPanel({
         )}
       </div>
       {formDialog}
+      {sharedConfirmDialog}
     </section>
   )
 }

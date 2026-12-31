@@ -35,7 +35,11 @@ export function GroupPanel({ conversation, onClose, onUpdated, onCall, onSearch,
   const otherMember = !conversation.is_group
     ? members.find(m=> m.user_id !== user?.id) ?? null
     : null
-  const [blocked, setBlocked]=useState(false)
+  // null = block state unknown (not loaded / load failed); the toggle
+  // stays disabled until the real state is known.
+  const [blocked, setBlocked]=useState<boolean|null>(null)
+  const [blockError, setBlockError]=useState(false)
+  const blockLoadSeq=useRef(0)
   // Phase 28: 1:1 hero profile (about/last-seen) + member search + report.
   const openProfile = useProfileViewStore((s) => s.openProfile)
   const [otherProfile, setOtherProfile]=useState<any | null>(null)
@@ -51,15 +55,29 @@ export function GroupPanel({ conversation, onClose, onUpdated, onCall, onSearch,
       .catch(()=>{})
     return ()=> { live = false }
   }, [conversation.id])
-  // Group invite link (managers only).
+  // Group invite link (managers only). undefined = unknown (loading or
+  // load failed), null = known to have no link, string = existing link.
   const [inviteToken, setInviteToken]=useState<string|null|undefined>(undefined)
+  const [inviteError, setInviteError]=useState(false)
+  const inviteLoadSeq=useRef(0)
   const [inviteBusy, setInviteBusy]=useState(false)
   const [copied, setCopied]=useState(false)
-  useEffect(()=>{
-    if (!otherMember) { setBlocked(false); return }
+  const loadBlockState=()=>{
+    const seq=++blockLoadSeq.current
+    if (!otherMember) { setBlocked(null); setBlockError(false); return }
+    setBlocked(null)
+    setBlockError(false)
     blockApi.list()
-      .then((r:any)=> { if (r?.success) setBlocked((r.data || []).some((b:any)=> b.user_id === otherMember.user_id)) })
-      .catch(()=>{})
+      .then((r:any)=> {
+        if (seq !== blockLoadSeq.current) return
+        if (r?.success) setBlocked((r.data || []).some((b:any)=> b.user_id === otherMember.user_id))
+        else setBlockError(true)
+      })
+      .catch(()=> { if (seq === blockLoadSeq.current) setBlockError(true) })
+  }
+  useEffect(()=>{
+    loadBlockState()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversation.id])
 
   const myRole = members.find(m=> m.user_id===user?.id)?.role
@@ -135,16 +153,27 @@ export function GroupPanel({ conversation, onClose, onUpdated, onCall, onSearch,
     finally { setUploadingPhoto(false); if (photoRef.current) photoRef.current.value='' }
   }
 
-  useEffect(()=>{
-    if (!conversation.is_group || !canManage) { setInviteToken(undefined); return }
+  const loadInvite=()=>{
+    const seq=++inviteLoadSeq.current
+    if (!conversation.is_group || !canManage) { setInviteToken(undefined); setInviteError(false); return }
+    setInviteToken(undefined)
+    setInviteError(false)
     groupInviteApi.get(conversation.id)
-      .then((r:any)=> { if (r?.success) setInviteToken(r.data?.invite_token ?? null) })
-      .catch(()=> setInviteToken(null))
+      .then((r:any)=> {
+        if (seq !== inviteLoadSeq.current) return
+        if (r?.success) setInviteToken(r.data?.invite_token ?? null)
+        else setInviteError(true)
+      })
+      .catch(()=> { if (seq === inviteLoadSeq.current) setInviteError(true) })
+  }
+  useEffect(()=>{
+    loadInvite()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversation.id])
 
   const inviteLink = inviteToken ? `${window.location.origin}/join/${inviteToken}` : null
   const handleInviteNew=()=>{
-    if (!canManage) return
+    if (!canManage || inviteToken === undefined) return
     setPendingConfirm({
       title: inviteLink ? 'Create a new invite link?' : 'Create an invite link?',
       body: inviteLink
@@ -158,7 +187,7 @@ export function GroupPanel({ conversation, onClose, onUpdated, onCall, onSearch,
     setInviteBusy(true)
     try {
       const res = await groupInviteApi.create(conversation.id)
-      if (res.success) { setInviteToken(res.data?.invite_token ?? null); setMsg('New invite link ready') }
+      if (res.success) { setInviteToken(res.data?.invite_token ?? null); setInviteError(false); setMsg('New invite link ready') }
     } catch (e:any) { setMsg(e.response?.data?.detail || 'Failed') }
     setInviteBusy(false)
   }
@@ -341,7 +370,7 @@ export function GroupPanel({ conversation, onClose, onUpdated, onCall, onSearch,
   }
 
   const handleBlockToggle=()=>{
-    if (!otherMember) return
+    if (!otherMember || blocked === null) return
     if (!blocked) {
       const name = otherMember.display_name || otherMember.username
       setPendingConfirm({
@@ -355,13 +384,14 @@ export function GroupPanel({ conversation, onClose, onUpdated, onCall, onSearch,
     void doBlockToggle()
   }
   const doBlockToggle=async ()=>{
-    if (!otherMember) return
-    const verb = blocked ? 'unblock' : 'block'
+    if (!otherMember || blocked === null) return
+    const wasBlocked = blocked
+    const verb = wasBlocked ? 'unblock' : 'block'
     try {
-      if (blocked) await blockApi.unblock(otherMember.user_id)
+      if (wasBlocked) await blockApi.unblock(otherMember.user_id)
       else await blockApi.block(otherMember.user_id)
-      setBlocked(!blocked)
-      setMsg(blocked ? 'Contact unblocked' : 'Contact blocked')
+      setBlocked(!wasBlocked)
+      setMsg(wasBlocked ? 'Contact unblocked' : 'Contact blocked')
       onUpdated()
     } catch (e:any) { setMsg(e.response?.data?.detail || `Could not ${verb}`) }
   }
@@ -529,7 +559,17 @@ export function GroupPanel({ conversation, onClose, onUpdated, onCall, onSearch,
         {isGroup && canManage && (
           <InfoSection title="Invite link">
             {inviteToken === undefined ? (
-              <p role="status" aria-busy="true" className="kz29-skeleton px-3 py-3 text-xs text-muted-foreground">Loading…</p>
+              <>
+                {inviteError ? (
+                  <>
+                    <p role="alert" className="text-xs text-muted-foreground">The invite link could not be loaded, so we do not know whether one already exists. Creating a new link would stop any existing link working.</p>
+                    <button onClick={loadInvite} className="kz29-chip justify-center px-3 text-sm"><RefreshCw className="w-4 h-4"/>Retry</button>
+                  </>
+                ) : (
+                  <p role="status" aria-busy="true" className="kz29-skeleton px-3 py-3 text-xs text-muted-foreground">Loading…</p>
+                )}
+                <button disabled className="kz29-cta w-full text-sm flex items-center justify-center gap-1.5 disabled:opacity-50"><Link2 className="w-4 h-4"/>Create invite link</button>
+              </>
             ) : inviteLink ? (
               <>
                 <p className="kz29-input flex items-center px-3 py-2.5 text-xs break-all select-all">{inviteLink}</p>
@@ -672,9 +712,17 @@ export function GroupPanel({ conversation, onClose, onUpdated, onCall, onSearch,
           <h3 className="kz29-section">Danger zone</h3>
           <button onClick={handleClear} className="kz29-row kz29-danger text-destructive text-sm font-medium"><span className="kz29-icon-tile" aria-hidden="true"><Eraser aria-hidden="true"/></span>Clear chat</button>
           {!isGroup && otherMember && (
-            <button aria-pressed={blocked} onClick={handleBlockToggle} className={`kz29-row text-sm font-medium ${blocked ? '' : 'kz29-danger text-destructive'}`}>
-              <span className="kz29-icon-tile" aria-hidden="true"><Ban aria-hidden="true"/></span>{blocked ? `Unblock ${otherName}` : `Block ${otherName}`}
-            </button>
+            <>
+              <button aria-pressed={blocked === true} disabled={blocked === null} onClick={handleBlockToggle} className={`kz29-row text-sm font-medium disabled:opacity-50 ${blocked === false ? 'kz29-danger text-destructive' : ''}`}>
+                <span className="kz29-icon-tile" aria-hidden="true"><Ban aria-hidden="true"/></span>{blocked === null ? 'Checking block status…' : blocked ? `Unblock ${otherName}` : `Block ${otherName}`}
+              </button>
+              {blocked === null && blockError && (
+                <p role="alert" className="text-xs text-muted-foreground px-1">
+                  Block status could not be loaded.{' '}
+                  <button onClick={loadBlockState} className="underline font-medium" style={{ minHeight: 44 }}>Retry</button>
+                </p>
+              )}
+            </>
           )}
           <button onClick={() => setShowReport(true)} className="kz29-row text-sm font-medium">
             <span className="kz29-icon-tile" aria-hidden="true"><Flag aria-hidden="true"/></span>{isGroup ? 'Report group' : `Report ${otherName}`}

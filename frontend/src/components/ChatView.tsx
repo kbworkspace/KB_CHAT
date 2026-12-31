@@ -254,6 +254,7 @@ export function ChatView({
   const [searchResults, setSearchResults] = useState<any[]>([])
   const [searchLoading, setSearchLoading] = useState(false)
   const [searched, setSearched] = useState(false)
+  const [searchError, setSearchError] = useState(false)
   const [flashId, setFlashId] = useState<number | null>(null)
 
   const runMessageSearch = async () => {
@@ -261,10 +262,11 @@ export function ChatView({
     if (!q || !currentConversationId) return
     setSearchLoading(true)
     setSearched(false)
+    setSearchError(false)
     try {
       const res = await useChatStore.getState().searchMessages(q, currentConversationId)
       setSearchResults(Array.isArray(res) ? res : [])
-    } catch { setSearchResults([]) }
+    } catch { setSearchResults([]); setSearchError(true) }
     setSearchLoading(false)
     setSearched(true)
   }
@@ -281,6 +283,7 @@ export function ChatView({
   useEffect(() => {
     setSearchResults([])
     setSearched(false)
+    setSearchError(false)
   }, [currentConversationId])
   // Polls & events rendered inline in the message flow (not just the panels)
   const [convPolls, setConvPolls] = useState<any[]>([])
@@ -1035,7 +1038,7 @@ export function ChatView({
                 className="flex-1 min-w-0 min-h-[44px] px-3 py-2 rounded-xl bg-muted text-base outline-none"
               />
               {!!messageSearch && (
-                <button onClick={() => { setMessageSearch(''); setSearchResults([]); setSearched(false) }} className="p-1.5 hover:bg-muted rounded-full" aria-label="Clear search">
+                <button onClick={() => { setMessageSearch(''); setSearchResults([]); setSearched(false); setSearchError(false) }} className="p-1.5 hover:bg-muted rounded-full" aria-label="Clear search">
                   <X className="w-4 h-4" />
                 </button>
               )}
@@ -1044,7 +1047,13 @@ export function ChatView({
               </button>
             </div>
             {searchLoading && <p className="text-xs text-muted-foreground mt-2 px-1">Searching...</p>}
-            {!searchLoading && searched && searchResults.length === 0 && (
+            {!searchLoading && searchError && (
+              <p role="alert" className="text-xs text-muted-foreground mt-2 px-1 flex items-center gap-2">
+                <span>Search could not be completed. This does not mean there are no matches.</span>
+                <button type="button" onClick={() => void runMessageSearch()} aria-label="Retry search" className="shrink-0 min-h-[44px] px-3 rounded-lg bg-muted font-medium">Retry</button>
+              </p>
+            )}
+            {!searchLoading && !searchError && searched && searchResults.length === 0 && (
               <p className="text-xs text-muted-foreground mt-2 px-1">No messages match “{messageSearch}”.</p>
             )}
             {searchResults.length > 0 && (

@@ -538,13 +538,19 @@ function CallLinkDialog({ onClose }: { onClose: () => void }) {
   const [notice, setNotice] = useState<string | null>(null)
   const [created, setCreated] = useState<CallLink | null>(null)
   const [links, setLinks] = useState<CallLink[]>([])
+  const [linksError, setLinksError] = useState(false)
   const [confirmRevokeId, setConfirmRevokeId] = useState<number | null>(null)
   const [qr, setQr] = useState<{ size: number; path: string } | null>(null)
 
   const loadLinks = useCallback(() => {
     callsApi.listLinks()
-      .then((r: any) => { if (r?.success) setLinks(Array.isArray(r.data) ? r.data : []) })
-      .catch(() => {})
+      .then((r: any) => {
+        if (r?.success) { setLinks(Array.isArray(r.data) ? r.data : []); setLinksError(false) }
+        else setLinksError(true)
+      })
+      // Keep any links already shown (revoke stays reachable); the
+      // error state below explains the list may be incomplete.
+      .catch(() => setLinksError(true))
   }, [])
   useEffect(loadLinks, [loadLinks])
 
@@ -695,9 +701,15 @@ function CallLinkDialog({ onClose }: { onClose: () => void }) {
           </button>
         </div>
       )}
-      {links.length > 0 && (
+      {(links.length > 0 || linksError) && (
         <>
           <h4 style={{ margin: '18px 0 0', fontSize: 14 }}>Your call links</h4>
+          {linksError && (
+            <p role="alert" className="calls-dialog-note">
+              Your call links could not be loaded, so this list may be incomplete.{' '}
+              <button type="button" className="calls-revoke-btn" onClick={loadLinks}>Retry</button>
+            </p>
+          )}
           <ul className="calls-my-links">
             {links.map((link) => (
               <li key={link.id ?? link.token} className="calls-my-link">

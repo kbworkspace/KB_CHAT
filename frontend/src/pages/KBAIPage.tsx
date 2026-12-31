@@ -176,6 +176,7 @@ export default function KBAIPage() {
   const [historyNote, setHistoryNote] = useState<string | null>(null)
   const [confirmClear, setConfirmClear] = useState(false)
   const [clearing, setClearing] = useState(false)
+  const [clearError, setClearError] = useState<string | null>(null)
   // Phase 11.1: history trash never deletes directly. Backend delete is
   // a hard cascade with no restore, so confirmation comes first.
   const [pendingDelete, setPendingDelete] = useState<AiConversationSummary | null>(null)
@@ -418,12 +419,21 @@ export default function KBAIPage() {
   }
 
   const clearChat = async () => {
+    if (clearing) return
     setClearing(true)
+    setClearError(null)
     try {
       // Real delete: the server thread is removed, not just forgotten.
       if (agentConvId != null) await agentApi.removeConversation(agentConvId)
-    } catch {
-      // Still clear locally; the thread may already be gone server-side.
+    } catch (e: any) {
+      // 404 means the thread is already gone server-side, so clearing
+      // locally is honest. Any other failure keeps the messages and
+      // the dialog open so the user can retry — nothing is wiped.
+      if (e?.response?.status !== 404) {
+        setClearError('Could not delete that chat. Your messages are still here — try again.')
+        setClearing(false)
+        return
+      }
     }
     setMessages([])
     setAttachFile(null)
@@ -850,7 +860,7 @@ export default function KBAIPage() {
             <button
               ref={clearButtonRef}
               type="button"
-              onClick={() => setConfirmClear(true)}
+              onClick={() => { setClearError(null); setConfirmClear(true) }}
               disabled={busy}
               aria-label="Clear chat"
               title="Clear chat"
@@ -1455,10 +1465,12 @@ export default function KBAIPage() {
                 ? `This permanently deletes ${currentMessageCount} message${currentMessageCount === 1 ? '' : 's'} from your account. It cannot be undone and there is no restore.`
                 : `This clears ${currentMessageCount} message${currentMessageCount === 1 ? '' : 's'} from this device. It cannot be undone.`}
             </p>
+            {clearError && <p role="alert" className="ai-note">{clearError}</p>}
             <div className="ai-dialog-actions">
               <button
                 ref={clearCancelRef}
                 type="button"
+                disabled={clearing}
                 onClick={() => { setConfirmClear(false); clearButtonRef.current?.focus({ preventScroll: true }) }}
                 className="ai-secondary-button"
               >

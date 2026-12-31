@@ -161,6 +161,21 @@ api.interceptors.request.use((config) => {
 
 api.interceptors.response.use(
   (res) => {
+    // Phase 48: a 200 envelope with success===false is a failure, not
+    // data. Reject it (carrying the response, so e.response.data.message
+    // readers keep working) instead of letting callers mistake it for an
+    // empty/none result. Auth prefixes are exempt: login/signup/verify
+    // flows read the envelope themselves to show the server's message.
+    const url: string = (res.config as any)?.url || ''
+    const isAuthPath = NO_REFRESH_PREFIXES.some((p) => url.includes(p))
+    if (!isAuthPath && res.data && typeof res.data === 'object' && res.data.success === false) {
+      const err: any = new Error(
+        typeof res.data.message === 'string' && res.data.message ? res.data.message : 'Request failed',
+      )
+      err.response = res
+      err.config = res.config
+      return Promise.reject(err)
+    }
     // Native login/signup/verify responses carry the refresh token in the
     // body (OD-4); persist it so the session survives an app restart.
     // Web responses never carry it (HttpOnly cookie transport), and
@@ -607,7 +622,14 @@ export const sessionsApi = {
   remove: (id:string|number) =>
     api.delete(`/api/auth/sessions/${encodeURIComponent(String(id))}`).then(r=>r.data),
   logoutOthers: async () => {
-    const r: any = await sessionsApi.list()
+    // Phase 48: success===false envelopes now reject; keep this
+    // helper's envelope contract for its caller instead of throwing.
+    let r: any
+    try {
+      r = await sessionsApi.list()
+    } catch (e: any) {
+      return { success: false, message: e?.message || 'Other sessions could not be logged out' }
+    }
     if (r && r.success === false) return r
     const others = (Array.isArray(r?.data) ? r.data : []).filter((x: any) => !x?.is_current)
     let removed = 0

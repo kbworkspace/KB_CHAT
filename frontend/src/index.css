@@ -2910,12 +2910,20 @@ body {
     -webkit-tap-highlight-color: transparent;
   }
   /* Opaque bars on small screens: translucent blur is off here, so keep
-     the header AND bottom nav solid — feed text can never bleed through. */
-  .chat-header {
+     the header AND bottom nav solid — feed text can never bleed through.
+     Phase 48: scope the dark paint to non-light themes; unscoped, its
+     !important beat the Phase 18 light bar rule and phones in light
+     theme got near-black bars. Light gets an equally opaque white bar
+     (the desktop translucent --material-bar would bleed without blur). */
+  html:not([data-theme="light"]) .chat-header {
     background: #06060e !important;
   }
-  .bottom-nav {
+  html:not([data-theme="light"]) .bottom-nav {
     background: #06060e !important;
+  }
+  html[data-theme="light"] .chat-header,
+  html[data-theme="light"] .bottom-nav {
+    background: #ffffff !important;
   }
   /* 3D tilt needs a pointer; on touch it only risks sideways overflow. */
   .auth-tilt {
@@ -7627,6 +7635,17 @@ html[data-theme="light"] .app-loading-line,
 html[data-theme="light"] .app-loading-row i { background: rgba(20, 20, 30, 0.10); }
 html[data-theme="light"] .app-loading-text,
 html[data-theme="light"] .boot-wordmark { color: var(--text-primary); }
+/* Phase 48: the splash overlay itself stayed near-black (#040406) while
+   the wordmark above flipped dark — invisible in light theme. Light
+   splash is light end to end: overlay, tagline, waking status (inline
+   pale colour in BootSplash, hence !important) and the Retry button. */
+html[data-theme="light"] .boot-overlay { background: var(--bg-primary); }
+html[data-theme="light"] .boot-tagline { color: var(--text-secondary); }
+html[data-theme="light"] .boot-overlay [role="status"] { color: var(--text-secondary) !important; }
+html[data-theme="light"] .boot-overlay [data-boot-retry] {
+  border: 1px solid var(--border-medium) !important;
+  box-shadow: var(--shadow-sm);
+}
 html[data-theme="light"] .boot-bar { background: rgba(20, 20, 30, 0.12); }
 html[data-theme="light"] .confirm-card { background: #ffffff; box-shadow: 0 24px 70px rgba(20, 20, 30, 0.28); }
 html[data-theme="light"] .confirm-cancel { background: var(--material-control); color: var(--text-primary); }
@@ -7824,7 +7843,8 @@ html[data-theme="light"] .call-action-btn.mute { background: rgba(20, 20, 42, 0.
 .communities-member-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
 .communities-member-actions button, .communities-ann-actions button {
   display: inline-flex; align-items: center; gap: 4px;
-  min-height: 36px; padding: 0 11px; border-radius: 9999px;
+  /* Phase 48: 36px was the worst tap target in Communities. */
+  min-height: 44px; padding: 0 11px; border-radius: 9999px;
   font-size: 12.5px; font-weight: 650; color: var(--text-secondary, #b8b8c7);
   background: var(--material-control, rgba(255,255,255,.07));
   border: 1px solid var(--hairline, rgba(255,255,255,.09));
@@ -9070,5 +9090,44 @@ img:where(.settings13-avatar,.calls-avatar-img){aspect-ratio:1/1;flex-shrink:0}
   .status-feather-banner41, .status-feather-composer41, .status-feather-dismiss41 {
     background: Canvas !important; color: CanvasText !important;
     border: 1px solid CanvasText !important; box-shadow: none !important;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   Phase 48 (part B) — iOS input zoom + shared confirm primary.
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ConfirmDialog tone="primary" was only styled by phase32-panels.css,
+   which loads with Broadcast/Leaderboard panels — in Settings, the
+   command palette and Communities the confirm button was unstyled
+   (and under 44px). Same shape, now always present. */
+.confirm-primary {
+  flex: 1; min-height: 48px; padding: 0 14px; border-radius: 14px;
+  font-weight: 700; background: var(--accent, #7c5cff); color: #fff;
+}
+.confirm-primary:disabled { opacity: .5; }
+@media (forced-colors: active) {
+  .confirm-primary { background: Highlight; color: HighlightText; }
+}
+
+/* iOS Safari auto-zooms the page when a focused field's font-size is
+   under 16px. On coarse pointers only, floor every text-entry field
+   at 16px while keeping larger inherited sizes (1em = parent size).
+   Checkbox/radio/range/color/file/hidden are excluded: no zoom, and
+   their custom switch/slider geometry must not move.
+   Specificity is deliberate: a bare `input` (0,0,1) loses to Tailwind
+   text-sm/text-xs (0,1,0) and to .composer-textarea (0,1,0, 15px).
+   The :not() attribute selectors lift input to (0,6,1) and
+   textarea/select to (0,1,1); placed at end of file they also win
+   ties against two-part selectors like .ai-edit-box textarea.
+   Composer layout is unchanged: rows=1, min-height stays 44px and
+   16px x 1.4 line-height + 20px padding = 42.4px < 44px, so the
+   single-line bar keeps its exact height; only the glyphs reach the
+   no-zoom size. Inline style font-size still wins where set. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="hidden"]),
+  textarea:not([hidden]),
+  select:not([hidden]) {
+    font-size: max(16px, 1em);
   }
 }

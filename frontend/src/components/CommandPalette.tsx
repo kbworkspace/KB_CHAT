@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { Search, MessageSquare, Users, Image, Phone, Settings, Bookmark, Moon, LogOut, Bell, Megaphone, Radio, Network, Sparkles, Trophy, Star } from 'lucide-react'
 import { useFocusTrap } from '../hooks/useDismiss'
+import { ConfirmDialog } from './ConfirmDialog'
 
 interface Command {
   id: string
@@ -16,6 +17,9 @@ interface Command {
 export function CommandPalette({ open, onClose, commands }: { open: boolean, onClose: () => void, commands: Command[] }) {
   const [query, setQuery] = useState('')
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null)
+  /* Phase 48: Log out is confirmed (Cancel-first shared ConfirmDialog)
+     instead of firing on the palette row/Enter. */
+  const [logoutCmd, setLogoutCmd] = useState<Command | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
   useFocusTrap(dialogRef, open)
@@ -26,26 +30,36 @@ export function CommandPalette({ open, onClose, commands }: { open: boolean, onC
     return commands.filter(c => c.label.toLowerCase().includes(q) || c.category.toLowerCase().includes(q) || (c.keywords || '').toLowerCase().includes(q))
   }, [query, commands])
 
-  useEffect(() => { if (open) { setQuery(''); setSelectedIdx(null); setTimeout(() => inputRef.current?.focus(), 50) } }, [open])
+  useEffect(() => { if (open) { setQuery(''); setSelectedIdx(null); setLogoutCmd(null); setTimeout(() => inputRef.current?.focus(), 50) } }, [open])
   useEffect(() => { setSelectedIdx(null) }, [query])
+
+  const runCommand = (cmd: Command) => {
+    if (cmd.id === 'logout') { setLogoutCmd(cmd); return }
+    cmd.action(); onClose()
+  }
 
   useEffect(() => {
     if (!open) return
     const handler = (e: KeyboardEvent) => {
+      /* While the logout confirm is up it owns the keyboard: Enter on
+         its Cancel button must not re-fire the palette selection, and
+         Escape closes only the confirm (its capture handler). */
+      if (logoutCmd) return
       if (e.key === 'ArrowDown') { e.preventDefault(); setSelectedIdx(i => i === null ? 0 : Math.min(i + 1, filtered.length - 1)) }
       if (e.key === 'ArrowUp') { e.preventDefault(); setSelectedIdx(i => i === null ? Math.max(filtered.length - 1, 0) : Math.max(i - 1, 0)) }
-      if (e.key === 'Enter' && selectedIdx !== null && filtered[selectedIdx]) { filtered[selectedIdx].action(); onClose() }
+      if (e.key === 'Enter' && selectedIdx !== null && filtered[selectedIdx]) { runCommand(filtered[selectedIdx]) }
       if (e.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [open, filtered, selectedIdx, onClose])
+  }, [open, filtered, selectedIdx, onClose, logoutCmd])
 
   if (!open) return null
 
   const grouped = filtered.reduce((acc, cmd) => { (acc[cmd.category] = acc[cmd.category] || []).push(cmd); return acc }, {} as Record<string, Command[]>)
 
   return (
+    <>
     <div className="fixed inset-0 z-50 flex items-start justify-center pt-[15vh] px-4" onClick={onClose}>
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
       <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Command palette" className="relative w-full max-w-lg bg-card rounded-2xl shadow-2xl border overflow-hidden" onClick={e => e.stopPropagation()}>
@@ -61,7 +75,7 @@ export function CommandPalette({ open, onClose, commands }: { open: boolean, onC
               {cmds.map(cmd => {
                 const idx = filtered.indexOf(cmd)
                 return (
-                  <button key={cmd.id} onClick={() => { cmd.action(); onClose() }} onMouseEnter={() => setSelectedIdx(idx)} onFocus={() => setSelectedIdx(idx)} aria-current={idx === selectedIdx ? 'true' : undefined} className={`w-full flex items-center gap-3 px-4 min-h-[44px] text-sm transition ${idx === selectedIdx ? 'bg-primary/10 text-primary font-semibold shadow-[inset_3px_0_0_var(--accent-primary)]' : 'hover:bg-muted'}`}>
+                  <button key={cmd.id} onClick={() => runCommand(cmd)} onMouseEnter={() => setSelectedIdx(idx)} onFocus={() => setSelectedIdx(idx)} aria-current={idx === selectedIdx ? 'true' : undefined} className={`w-full flex items-center gap-3 px-4 min-h-[44px] text-sm transition ${idx === selectedIdx ? 'bg-primary/10 text-primary font-semibold shadow-[inset_3px_0_0_var(--accent-primary)]' : 'hover:bg-muted'}`}>
                     <span className="w-5 h-5 flex items-center justify-center">{cmd.icon}</span>
                     <span className="flex-1 text-left">{cmd.label}</span>
                     {cmd.shortcut && <kbd className="text-[11px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground">{cmd.shortcut}</kbd>}
@@ -74,6 +88,16 @@ export function CommandPalette({ open, onClose, commands }: { open: boolean, onC
         </div>
       </div>
     </div>
+    {logoutCmd && (
+      <ConfirmDialog
+        title="Log out?"
+        body="You will need to sign in again to use Kronizen on this device. Your chats stay on your account."
+        confirmLabel="Log out"
+        onCancel={() => setLogoutCmd(null)}
+        onConfirm={() => { const cmd = logoutCmd; setLogoutCmd(null); cmd.action(); onClose() }}
+      />
+    )}
+    </>
   )
 }
 

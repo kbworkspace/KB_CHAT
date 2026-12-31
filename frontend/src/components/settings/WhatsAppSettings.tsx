@@ -105,6 +105,9 @@ function BroadcastManager({ showSend }: { showSend: boolean }) {
   const [msg, setMsg] = useState<string | null>(null)
   const [loadError, setLoadError] = useState(false)
   const [deleteId, setDeleteId] = useState<number | null>(null)
+  /* Phase 48: sending a broadcast is confirmed first (list name +
+     recipient count when the list carries it), Cancel focused. */
+  const [sendConfirm, setSendConfirm] = useState<{ id: number; name: string; count: number | null } | null>(null)
 
   useEffect(() => {
     broadcastApi
@@ -151,6 +154,16 @@ function BroadcastManager({ showSend }: { showSend: boolean }) {
     } catch (e: any) {
       setMsg(e.response?.data?.detail || e.response?.data?.message || 'List could not be deleted')
     }
+  }
+
+  const requestSend = (l: any) => {
+    if (!(drafts[l.id] || '').trim() || sendingId) return
+    const count = typeof l.member_count === 'number'
+      ? l.member_count
+      : Array.isArray(l.member_ids)
+        ? l.member_ids.length
+        : null
+    setSendConfirm({ id: l.id, name: l.name || 'this list', count })
   }
 
   const send = async (id: number) => {
@@ -234,7 +247,7 @@ function BroadcastManager({ showSend }: { showSend: boolean }) {
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && !e.shiftKey) {
                       e.preventDefault()
-                      send(l.id)
+                      requestSend(l)
                     }
                   }}
                   placeholder={`Broadcast to ${l.name}…`}
@@ -244,7 +257,7 @@ function BroadcastManager({ showSend }: { showSend: boolean }) {
                   style={fieldStyle}
                 />
                 <button
-                  onClick={() => send(l.id)}
+                  onClick={() => requestSend(l)}
                   disabled={sendingId === l.id || !(drafts[l.id] || '').trim()}
                   className="min-w-[44px] min-h-[44px] px-3 rounded-xl btn-primary disabled:opacity-40 shrink-0"
                   aria-label="Send broadcast"
@@ -255,6 +268,19 @@ function BroadcastManager({ showSend }: { showSend: boolean }) {
             )}
           </div>
         ))
+      )}
+      {sendConfirm && (
+        <ConfirmDialog
+          title={`Send broadcast to “${sendConfirm.name}”?`}
+          body={sendConfirm.count != null
+            ? `This message will be sent to ${sendConfirm.count} ${sendConfirm.count === 1 ? 'person' : 'people'} in “${sendConfirm.name}”, each as a private 1-1 chat. It cannot be unsent.`
+            : `This message will be sent to everyone in “${sendConfirm.name}”, each as a private 1-1 chat. It cannot be unsent.`}
+          confirmLabel="Send broadcast"
+          tone="primary"
+          busy={sendingId === sendConfirm.id}
+          onCancel={() => { if (sendingId !== sendConfirm.id) setSendConfirm(null) }}
+          onConfirm={async () => { await send(sendConfirm.id); setSendConfirm(null) }}
+        />
       )}
       {deleteId !== null && (
         <ConfirmDialog

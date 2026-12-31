@@ -108,6 +108,7 @@ export function AgentPanel({
   const [codeResults, setCodeResults] = useState<any[]>([])
   const [codeLoading, setCodeLoading] = useState(false)
   const [codeSearched, setCodeSearched] = useState(false)
+  const [codeError, setCodeError] = useState(false)
   const codeAbortRef = useRef<AbortController | null>(null)
   // Code index state (existing index/status + incremental index endpoints).
   const [indexInfo, setIndexInfo] = useState<{ total_vectors?: number } | null>(null)
@@ -507,6 +508,7 @@ export function AgentPanel({
     codeAbortRef.current = ctrl
     setCodeLoading(true)
     setCodeSearched(false)
+    setCodeError(false)
     try {
       const res: any = await agentApi.retrieve(q, 5, ctrl.signal)
       if (ctrl.signal.aborted) return
@@ -515,6 +517,7 @@ export function AgentPanel({
     } catch (e: any) {
       if (ctrl.signal.aborted || e?.code === 'ERR_CANCELED' || e?.name === 'CanceledError') return
       setCodeResults([])
+      setCodeError(true)
     }
     if (codeAbortRef.current === ctrl) codeAbortRef.current = null
     setCodeLoading(false)
@@ -862,6 +865,11 @@ export function AgentPanel({
           </div>
           {codeLoading ? (
             <p className="text-xs text-muted-foreground" aria-label="Searching codebase">Searching…</p>
+          ) : codeError ? (
+            <p role="alert" className="text-xs text-muted-foreground flex items-center gap-2">
+              <span>Code search could not be completed. This does not mean there are no matches.</span>
+              <button type="button" onClick={() => void searchCode()} disabled={!codeQuery.trim()} aria-label="Retry code search" className="shrink-0 min-h-[44px] px-3 rounded-xl bg-secondary font-semibold disabled:opacity-40">Retry</button>
+            </p>
           ) : codeSearched && codeResults.length === 0 ? (
             <p className="text-xs text-muted-foreground">No code matches found.</p>
           ) : (

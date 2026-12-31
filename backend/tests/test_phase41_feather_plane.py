@@ -148,16 +148,26 @@ def test_feather_today_deterministic_and_post_audience():
 def test_feather_privacy_selected_and_composer_kind():
     names, ids, h, _cid = _setup(_s())
     today = client.get("/api/status/feather/today", headers=h["own"]).json()["data"]
-    # Selected audience with nobody picked -> pal cannot see it.
+    # Phase 48: selected audience with nobody picked is a 400 (was a
+    # silently nobody-visible 200); picking pal works and pal sees it.
     r = client.post(
         "/api/status/feather",
         json={"content": "just me", "prompt_id": today["prompt_id"],
               "privacy": "selected", "allowed_ids": []},
         headers=h["own"],
     )
+    assert r.status_code == 400, r.text
+    r = client.post(
+        "/api/status/feather",
+        json={"content": "just pal", "prompt_id": today["prompt_id"],
+              "privacy": "selected", "allowed_ids": [ids["pal"]]},
+        headers=h["own"],
+    )
     assert r.status_code == 200, r.text
     feed_pal = client.get("/api/status/feed", headers=h["pal"]).json()["data"]
-    assert all(s["id"] != r.json()["data"]["id"] for s in feed_pal["recent"] + feed_pal["viewed"])
+    assert any(s["id"] == r.json()["data"]["id"] for s in feed_pal["recent"] + feed_pal["viewed"])
+    feed_out = client.get("/api/status/feed", headers=h["out"]).json()["data"]
+    assert all(s["id"] != r.json()["data"]["id"] for s in feed_out["recent"] + feed_out["viewed"])
     # Composer path: kind=feather form fields; spoofed kind dropped.
     r = client.post(
         "/api/status",

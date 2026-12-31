@@ -101,7 +101,13 @@ describe('Phase 18 Communities discover/join/leave', () => {
     expect(host.textContent).toContain('Joined')
     expect(host.textContent).toContain('4 members')
 
+    // Phase 48: discover Leave is confirmed first (Cancel focused);
+    // the API fires only on the explicit confirm button.
     click(buttonWith('Leave')); await settle()
+    expect(api.leave).not.toHaveBeenCalled()
+    expect(host.textContent).toContain('Leave “Chess Circle”?')
+    expect(document.activeElement?.textContent?.trim()).toBe('Cancel')
+    click(buttonWith('Leave community')); await settle()
     expect(api.leave).toHaveBeenCalledWith(5)
     expect(buttonWith('Join Chess Circle')).toBeTruthy()
   })

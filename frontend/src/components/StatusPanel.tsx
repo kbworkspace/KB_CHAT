@@ -20,6 +20,7 @@ import { LongPressable } from './LongPressable'
 import { useAuthStore } from '../store/auth'
 import { useToastStore } from '../store/toast'
 import { getPanelCache, setPanelCache } from '../utils/panelCache'
+import { ConfirmDialog } from './ConfirmDialog'
 
 /**
  * Phase 7 — Status home redesign.
@@ -95,10 +96,17 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
   const [composerSeed, setComposerSeed] = useState<{ content: string; promptId: string; promptText: string } | null>(null)
   const [expandedViews, setExpandedViews] = useState<number | null>(null)
   const [deletingId, setDeletingId] = useState<number | null>(null)
+  // Phase 48: status delete goes through the shared ConfirmDialog
+  // (Cancel focused first, status named) like other destructive actions.
+  const [pendingDelete, setPendingDelete] = useState<{ id: number; title: string } | null>(null)
   // Own statuses with full viewer lists (/my includes viewers with names).
   const [myFull, setMyFull] = useState<any[]>(() => cachedStatus?.myFull ?? [])
+  // Phase 48: /my only replaces the feed copy once it has actually
+  // loaded — an empty/failed /my must not hide feed.my_status.
+  const [myLoaded, setMyLoaded] = useState(() => !!cachedStatus)
   // Phase 25: own expired statuses archive.
   const [archive, setArchive] = useState<any[]>(() => cachedStatus?.archive ?? [])
+  const [archiveError, setArchiveError] = useState(false)
   const [archiveExpanded, setArchiveExpanded] = useState(false)
   const [repostingId, setRepostingId] = useState<number | null>(null)
   const addBtnRef = useRef<HTMLButtonElement>(null)
@@ -119,14 +127,15 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
     } catch { if (!silent) setLoadError(true) } finally { setLoading(false) }
     try {
       const m = await statusApi.my()
-      if (m.success) setMyFull(m.data || [])
-    } catch { /* feed copy still shows */ }
+      if (m.success) { setMyFull(m.data || []); setMyLoaded(true) }
+    } catch { /* feed.my_status fallback still shows */ }
     try {
       const a = await statusApi.archive()
-      if (a.success) setArchive(a.data || [])
-    } catch { /* archive is optional */ }
+      if (a.success) { setArchive(a.data || []); setArchiveError(false) }
+      else setArchiveError(true)
+    } catch { setArchiveError(true) }
   }
-  const myList: StatusLike[] = myFull.length > 0 || !loading ? myFull : feed.my_status
+  const myList: StatusLike[] = myLoaded ? myFull : feed.my_status
   useEffect(() => { load() }, [])
   // Write through so reopening (and the next prefetch freshness check)
   // sees the latest rows, including optimistic mute moves. Guarded by
@@ -189,11 +198,19 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
     .filter(Boolean)
     .sort()[0] as string | undefined
 
-  const handleDelete = async (id: number) => {
-    if (!confirm('Delete this status? People will no longer be able to see it.')) return
+  const handleDelete = (s: any) => {
+    setPendingDelete({ id: s.id, title: statusTitle(s) })
+  }
+
+  const confirmDelete = async () => {
+    if (!pendingDelete || deletingId != null) return
+    const { id } = pendingDelete
     setDeletingId(id)
     try {
       await statusApi.del(id)
+      // Only a confirmed delete closes the dialog, toasts success and
+      // refreshes; a failure keeps the dialog (and the status) in place.
+      setPendingDelete(null)
       toast('Status deleted', 'success')
       load()
     } catch {
@@ -409,8 +426,8 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
                       <button
                         aria-label="Delete this status"
                         title="Delete status"
-                        disabled={deletingId === s.id}
-                        onClick={() => handleDelete(s.id)}
+                        disabled={deletingId != null}
+                        onClick={() => handleDelete(s)}
                         className="status-icon-btn status-icon-btn-danger"
                       >
                         <Trash2 className="w-4 h-4" aria-hidden="true" />
@@ -458,7 +475,7 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
             <div className="status-skeleton" aria-busy="true" aria-label="Loading status updates">
               {[0, 1, 2].map((i) => <div key={i} className="status-skeleton-row" />)}
             </div>
-          ) : fresh.length === 0 && seen.length === 0 && mutedGroups.length === 0 ? (
+          ) : !loadError && fresh.length === 0 && seen.length === 0 && mutedGroups.length === 0 ? (
             <div className="status-empty">
               <CircleDashed className="w-9 h-9" aria-hidden="true" />
               <p className="status-empty-title">Nothing new yet</p>
@@ -505,7 +522,7 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
         )}
 
         {/* ── Archive (Phase 25, own expired, collapsed) ─────────── */}
-        {!loading && archive.length > 0 && (
+        {!loading && (archive.length > 0 || archiveError) && (
           <section aria-labelledby="status-archive-heading">
             <h3 id="status-archive-heading" className="status-section-label">
               <button
@@ -518,7 +535,15 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
                 <ChevronDown className={`w-4 h-4 status-chevron${archiveExpanded ? ' status-chevron-open' : ''}`} aria-hidden="true" />
               </button>
             </h3>
-            {archiveExpanded && (
+            {archiveError && (
+              <div role="alert" className="status-error">
+                <span>Your archive could not be loaded{archive.length > 0 ? ' — showing the last loaded copy' : ''}.</span>
+                <button onClick={load} className="status-error-retry">
+                  <RefreshCw className="w-4 h-4" aria-hidden="true" /> Retry
+                </button>
+              </div>
+            )}
+            {archiveExpanded && archive.length > 0 && (
               <>
                 <p className="status-quiet">Your expired statuses from the last 30 days. Only you can see these.</p>
                 <ul className="status-mine-list">
@@ -554,8 +579,8 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
                         <button
                           aria-label="Delete archived status"
                           title="Delete"
-                          disabled={deletingId === s.id}
-                          onClick={() => handleDelete(s.id)}
+                          disabled={deletingId != null}
+                          onClick={() => handleDelete(s)}
                           className="status-icon-btn status-icon-btn-danger"
                         >
                           <Trash2 className="w-4 h-4" aria-hidden="true" />
@@ -569,6 +594,16 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
           </section>
         )}
       </div>
+      {pendingDelete && (
+        <ConfirmDialog
+          title={`Delete “${pendingDelete.title}”?`}
+          body={`People will no longer be able to see “${pendingDelete.title}”.`}
+          confirmLabel="Delete status"
+          busy={deletingId != null}
+          onCancel={() => { if (deletingId == null) setPendingDelete(null) }}
+          onConfirm={() => void confirmDelete()}
+        />
+      )}
     </div>
   )
 }
@@ -612,13 +647,20 @@ function StatusComposer({ onCreated, onClose, seed }: {
   const [contacts, setContacts] = useState<any[]>([])
   const [selectedIds, setSelectedIds] = useState<number[]>([])
   const [contactsLoading, setContactsLoading] = useState(false)
+  // Phase 48: loaded sentinel — an empty/error result must not retrigger
+  // the load effect forever (contacts.length stays 0 in both cases).
+  const [contactsLoaded, setContactsLoaded] = useState(false)
+  const [contactsError, setContactsError] = useState(false)
   const [contactQuery, setContactQuery] = useState('')
   // Phase 25 composer extras.
   const [linkUrl, setLinkUrl] = useState('')
   const [fontStyle, setFontStyle] = useState<string>('classic')
   const [mentionIds, setMentionIds] = useState<number[]>([])
   const [mentionOpen, setMentionOpen] = useState(false)
+  // null = not loaded yet (unknown). A load failure keeps null so it
+  // can never be mistaken for an empty list and saved over the real one.
   const [closeFriendIds, setCloseFriendIds] = useState<number[] | null>(null)
+  const [cfLoadError, setCfLoadError] = useState(false)
   const [cfDraft, setCfDraft] = useState<number[]>([])
   const [cfEditing, setCfEditing] = useState(false)
   const [cfSaving, setCfSaving] = useState(false)
@@ -628,24 +670,39 @@ function StatusComposer({ onCreated, onClose, seed }: {
   const previewUrl = useMemo(() => (file ? URL.createObjectURL(file) : null), [file])
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl) }, [previewUrl])
 
-  useEffect(() => {
-    if (closeFriendIds !== null) return
+  const loadCloseFriends = () => {
+    setCfLoadError(false)
     statusApi.closeFriends()
       .then((r: any) => {
-        const ids = r?.data?.friend_ids || []
+        if (r?.success === false) throw new Error(r.message || 'load failed')
+        const ids = Array.isArray(r?.data?.friend_ids) ? r.data.friend_ids : []
         setCloseFriendIds(ids); setCfDraft(ids)
       })
-      .catch(() => setCloseFriendIds([]))
-  }, [closeFriendIds])
+      .catch(() => setCfLoadError(true))
+  }
 
   useEffect(() => {
-    if ((privacy !== 'selected' && privacy !== 'close_friends' && !mentionOpen) || contacts.length > 0 || contactsLoading) return
-    setContactsLoading(true)
+    loadCloseFriends()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const loadContacts = () => {
+    if (contactsLoading) return
+    setContactsLoading(true); setContactsError(false)
     extendedApi.contacts()
-      .then((r: any) => { if (r?.success) setContacts(r.data || []) })
-      .catch(() => setError('Contacts could not be loaded. Check your connection and try again.'))
+      .then((r: any) => {
+        if (r?.success === false) throw new Error(r.message || 'load failed')
+        setContacts(r.data || []); setContactsLoaded(true)
+      })
+      .catch(() => setContactsError(true))
       .finally(() => setContactsLoading(false))
-  }, [privacy, mentionOpen, contacts.length, contactsLoading])
+  }
+
+  useEffect(() => {
+    if ((privacy !== 'selected' && privacy !== 'close_friends' && !mentionOpen) || contactsLoaded || contactsLoading || contactsError) return
+    loadContacts()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [privacy, mentionOpen, contactsLoaded, contactsLoading, contactsError])
 
   const toggleSelected = (id: number) =>
     setSelectedIds((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
@@ -653,7 +710,7 @@ function StatusComposer({ onCreated, onClose, seed }: {
     setter((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
 
   const saveCloseFriends = async () => {
-    if (cfSaving) return
+    if (cfSaving || closeFriendIds === null) return
     setCfSaving(true)
     try {
       const r: any = await statusApi.saveCloseFriends(cfDraft)
@@ -681,7 +738,14 @@ function StatusComposer({ onCreated, onClose, seed }: {
           aria-label={searchLabel}
         />
       </label>
-      {contactsLoading ? (
+      {contactsError ? (
+        <p className="status-contacts-note" role="alert">
+          People could not be loaded.{' '}
+          <button type="button" className="status-mention-btn25" onClick={loadContacts}>
+            <RefreshCw className="w-4 h-4" aria-hidden="true" /> Retry
+          </button>
+        </p>
+      ) : contactsLoading || !contactsLoaded ? (
         <p className="status-contacts-note" aria-busy="true">Loading people…</p>
       ) : contacts.length === 0 ? (
         <p className="status-contacts-note">No contacts yet — chat with someone first.</p>
@@ -734,11 +798,45 @@ function StatusComposer({ onCreated, onClose, seed }: {
         ? tab === 'audio' ? 'Record a voice note first' : `Choose a ${tab === 'image' ? 'photo' : 'video'} first`
         : linkInvalid
           ? 'Link must start with https://'
-          : privacy === 'close_friends' && (closeFriendIds?.length || 0) === 0
-            ? 'Add people to Close Friends first'
-            : privacy === 'selected' && selectedIds.length === 0
-              ? 'Pick at least one person'
-          : `Visible to ${privacyLabel(privacy, selectedIds.length).toLowerCase()} · 24 hours`
+          : privacy === 'close_friends' && closeFriendIds === null
+            ? cfLoadError
+              ? 'Close Friends could not be loaded — retry above'
+              : 'Loading your Close Friends…'
+            : privacy === 'close_friends' && (closeFriendIds?.length || 0) === 0
+              ? 'Add people to Close Friends first'
+              : privacy === 'selected' && selectedIds.length === 0
+                ? 'Pick at least one person'
+                : `Visible to ${privacyLabel(privacy, selectedIds.length).toLowerCase()} · 24 hours`
+
+  // Phase 48: switching type drops a file picked for another type (a
+  // photo must never publish as a video), and the input is reset so the
+  // same file can be re-picked after removing/replacing it.
+  const switchTab = (id: ComposerTab) => {
+    if (id !== tab) { setFile(null); if (fileRef.current) fileRef.current.value = '' }
+    setTab(id); setError(null)
+  }
+  const MAX_STATUS_BYTES = 10 * 1024 * 1024
+  const pickFile = (picked: File | null) => {
+    if (!picked) return
+    const ext = (picked.name.split('.').pop() || '').toLowerCase()
+    const okType = tab === 'image'
+      ? ['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(ext) && picked.type.startsWith('image/')
+      : tab === 'video'
+        ? ['mp4', 'webm'].includes(ext) && picked.type.startsWith('video/')
+        : true
+    if (!okType) {
+      setError(tab === 'image'
+        ? 'Choose a JPG, PNG, WebP or GIF photo.'
+        : 'Choose an MP4 or WebM video.')
+      return
+    }
+    if (picked.size > MAX_STATUS_BYTES) {
+      setError('That file is over 10 MB. Choose a smaller one.')
+      return
+    }
+    setFile(picked); setError(null)
+  }
+  const clearFile = () => { setFile(null); if (fileRef.current) fileRef.current.value = '' }
 
   const handleCreate = async () => {
     if (!canPublish) return
@@ -794,7 +892,7 @@ function StatusComposer({ onCreated, onClose, seed }: {
             key={id}
             role="tab"
             aria-selected={tab === id}
-            onClick={() => { setTab(id); setError(null) }}
+            onClick={() => switchTab(id)}
             className={`status-tab${tab === id ? ' status-tab-active' : ''}`}
           >
             <Icon className="w-4 h-4" aria-hidden="true" /> {label}
@@ -857,7 +955,7 @@ function StatusComposer({ onCreated, onClose, seed }: {
             accept={tab === 'image' ? 'image/*' : 'video/*'}
             className="sr-only"
             aria-label={tab === 'image' ? 'Choose a photo for your status' : 'Choose a video for your status'}
-            onChange={(e) => { setFile(e.target.files?.[0] || null); setError(null) }}
+            onChange={(e) => { pickFile(e.target.files?.[0] || null); e.target.value = '' }}
           />
           {file && previewUrl ? (
             <div className="status-media-preview">
@@ -867,7 +965,7 @@ function StatusComposer({ onCreated, onClose, seed }: {
               <div className="status-media-actions">
                 <span className="status-media-name">{file.name}</span>
                 <button onClick={() => fileRef.current?.click()} className="status-media-btn">Replace</button>
-                <button onClick={() => setFile(null)} className="status-media-btn" aria-label="Remove selected file">
+                <button onClick={clearFile} className="status-media-btn" aria-label="Remove selected file">
                   <Trash2 className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
@@ -887,6 +985,10 @@ function StatusComposer({ onCreated, onClose, seed }: {
       {tab === 'audio' && (
         <>
           <VoiceRecorder variant="status" onSend={(blob) => {
+            if (blob.size > MAX_STATUS_BYTES) {
+              setError('That voice note is over 10 MB. Record a shorter one.')
+              return
+            }
             const ext = (blob.type || '').includes('mp4') ? 'm4a' : 'webm'
             setFile(new File([blob], `voice-note.${ext}`, { type: blob.type || 'audio/webm' }))
             setError(null)
@@ -894,7 +996,7 @@ function StatusComposer({ onCreated, onClose, seed }: {
           {file && previewUrl && (
             <div className="status-audio-preview">
               <audio src={previewUrl} controls aria-label="Your voice status preview" />
-              <button onClick={() => setFile(null)} className="status-media-btn" aria-label="Discard voice note">
+              <button onClick={clearFile} className="status-media-btn" aria-label="Discard voice note">
                 <Trash2 className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
@@ -978,15 +1080,27 @@ function StatusComposer({ onCreated, onClose, seed }: {
           <div className="status-close-friends25">
             <p className="status-contacts-note" role="status">
               {closeFriendIds === null
-                ? 'Loading your Close Friends…'
+                ? cfLoadError
+                  ? 'Close Friends could not be loaded. Your saved list has not been changed.'
+                  : 'Loading your Close Friends…'
                 : closeFriendIds.length === 0
                   ? 'Your Close Friends list is empty.'
                   : `${closeFriendIds.length} ${closeFriendIds.length === 1 ? 'person' : 'people'} on your Close Friends list.`}
             </p>
+            {closeFriendIds === null && cfLoadError && (
+              <button
+                type="button"
+                className="status-mention-btn25"
+                onClick={loadCloseFriends}
+              >
+                <RefreshCw className="w-4 h-4" aria-hidden="true" /> Retry loading Close Friends
+              </button>
+            )}
             <button
               type="button"
               className="status-mention-btn25"
               aria-expanded={cfEditing}
+              disabled={closeFriendIds === null}
               onClick={() => { setCfDraft(closeFriendIds || []); setCfEditing((v) => !v) }}
             >
               <Heart className="w-4 h-4" aria-hidden="true" /> Edit Close Friends list
@@ -997,7 +1111,7 @@ function StatusComposer({ onCreated, onClose, seed }: {
                 <button
                   type="button"
                   className="status-publish-btn"
-                  disabled={cfSaving}
+                  disabled={cfSaving || closeFriendIds === null}
                   onClick={() => void saveCloseFriends()}
                 >
                   {cfSaving ? 'Saving…' : 'Save Close Friends'}
@@ -1032,26 +1146,48 @@ function FeatherCard({ onPosted, onUseComposer }: {
 }) {
   const [today, setToday] = useState<FeatherToday | null>(null)
   const [answer, setAnswer] = useState('')
-  const [dismissed, setDismissed] = useState(false)
+  // Seed dismissal from today's (UTC) key so a load failure does not
+  // resurrect a card the user already dismissed.
+  const [dismissed, setDismissed] = useState(() => isFeatherDismissed(
+    typeof localStorage !== 'undefined' ? localStorage : null,
+    new Date().toISOString().slice(0, 10),
+  ))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [loadFailed, setLoadFailed] = useState(false)
   const toast = useToastStore((st) => st.push)
 
-  useEffect(() => {
-    let alive = true
+  const loadToday = () => {
+    setLoadFailed(false)
     statusApi.featherToday()
       .then((r: any) => {
-        if (!alive || !r?.success) return
+        if (r?.success === false) throw new Error(r.message || 'load failed')
         setToday(r.data)
         setDismissed(isFeatherDismissed(
           typeof localStorage !== 'undefined' ? localStorage : null, r.data.date,
         ))
       })
-      .catch(() => { /* card simply stays hidden offline */ })
-    return () => { alive = false }
-  }, [])
+      .catch(() => setLoadFailed(true))
+  }
+  useEffect(() => { loadToday() }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!today || dismissed) return null
+  if (dismissed) return null
+  if (!today) {
+    // Honest failure, not a silently missing card.
+    return loadFailed ? (
+      <section aria-labelledby="status-feather-heading" className="status-feather41">
+        <h3 id="status-feather-heading" className="status-feather-title41">
+          <Feather className="w-4 h-4" aria-hidden="true" /> Morning Feather
+        </h3>
+        <p className="status-contacts-note" role="alert">
+          Today's feather could not be loaded.{' '}
+          <button type="button" className="status-mention-btn25" onClick={loadToday}>
+            <RefreshCw className="w-4 h-4" aria-hidden="true" /> Retry
+          </button>
+        </p>
+      </section>
+    ) : null
+  }
 
   const dismiss = () => {
     try { localStorage.setItem(featherDismissKey(today.date), '1') } catch { /* private mode */ }
@@ -1139,6 +1275,9 @@ function PaperPlaneSection() {
   const [inbox, setInbox] = useState<PaperPlaneLike[]>([])
   const [sent, setSent] = useState<PaperPlaneLike[]>([])
   const [loaded, setLoaded] = useState(false)
+  const [loadError, setLoadError] = useState(false)
+  const [contactsLoaded, setContactsLoaded] = useState(false)
+  const [contactsError, setContactsError] = useState(false)
   const [sendOpen, setSendOpen] = useState(false)
   const [contacts, setContacts] = useState<any[]>([])
   const [recipientId, setRecipientId] = useState<number | null>(null)
@@ -1153,11 +1292,11 @@ function PaperPlaneSection() {
   const load = async () => {
     try {
       const r: any = await statusApi.planes()
-      if (r?.success) {
-        setInbox(r.data?.inbox || [])
-        setSent(r.data?.sent || [])
-      }
-    } catch { /* honest empty state below */ } finally { setLoaded(true) }
+      if (r?.success === false) throw new Error(r.message || 'load failed')
+      setInbox(r.data?.inbox || [])
+      setSent(r.data?.sent || [])
+      setLoadError(false)
+    } catch { setLoadError(true) } finally { setLoaded(true) }
   }
   useEffect(() => { void load() }, [])
 
@@ -1172,12 +1311,20 @@ function PaperPlaneSection() {
     return () => window.removeEventListener('keydown', onKeyDown, true)
   }, [sendOpen])
 
-  useEffect(() => {
-    if (!sendOpen || contacts.length > 0) return
+  const loadPlaneContacts = () => {
+    setContactsError(false)
     extendedApi.contacts()
-      .then((r: any) => { if (r?.success) setContacts(r.data || []) })
-      .catch(() => setError('Contacts could not be loaded. Check your connection.'))
-  }, [sendOpen, contacts.length])
+      .then((r: any) => {
+        if (r?.success === false) throw new Error(r.message || 'load failed')
+        setContacts(r.data || []); setContactsLoaded(true)
+      })
+      .catch(() => setContactsError(true))
+  }
+  useEffect(() => {
+    if (!sendOpen || contactsLoaded || contactsError) return
+    loadPlaneContacts()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sendOpen, contactsLoaded, contactsError])
 
   const send = async () => {
     if (!canSendPlane(note, recipientId) || busy) return
@@ -1240,7 +1387,16 @@ function PaperPlaneSection() {
           <p className="status-feather-hint41">
             A kind note to one person you chat with. It lands in their Status for 24 hours.
           </p>
-          {contacts.length === 0 ? (
+          {contactsError ? (
+            <p className="status-contacts-note" role="alert">
+              Contacts could not be loaded.{' '}
+              <button type="button" className="status-mention-btn25" onClick={loadPlaneContacts}>
+                <RefreshCw className="w-4 h-4" aria-hidden="true" /> Retry
+              </button>
+            </p>
+          ) : !contactsLoaded ? (
+            <p className="status-contacts-note" aria-busy="true">Loading people…</p>
+          ) : contacts.length === 0 ? (
             <p className="status-contacts-note">No contacts yet — chat with someone first.</p>
           ) : (
             <div className="status-plane-contacts41" role="radiogroup" aria-label="Who receives this plane?">
@@ -1301,7 +1457,15 @@ function PaperPlaneSection() {
         </div>
       )}
 
-      {loaded && inbox.length === 0 && sent.length === 0 && !sendOpen && (
+      {loaded && loadError && (
+        <div role="alert" className="status-error">
+          <span>Paper Planes could not be loaded{inbox.length + sent.length > 0 ? ' — showing the last loaded copy' : ''}.</span>
+          <button onClick={() => void load()} className="status-error-retry">
+            <RefreshCw className="w-4 h-4" aria-hidden="true" /> Retry
+          </button>
+        </div>
+      )}
+      {loaded && !loadError && inbox.length === 0 && sent.length === 0 && !sendOpen && (
         <p className="status-plane-empty41">
           No paper planes yet. Fold one for a friend — kind notes only, gone in 24 hours.
         </p>

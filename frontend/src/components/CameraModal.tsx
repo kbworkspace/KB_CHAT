@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { X, Camera, RefreshCw } from 'lucide-react'
 import { mediaPermissionError, requestMediaStream, stopMediaStream } from '../utils/permissions'
+import { useEscapeKey, useFocusTrap } from '../hooks/useDismiss'
 
 /**
  * In-app camera: live preview, front/back switch, capture uploads straight
@@ -19,6 +20,11 @@ export function CameraModal({
   const [error, setError] = useState<string | null>(null)
   const [ready, setReady] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  /* Phase 48: Escape closes only this dialog (unmount stops tracks),
+     focus is trapped inside and restored to the opener. */
+  useEscapeKey(onClose, true)
+  useFocusTrap(dialogRef, true)
 
   useEffect(() => {
     let stream: MediaStream | null = null
@@ -81,6 +87,11 @@ export function CameraModal({
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Take a photo"
         className="relative bg-card rounded-2xl overflow-hidden shadow-2xl max-w-sm w-full"
         onClick={(e) => e.stopPropagation()}
       >
@@ -112,7 +123,7 @@ export function CameraModal({
         <div className="p-3 flex items-center justify-center gap-4 border-t bg-card">
           <button
             onClick={() => setFacing((f) => (f === 'user' ? 'environment' : 'user'))}
-            className="p-3 rounded-full bg-muted hover:bg-accent transition"
+            className="min-w-[44px] min-h-[44px] p-3 flex items-center justify-center rounded-full bg-muted hover:bg-accent transition"
             aria-label="Switch camera"
             title="Switch camera"
           >

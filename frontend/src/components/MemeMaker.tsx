@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { X, Send, Share2 } from 'lucide-react'
 import { shareFile } from '../utils/share'
+import { useEscapeKey, useFocusTrap } from '../hooks/useDismiss'
 
 /**
  * Meme maker: classic top/bottom-caption meme baked onto a photo via canvas,
@@ -23,6 +24,10 @@ export function MemeMaker({
   const [sending, setSending] = useState(false)
   const [sharing, setSharing] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  /* Phase 48: Escape closes only this dialog, focus is trapped inside. */
+  useEscapeKey(onClose, true)
+  useFocusTrap(dialogRef, true)
 
   useEffect(() => {
     const url = URL.createObjectURL(file)
@@ -125,12 +130,17 @@ export function MemeMaker({
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Meme maker"
         className="relative bg-card rounded-2xl overflow-hidden shadow-2xl max-w-sm w-full max-h-[92vh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="p-3 border-b flex items-center justify-between shrink-0">
           <span className="text-sm font-medium">😂 Meme maker</span>
-          <button onClick={onClose} className="p-1.5 rounded-full hover:bg-muted" aria-label="Close meme maker">
+          <button onClick={onClose} className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full hover:bg-muted shrink-0" aria-label="Close meme maker">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -147,28 +157,28 @@ export function MemeMaker({
             onChange={(e) => setTop(e.target.value)}
             placeholder="TOP TEXT"
             maxLength={60}
-            className="w-full px-3 py-2 rounded-xl bg-muted border border-transparent focus:bg-background focus:border-primary outline-none text-sm font-bold tracking-wide"
+            className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-muted border border-transparent focus:bg-background focus:border-primary outline-none text-sm font-bold tracking-wide"
           />
           <input
             value={bottom}
             onChange={(e) => setBottom(e.target.value)}
             placeholder="bottom text"
             maxLength={60}
-            className="w-full px-3 py-2 rounded-xl bg-muted border border-transparent focus:bg-background focus:border-primary outline-none text-sm font-bold tracking-wide"
+            className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-muted border border-transparent focus:bg-background focus:border-primary outline-none text-sm font-bold tracking-wide"
           />
           {msg && <p className="text-xs text-center text-primary">{msg}</p>}
           <div className="flex gap-2">
             <button
               onClick={handleSend}
               disabled={!img || sending || sharing}
-              className="flex-1 py-2.5 rounded-xl btn-gradient font-medium flex items-center justify-center gap-2 disabled:opacity-50 active:scale-[0.98] transition"
+              className="flex-1 min-h-[44px] py-2.5 rounded-xl btn-gradient font-medium flex items-center justify-center gap-2 disabled:opacity-50 active:scale-[0.98] transition"
             >
               <Send className="w-4 h-4" /> {sending ? 'Baking…' : 'Send meme'}
             </button>
             <button
               onClick={handleShareOut}
               disabled={!img || sending || sharing}
-              className="flex-1 py-2.5 rounded-xl bg-muted hover:bg-accent font-medium flex items-center justify-center gap-2 disabled:opacity-50 active:scale-[0.98] transition"
+              className="flex-1 min-h-[44px] py-2.5 rounded-xl bg-muted hover:bg-accent font-medium flex items-center justify-center gap-2 disabled:opacity-50 active:scale-[0.98] transition"
               title="Share to other apps"
             >
               <Share2 className="w-4 h-4" /> {sharing ? 'Sharing…' : 'Share'}

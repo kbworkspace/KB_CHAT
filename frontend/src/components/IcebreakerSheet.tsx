@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Dices, Send, Sparkles, X } from 'lucide-react'
 import { agentApi } from '../services/api'
+import { useEscapeKey, useFocusTrap } from '../hooks/useDismiss'
 import {
   ICEBREAKER_CATEGORIES,
   randomIcebreaker,
@@ -75,11 +76,15 @@ export function IcebreakerSheet({
   }
 
   const cats = useMemo(() => ICEBREAKER_CATEGORIES, [])
+  const dialogRef = useRef<HTMLDivElement>(null)
+  /* Phase 48: Escape closes only this sheet, focus is trapped inside. */
+  useEscapeKey(onClose, true)
+  useFocusTrap(dialogRef, true)
 
   return (
     <>
       <div className="bottom-sheet-overlay open" onClick={onClose} />
-      <div className="bottom-sheet open" role="dialog" aria-modal="true" aria-label="Break the ice">
+      <div ref={dialogRef} tabIndex={-1} className="bottom-sheet open" role="dialog" aria-modal="true" aria-label="Break the ice">
         <div className="bottom-sheet-handle" aria-hidden="true" />
         <div className="bottom-sheet-title flex items-center justify-between">
           <span className="flex items-center gap-2">

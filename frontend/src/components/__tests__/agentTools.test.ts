@@ -112,6 +112,14 @@ describe('AgentPanel code search', () => {
       host.querySelector('button[aria-label="Search codebase"]')!
         .dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
+    // Phase 48: a failed search is not an empty result.
+    expect(host.textContent).toContain('Code search could not be completed.')
+    expect(host.textContent).not.toContain('No code matches found.')
+    ;(agentApi.retrieve as any).mockResolvedValueOnce({ success: true, data: { results: [], count: 0 } })
+    await act(async () => {
+      host.querySelector('button[aria-label="Retry code search"]')!
+        .dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
     expect(host.textContent).toContain('No code matches found.')
   })
 

@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, Form
 from sqlalchemy.orm import Session
-from sqlalchemy import desc, or_
+from sqlalchemy import and_, desc, or_
 from datetime import datetime, timezone, timedelta
 from typing import Optional
 from app.database.connection import get_db
@@ -83,10 +83,19 @@ def _close_friend_ids(db: Session, user_id: int) -> list:
 def _resolve_audience(db, current_user, privacy, allowed_ids):
     """Return (privacy, allowed snapshot). Close Friends snapshots the
     saved list at post time, so later list edits never widen an old post."""
+    # Phase 48: fail closed — an unknown privacy must never widen to
+    # "contacts", and "selected" with nobody picked is a client error,
+    # not a silently nobody-visible post.
     if privacy not in STATUS_PRIVACIES:
-        privacy = "contacts"
+        raise HTTPException(status_code=400, detail="Invalid status privacy")
     if privacy == "selected":
-        return privacy, _parse_allowed_ids(allowed_ids)
+        ids = _parse_allowed_ids(allowed_ids)
+        if not ids:
+            raise HTTPException(
+                status_code=400,
+                detail="Pick at least one person for a selected audience.",
+            )
+        return privacy, ids
     if privacy == "close_friends":
         ids = _close_friend_ids(db, current_user.id)
         if not ids:
@@ -140,6 +149,21 @@ def _notify_status_users(db, target_ids, event_type, payload, title, body):
     return len(targets)
 
 
+def _blocked_ids(db, user_id: int) -> set:
+    """Everyone in a block relationship with user_id, either direction."""
+    from app.models.user import BlockedUser
+
+    rows = (
+        db.query(BlockedUser.blocker_id, BlockedUser.blocked_id)
+        .filter(
+            (BlockedUser.blocker_id == user_id)
+            | (BlockedUser.blocked_id == user_id)
+        )
+        .all()
+    )
+    return {b if a == user_id else a for a, b in rows}
+
+
 def _notify_mentions(db, s: Status, author):
     """Notify mentioned people who can actually see this status."""
     mentioned = [uid for uid in (s.mentioned_user_ids or []) if uid != author.id]
@@ -148,7 +172,15 @@ def _notify_mentions(db, s: Status, author):
     author_contacts = _contact_ids(db, author.id)
     # can_view checks the *viewer's* contacts for the author; conversation
     # sharing is symmetric, so the author's contact set answers it.
-    visible = [uid for uid in mentioned if can_view_status(s, uid, author_contacts | {author.id} if uid in author_contacts else set())]
+    blocked = _blocked_ids(db, author.id)
+    visible = [
+        uid
+        for uid in mentioned
+        if uid not in blocked
+        and can_view_status(
+            s, uid, author_contacts | {author.id} if uid in author_contacts else set()
+        )
+    ]
     name = author.display_name or author.username
     _notify_status_users(
         db,
@@ -191,7 +223,9 @@ def _parse_allowed_ids(raw) -> list:
     import json as _json
 
     try:
-        if isinstance(raw, str) and raw.strip().startswith("["):
+        if isinstance(raw, (list, tuple)):
+            vals = list(raw)
+        elif isinstance(raw, str) and raw.strip().startswith("["):
             vals = _json.loads(raw)
         else:
             vals = str(raw).split(",")
@@ -228,16 +262,23 @@ def _contact_ids(db: Session, user_id: int) -> set:
     return {r[0] for r in rows}
 
 
-def can_view_status(s: Status, viewer_id: int, viewer_contacts: set) -> bool:
-    """Enforce the three privacy options. Owner always sees own statuses."""
+def can_view_status(
+    s: Status, viewer_id: int, viewer_contacts: set, blocked_ids: set = None
+) -> bool:
+    """Enforce the privacy options. Owner always sees own statuses.
+    Phase 48: a block in either direction hides the status, and an
+    unknown stored privacy fails closed (nobody), never to contacts."""
     if s.user_id == viewer_id:
         return True
-    if (s.privacy or "contacts") == "nobody":
+    if blocked_ids and s.user_id in blocked_ids:
+        return False
+    if s.privacy == "nobody":
         return False
     if s.privacy in ("selected", "close_friends"):
         return viewer_id in (s.allowed_user_ids or [])
-    # "contacts" (default): only conversation partners.
-    return s.user_id in viewer_contacts
+    if s.privacy == "contacts":
+        return s.user_id in viewer_contacts
+    return False
 
 
 def statuses_to_dict(
@@ -491,6 +532,10 @@ async def create_status_with_media(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    # Phase 48: validate audience/link before storing the file, so a
+    # rejected privacy does not leave an orphan upload behind.
+    privacy, allowed = _resolve_audience(db, current_user, privacy, allowed_ids)
+    clean_link = _clean_link(link_url)
     # validate file
     from app.database.config import settings
     from app.utils.helpers import sanitize_filename, generate_stored_filename
@@ -541,7 +586,6 @@ async def create_status_with_media(
         print(f"[status] Cloudinary upload failed, using local file: {e}")
     # Whitelist media_type like create_status (plus "audio", which this
     # endpoint and the frontend explicitly support); never store raw input.
-    privacy, allowed = _resolve_audience(db, current_user, privacy, allowed_ids)
     s = Status(
         user_id=current_user.id,
         media_url=media_url,
@@ -551,7 +595,7 @@ async def create_status_with_media(
         caption=caption,
         privacy=privacy,
         allowed_user_ids=allowed,
-        link_url=_clean_link(link_url),
+        link_url=clean_link,
         mentioned_user_ids=_parse_allowed_ids(mentioned_ids)[:10],
         expires_at=datetime.now(timezone.utc) + timedelta(hours=24),
     )
@@ -576,30 +620,56 @@ def get_feed(
     # expired rows previously consumed window slots and the feed
     # under-filled. Python filter below stays as the exact backstop.
     _now = _now_aware()
-    all_statuses = (
-        db.query(Status)
-        .filter(
-            Status.is_deleted == False,  # noqa: E712
-            or_(Status.expires_at.is_(None), Status.expires_at >= _now),
-            or_(
-                Status.created_at.is_(None),
-                Status.created_at >= _now - timedelta(hours=24),
-            ),
-        )
-        .order_by(desc(Status.created_at))
-        .limit(limit)
-        .all()
-    )
-    # filter expired and privacy
     my_id = current_user.id
     viewer_contacts = _contact_ids(db, my_id)
+    blocked = _blocked_ids(db, my_id)
+    # Phase 48: the limit applies AFTER privacy/block filtering. SQL
+    # pre-filters what it can (own / contacts-author / explicit
+    # audience; nobody + unknown privacy + blocked authors excluded),
+    # then pages until `limit` visible rows are collected or a bounded
+    # scan is exhausted — invisible rows no longer eat the window.
+    audience = or_(
+        Status.user_id == my_id,
+        and_(
+            Status.privacy == "contacts",
+            Status.user_id.in_(viewer_contacts) if viewer_contacts else False,
+        ),
+        Status.privacy.in_(("selected", "close_friends")),
+    )
     kept = []
-    for s in all_statuses:
-        if is_expired(s):
-            continue
-        if not can_view_status(s, my_id, viewer_contacts):
-            continue
-        kept.append(s)
+    batch = max(limit, 100)
+    scanned = 0
+    while len(kept) < limit and scanned < 5000:
+        rows = (
+            db.query(Status)
+            .filter(
+                Status.is_deleted == False,  # noqa: E712
+                or_(Status.expires_at.is_(None), Status.expires_at >= _now),
+                or_(
+                    Status.created_at.is_(None),
+                    Status.created_at >= _now - timedelta(hours=24),
+                ),
+                audience,
+                ~Status.user_id.in_(blocked) if blocked else True,
+            )
+            .order_by(desc(Status.created_at), desc(Status.id))
+            .offset(scanned)
+            .limit(batch)
+            .all()
+        )
+        if not rows:
+            break
+        scanned += len(rows)
+        for s in rows:
+            if is_expired(s):
+                continue
+            if not can_view_status(s, my_id, viewer_contacts, blocked):
+                continue
+            kept.append(s)
+            if len(kept) >= limit:
+                break
+        if len(rows) < batch:
+            break
     # One batched serialization (was per-row N+1); order preserved.
     shaped = statuses_to_dict(kept, db, my_id)
     muted_user_ids = {
@@ -682,15 +752,25 @@ def get_my(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    # Phase 48: expiry filtered in SQL so expired rows do not consume
+    # the limit window (Python check stays as the exact backstop).
+    _now = _now_aware()
     statuses = (
         db.query(Status)
         .filter_by(user_id=current_user.id, is_deleted=False)
-        .order_by(desc(Status.created_at))
+        .filter(
+            or_(Status.expires_at.is_(None), Status.expires_at >= _now),
+            or_(
+                Status.created_at.is_(None),
+                Status.created_at >= _now - timedelta(hours=24),
+            ),
+        )
+        .order_by(desc(Status.created_at), desc(Status.id))
         .limit(limit)
         .all()
     )
     result = statuses_to_dict(
-        [s for s in statuses if not is_expired(s)],
+        [s for s in statuses if not is_expired(s)][:limit],
         db,
         current_user.id,
         include_viewers=True,
@@ -727,7 +807,10 @@ def view_status(
         return success_response(None, "Own status")
     # Enforce the same privacy as the feed: no probing statuses shared with
     # "nobody"/others, and no phantom viewer rows for them either.
-    if not can_view_status(s, current_user.id, _contact_ids(db, current_user.id)):
+    if not can_view_status(
+        s, current_user.id, _contact_ids(db, current_user.id),
+        _blocked_ids(db, current_user.id),
+    ):
         raise HTTPException(status_code=404, detail="Not found")
     existing = (
         db.query(StatusViewer)
@@ -796,7 +879,10 @@ def _visible_status_or_404(db, status_id, current_user):
     s = db.query(Status).filter_by(id=status_id).first()
     if not s or s.is_deleted or is_expired(s):
         raise HTTPException(status_code=404, detail="Not found")
-    if not can_view_status(s, current_user.id, _contact_ids(db, current_user.id)):
+    if not can_view_status(
+        s, current_user.id, _contact_ids(db, current_user.id),
+        _blocked_ids(db, current_user.id),
+    ):
         raise HTTPException(status_code=404, detail="Not found")
     return s
 
@@ -1039,10 +1125,21 @@ def get_archive(
 ):
     """Own expired statuses (last 30 days), owner-only, with viewers."""
     cutoff = datetime.now(timezone.utc) - timedelta(days=30)
+    # Phase 48: expired + 30-day window in SQL before the limit, so a
+    # run of live statuses cannot push the archive out of the window.
+    _now = _now_aware()
     rows = (
         db.query(Status)
         .filter_by(user_id=current_user.id, is_deleted=False)
-        .order_by(desc(Status.created_at))
+        .filter(
+            Status.created_at.isnot(None),
+            Status.created_at >= cutoff,
+            or_(
+                and_(Status.expires_at.isnot(None), Status.expires_at < _now),
+                Status.created_at < _now - timedelta(hours=24),
+            ),
+        )
+        .order_by(desc(Status.created_at), desc(Status.id))
         .limit(limit)
         .all()
     )
@@ -1051,6 +1148,7 @@ def get_archive(
         created = _make_aware(s.created_at)
         if is_expired(s) and created and created >= cutoff:
             kept.append(s)
+    kept = kept[:limit]
     return success_response(
         statuses_to_dict(kept, db, current_user.id, include_viewers=True)
     )
