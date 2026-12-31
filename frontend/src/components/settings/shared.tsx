@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Moon, Sun, Monitor, Wallpaper, Upload, Trash2, Lock, Unlock, Sparkles, Shuffle, Check } from 'lucide-react'
 import { useSettingsStore, type UserSettings } from '../../store/settings'
 import { useToastStore } from '../../store/toast'
@@ -73,11 +73,13 @@ export function SelectRow({
 }) {
   const value = useSettingsStore((s) => s[k] as string)
   const update = useSettingsStore((s) => s.update)
+  const selectId = useId()
   return (
     <div className="settings-section">
-      <label className="text-sm font-medium">{label}</label>
+      <label htmlFor={selectId} className="text-sm font-medium">{label}</label>
       {desc && <p className="text-xs text-muted-foreground mb-1.5">{desc}</p>}
       <select
+        id={selectId}
         value={value}
         onChange={(e) => update({ [k]: e.target.value } as any)}
         className="mt-1 w-full min-h-[44px] px-3 py-2 rounded-lg border-[var(--k-border)] bg-background text-base outline-none focus:ring-2 focus:ring-ring"
@@ -300,7 +302,7 @@ export function NotificationPermissionRow() {
           Notification.requestPermission().then(() => bump((n) => n + 1))
         }
       }}
-      className="settings-section w-full min-h-[44px] text-left hover:border-[var(--k-primary)]/20 transition-colors disabled:cursor-default"
+      className="settings-section w-full min-h-[44px] text-left hover:border-[rgba(var(--accent-rgb),0.35)] transition-colors disabled:cursor-default"
       aria-label={permission === 'default' ? 'Allow notification permission' : `Notification permission ${permission}`}
     >
       <p className="text-sm font-medium">
@@ -329,14 +331,19 @@ export function MagicThemes() {
     setAuto(v)
     if (v) {
       setSlideshowOn(false)
-      await applyAutoPackNow({ theme, accent_color: accent, chat_wallpaper: wallpaper }, update)
+      const applied = await applyAutoPackNow({ theme, accent_color: accent, chat_wallpaper: wallpaper }, update)
+      if (!applied) {
+        // The pack save was rolled back — auto must not claim to be on.
+        setThemeAutoOn(false)
+        setAuto(false)
+      }
     }
   }
 
-  const onSurprise = () => {
+  const onSurprise = async () => {
     const pick = surprisePack({ theme, accent_color: accent, chat_wallpaper: wallpaper })
-    update({ theme: pick.theme, accent_color: pick.accent, chat_wallpaper: pick.wallpaper })
-    toast(`Theme: ${pick.label}`, 'success')
+    const saved = await update({ theme: pick.theme, accent_color: pick.accent, chat_wallpaper: pick.wallpaper })
+    if (saved) toast(`Theme: ${pick.label}`, 'success')
   }
 
   return (
@@ -575,10 +582,11 @@ export function QuietHoursRow() {
   const update = useSettingsStore((s) => s.update)
   // Always send the device offset with the window so offline push (server)
   // and in-app alerts use the same local times.
+  const toast = useToastStore((s) => s.push)
   const save = (patch: Record<string, unknown>) => {
-    import('../../utils/quietHours').then((m) =>
-      update({ ...patch, quiet_utc_offset: m.deviceUtcOffsetMinutes() } as any),
-    )
+    import('../../utils/quietHours')
+      .then((m) => update({ ...patch, quiet_utc_offset: m.deviceUtcOffsetMinutes() } as any))
+      .catch(() => toast('Quiet hours could not be saved. Try again.', 'error'))
   }
   return (
     <div className="settings-section">
@@ -643,6 +651,7 @@ export function NotificationSettings() {
       <SelectRow
         k="sound_tone"
         label="Notification tone"
+        desc="Tone on this device"
         options={[
           { id: 'blip', label: 'Blip' },
           { id: 'chime', label: 'Chime' },
@@ -650,7 +659,7 @@ export function NotificationSettings() {
           { id: 'marimba', label: 'Marimba' },
         ]}
       />
-      <ToggleRow k="vibrate_enabled" label="Vibration" desc="Short buzz on new message (mobile)" />
+      <ToggleRow k="vibrate_enabled" label="Vibration" desc="Short buzz on new message (mobile, this device)" />
       <ToggleRow k="desktop_notifications" label="Desktop notifications" desc="Browser popup when chat is in background" />
       <ToggleRow k="notification_previews" label="Show message previews" desc="Include sender + text in popups and offline notifications; off shows just “New message”" />
       <NotificationPermissionRow />
@@ -662,16 +671,39 @@ export function AppLockSettings() {
   const hasPin = useLockStore((s) => s.hasPin)
   const enabled = useLockStore((s) => s.enabled)
   const setupPin = useLockStore((s) => s.setupPin)
+  const verifyPin = useLockStore((s) => s.verifyPin)
   const setEnabled = useLockStore((s) => s.setEnabled)
   const clearPin = useLockStore((s) => s.clearPin)
   const lock = useLockStore((s) => s.lock)
   const [settingUp, setSettingUp] = useState(false)
+  // Phase 49: changing/disabling/removing an existing PIN first proves
+  // the current one — an unlocked phone alone is not enough.
+  const [pinMode, setPinMode] = useState<'change' | 'disable' | 'remove'>('change')
+  const [currentPin, setCurrentPin] = useState('')
   const [pin, setPin] = useState('')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const [confirmRemove, setConfirmRemove] = useState(false)
 
   const save = async () => {
+    if (hasPin && !(await verifyPin(currentPin))) {
+      setMsg('Current PIN is incorrect')
+      return
+    }
+    if (pinMode === 'disable') {
+      setEnabled(false)
+      setCurrentPin('')
+      setSettingUp(false)
+      setMsg('App lock is off on this device')
+      return
+    }
+    if (pinMode === 'remove') {
+      clearPin()
+      setCurrentPin('')
+      setSettingUp(false)
+      setMsg('App lock PIN removed from this device')
+      return
+    }
     if (!PIN_RE.test(pin)) {
       setMsg('PIN must be 4–6 digits')
       return
@@ -680,6 +712,7 @@ export function AppLockSettings() {
     try {
       await setupPin(pin)
       setPin('')
+      setCurrentPin('')
       setSettingUp(false)
       setMsg('App lock is on')
     } catch (e: any) {
@@ -687,6 +720,13 @@ export function AppLockSettings() {
     } finally {
       setBusy(false)
     }
+  }
+  const startPinAction = (mode: 'change' | 'disable' | 'remove') => {
+    setPinMode(mode)
+    setCurrentPin('')
+    setPin('')
+    setMsg(null)
+    setSettingUp(true)
   }
 
   return (
@@ -703,28 +743,56 @@ export function AppLockSettings() {
           type="checkbox"
           checked={enabled}
           disabled={!hasPin}
-          onChange={(e) => setEnabled(e.target.checked)}
+          onChange={(e) => {
+            if (e.target.checked) setEnabled(true)
+            else startPinAction('disable')
+          }}
           className="settings-toggle"
           aria-label="App lock"
         />
       </div>
       {!hasPin || settingUp ? (
         <div className="space-y-2 pt-1">
-          <input
-            type="password"
-            inputMode="numeric"
-            maxLength={6}
-            value={pin}
-            onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
-            placeholder={hasPin ? 'New 4–6 digit PIN' : 'Choose a 4–6 digit PIN'}
-            className="auth-input w-full min-h-[44px] px-3 py-2 rounded-lg text-base tracking-[0.3em] text-center" aria-label="App lock PIN"
-          />
+          {hasPin && (
+            <input
+              type="password"
+              inputMode="numeric"
+              maxLength={6}
+              value={currentPin}
+              onChange={(e) => setCurrentPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              placeholder="Current PIN"
+              className="auth-input w-full min-h-[44px] px-3 py-2 rounded-lg text-base tracking-[0.3em] text-center" aria-label="Current app lock PIN"
+            />
+          )}
+          {pinMode === 'change' && (
+            <input
+              type="password"
+              inputMode="numeric"
+              maxLength={6}
+              value={pin}
+              onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              placeholder={hasPin ? 'New 4–6 digit PIN' : 'Choose a 4–6 digit PIN'}
+              className="auth-input w-full min-h-[44px] px-3 py-2 rounded-lg text-base tracking-[0.3em] text-center" aria-label="App lock PIN"
+            />
+          )}
           <div className="flex gap-2">
-            <button onClick={save} disabled={busy || !PIN_RE.test(pin)} className="auth-submit-btn flex-1 min-h-[44px] py-2 rounded-lg text-white text-sm font-medium disabled:opacity-50">
-              {busy ? 'Saving…' : hasPin ? 'Change PIN' : 'Turn on app lock'}
+            <button
+              onClick={save}
+              disabled={busy || (hasPin && !PIN_RE.test(currentPin)) || (pinMode === 'change' && !PIN_RE.test(pin))}
+              className="auth-submit-btn flex-1 min-h-[44px] py-2 rounded-lg text-white text-sm font-medium disabled:opacity-50"
+            >
+              {busy
+                ? 'Saving…'
+                : pinMode === 'disable'
+                  ? 'Turn off app lock'
+                  : pinMode === 'remove'
+                    ? 'Remove PIN'
+                    : hasPin
+                      ? 'Change PIN'
+                      : 'Turn on app lock'}
             </button>
             {hasPin && (
-              <button onClick={() => { setSettingUp(false); setPin(''); setMsg(null) }} className="px-3 min-h-[44px] py-2 rounded-lg bg-background border border-[var(--k-border)] text-sm">
+              <button onClick={() => { setSettingUp(false); setPin(''); setCurrentPin(''); setMsg(null) }} className="px-3 min-h-[44px] py-2 rounded-lg bg-background border border-[var(--k-border)] text-sm">
                 Cancel
               </button>
             )}
@@ -732,7 +800,7 @@ export function AppLockSettings() {
         </div>
       ) : (
         <div className="flex gap-2 pt-1">
-          <button onClick={() => { setSettingUp(true); setMsg(null) }} className="flex-1 min-h-[44px] py-1.5 rounded-lg bg-background border border-[var(--k-border)] text-xs hover:bg-muted transition-colors">
+          <button onClick={() => startPinAction('change')} className="flex-1 min-h-[44px] py-1.5 rounded-lg bg-background border border-[var(--k-border)] text-xs hover:bg-muted transition-colors">
             Change PIN
           </button>
           <button onClick={() => lock()} className="flex-1 min-h-[44px] py-1.5 rounded-lg bg-background border border-[var(--k-border)] text-xs hover:bg-muted transition-colors">
@@ -754,7 +822,7 @@ export function AppLockSettings() {
           body="The PIN will be removed from this device only. Anyone with this device could open Kronizen and locked chats."
           confirmLabel="Remove PIN"
           onCancel={() => setConfirmRemove(false)}
-          onConfirm={() => { clearPin(); setConfirmRemove(false); setMsg('App lock PIN removed from this device') }}
+          onConfirm={() => { setConfirmRemove(false); startPinAction('remove') }}
         />
       )}
     </div>
@@ -771,11 +839,13 @@ const TIMER_OPTS = [
 export function DefaultTimerRow() {
   const value = useSettingsStore((s) => s.default_disappearing as number | null)
   const update = useSettingsStore((s) => s.update)
+  const timerId = useId()
   return (
     <div className="settings-section">
-      <label className="text-sm font-medium">Default timer</label>
+      <label htmlFor={timerId} className="text-sm font-medium">Default timer</label>
       <p className="text-xs text-muted-foreground mb-1.5">New chats auto-delete messages after this long</p>
       <select
+        id={timerId}
         value={value == null ? '' : String(value)}
         onChange={(e) => update({ default_disappearing: e.target.value === '' ? null : Number(e.target.value) } as any)}
         className="mt-1 w-full min-h-[44px] px-3 py-2 rounded-lg border-[var(--k-border)] bg-background text-base outline-none focus:ring-2 focus:ring-ring"

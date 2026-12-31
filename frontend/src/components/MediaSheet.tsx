@@ -47,7 +47,9 @@ export function MediaSheet({
 
   const tabs: { id: MediaTab; label: string; icon: React.ReactNode }[] = [
     { id: 'emoji', label: 'Emoji', icon: <Smile className="w-5 h-5" /> },
-    { id: 'gif', label: 'GIF', icon: <span className="text-[11px] font-black tracking-tight">GIF</span> },
+    // The GIF "icon" is the word itself, so this tab renders no separate
+    // label below — icon + label read as "GIF GIF" at >=400px.
+    { id: 'gif', label: 'GIF', icon: <span aria-hidden="true" className="text-[11px] font-black tracking-tight">GIF</span> },
     { id: 'sticker', label: 'Stickers', icon: <Sticker className="w-5 h-5" /> },
     { id: 'meme', label: 'Make a meme', icon: <Palette className="w-5 h-5" /> },
   ]
@@ -67,7 +69,7 @@ export function MediaSheet({
               className={`flex-1 min-w-0 h-11 rounded-xl flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors touch-44 ${tab === t.id ? 'bg-primary/15 text-primary' : 'text-muted-foreground hover:bg-muted'}`}
             >
               {t.icon}
-              <span className="hidden min-[400px]:inline truncate">{t.label}</span>
+              {t.id !== 'gif' && <span className="hidden min-[400px]:inline truncate">{t.label}</span>}
             </button>
           ))}
           <button onClick={onClose} className="w-11 h-11 shrink-0 rounded-xl flex items-center justify-center text-muted-foreground hover:bg-muted touch-44" aria-label="Close media">

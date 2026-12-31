@@ -100,6 +100,8 @@ export function FeedbackForm({ appVersion }: { appVersion?: string }) {
         {CATS.map((c) => (
           <button
             key={c.id}
+            type="button"
+            aria-pressed={category === c.id}
             onClick={() => setCategory(c.id)}
             className={`flex-1 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
               category === c.id
@@ -115,6 +117,7 @@ export function FeedbackForm({ appVersion }: { appVersion?: string }) {
         value={message}
         onChange={(e) => setMessage(e.target.value.slice(0, 2000))}
         placeholder="What broke, or what should we build?"
+        aria-label="Feedback message"
         rows={3}
         className="w-full px-3 py-2 rounded-xl bg-background border border-[var(--k-border)] outline-none text-sm resize-none"
       />
@@ -123,7 +126,7 @@ export function FeedbackForm({ appVersion }: { appVersion?: string }) {
           <img src={preview} alt="Screenshot preview" className="w-full h-full object-cover" />
           <button
             onClick={() => setImage(null)}
-            className="absolute top-1 right-1 p-1 rounded-full bg-black/60 text-white"
+            className="absolute top-1 right-1 touch-44 p-1 rounded-full bg-black/60 text-white"
             aria-label="Remove image"
           >
             <X className="w-3.5 h-3.5" />
@@ -150,7 +153,7 @@ export function FeedbackForm({ appVersion }: { appVersion?: string }) {
       <div className="flex items-center gap-2">
         <span className="text-[11px] text-muted-foreground tabular-nums">{message.length}/2000</span>
         <span className="flex-1" />
-        {error && <span className="text-[11px] text-destructive">{error}</span>}
+        {error && <span role="alert" className="text-[11px] text-destructive">{error}</span>}
         <button
           onClick={submit}
           disabled={busy || !message.trim()}

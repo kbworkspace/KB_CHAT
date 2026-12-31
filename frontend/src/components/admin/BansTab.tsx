@@ -24,10 +24,10 @@ export function BansTab({
         className="premium-card"
         onSubmit={(e) => {
           e.preventDefault()
-          if (email.trim()) {
-            onBan(email.trim())
-            setEmail('')
-          }
+          // Phase 49: opens the confirm dialog in AdminPage; the typed
+          // email stays until the ban succeeds server-side (AdminPage
+          // remounts this tab then), so Cancel/Escape loses nothing.
+          if (email.trim()) onBan(email.trim())
         }}
       >
         <p className="text-sm font-semibold flex items-center gap-1.5">

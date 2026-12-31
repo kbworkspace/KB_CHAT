@@ -158,6 +158,7 @@ describe('phase26.1 preview privacy copy + search keywords', () => {
     expect(ws).toContain('settingsSearchMatches')
     const util = read('../../utils/settingsSearch.ts')
     expect(util).toContain('split(/\\s+/)')
-    expect(util).toContain('terms.every((term) => haystack.includes(term))')
+    // Phase 49: word-prefix matching (substring made "ai"/"pin" match everything).
+    expect(util).toContain('terms.every((term) => words.some((w) => w.startsWith(term)))')
   })
 })

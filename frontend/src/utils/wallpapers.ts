@@ -578,15 +578,18 @@ export async function applyAutoPackNow(
     current.accent_color === pack.accent &&
     current.chat_wallpaper === pack.wallpaper
   ) {
-    return false
+    // Already on the period pack: auto is satisfied, not a failure.
+    return true
   }
   autoWriting = true
   try {
-    await update({
+    // Phase 49: a rolled-back save (update() === false) is not applied.
+    const saved = await update({
       theme: pack.theme,
       accent_color: pack.accent,
       chat_wallpaper: pack.wallpaper,
     })
+    if (saved === false) return false
   } finally {
     autoWriting = false
   }

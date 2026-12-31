@@ -7,6 +7,7 @@ import { OverviewTab } from '../components/admin/OverviewTab'
 import { UserDrawer } from '../components/admin/UserDrawer'
 import { AuditTab } from '../components/admin/AuditTab'
 import { BansTab } from '../components/admin/BansTab'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 
 type AdminTab = 'overview' | 'reports' | 'users' | 'bans' | 'audit' | 'stats' | 'feedback'
 
@@ -57,6 +58,28 @@ export default function AdminPage() {
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
   const [confirmKey, setConfirmKey] = useState<string | null>(null)
+  // Phase 49: Ban/Deactivate are never single-tap. Every entry point opens
+  // the shared ConfirmDialog (Cancel focused first, Escape cancels); the
+  // dialog stays up, busy, until the server confirms — only then does it
+  // close, and success toasts/state updates happen in the handlers below
+  // after their await, never optimistically.
+  const [pending, setPending] = useState<{
+    title: string
+    body: string
+    confirmLabel: string
+    run: () => Promise<boolean>
+  } | null>(null)
+  const [pendingBusy, setPendingBusy] = useState(false)
+  const [banFormKey, setBanFormKey] = useState(0)
+  const runPending = async () => {
+    if (!pending || pendingBusy) return
+    setPendingBusy(true)
+    try {
+      if (await pending.run()) setPending(null)
+    } finally {
+      setPendingBusy(false)
+    }
+  }
   const [stats, setStats] = useState<any | null>(null)
   const toast = useToastStore((s) => s.push)
 
@@ -164,7 +187,7 @@ export default function AdminPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab])
 
-  const resolve = async (id: number, action: string) => {
+  const resolve = async (id: number, action: string): Promise<boolean> => {
     setBusy(`r${id}${action}`)
     try {
       const res = await moderationApi.resolve(id, action)
@@ -173,11 +196,13 @@ export default function AdminPage() {
         setReports((prev) =>
           status === 'open' ? prev.filter((r) => r.id !== id) : prev.map((r) => (r.id === id ? res.data : r)),
         )
-      } else {
-        toast(res?.message || 'Resolve failed', 'error')
+        return true
       }
+      toast(res?.message || 'Resolve failed', 'error')
+      return false
     } catch (e: any) {
       toast(e.response?.data?.detail || 'Resolve failed', 'error')
+      return false
     } finally {
       setBusy(null)
     }
@@ -200,7 +225,8 @@ export default function AdminPage() {
     }
   }
 
-  const setActive = async (id: number, active: boolean) => {    setBusy(`u${id}${active}`)
+  const setActive = async (id: number, active: boolean): Promise<boolean> => {
+    setBusy(`u${id}${active}`)
     try {
       const res = active
         ? await moderationApi.reactivate(id)
@@ -208,15 +234,34 @@ export default function AdminPage() {
       if (res?.success) {
         toast(active ? 'User reactivated' : 'User deactivated', 'success')
         setUsers((prev) => prev.map((u) => (u.id === id ? res.data : u)))
-      } else {
-        toast(res?.message || 'Update failed', 'error')
+        setSelectedUser((prev: any) => (prev && prev.id === id ? res.data : prev))
+        return true
       }
+      toast(res?.message || 'Update failed', 'error')
+      return false
     } catch (e: any) {
       toast(e.response?.data?.detail || 'Update failed', 'error')
+      return false
     } finally {
       setBusy(null)
     }
   }
+
+  const askDeactivate = (u: { id: number; username?: string; email?: string }) =>
+    setPending({
+      title: `Deactivate @${u.username ?? u.id}?`,
+      body: `@${u.username ?? u.id}${u.email ? ` (${u.email})` : ''} will be signed out and unable to use Kronizen until reactivated.`,
+      confirmLabel: 'Deactivate',
+      run: () => setActive(u.id, false),
+    })
+
+  const askBanEmail = (email: string, username?: string) =>
+    setPending({
+      title: username ? `Ban @${username}?` : `Ban ${email}?`,
+      body: `${username ? `@${username} (${email})` : email} will be blocked from signing up with this email, and the live account, if any, will be deactivated.`,
+      confirmLabel: 'Ban email',
+      run: () => doBan(email),
+    })
 
   const removeUser = async (id: number) => {
     setBusy(`udel${id}`)
@@ -265,19 +310,22 @@ export default function AdminPage() {
     }
   }
 
-  const doBan = async (email: string) => {
+  const doBan = async (email: string): Promise<boolean> => {
     setBusy('banform')
     try {
       const res = await moderationApi.ban(email)
       if (res?.success) {
         toast(res.data?.deactivated ? 'Email banned, account deactivated' : 'Email banned', 'success')
+        setBanFormKey((k) => k + 1)
         void loadBans()
         void loadUsers()
-      } else {
-        toast(res?.message || 'Ban failed', 'error')
+        return true
       }
+      toast(res?.message || 'Ban failed', 'error')
+      return false
     } catch (e: any) {
       toast(e.response?.data?.detail || 'Ban failed', 'error')
+      return false
     } finally {
       setBusy(null)
     }
@@ -451,6 +499,16 @@ export default function AdminPage() {
                         onClick={() => {
                           if (a.id === 'user_deleted' && !armed) { setConfirmKey(`r${r.id}${a.id}`); return }
                           setConfirmKey(null)
+                          if (a.id === 'user_deactivated') {
+                            const who = r.target?.username ?? r.target?.sender_username
+                            setPending({
+                              title: who ? `Deactivate @${who}?` : `Deactivate user from report #${r.id}?`,
+                              body: `${who ? `@${who}` : 'The reported user'} will be deactivated and this report resolved as user deactivated.`,
+                              confirmLabel: 'Deactivate',
+                              run: () => resolve(r.id, a.id),
+                            })
+                            return
+                          }
                           resolve(r.id, a.id)
                         }}
                         onBlur={() => { if (armed) setConfirmKey(null) }}
@@ -495,21 +553,34 @@ export default function AdminPage() {
                       return (<>
                         <button
                           disabled={busy !== null}
-                          onClick={async () => {
-                            setBusy(`r${r.id}ban`)
-                            try {
-                              const res = await moderationApi.banUser(authorId, r.reason)
-                              if (res?.success) {
+                          onClick={() => {
+                            const who = r.target?.username ?? r.target?.sender_username
+                            setPending({
+                              title: who ? `Ban @${who}?` : `Ban author of report #${r.id}?`,
+                              body: `${who ? `@${who}` : 'The report author'} will be banned and deactivated, and this report resolved.`,
+                              confirmLabel: 'Ban',
+                              run: async () => {
+                                setBusy(`r${r.id}ban`)
+                                try {
+                                  const res = await moderationApi.banUser(authorId, r.reason)
+                                  if (!res?.success) {
+                                    toast(res?.message || 'Ban failed', 'error')
+                                    return false
+                                  }
+                                } catch (e: any) {
+                                  toast(e.response?.data?.detail || 'Ban failed', 'error')
+                                  return false
+                                } finally {
+                                  setBusy(null)
+                                }
                                 toast('Author banned', 'success')
-                                resolve(r.id, 'user_deactivated')
-                              } else {
-                                toast(res?.message || 'Ban failed', 'error')
-                              }
-                            } catch (e: any) {
-                              toast(e.response?.data?.detail || 'Ban failed', 'error')
-                            } finally {
-                              setBusy(null)
-                            }
+                                // Ban is done server-side; resolving the
+                                // report is awaited, and its own failure
+                                // toast leaves the report open to retry.
+                                await resolve(r.id, 'user_deactivated')
+                                return true
+                              },
+                            })
                           }}
                           aria-label={`Ban author of report ${r.id}`}
                           className="px-3 h-10 rounded-xl text-xs font-semibold min-h-[44px] disabled:opacity-50 flex items-center justify-center gap-1.5 bg-destructive/10 text-destructive border border-destructive/25"
@@ -636,7 +707,7 @@ export default function AdminPage() {
                   <div className="flex items-center gap-2 shrink-0">
                   <button
                     disabled={busy !== null}
-                    onClick={() => setActive(u.id, !u.is_active)}
+                    onClick={() => (u.is_active ? askDeactivate(u) : void setActive(u.id, true))}
                     aria-label={`${u.is_active ? 'Deactivate' : 'Reactivate'} ${u.username}`}
                     className={`px-3 h-10 rounded-xl text-xs font-semibold min-h-[44px] disabled:opacity-50 flex items-center gap-1.5 shrink-0 ${
                       u.is_active
@@ -721,7 +792,7 @@ export default function AdminPage() {
           )}
         </div>
       ) : tab === 'bans' ? (
-        <BansTab bans={bans} loading={loading} busy={busy !== null} onBan={doBan} onUnban={doUnban} onReload={() => loadBans()} />
+        <BansTab key={banFormKey} bans={bans} loading={loading} busy={busy !== null} onBan={(email) => askBanEmail(email)} onUnban={doUnban} onReload={() => loadBans()} />
       ) : tab === 'audit' ? (
         <AuditTab entries={audit} loading={loading} onReload={() => loadAudit()} />
       ) : (
@@ -735,16 +806,26 @@ export default function AdminPage() {
           onArm={setConfirmKey}
           onClose={() => { setSelectedUser(null); setConfirmKey(null) }}
           onToggleActive={(id, active) => {
-            setActive(id, active)
-            setSelectedUser((prev: any) => (prev && prev.id === id ? { ...prev, is_active: active } : prev))
+            if (!active) askDeactivate(selectedUser)
+            else void setActive(id, true)
           }}
           onDelete={(id) => {
             removeUser(id)
             setSelectedUser(null)
           }}
           onSetAdmin={(id, isAdmin) => setAdminFlag(id, isAdmin)}
-          onBan={(email) => doBan(email)}
+          onBan={(email) => askBanEmail(email, selectedUser.username)}
           onErase={(id) => eraseUser(id)}
+        />
+      )}
+      {pending && (
+        <ConfirmDialog
+          title={pending.title}
+          body={pending.body}
+          confirmLabel={pending.confirmLabel}
+          busy={pendingBusy}
+          onCancel={() => { if (!pendingBusy) setPending(null) }}
+          onConfirm={() => void runPending()}
         />
       )}
     </div>

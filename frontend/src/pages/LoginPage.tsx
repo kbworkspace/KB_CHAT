@@ -60,21 +60,21 @@ function DemoChat({ idPrefix }: { idPrefix: string }) {
     setMsgs(m => m.map(x => (x.id === id ? { ...x, liked: !x.liked, likes: x.likes + (x.liked ? -1 : 1) } : x)))
 
   return (
-    <div className="rounded-2xl bg-black/30 border border-white/15 backdrop-blur-xl overflow-hidden">
-      <div className="flex items-center gap-2 px-4 py-2.5 border-b border-white/10">
+    <div className="rounded-2xl bg-[var(--material-card)] border border-[var(--k-border)] backdrop-blur-xl overflow-hidden">
+      <div className="flex items-center gap-2 px-4 py-2.5 border-b border-[var(--k-border)]">
         <span className="auth-pulse-ring w-2.5 h-2.5 rounded-full bg-emerald-400" />
-        <p className="text-xs font-bold tracking-widest text-white/80">LIVE DEMO — NO ACCOUNT NEEDED</p>
+        <p className="text-xs font-bold tracking-widest text-muted-foreground">LIVE DEMO — NO ACCOUNT NEEDED</p>
       </div>
       <div ref={scrollRef} className="auth-demo-scroll px-3.5 py-3 space-y-2.5 max-h-56 overflow-y-auto">
         {msgs.map(m => (
-          <div key={m.id} className={`auth-msg-in auth-bubble-hover relative rounded-2xl px-3.5 py-2 max-w-[85%] text-[13px] leading-snug ${m.from === 'me' ? 'ml-auto bg-white text-slate-900 rounded-br-md shadow-lg' : 'bg-white/10 text-white border border-white/10 rounded-bl-md'}`}>
+          <div key={m.id} className={`auth-msg-in auth-bubble-hover relative rounded-2xl px-3.5 py-2 max-w-[85%] text-[13px] leading-snug ${m.from === 'me' ? 'ml-auto bg-white text-slate-900 border border-[var(--k-border)] rounded-br-md shadow-lg' : 'bg-[var(--material-control)] text-[var(--text-primary)] border border-[var(--k-border)] rounded-bl-md'}`}>
             <p>{m.text}</p>
             <button
               type="button"
               onClick={() => toggleLike(m.id)}
               aria-label={m.liked ? 'Unlike message' : 'Like message'}
               aria-pressed={m.liked}
-              className={`auth-react-bar absolute -bottom-5 ${m.from === 'me' ? 'left-2' : 'right-2'} min-w-[44px] min-h-[44px] flex items-center justify-center gap-1 px-2 rounded-full text-[11px] font-bold shadow-lg ${m.liked ? 'bg-pink-500 text-white' : 'bg-black/60 text-white/80 border border-white/15'}`}
+              className={`auth-react-bar absolute -bottom-5 ${m.from === 'me' ? 'left-2' : 'right-2'} min-w-[44px] min-h-[44px] flex items-center justify-center gap-1 px-2 rounded-full text-[11px] font-bold shadow-lg ${m.liked ? 'bg-pink-500 text-white' : 'bg-[var(--bg-elevated)] text-muted-foreground border border-[var(--k-border)]'}`}
             >
               <Heart key={`${m.id}-${m.liked}`} className={`w-3 h-3 auth-like-pop ${m.liked ? 'fill-current' : ''}`} />
               {m.likes > 0 && m.likes}
@@ -82,7 +82,7 @@ function DemoChat({ idPrefix }: { idPrefix: string }) {
           </div>
         ))}
         {typing && (
-          <div className="auth-msg-in flex items-center gap-2 bg-white/10 border border-white/10 rounded-2xl rounded-bl-md px-3.5 py-2.5 w-fit">
+          <div className="auth-msg-in flex items-center gap-2 bg-[var(--material-control)] border border-[var(--k-border)] rounded-2xl rounded-bl-md px-3.5 py-2.5 w-fit">
             <span className="flex gap-1 typing-indicator"><span /><span /><span /></span>
           </div>
         )}
@@ -94,7 +94,7 @@ function DemoChat({ idPrefix }: { idPrefix: string }) {
           onKeyDown={e => { if (e.key === 'Enter') send() }}
           placeholder="Type here, hit Enter…"
           aria-label="Try the live demo chat"
-          className="flex-1 min-w-0 min-h-[44px] bg-white/10 border border-white/15 rounded-full px-4 py-2 text-base text-white placeholder:text-white/60 outline-none focus:border-cyan-300/60 focus:bg-white/15 transition-colors"
+          className="flex-1 min-w-0 min-h-[44px] bg-[var(--material-control)] border border-[var(--k-border)] rounded-full px-4 py-2 text-base text-[var(--text-primary)] placeholder:text-muted-foreground outline-none focus:border-cyan-300/60 focus:bg-[var(--material-control-hover)] transition-colors"
         />
         <button
           type="button"
@@ -310,7 +310,7 @@ export default function LoginPage() {
       {/* ── Left: form ─────────────────────────────── */}
       <div className="flex-1 min-w-0 flex items-center justify-center px-5 sm:px-10 py-10 relative z-10">
         <div className="w-full max-w-md min-w-0">
-          <Link to="/" className="auth-form-entrance inline-flex items-center gap-3 group">
+          <Link to="/" className="auth-form-entrance inline-flex min-h-[44px] items-center gap-3 group">
             <span className="auth-logo-orb w-11 h-11 rounded-2xl flex items-center justify-center text-white transition-transform group-hover:scale-110 group-hover:rotate-6">
               <MessageCircle className="w-5 h-5" />
             </span>
@@ -345,7 +345,7 @@ export default function LoginPage() {
                   <button
                     type="button"
                     onClick={() => { setDeactivated(null); setError(null) }}
-                    className="mt-3 w-full py-3 rounded-2xl border border-white/15 bg-white/5 hover:bg-white/10 text-sm font-semibold transition-colors"
+                    className="mt-3 w-full min-h-[44px] py-3 rounded-2xl border border-[var(--k-border)] bg-[var(--material-control)] hover:bg-[var(--material-control-hover)] text-sm font-semibold transition-colors"
                   >
                     Use a different account
                   </button>
@@ -400,7 +400,7 @@ export default function LoginPage() {
                     </button>
                   </div>
                   {caps && (
-                    <p className="auth-msg-in mt-1.5 flex items-center gap-1.5 text-xs text-amber-300">
+                    <p className="auth-msg-in mt-1.5 flex items-center gap-1.5 text-xs text-[var(--warning)]">
                       <AlertTriangle className="w-3.5 h-3.5" /> Caps Lock is on
                     </p>
                   )}
@@ -444,17 +444,16 @@ export default function LoginPage() {
               <div className="auth-marquee mt-5 -mx-1">
                 <div className="auth-marquee-track">
                   {[...MARQUEE_PILLS, ...MARQUEE_PILLS].map((p, i) => (
-                    <span key={i} className="shrink-0 px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-[11px] text-white/70">{p}</span>
+                    <span key={i} className="shrink-0 px-2.5 py-1 rounded-full bg-[var(--material-control)] border border-[var(--k-border)] text-[11px] text-muted-foreground">{p}</span>
                   ))}
                 </div>
               </div>
 
               <div className="mt-5">
-                <div className="relative">
-                  <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-white/10" /></div>
-                  <div className="relative flex justify-center text-[11px] uppercase tracking-widest">
-                    <span className="px-3 text-muted-foreground" style={{ background: '#0d0d1c' }}>or continue with</span>
-                  </div>
+                <div className="flex items-center gap-3 text-[11px] uppercase tracking-widest">
+                  <div className="flex-1 border-t border-[var(--k-border)]" aria-hidden="true" />
+                  <span className="text-muted-foreground">or continue with</span>
+                  <div className="flex-1 border-t border-[var(--k-border)]" aria-hidden="true" />
                 </div>
                 <div className="mt-4">
                   <FirebaseAuth onSession={handleFirebaseSession} tabs={['google']} />
@@ -463,7 +462,7 @@ export default function LoginPage() {
                   type="button"
                   onClick={handlePasskey}
                   disabled={pkBusy}
-                  className="mt-3 w-full py-3 rounded-2xl border border-white/15 bg-white/5 hover:bg-white/10 text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-60 transition-colors"
+                  className="mt-3 w-full min-h-[44px] py-3 rounded-2xl border border-[var(--k-border)] bg-[var(--material-control)] hover:bg-[var(--material-control-hover)] text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-60 transition-colors"
                 >
                   {pkBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Fingerprint className="w-4 h-4" />}
                   {pkBusy ? 'Follow the browser prompt…' : 'Sign in with passkey'}
@@ -483,9 +482,9 @@ export default function LoginPage() {
             New to Kronizen? <Link to="/signup" className="inline-flex min-h-[44px] items-center px-1 text-primary font-bold hover:underline">Create an account</Link>
           </p>
           <div className="auth-form-entrance mt-4 flex items-center justify-center gap-4 text-[11px] text-muted-foreground">
-            <span className="flex items-center gap-1"><ShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> Encrypted</span>
-            <span className="flex items-center gap-1"><Zap className="w-3.5 h-3.5 text-amber-300" /> Instant delivery</span>
-            <span className="flex items-center gap-1"><Check className="w-3.5 h-3.5 text-cyan-300" /> No ads</span>
+            <span className="flex items-center gap-1"><ShieldCheck className="w-3.5 h-3.5 text-[var(--success)]" /> Encrypted</span>
+            <span className="flex items-center gap-1"><Zap className="w-3.5 h-3.5 text-[var(--warning)]" /> Instant delivery</span>
+            <span className="flex items-center gap-1"><Check className="w-3.5 h-3.5 text-[var(--accent-tertiary)]" /> No ads</span>
           </div>
         </div>
       </div>

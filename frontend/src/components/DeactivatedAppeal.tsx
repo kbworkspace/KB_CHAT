@@ -55,7 +55,7 @@ export function DeactivatedAppeal({ email }: { email: string }) {
       {contact && (
         <a
           href={`mailto:${contact}?subject=${encodeURIComponent('Kronizen account reactivation')}&body=${encodeURIComponent(`Account email: ${appealEmail}`)}`}
-          className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
+          className="mt-1 inline-flex min-h-[44px] items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
         >
           <Mail className="w-3.5 h-3.5" /> {contact}
         </a>
@@ -76,7 +76,7 @@ export function DeactivatedAppeal({ email }: { email: string }) {
             onChange={(e) => setAppealEmail(e.target.value)}
             placeholder="you@example.com"
             autoComplete="email"
-            className="auth-input w-full min-w-0 max-w-full mt-1.5 px-3 py-2.5 outline-none text-sm"
+            className="auth-input w-full min-w-0 max-w-full min-h-[44px] mt-1.5 px-3 py-2.5 outline-none text-base"
           />
           <label htmlFor="appeal-message" className="text-[11px] font-semibold text-muted-foreground">
             Request reactivation

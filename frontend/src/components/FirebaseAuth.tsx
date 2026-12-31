@@ -398,7 +398,7 @@ export function FirebaseAuth({ onSession, tabs }: { onSession: (idToken: string)
 
       {tab === 'google' && (
         <div className="space-y-2">
-        <button disabled={busy} onClick={() => handleGoogle(false)} className="auth-google-btn w-full py-3 rounded-xl text-sm font-medium disabled:opacity-50 flex items-center justify-center gap-2">
+        <button disabled={busy} onClick={() => handleGoogle(false)} className="auth-google-btn w-full min-h-[44px] py-3 rounded-xl text-sm font-medium disabled:opacity-50 flex items-center justify-center gap-2">
           <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
             <path fill="#4285F4" d="M23.5 12.3c0-.9-.1-1.5-.3-2.3H12v4.5h6.5c-.1 1.1-.8 2.7-2.4 3.8l-.1.1 3.5 2.7.2.1c2.2-2 3.8-5 3.8-8.9z" />
             <path fill="#34A853" d="M12 24c3.2 0 6-1.1 7.9-2.9l-3.8-2.9c-1 .7-2.4 1.2-4.1 1.2-3.2 0-5.9-2.1-6.8-5.1l-.1.1-3.6 2.8v.1C3.5 21.3 7.5 24 12 24z" />
@@ -408,7 +408,7 @@ export function FirebaseAuth({ onSession, tabs }: { onSession: (idToken: string)
           {busy ? 'Please wait...' : 'Continue with Google'}
         </button>
         {redirectOffer && !isNativeApp() && (
-          <button disabled={busy} onClick={() => handleGoogle(true)} className="w-full py-2.5 rounded-xl text-xs font-medium text-muted-foreground hover:text-foreground border border-border disabled:opacity-50">
+          <button disabled={busy} onClick={() => handleGoogle(true)} className="w-full min-h-[44px] py-2.5 rounded-xl text-xs font-medium text-muted-foreground hover:text-foreground border border-border disabled:opacity-50">
             Popup blocked? Continue with redirect instead
           </button>
         )}

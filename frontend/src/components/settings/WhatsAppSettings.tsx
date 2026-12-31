@@ -85,11 +85,13 @@ function useChrome() {
   return (s: string) => s
 }
 
+/* Phase 49: theme tokens, not hardcoded dark navy — the broadcast
+   fields follow light/dark like every other settings field. */
 const fieldStyle = {
-  background: 'rgba(20,20,42,0.9)',
-  borderColor: 'rgba(255,255,255,0.12)',
-  color: '#f0f0ff',
-  caretColor: '#f0f0ff',
+  background: 'var(--bg-tertiary)',
+  borderColor: 'var(--k-border)',
+  color: 'var(--text-primary)',
+  caretColor: 'var(--text-primary)',
 } as const
 
 /* ── Broadcast lists manager (real CRUD + send) ─────────────────── */
@@ -109,7 +111,9 @@ function BroadcastManager({ showSend }: { showSend: boolean }) {
      recipient count when the list carries it), Cancel focused. */
   const [sendConfirm, setSendConfirm] = useState<{ id: number; name: string; count: number | null } | null>(null)
 
-  useEffect(() => {
+  const load = () => {
+    setLoading(true)
+    setLoadError(false)
     broadcastApi
       .list()
       .then((r: any) => {
@@ -118,7 +122,8 @@ function BroadcastManager({ showSend }: { showSend: boolean }) {
       })
       .catch(() => setLoadError(true))
       .finally(() => setLoading(false))
-  }, [])
+  }
+  useEffect(load, [])
 
   const create = async () => {
     if (!name.trim()) return setMsg('Name your list first')
@@ -147,11 +152,12 @@ function BroadcastManager({ showSend }: { showSend: boolean }) {
   const remove = async (id: number) => {
     try {
       const r: any = await broadcastApi.remove(id)
-      if (r && r.success === false) { setMsg(r.message || 'List could not be deleted'); return }
+      if (r && r.success === false) { setDeleteId(null); setMsg(r.message || 'List could not be deleted'); return }
       setLists((l) => l.filter((x) => x.id !== id))
       setDeleteId(null)
       setMsg('Broadcast list deleted')
     } catch (e: any) {
+      setDeleteId(null)
       setMsg(e.response?.data?.detail || e.response?.data?.message || 'List could not be deleted')
     }
   }
@@ -217,7 +223,7 @@ function BroadcastManager({ showSend }: { showSend: boolean }) {
       )}
       {msg && <p role="status" aria-live="polite" className="text-xs text-center text-muted-foreground">{msg}</p>}
       {loadError && !loading ? (
-        <p className="text-xs text-center text-muted-foreground py-3">Broadcast lists could not be loaded. Close and reopen Settings to try again.</p>
+        <div className="settings-inline-state"><p>Broadcast lists could not be loaded.</p><button type="button" onClick={load}>Try again</button></div>
       ) : loading ? (
         <p className="text-xs text-muted-foreground text-center py-3">Loading…</p>
       ) : lists.length === 0 && !showCreate ? (
@@ -301,7 +307,9 @@ function CommunitiesQuickList({ onOpen }: { onOpen: (convId: number) => void }) 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
 
-  useEffect(() => {
+  const load = () => {
+    setLoading(true)
+    setError(false)
     communityApi
       .list()
       .then((r: any) => {
@@ -310,10 +318,11 @@ function CommunitiesQuickList({ onOpen }: { onOpen: (convId: number) => void }) 
       })
       .catch(() => setError(true))
       .finally(() => setLoading(false))
-  }, [])
+  }
+  useEffect(load, [])
 
   if (loading) return <p className="text-xs text-muted-foreground text-center py-2" role="status">Loading communities…</p>
-  if (error) return <p className="text-xs text-muted-foreground">Communities could not be loaded. Close and reopen Settings to try again.</p>
+  if (error) return <div className="settings-inline-state"><p>Communities could not be loaded.</p><button type="button" onClick={load}>Try again</button></div>
   if (lists.length === 0)
     return (
       <p className="text-xs text-muted-foreground">
@@ -348,16 +357,22 @@ function CommunitiesQuickList({ onOpen }: { onOpen: (convId: number) => void }) 
 function InviteSection() {
   const [contacts, setContacts] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
 
-  useEffect(() => {
+  const load = () => {
+    setLoading(true)
+    setLoadError(false)
     extendedApi
       .contacts()
       .then((r: any) => {
         if (r?.success) setContacts(r.data || [])
+        else setLoadError(true)
       })
+      .catch(() => setLoadError(true))
       .finally(() => setLoading(false))
-  }, [])
+  }
+  useEffect(load, [])
 
   const link = `${window.location.origin}/signup`
 
@@ -369,7 +384,9 @@ function InviteSection() {
         await navigator.clipboard.writeText(text)
         setMsg('Invite link copied')
       }
-    } catch { /* cancelled */ }
+    } catch (e: any) {
+      if (e?.name !== 'AbortError') setMsg('Invite link could not be shared or copied in this browser')
+    }
   }
 
   const invitePerson = async (u: any) => {
@@ -380,7 +397,9 @@ function InviteSection() {
         await navigator.clipboard.writeText(text)
         setMsg(`Invite for ${u.display_name || u.username} copied`)
       }
-    } catch { /* cancelled */ }
+    } catch (e: any) {
+      if (e?.name !== 'AbortError') setMsg('Invite could not be shared or copied in this browser')
+    }
   }
 
   return (
@@ -392,7 +411,9 @@ function InviteSection() {
       <div>
         <SectionLabel>From contacts</SectionLabel>
         {loading ? (
-          <p className="text-xs text-muted-foreground py-2">Loading…</p>
+          <p className="text-xs text-muted-foreground py-2" role="status">Loading…</p>
+        ) : loadError ? (
+          <div className="settings-inline-state"><p>Contacts could not be loaded.</p><button type="button" onClick={load}>Try again</button></div>
         ) : contacts.length === 0 ? (
           <p className="text-xs text-muted-foreground py-1">No contacts yet — add people from Chats → Contacts.</p>
         ) : (
@@ -411,7 +432,7 @@ function InviteSection() {
               </div>
               <button
                 onClick={() => invitePerson(u)}
-                className="text-xs font-semibold text-green-500 hover:text-green-400 shrink-0 px-2 py-1"
+                className="text-xs font-semibold text-[var(--success)] shrink-0 px-2 py-1"
               >
                 INVITE
               </button>
@@ -427,6 +448,7 @@ function InviteSection() {
 function BackupManager() {
   const [busy, setBusy] = useState<'idle' | 'export' | 'restore'>('idle')
   const [msg, setMsg] = useState<string | null>(null)
+  const [pendingRestore, setPendingRestore] = useState<{ parsed: any; name: string } | null>(null)
 
   const doExport = async () => {
     setBusy('export'); setMsg(null)
@@ -446,12 +468,25 @@ function BackupManager() {
     } finally { setBusy('idle') }
   }
 
-  const doRestore = async (f: File | undefined) => {
+  const pickRestore = async (f: File | undefined) => {
     if (!f) return
+    setMsg(null)
+    try {
+      const parsed = JSON.parse(await f.text())
+      // Confirm first (Cancel focused): restore merges into the live
+      // account, it is not a preview.
+      setPendingRestore({ parsed, name: f.name })
+    } catch {
+      setMsg('That file is not a Kronizen backup (invalid JSON)')
+    }
+  }
+
+  const doRestore = async () => {
+    if (!pendingRestore) return
+    const { parsed } = pendingRestore
+    setPendingRestore(null)
     setBusy('restore'); setMsg(null)
     try {
-      const text = await f.text()
-      const parsed = JSON.parse(text)
       const r: any = await backupApi.restore(parsed)
       if (r?.success) {
         setMsg(r.message || 'Restore complete')
@@ -469,14 +504,24 @@ function BackupManager() {
           className="flex-1 py-2 rounded-xl btn-primary text-sm font-medium disabled:opacity-50">
           {busy === 'export' ? 'Exporting…' : 'Download backup'}
         </button>
-        <label className={`flex-1 py-2 rounded-xl bg-background border border-[var(--k-border)] text-sm text-center cursor-pointer hover:bg-muted transition-colors ${busy !== 'idle' ? 'opacity-50 pointer-events-none' : ''}`}>
+        <label className={`flex-1 min-h-[44px] flex items-center justify-center py-2 rounded-xl bg-background border border-[var(--k-border)] text-sm text-center cursor-pointer hover:bg-muted transition-colors ${busy !== 'idle' ? 'opacity-50 pointer-events-none' : ''}`}>
           {busy === 'restore' ? 'Restoring…' : 'Restore file'}
           <input type="file" accept="application/json,.json" className="hidden"
-            onChange={(e) => { doRestore(e.target.files?.[0]); e.target.value = '' }} />
+            onChange={(e) => { pickRestore(e.target.files?.[0]); e.target.value = '' }} />
         </label>
       </div>
       {msg && <p className="text-xs text-center text-muted-foreground">{msg}</p>}
       <p className="text-xs text-muted-foreground">One JSON file: profile + settings + all your chats. Files stay as links — blobs aren&apos;t embedded. Restore merges, never deletes.</p>
+      {pendingRestore && (
+        <ConfirmDialog
+          title="Restore this backup?"
+          body={`“${pendingRestore.name}” will be merged into your account — profile, settings and chats from the file are applied. Nothing is deleted, and this cannot be undone as one step.`}
+          confirmLabel="Restore backup"
+          tone="primary"
+          onCancel={() => setPendingRestore(null)}
+          onConfirm={doRestore}
+        />
+      )}
     </div>
   )
 }
@@ -486,7 +531,10 @@ function LockedChats() {
   const lockedIds = useLockStore((s) => s.lockedIds)
   const unlockChat = useLockStore((s) => s.unlockChat)
   const conversations = useChatStore((s: any) => s.conversations)
-  const ids = Object.keys(lockedIds || {})
+  const [confirmId, setConfirmId] = useState<number | null>(null)
+  // Phase 49: lockedIds is number[] — Object.keys() listed array
+  // indices ("Chat 0") and unlocked the wrong chat.
+  const ids = lockedIds || []
   if (ids.length === 0)
     return (
       <p className="text-xs text-muted-foreground">
@@ -503,7 +551,7 @@ function LockedChats() {
             <Lock className="w-3.5 h-3.5 text-tertiary shrink-0" />
             <p className="flex-1 min-w-0 text-sm truncate">{c?.title || `Chat ${id}`}</p>
             <button
-              onClick={() => unlockChat(Number(id))}
+              onClick={() => setConfirmId(Number(id))}
               className="text-xs px-2.5 py-1 rounded-lg bg-background border border-[var(--k-border)] hover:bg-muted transition-colors shrink-0"
             >
               Unlock
@@ -511,6 +559,15 @@ function LockedChats() {
           </div>
         )
       })}
+      {confirmId !== null && (
+        <ConfirmDialog
+          title="Remove chat lock?"
+          body={`“${byId.get(String(confirmId))?.title || `Chat ${confirmId}`}” will open without your app PIN from now on. You can lock it again from its header menu.`}
+          confirmLabel="Remove lock"
+          onCancel={() => setConfirmId(null)}
+          onConfirm={() => { unlockChat(confirmId); setConfirmId(null) }}
+        />
+      )}
     </div>
   )
 }
@@ -534,17 +591,23 @@ function InfoRow({ title, sub, value }: { title: string; sub?: string; value?: s
 function ContactsQuickList({ onOpen }: { onOpen: (convId: number) => void }) {
   const [contacts, setContacts] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
   const [busyId, setBusyId] = useState<number | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
 
-  useEffect(() => {
+  const load = () => {
+    setLoading(true)
+    setLoadError(false)
     extendedApi
       .contacts()
       .then((r: any) => {
         if (r?.success) setContacts(r.data || [])
+        else setLoadError(true)
       })
+      .catch(() => setLoadError(true))
       .finally(() => setLoading(false))
-  }, [])
+  }
+  useEffect(load, [])
 
   const chat = async (u: any) => {
     if (busyId) return
@@ -560,7 +623,9 @@ function ContactsQuickList({ onOpen }: { onOpen: (convId: number) => void }) {
     }
   }
 
-  if (loading) return <p className="text-xs text-muted-foreground text-center py-2">Loading…</p>
+  if (loading) return <p className="text-xs text-muted-foreground text-center py-2" role="status">Loading…</p>
+  if (loadError)
+    return <div className="settings-inline-state"><p>Contacts could not be loaded.</p><button type="button" onClick={load}>Try again</button></div>
   if (contacts.length === 0)
     return (
       <p className="text-xs text-muted-foreground">
@@ -625,6 +690,7 @@ export function WhatsAppSettings({
   const [storage, setStorage] = useState<any>(null)
   const [blocked, setBlocked] = useState<any[] | null>(null)
   const [buildInfo, setBuildInfo] = useState<{ service?: string; version?: string; commit?: string }>({})
+  const [buildInfoState, setBuildInfoState] = useState<'loading'|'ready'|'error'>('loading')
   const [openRow, setOpenRow] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [editing, setEditing] = useState(false)
@@ -683,6 +749,7 @@ export function WhatsAppSettings({
     (!deletePasswordRequired || deletePassword.length > 0)
   const [notice, setNotice] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<'logout'|'logout-others'|'clear-local'|'clear-cache'|null>(null)
+  const [sessionConfirm, setSessionConfirm] = useState<any | null>(null)
   const [cacheMsg, setCacheMsg] = useState<string | null>(null)
   const [sessionsState, setSessionsState] = useState<'loading'|'ready'|'error'>('loading')
   const [storageState, setStorageState] = useState<'loading'|'ready'|'error'>('loading')
@@ -690,13 +757,31 @@ export function WhatsAppSettings({
   const [actionMsg, setActionMsg] = useState<string | null>(null)
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null)
 
+  // Result notices are transient: clear them instead of leaving a
+  // stale "logged out" banner for the whole Settings visit.
+  useEffect(() => {
+    if (!notice && !actionMsg) return
+    const t = setTimeout(() => { setNotice(null); setActionMsg(null) }, 6000)
+    return () => clearTimeout(t)
+  }, [notice, actionMsg])
+
   const loadSessions = () => { setSessionsState('loading'); sessionsApi.list().then(r=>{ if(r.success) { setSessions(r.data); setSessionsState('ready') } else setSessionsState('error') }).catch(()=> setSessionsState('error')) }
   const loadStorage = () => { setStorageState('loading'); storageApi.dashboard().then(r=>{ if(r.success) { setStorage(r.data); setStorageState('ready') } else setStorageState('error') }).catch(()=> setStorageState('error')) }
   const loadBlocked = () => { setBlockedState('loading'); blockApi.list().then((r:any)=>{ if (r?.success) { setBlocked(r.data || []); setBlockedState('ready') } else setBlockedState('error') }).catch(()=> setBlockedState('error')) }
   useEffect(()=>{ loadSessions(); loadStorage(); loadBlocked() }, [])
-  useEffect(()=>{
-    fetch('/api/health').then(r=>r.json()).then(j=> setBuildInfo({ service: j?.data?.service, version: j?.data?.version, commit: j?.data?.commit })).catch(()=>{})
-  }, [])
+  const loadBuildInfo = () => {
+    setBuildInfoState('loading')
+    fetch('/api/health')
+      .then((r) => r.json())
+      .then((j) => {
+        if (j?.data?.version || j?.data?.commit) {
+          setBuildInfo({ service: j.data.service, version: j.data.version, commit: j.data.commit })
+          setBuildInfoState('ready')
+        } else setBuildInfoState('error')
+      })
+      .catch(() => setBuildInfoState('error'))
+  }
+  useEffect(loadBuildInfo, [])
 
   const handleChangePwd = async ()=>{
     setPwdMsg(null)
@@ -726,11 +811,15 @@ export function WhatsAppSettings({
   const handleLogoutOthers = async () => {
     try {
       const r: any = await sessionsApi.logoutOthers()
+      // Close either way: the result message lives behind the dialog.
+      setConfirm(null)
       if (r && r.success === false) { setActionMsg(r.message || 'Other sessions could not be logged out'); return }
       setSessions(sessions.filter(s => s.is_current))
-      setConfirm(null)
       setActionMsg('Other sessions logged out')
-    } catch (e:any) { setActionMsg(e.response?.data?.detail || e.response?.data?.message || 'Other sessions could not be logged out') }
+    } catch (e:any) {
+      setConfirm(null)
+      setActionMsg(e.response?.data?.detail || e.response?.data?.message || 'Other sessions could not be logged out')
+    }
   }
 
   const handleDeleteAccount = async () => {
@@ -843,19 +932,19 @@ export function WhatsAppSettings({
     privacy: 'blocked disappearing timer delete messages online last seen read receipts groups callers location app lock chat lock link previews typing profile photo about status audience close friends',
     lists: 'contacts people groups communities broadcast delete',
     chats: 'enter send font typing backup export download my data archive transcript stickers media delete',
-    appearance: 'theme light dark system accent colour color wallpaper ai model font bubble',
+    appearance: 'theme light dark system accent colour color wallpaper ai model font bubble icon',
     broadcasts: 'broadcast list send many delete remove',
     notifications: 'alerts sound tone vibration desktop previews preview privacy lock screen do not disturb permission quiet hours schedule groups channels communities status calls mentions category',
     storage: 'data network download upload quality photo compress smaller original clear local cache size delete erase wipe data saver by chat export',
     parental: 'family safety children app lock',
     accessibility: 'contrast high contrast text size spacing animation large reduce motion transparency gestures haptics vibration motion intensity calm expressive shortcuts keyboard tutorial guide pinch swipe',
     language: 'language english hindi navigation nav menu labels translate translation',
-    help: 'feedback support contact terms policy version debug',
+    help: 'feedback support contact terms policy version debug bug report',
     invite: 'invite friend share link contacts',
     moderation: 'admin reports safety',
     updates: 'version build update reload',
     install: 'install pwa home screen offline app',
-    accounts: 'profile email verified sessions logout log out sign out delete account account deletion remove account account centre center',
+    accounts: 'profile photo avatar picture name about email verified sessions logout log out sign out delete account account deletion remove account account centre center',
   }
 
   const rows: Row[] = [
@@ -883,7 +972,7 @@ export function WhatsAppSettings({
               </div>
               {s.is_current
                 ? <span className="text-xs text-muted-foreground shrink-0">✓ Current</span>
-                : <button onClick={() => handleDeleteSession(s.id)} className="text-xs min-h-[44px] px-3 py-0.5 rounded-lg bg-background border border-[var(--k-border)] hover:text-destructive hover:border-destructive/40 transition-colors shrink-0">Log out</button>}
+                : <button onClick={() => setSessionConfirm(s)} className="text-xs min-h-[44px] px-3 py-0.5 rounded-lg bg-background border border-[var(--k-border)] hover:text-destructive hover:border-destructive/40 transition-colors shrink-0">Log out</button>}
             </div>
           ))}
           {sessions.length > 1 && (
@@ -959,7 +1048,7 @@ export function WhatsAppSettings({
               <InfoRow title="Ad preferences in Accounts Centre" sub="Kronizen shows no ads — there's nothing to prefer." />
             </div>
           </div>
-          <button type="button" onClick={() => setConfirm('logout')} className="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 rounded-xl font-medium text-red-500 hover:bg-red-500/10 transition-colors text-sm">
+          <button type="button" onClick={() => setConfirm('logout')} className="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 rounded-xl font-medium text-[var(--error)] hover:bg-destructive/10 transition-colors text-sm">
             <LogOut className="w-4 h-4" /> Log out
           </button>
         </div>
@@ -1045,7 +1134,7 @@ export function WhatsAppSettings({
               <PrivacyCenter />
             </div>
           ) : (
-            <button onClick={()=>setShowPrivacy(true)} className="w-full text-left rounded-xl border border-[var(--k-border)] p-3 hover:border-[var(--k-primary)]/20 transition-colors">
+            <button onClick={()=>setShowPrivacy(true)} className="w-full text-left rounded-xl border border-[var(--k-border)] p-3 hover:border-[rgba(var(--accent-rgb),0.35)] transition-colors">
               <p className="text-sm font-medium">Privacy checkup</p>
               <p className="text-xs text-muted-foreground">Control your privacy and choose the right settings for you</p>
             </button>
@@ -1179,11 +1268,10 @@ export function WhatsAppSettings({
               <div className="settings-inline-state"><p>Storage could not be measured.</p><button type="button" onClick={loadStorage}>Try again</button></div>
             ) : storage ? (
               <div className="mt-1.5 rounded-xl border border-[var(--k-border)] p-3 space-y-1.5">
-                <div className="flex justify-between text-xs"><span>Images</span><span>{(storage.images/1024/1024).toFixed(1)} MB</span></div>
-                <div className="flex justify-between text-xs"><span>Videos</span><span>{(storage.videos/1024/1024).toFixed(1)} MB</span></div>
-                <div className="flex justify-between text-xs"><span>Audio</span><span>{(storage.audio/1024/1024).toFixed(1)} MB</span></div>
-                <div className="flex justify-between text-xs"><span>Files</span><span>{(storage.files/1024/1024).toFixed(1)} MB</span></div>
-                <div className="border-t border-[var(--k-border)]/40 pt-1.5 flex justify-between text-xs font-medium"><span>Total</span><span>{(storage.total/1024/1024).toFixed(1)} MB</span></div>
+                {(['Images', 'Videos', 'Audio', 'Files'] as const).map((label) => (
+                  <div key={label} className="flex justify-between text-xs"><span>{label}</span><span>{((Number(storage[label.toLowerCase()]) || 0) / 1024 / 1024).toFixed(1)} MB</span></div>
+                ))}
+                <div className="border-t border-[var(--k-border)]/40 pt-1.5 flex justify-between text-xs font-medium"><span>Total</span><span>{((Number(storage.total) || 0) / 1024 / 1024).toFixed(1)} MB</span></div>
                 <p className="text-[11px] text-muted-foreground">Media you sent, stored on the server.</p>
                 {(storage.by_conversation || []).length > 0 && (
                   <div className="border-t border-[var(--k-border)]/40 pt-1.5 space-y-1">
@@ -1191,7 +1279,7 @@ export function WhatsAppSettings({
                     {(storage.by_conversation || []).map((c: any) => (
                       <div key={c.conversation_id} className="flex justify-between text-xs gap-2">
                         <span className="truncate">{c.title}</span>
-                        <span className="shrink-0 text-muted-foreground">{c.files} files · {(c.bytes/1024/1024).toFixed(1)} MB</span>
+                        <span className="shrink-0 text-muted-foreground">{c.files ?? 0} files · {((Number(c.bytes) || 0) / 1024 / 1024).toFixed(1)} MB</span>
                       </div>
                     ))}
                   </div>
@@ -1342,7 +1430,7 @@ export function WhatsAppSettings({
         <div className="space-y-3">
           <div>
             <SectionLabel>Help centre</SectionLabel>
-            <p className="text-xs text-muted-foreground mt-1">New chats, groups, broadcasts, channels and communities all live under Chats → ⋮. Everything here saves instantly.</p>
+            <p className="text-xs text-muted-foreground mt-1">New chats, groups, broadcasts, channels and communities all live under Chats → ⋮. Settings save as you change them; device-only options say so, and a failed save is put back with a message.</p>
             <button onClick={copyFeedbackInfo} className="mt-2 w-full py-2 rounded-xl bg-background border border-[var(--k-border)] text-sm hover:bg-muted transition-colors">
               Copy debug info
             </button>
@@ -1367,9 +1455,15 @@ export function WhatsAppSettings({
           <div>
             <SectionLabel>App info</SectionLabel>
             <div className="mt-1 space-y-1.5">
-              <div className="flex justify-between text-xs"><span className="text-muted-foreground">Service</span><span>{buildInfo.service || '…'}</span></div>
-              <div className="flex justify-between text-xs"><span className="text-muted-foreground">Version</span><span>{buildInfo.version || '…'}</span></div>
-              <div className="flex justify-between text-xs"><span className="text-muted-foreground">Commit</span><span>{buildInfo.commit || '…'}</span></div>
+              {buildInfoState === 'error' ? (
+                <div className="settings-inline-state"><p>App info could not be loaded.</p><button type="button" onClick={loadBuildInfo}>Try again</button></div>
+              ) : (
+                <>
+                  <div className="flex justify-between text-xs"><span className="text-muted-foreground">Service</span><span>{buildInfo.service || '…'}</span></div>
+                  <div className="flex justify-between text-xs"><span className="text-muted-foreground">Version</span><span>{buildInfo.version || '…'}</span></div>
+                  <div className="flex justify-between text-xs"><span className="text-muted-foreground">Commit</span><span>{buildInfo.commit || '…'}</span></div>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -1412,8 +1506,14 @@ export function WhatsAppSettings({
       subtitle: undefined,
       body: (
         <div className="space-y-1.5">
-          <div className="flex justify-between text-xs"><span className="text-muted-foreground">Version</span><span>{buildInfo.version || '…'}</span></div>
-          <div className="flex justify-between text-xs"><span className="text-muted-foreground">Build</span><span>{buildInfo.commit || '…'}</span></div>
+          {buildInfoState === 'error' ? (
+            <div className="settings-inline-state"><p>Version info could not be loaded.</p><button type="button" onClick={loadBuildInfo}>Try again</button></div>
+          ) : (
+            <>
+              <div className="flex justify-between text-xs"><span className="text-muted-foreground">Version</span><span>{buildInfo.version || '…'}</span></div>
+              <div className="flex justify-between text-xs"><span className="text-muted-foreground">Build</span><span>{buildInfo.commit || '…'}</span></div>
+            </>
+          )}
           <button onClick={() => window.location.reload()} className="w-full py-2 rounded-xl bg-background border border-[var(--k-border)] text-sm hover:bg-muted transition-colors">
             Check for updates
           </button>
@@ -1494,7 +1594,7 @@ export function WhatsAppSettings({
       settingsSearchMatches(query, [r.title, r.subtitle || '', ROW_GROUP[r.id] || '', ROW_KEYWORDS[r.id] || '']),
     )
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, sessions, blocked, storage, buildInfo, showPrivacy, currentPwd, newPwd, pwdMsg, feedbackMsg, sessionsState, storageState, blockedState, actionMsg])
+  }, [query, sessions, blocked, storage, buildInfo, buildInfoState, showPrivacy, currentPwd, newPwd, pwdMsg, feedbackMsg, sessionsState, storageState, blockedState, actionMsg])
 
   const scrollClass = layout === 'page' ? 'settings13 settings13-page min-h-screen bg-background' : 'settings13 h-full flex flex-col bg-card'
   const grouped = GROUP_ORDER
@@ -1577,6 +1677,7 @@ export function WhatsAppSettings({
                       id="settings-display-name"
                       value={editName}
                       onChange={(e) => setEditName(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') saveProfile(); if (e.key === 'Escape') setEditing(false) }}
                       placeholder="Display name"
                       maxLength={100}
                       aria-invalid={!editName.trim()}
@@ -1593,6 +1694,7 @@ export function WhatsAppSettings({
                       id="settings-about"
                       value={editAbout}
                       onChange={(e) => setEditAbout(e.target.value.slice(0, 140))}
+                      onKeyDown={(e) => { if (e.key === 'Enter') saveProfile(); if (e.key === 'Escape') setEditing(false) }}
                       placeholder="About"
                       maxLength={140}
                       className="settings13-field"
@@ -1627,9 +1729,22 @@ export function WhatsAppSettings({
                       <div key={r.id} className="settings13-row-wrap">
                         <button
                           type="button"
+                          id={`settings-row-${r.id}`}
                           aria-expanded={isOpen}
                           aria-controls={`settings-detail-${r.id}`}
-                          onClick={() => setOpenRow(isOpen ? null : r.id)}
+                          onClick={() => {
+                            setOpenRow(isOpen ? null : r.id)
+                            if (!isOpen) {
+                              // Phone: the detail expands below the fold;
+                              // bring the row top into view (calmly).
+                              requestAnimationFrame(() => {
+                                document.getElementById(`settings-row-${r.id}`)?.scrollIntoView({
+                                  block: 'start',
+                                  behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+                                })
+                              })
+                            }
+                          }}
                           className="settings13-row"
                         >
                           <span className="settings13-row-icon" aria-hidden="true"><Icon className="w-5 h-5" /></span>
@@ -1660,6 +1775,15 @@ export function WhatsAppSettings({
         </div>
       </div>
 
+      {sessionConfirm && (
+        <ConfirmDialog
+          title="Log out this session?"
+          body={`“${sessionConfirm.device_info || sessionConfirm.device || 'Unknown device'}” will be signed out and will need to sign in again.`}
+          confirmLabel="Log out session"
+          onCancel={() => setSessionConfirm(null)}
+          onConfirm={async () => { const id = sessionConfirm.id; setSessionConfirm(null); await handleDeleteSession(id) }}
+        />
+      )}
       {confirm === 'logout' && (
         <ConfirmDialog
           title="Log out of Kronizen?"

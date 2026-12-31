@@ -72,11 +72,12 @@ export function PasskeySettings() {
   const remove = async (id: number) => {
     try {
       const r: any = await passkeyApi.remove(id)
-      if (r && r.success === false) { setMsg(r.message || 'Could not remove passkey.'); return }
+      if (r && r.success === false) { setRemoveId(null); setMsg(r.message || 'Could not remove passkey.'); return }
       setKeys((l) => l.filter((k) => k.id !== id))
       setRemoveId(null)
       setMsg('Passkey removed.')
     } catch (e: any) {
+      setRemoveId(null)
       setMsg(e.response?.data?.detail || e.response?.data?.message || 'Could not remove passkey.')
     }
   }
@@ -119,7 +120,7 @@ export function PasskeySettings() {
           ))}
         </div>
       )}
-      {msg && <p className="text-xs text-center bg-muted py-1.5 rounded-lg">{msg}</p>}
+      {msg && <p role="status" aria-live="polite" className="text-xs text-center bg-muted py-1.5 rounded-lg">{msg}</p>}
       <button
         onClick={register}
         disabled={busy || !supported}

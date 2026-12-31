@@ -121,15 +121,11 @@ export function UserDrawer({
             {onBan && !user.email_banned && (
               <button
                 disabled={busy}
-                onClick={() => arm(`ban${user.id}`, () => onBan(user.email))}
-                className={`w-full py-2.5 rounded-xl text-xs font-bold min-h-[44px] disabled:opacity-50 flex items-center justify-center gap-1.5 ${
-                  armed === `ban${user.id}`
-                    ? 'bg-destructive text-destructive-foreground'
-                    : 'bg-destructive/10 text-destructive border border-destructive/25'
-                }`}
+                onClick={() => onBan(user.email)}
+                className="w-full py-2.5 rounded-xl text-xs font-bold min-h-[44px] disabled:opacity-50 flex items-center justify-center gap-1.5 bg-destructive/10 text-destructive border border-destructive/25"
               >
                 <Ban className="w-3.5 h-3.5" />
-                {armed === `ban${user.id}` ? 'Tap again to ban email' : 'Ban email'}
+                Ban email
               </button>
             )}
           </div>

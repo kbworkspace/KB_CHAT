@@ -43,21 +43,25 @@ export default function StickerPicker({ onSelect }: { onSelect: (url: string) =>
   const ownPacks = packs.filter(p => p.is_owner && !p.is_builtin)
   const activeStickers = activeTab === 'recent' ? recent : activeTab === 'make' ? [] : packs.find(p => p.id === activeTab)?.stickers || []
 
+  // --primary/--border are HSL channel triplets: use the Tailwind
+  // bg-primary/border-border utilities (they wrap hsl(...)), never
+  // bg-[var(--primary)] — that is invalid CSS, drops the background and
+  // left white "Recent" text unreadable on the light theme.
   return (
-    <div className="w-full min-w-0 max-w-full bg-[var(--bg-primary)] border border-[var(--border)] rounded-xl shadow-lg overflow-hidden">
-      <div className="flex gap-1 p-2 border-b border-[var(--border)] overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <div className="w-full min-w-0 max-w-full bg-[var(--bg-primary)] border border-border rounded-xl shadow-lg overflow-hidden">
+      <div className="flex gap-1 p-2 border-b border-border overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <button onClick={() => setActiveTab('recent')}
-          className={`text-xs px-3 min-h-[44px] rounded-full shrink-0 ${activeTab === 'recent' ? 'bg-[var(--primary)] text-white' : 'hover:bg-[var(--bg-tertiary)]'}`}>
+          className={`text-xs px-3 min-h-[44px] rounded-full shrink-0 ${activeTab === 'recent' ? 'bg-primary text-primary-foreground' : 'text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)]'}`}>
           Recent
         </button>
         {packs.map(p => (
           <button key={p.id} onClick={() => setActiveTab(p.id)}
-            className={`text-xs px-3 min-h-[44px] rounded-full shrink-0 ${activeTab === p.id ? 'bg-[var(--primary)] text-white' : 'hover:bg-[var(--bg-tertiary)]'}`}>
+            className={`text-xs px-3 min-h-[44px] rounded-full shrink-0 ${activeTab === p.id ? 'bg-primary text-primary-foreground' : 'text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)]'}`}>
             {p.name}
           </button>
         ))}
         <button onClick={() => setActiveTab('make')} aria-label="Make a sticker with AI"
-          className={`text-xs px-3 min-h-[44px] rounded-full shrink-0 ${activeTab === 'make' ? 'bg-[var(--primary)] text-white' : 'hover:bg-[var(--bg-tertiary)]'}`}>
+          className={`text-xs px-3 min-h-[44px] rounded-full shrink-0 ${activeTab === 'make' ? 'bg-primary text-primary-foreground' : 'text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)]'}`}>
           ✨ New
         </button>
       </div>
@@ -70,7 +74,7 @@ export default function StickerPicker({ onSelect }: { onSelect: (url: string) =>
         ) : loadError && activeStickers.length === 0 ? (
           <div className="col-span-full text-center py-4" role="alert">
             <p className="text-xs text-destructive">Could not load stickers.</p>
-            <button onClick={() => void loadAll()} className="mt-2 px-4 min-h-[44px] rounded-lg bg-[var(--primary)] text-white text-xs font-medium">Retry</button>
+            <button onClick={() => void loadAll()} className="mt-2 px-4 min-h-[44px] rounded-lg bg-primary text-primary-foreground text-xs font-medium">Retry</button>
           </div>
         ) : activeStickers.length === 0 && <p className="col-span-full text-xs text-gray-400 text-center py-4">No stickers</p>}
         {!loading && loadError && activeStickers.length > 0 && (

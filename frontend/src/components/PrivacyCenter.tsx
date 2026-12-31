@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { privacyApi } from '../services/api'
+import { useSettingsStore } from '../store/settings'
 
 interface PrivacySettings {
   last_seen_visible: string
@@ -40,6 +41,17 @@ export default function PrivacyCenter() {
     try {
       const r: any = await privacyApi.update({ [key]: value })
       if (r && r.success === false) throw new Error(r.message || 'save failed')
+      // Phase 49: keep the shared Settings store in step — the same
+      // keys are controlled elsewhere in Settings and must not go stale.
+      const sharedKeys = [
+        'last_seen_visible', 'online_status_visible', 'read_receipts',
+        'notification_previews', 'silence_unknown_callers', 'group_add_privacy',
+        'profile_photo_visibility', 'about_visibility', 'typing_indicators',
+        'status_default_audience',
+      ]
+      if (sharedKeys.includes(key)) {
+        useSettingsStore.getState().syncFromServer({ [key]: value } as any)
+      }
     } catch {
       setSettings(previous)
       setError('That privacy choice could not be saved. It has been put back.')
@@ -67,7 +79,7 @@ export default function PrivacyCenter() {
     <div className="flex items-center justify-between py-2">
       <span className="text-sm">{label}</span>
       <button role="switch" aria-checked={value} aria-label={label} onClick={() => onChange(!value)} className="w-12 h-11 min-h-[44px] rounded-full relative shrink-0">
-        <span aria-hidden="true" className={`absolute left-1 right-1 top-1/2 -translate-y-1/2 h-6 rounded-full transition-colors ${value ? 'bg-[var(--primary)]' : 'bg-gray-500'}`} />
+        <span aria-hidden="true" className={`absolute left-1 right-1 top-1/2 -translate-y-1/2 h-6 rounded-full transition-colors ${value ? 'bg-primary' : 'bg-gray-500'}`} />
         <span aria-hidden="true" className={`absolute top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-white shadow transition-all ${value ? 'left-6' : 'left-1.5'}`} />
       </button>
     </div>

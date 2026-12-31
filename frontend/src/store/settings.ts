@@ -423,6 +423,9 @@ interface SettingsState extends UserSettings {
   init: () => Promise<void>
   update: (patch: Partial<UserSettings>) => Promise<boolean>
   setLocal: (patch: Partial<UserSettings>) => void
+  /** Phase 49: adopt values another Settings surface already saved
+   * server-side (Privacy Center) without re-PATCHing them. */
+  syncFromServer: (patch: Partial<UserSettings>) => void
 }
 
 export const useSettingsStore = create<SettingsState>((set, get) => ({
@@ -471,7 +474,12 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
           // server light/dark always wins, and choosing System in
           // Settings writes both local + server from then on.
           if (k === 'theme' && !hadLocalTheme && data.theme === 'system') continue
-          if (data[k] !== undefined && data[k] !== null) {
+          // Phase 49: null is a real server value for the timer
+          // (Off) and split visibility (inherit) — skipping it left a
+          // stale local timer/visibility claiming server state.
+          const nullIsValue =
+            k === 'default_disappearing' || k === 'profile_photo_visibility' || k === 'about_visibility'
+          if (data[k] !== undefined && (data[k] !== null || nullIsValue)) {
             ;(serverPatch as any)[k] = data[k]
             writeLocal(k, data[k])
           }
@@ -541,4 +549,11 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   },
 
   setLocal: (patch) => { set(patch as any); applyAccessibilityPrefs(get()) },
+
+  syncFromServer: (patch) => {
+    set(patch as any)
+    for (const [k, v] of Object.entries(patch)) writeLocal(k as keyof UserSettings, v)
+    if (patch.theme) applyTheme(patch.theme, patch.accent_color ?? get().accent_color)
+    else if (patch.accent_color) applyAccent(patch.accent_color)
+  },
 }))

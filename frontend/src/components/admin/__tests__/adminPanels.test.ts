@@ -153,6 +153,8 @@ describe('BansTab', () => {
       form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
     })
     expect(onBan).toHaveBeenCalledWith('troll@example.com')
+    // Phase 49: typed email is kept until the ban succeeds server-side.
+    expect((host.querySelector('#ban-email') as HTMLInputElement).value).toBe('troll@example.com')
     const unban = host.querySelector('button[aria-label="Unban spammer@example.com"]') as HTMLElement
     act(() => {
       unban.dispatchEvent(new MouseEvent('click', { bubbles: true }))
@@ -163,7 +165,7 @@ describe('BansTab', () => {
 
 describe('UserDrawer extras', () => {
   const user = { id: 9, username: 'bo', email: 'bo@example.com', display_name: 'Bo', is_active: false, is_admin: false, email_banned: false }
-  it('offers ban and remove-everywhere with two-tap confirm', () => {
+  it('ban opens the AdminPage confirm dialog on one tap; remove-everywhere stays two-tap', () => {
     const onBan = vi.fn()
     const onErase = vi.fn()
     let armed: string | null = null
@@ -184,13 +186,12 @@ describe('UserDrawer extras', () => {
       (b.textContent || '').includes('Ban email'),
     ) as HTMLElement
     expect(ban).not.toBeUndefined()
+    // Phase 49: one tap hands off to AdminPage's ConfirmDialog (which
+    // names the user); the drawer itself never bans directly.
     act(() => {
       ban.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
-    expect(onBan).not.toHaveBeenCalled()
-    act(() => {
-      ban.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    })
+    expect(onBan).toHaveBeenCalledTimes(1)
     expect(onBan).toHaveBeenCalledWith('bo@example.com')
     const erase = Array.from(host.querySelectorAll('button')).find((b) =>
       (b.textContent || '').includes('Remove everywhere'),

@@ -7083,7 +7083,7 @@ html[data-theme='light'] .ai-dialog { background: #ffffff; color: #0f172a; }
    Scoped to settings13, profile and confirm classes only.
    Chat and AI selectors are intentionally not used here. */
 .settings13-content { max-width: 760px; margin: 0 auto; padding: 14px 14px calc(28px + env(safe-area-inset-bottom, 0px)); }
-.settings13-search { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 8px 0 14px; border-radius: 16px; background: var(--bg-elevated, rgba(255,255,255,.06)); border: 1px solid var(--k-border, rgba(255,255,255,.1)); color: var(--text-secondary, #a7a7b8); }
+.settings13-search { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 8px 0 14px; border-radius: 16px; background: var(--bg-elevated, rgba(255,255,255,.06)); border: 1px solid var(--k-border, rgba(255,255,255,.1)); color: var(--text-secondary, #a7a7b8); box-shadow: var(--shadow-sm); }
 .settings13-search:has(> input:focus) { outline: 2px solid var(--focus-ring, var(--accent-primary)); outline-offset: 2px; }
 .settings13-search input { flex: 1; min-width: 0; min-height: 44px; background: transparent; border: 0; outline: 0; color: var(--text-primary, #fff); font-size: 16px; }
 /* Phase 13.2 — single Settings focus ring, matching Channels search.
@@ -7100,7 +7100,9 @@ html[data-theme='light'] .ai-dialog { background: #ffffff; color: #0f172a; }
 .settings13-search button { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 999px; }
 .settings13-result-count, .settings13-notice { margin-top: 10px; font-size: 12.5px; color: var(--text-secondary, #a7a7b8); }
 .settings13-notice { padding: 10px 12px; border-radius: 14px; background: var(--bg-elevated, rgba(255,255,255,.06)); border: 1px solid var(--k-border, rgba(255,255,255,.1)); color: var(--text-primary, #fff); }
-.settings13-profile { margin-top: 14px; padding: 16px; border-radius: 22px; background: var(--bg-elevated, rgba(255,255,255,.05)); border: 1px solid var(--k-border, rgba(255,255,255,.1)); }
+/* Phase 49 premium: calm material + a quiet origami-fold accent wash
+   on the profile card only; everything else stays flat and zen. */
+.settings13-profile { margin-top: 14px; padding: 16px; border-radius: 22px; background: linear-gradient(135deg, var(--accent-subtle, rgba(124,92,252,.10)), transparent 55%), var(--bg-elevated, rgba(255,255,255,.05)); border: 1px solid var(--k-border, rgba(255,255,255,.1)); box-shadow: var(--shadow-sm); }
 .settings13-profile-main { display: flex; align-items: center; gap: 14px; }
 .settings13-avatar { width: 64px; height: 64px; border-radius: 999px; object-fit: cover; flex: 0 0 auto; }
 .settings13-avatar-fallback { display: grid; place-items: center; background: var(--accent-primary); color: var(--accent-contrast, #fff); font-size: 24px; font-weight: 800; }
@@ -7112,22 +7114,25 @@ html[data-theme='light'] .ai-dialog { background: #ffffff; color: #0f172a; }
 .settings13-field-head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 5px; font-size: 12px; color: var(--text-secondary, #a7a7b8); font-weight: 650; }
 .settings13-field, .profile-field { width: 100%; min-height: 48px; padding: 11px 13px; border-radius: 14px; border: 1px solid var(--k-border, rgba(255,255,255,.12)); background: var(--bg-primary, rgba(0,0,0,.25)); color: var(--text-primary, #fff); font-size: 16px; outline: none; }
 .settings13-field:focus, .profile-field:focus { outline: 2px solid var(--focus-ring, var(--accent-primary)); outline-offset: 1px; }
-.settings13-error { margin-top: 5px; font-size: 12.5px; color: #ff8a8a; }
+.settings13-error { margin-top: 5px; font-size: 12.5px; color: var(--error, #ef4444); }
 .settings13-primary-btn { flex: 1; min-height: 48px; padding: 0 16px; border-radius: 14px; background: var(--accent-primary); color: var(--accent-contrast, #fff); display: inline-flex; align-items: center; justify-content: center; gap: 7px; font-weight: 700; }
 .settings13-primary-btn:disabled { opacity: .45; }
 .settings13-group { margin-top: 22px; }
 .settings13-group-title { margin: 0 4px 8px; font-size: 12px; font-weight: 750; letter-spacing: .07em; text-transform: uppercase; color: var(--text-tertiary, #8b8b9d); }
-.settings13-card { overflow: hidden; border-radius: 20px; background: var(--bg-elevated, rgba(255,255,255,.045)); border: 1px solid var(--k-border, rgba(255,255,255,.09)); }
+.settings13-card { overflow: hidden; border-radius: 20px; background: var(--bg-elevated, rgba(255,255,255,.045)); border: 1px solid var(--k-border, rgba(255,255,255,.09)); box-shadow: var(--shadow-sm); }
 .settings13-row-wrap + .settings13-row-wrap { border-top: 1px solid var(--k-border, rgba(255,255,255,.08)); }
 .settings13-row { width: 100%; min-height: 56px; display: flex; align-items: center; gap: 12px; padding: 9px 12px 9px 14px; text-align: left; }
-.settings13-row:hover { background: rgba(255,255,255,.035); }
+.settings13-row:hover { background: var(--material-control, rgba(255,255,255,.05)); }
+.settings13-row:active { background: var(--material-control-hover, rgba(255,255,255,.09)); }
+.settings13-row[aria-expanded="true"] .settings13-row-title { color: var(--accent-tertiary, inherit); }
 .settings13-row-icon { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; flex: 0 0 auto; background: var(--accent-subtle, rgba(124,92,252,.14)); color: var(--accent-tertiary, #c4b5fd); }
 .settings13-row-text { flex: 1; min-width: 0; }
 .settings13-row-title { display: block; font-size: 15.5px; font-weight: 650; line-height: 1.25; }
 .settings13-row-sub { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.35; color: var(--text-secondary, #a7a7b8); }
 .settings13-chevron { width: 20px; height: 20px; flex: 0 0 auto; color: var(--text-tertiary, #8b8b9d); transition: transform .18s ease; }
 .settings13-chevron.open { transform: rotate(90deg); }
-.settings13-detail { padding: 4px 14px 16px 62px; }
+.settings13-detail { padding: 4px 14px 16px 62px; animation: settings13DetailIn .22s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes settings13DetailIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 .settings13-detail button:not(.settings-accent-dot) { min-height: 44px; }
 .settings13-detail input:not(.settings-toggle), .settings13-detail select, .settings13-detail textarea { font-size: 16px; }
 .settings13-detail select { min-height: 44px; }
@@ -7174,6 +7179,7 @@ html[data-theme='light'] .ai-dialog { background: #ffffff; color: #0f172a; }
 }
 @media (prefers-reduced-motion: reduce) {
   .settings13-chevron { transition: none; }
+  .settings13-detail { animation: none; }
   .profile-skeleton-avatar, .profile-skeleton-line, .profile-skeleton-card { animation: none; }
 }
 @media (prefers-reduced-transparency: reduce) {
@@ -7672,6 +7678,21 @@ html[data-theme="light"] .auth-input {
 html[data-theme="light"] .auth-input::placeholder,
 html[data-theme="light"] .input::placeholder { color: var(--text-tertiary); }
 html[data-theme="light"] .auth-google-btn { border-color: var(--border-medium); background: rgba(20, 20, 30, 0.03); }
+/* Phase 49: Login (.auth-stage is LoginPage only) pastel gradient
+   headline/logo/caret are dark-theme colours — near-invisible on the
+   light stage. Deepen them in light only; dark is untouched. */
+html[data-theme="light"] .auth-stage .auth-gradient-word {
+  background-image: linear-gradient(90deg, #6d28d9, #a21caf, #0e7490, #6d28d9);
+}
+html[data-theme="light"] .auth-stage .landing-hero-title {
+  background-image: linear-gradient(135deg, #6d28d9, #a21caf);
+}
+html[data-theme="light"] .auth-stage .auth-caret { background: #0e7490; box-shadow: 0 0 12px rgba(14, 116, 144, 0.45); }
+html[data-theme="light"] .auth-stage .auth-grid-overlay {
+  background-image:
+    linear-gradient(rgba(20, 20, 30, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(20, 20, 30, 0.05) 1px, transparent 1px);
+}
 html[data-theme="light"] .auth-hero-quote { background: rgba(255, 255, 255, 0.72); border-color: var(--hairline); }
 html[data-theme="light"] .brand-logo { background: #ffffff; box-shadow: inset 0 0 0 1px rgba(20, 20, 30, 0.10); }
 

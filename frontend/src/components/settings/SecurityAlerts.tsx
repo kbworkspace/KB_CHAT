@@ -48,6 +48,7 @@ export function SecurityAlerts() {
   const [unseen, setUnseen] = useState(0)
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
+  const [markError, setMarkError] = useState<string | null>(null)
 
   const load = () => {
     setLoading(true)
@@ -66,13 +67,16 @@ export function SecurityAlerts() {
   useEffect(load, [])
 
   const markSeen = async () => {
+    setMarkError(null)
     try {
       const r = await securityApi.markSeen()
       if (r?.success) {
         setAlerts((l) => l.map((a) => ({ ...a, seen: true })))
         setUnseen(0)
-      }
-    } catch {}
+      } else setMarkError('Could not mark sign-ins as seen. Try again.')
+    } catch {
+      setMarkError('Could not mark sign-ins as seen. Try again.')
+    }
   }
 
   const myDevice = (() => {
@@ -102,7 +106,7 @@ export function SecurityAlerts() {
           <ShieldCheck className="w-3.5 h-3.5" />
           {unseen > 0 ? (
             <span>
-              <span className="font-semibold text-amber-500">{unseen} new sign-in{unseen === 1 ? '' : 's'}</span> from unrecognized devices
+              <span className="font-semibold text-[var(--warning)]">{unseen} new sign-in{unseen === 1 ? '' : 's'}</span> from unrecognized devices
             </span>
           ) : (
             'No unrecognized sign-ins. New devices appear here.'
@@ -114,13 +118,14 @@ export function SecurityAlerts() {
           </button>
         )}
       </div>
+      {markError && <p role="alert" className="text-xs text-destructive">{markError}</p>}
       {alerts.length > 0 && (
         <div className="rounded-xl border border-[var(--k-border)] divide-y divide-[var(--k-border)]/40 overflow-hidden">
           {alerts.slice(0, 8).map((a) => {
             const mine = !!myDevice && a.device === myDevice
             return (
               <div key={a.id} className={`flex items-center gap-2.5 px-3 py-2 ${a.seen ? 'opacity-70' : ''}`}>
-                <span className={`w-2 h-2 rounded-full shrink-0 ${a.seen ? 'bg-muted-foreground/40' : 'bg-amber-500'}`} />
+                <span className={`w-2 h-2 rounded-full shrink-0 ${a.seen ? 'bg-muted-foreground/40' : 'bg-[var(--warning)]'}`} />
                 <div className="flex-1 min-w-0">
                   <p className="text-[13px] font-medium truncate">
                     {shortDevice(a.device)}{' '}

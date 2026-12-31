@@ -21,7 +21,7 @@ export function PwaInstallSection() {
   if (state.kind === 'installed') {
     return (
       <p className="text-xs text-muted-foreground flex items-center gap-1.5">
-        <Check className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+        <Check className="w-3.5 h-3.5 text-[var(--success)]" aria-hidden="true" />
         Running as an installed app — you&apos;re all set.
       </p>
     )
