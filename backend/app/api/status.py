@@ -240,6 +240,20 @@ def _parse_allowed_ids(raw) -> list:
         return []
 
 
+STATUS_MENTION_LIMIT = 10
+
+
+def _clean_mentioned_ids(raw, author_id: int) -> list:
+    """Dedupe (order kept), drop self-mentions, cap at the limit."""
+    out = []
+    for uid in _parse_allowed_ids(raw):
+        if uid != author_id and uid not in out:
+            out.append(uid)
+        if len(out) >= STATUS_MENTION_LIMIT:
+            break
+    return out
+
+
 def _contact_ids(db: Session, user_id: int) -> set:
     """All users sharing at least one conversation with the viewer."""
     from app.models.conversation import ConversationMember
@@ -334,7 +348,16 @@ def statuses_to_dict(
     mention_ids = {
         uid for s in rows for uid in (getattr(s, "mentioned_user_ids", None) or [])
     }
-    viewer_ids = {v.viewer_id for v in viewer_rows} | mention_ids | {
+    # Phase 50: audience snapshot profiles are owner-only detail, so
+    # only load them for the caller's own rows (a selected viewer must
+    # never learn who else was picked, not even a count).
+    audience_ids = {
+        uid
+        for s in rows
+        if s.user_id == current_user_id
+        for uid in (s.allowed_user_ids or [])
+    }
+    viewer_ids = {v.viewer_id for v in viewer_rows} | mention_ids | audience_ids | {
         r.user_id for r in reaction_rows
     }
     viewers_by_id = (
@@ -356,8 +379,12 @@ def statuses_to_dict(
                 prev.viewed_at is None or v.viewed_at > prev.viewed_at
             ):
                 seen[v.viewer_id] = v
+        is_own = s.user_id == current_user_id
         viewers = []
-        if include_viewers:
+        # Phase 50: owner viewer names travel with every own row (feed,
+        # create, /my, archive) so the viewer footer can expand them;
+        # non-owners never receive viewer rows at all.
+        if is_own:
             viewers = [
                 {
                     "viewer_id": v.viewer_id,
@@ -381,14 +408,13 @@ def statuses_to_dict(
                 for v in sorted(seen.values(), key=lambda v: v.id or 0, reverse=True)
             ]
         viewed = any(v.viewer_id == current_user_id for v in mine)
-        is_own = s.user_id == current_user_id
         my_reactions = reactions_by_status.get(s.id, [])
         reaction_counts: dict = {}
         for r in my_reactions:
             reaction_counts[r.emoji] = reaction_counts.get(r.emoji, 0) + 1
         # Reaction totals/who are owner-only, like view counts.
         reactions_detail = None
-        if include_viewers and is_own:
+        if is_own:
             reactions_detail = [
                 {
                     "user_id": r.user_id,
@@ -427,6 +453,29 @@ def statuses_to_dict(
             }
             for uid in (getattr(s, "mentioned_user_ids", None) or [])
         ]
+        audience = []
+        if is_own and s.privacy in ("selected", "close_friends"):
+            audience = [
+                {
+                    "user_id": uid,
+                    "display_name": (
+                        viewers_by_id.get(uid).display_name
+                        if viewers_by_id.get(uid)
+                        else None
+                    ),
+                    "username": (
+                        viewers_by_id.get(uid).username
+                        if viewers_by_id.get(uid)
+                        else None
+                    ),
+                    "avatar_url": (
+                        viewers_by_id.get(uid).avatar_url
+                        if viewers_by_id.get(uid)
+                        else None
+                    ),
+                }
+                for uid in (s.allowed_user_ids or [])
+            ]
         out.append(
             {
                 "id": s.id,
@@ -443,6 +492,11 @@ def statuses_to_dict(
                 # Audience list is owner-only: a selected viewer must not
                 # learn who else was picked (frontend never reads it).
                 "allowed_user_ids": (s.allowed_user_ids or []) if is_own else [],
+                # Phase 50 owner-only audience detail (names/avatars of
+                # the selected / Close Friends snapshot). Non-owners get
+                # an empty list and a null count: no names, no size.
+                "audience": audience,
+                "audience_count": len(audience) if is_own else None,
                 "created_at": s.created_at.isoformat() if s.created_at else None,
                 "expires_at": s.expires_at.isoformat() if s.expires_at else None,
                 "viewed": viewed,
@@ -452,13 +506,15 @@ def statuses_to_dict(
                 # statuses — StatusViewer `is_own` gate, StatusPanel
                 # My-Status list).
                 "view_count": len(seen) if is_own else 0,
-                "viewers": viewers if include_viewers else None,
+                "viewers": viewers if is_own else None,
                 "kind": getattr(s, "kind", None) or "regular",
                 "prompt_id": getattr(s, "prompt_id", None),
                 "prompt_text": getattr(s, "prompt_text", None),
                 "link_url": getattr(s, "link_url", None),
                 "font_style": getattr(s, "font_style", None),
                 "mentions": mentions,
+                "mentioned_me": current_user_id
+                in (getattr(s, "mentioned_user_ids", None) or []),
                 "my_reaction": next(
                     (r.emoji for r in my_reactions if r.user_id == current_user_id),
                     None,
@@ -510,7 +566,7 @@ def create_status(
         allowed_user_ids=allowed,
         link_url=_clean_link(link_url),
         font_style=_clean_font(font_style),
-        mentioned_user_ids=_parse_allowed_ids(mentioned_ids)[:10],
+        mentioned_user_ids=_clean_mentioned_ids(mentioned_ids, current_user.id),
         expires_at=datetime.now(timezone.utc) + timedelta(hours=24),
     )
     db.add(s)
@@ -596,7 +652,7 @@ async def create_status_with_media(
         privacy=privacy,
         allowed_user_ids=allowed,
         link_url=clean_link,
-        mentioned_user_ids=_parse_allowed_ids(mentioned_ids)[:10],
+        mentioned_user_ids=_clean_mentioned_ids(mentioned_ids, current_user.id),
         expires_at=datetime.now(timezone.utc) + timedelta(hours=24),
     )
     db.add(s)

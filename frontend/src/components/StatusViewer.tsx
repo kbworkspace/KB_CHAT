@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Eye, Send, ChevronLeft, ChevronRight, Pause, Play, Mic, Link2, AtSign, Feather } from 'lucide-react'
+import { Eye, Send, ChevronLeft, ChevronRight, ChevronDown, Pause, Play, Mic, Link2, AtSign, Feather, Users, Heart, UserCheck, Lock } from 'lucide-react'
 import { CloseButton } from './PanelHeader'
 import { statusApi } from '../services/api'
 import { useFocusTrap } from '../hooks/useDismiss'
 import { pageSwipeDecision } from '../utils/motion'
 import {
   resolveStatusBackground, statusTextClass, statusTimeLabel, STATUS_REACTIONS,
-  statusFontClass, reactionSummary, linkHost, statusKindBadge,
+  statusFontClass, reactionSummary, linkHost, statusKindBadge, audienceBadgeLabel,
 } from '../utils/status'
+import { useAuthStore } from '../store/auth'
+
+const AUDIENCE_ICONS: Record<string, typeof Users> = {
+  contacts: Users, close_friends: Heart, selected: UserCheck, nobody: Lock,
+}
 
 /**
  * Phase 7 — Status viewer redesign.
@@ -37,6 +42,8 @@ export function StatusViewer({ statuses, startIndex, onClose }: {
   const [reply, setReply] = useState('')
   const [replyState, setReplyState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle')
   const [sentReaction, setSentReaction] = useState<string | null>(null)
+  const [ownDetailOpen, setOwnDetailOpen] = useState(false)
+  const myId = useAuthStore((st) => st.user?.id ?? null)
   const elapsedRef = useRef(0)
   const dialogRef = useRef<HTMLDivElement>(null)
   const swipeRef = useRef<{ x: number; y: number; t: number } | null>(null)
@@ -91,6 +98,7 @@ export function StatusViewer({ statuses, startIndex, onClose }: {
     setReply('')
     setReplyState('idle')
     setSentReaction(null)
+    setOwnDetailOpen(false)
     setMediaDurationMs(null)
     setPaused(reducedMotion()
       || !!document.activeElement?.classList?.contains('status-reply-input'))
@@ -186,6 +194,11 @@ export function StatusViewer({ statuses, startIndex, onClose }: {
 
   if (!cur) return null
   const name = cur.display_name || cur.username || 'Someone'
+  const AudienceIcon = AUDIENCE_ICONS[cur.privacy] || Users
+  const audienceLabel = audienceBadgeLabel(cur.privacy, !!cur.is_own, cur.audience_count)
+  const mentions: any[] = cur.mentions || []
+  const mentionedMe = !!cur.mentioned_me
+    || (myId != null && mentions.some((m) => m.user_id === myId))
   const isText = cur.media_type === 'text' || !cur.media_url
 
   return (
@@ -232,6 +245,13 @@ export function StatusViewer({ statuses, startIndex, onClose }: {
                   <Feather className="w-3 h-3" aria-hidden="true" /> {statusKindBadge(cur)}
                 </span>
               )}
+              <span
+                className={`status-audience-badge50 status-audience-badge-${cur.privacy || 'contacts'}`}
+                aria-label={`Audience: ${audienceLabel}`}
+                title={`Who can see this: ${audienceLabel}`}
+              >
+                <AudienceIcon className="w-3 h-3" aria-hidden="true" /> {audienceLabel}
+              </span>
             </span>
           </span>
           {cur.is_own && (
@@ -369,7 +389,7 @@ export function StatusViewer({ statuses, startIndex, onClose }: {
           {!isText && cur.caption && (
             <p className="status-stage-caption">{cur.caption}</p>
           )}
-          {(cur.link_url || (cur.mentions && cur.mentions.length > 0)) && (
+          {cur.link_url && (
             <div
               className="status-stage-stickers"
               onClick={(e) => e.stopPropagation()}
@@ -388,12 +408,6 @@ export function StatusViewer({ statuses, startIndex, onClose }: {
                   <span>{linkHost(cur.link_url)}</span>
                 </a>
               )}
-              {(cur.mentions || []).map((m: any) => (
-                <span key={m.user_id} className="status-mention-chip25">
-                  <AtSign className="w-3.5 h-3.5" aria-hidden="true" />
-                  {m.display_name || m.username || 'Someone'}
-                </span>
-              ))}
             </div>
           )}
         </div>
@@ -419,16 +433,110 @@ export function StatusViewer({ statuses, startIndex, onClose }: {
             Could not send. Check your connection and try again.
           </p>
         )}
+        {mentions.length > 0 && (
+          <div className="status-viewer-mentions50" aria-label="Mentioned people">
+            <span className="status-viewer-mentions-label50">
+              {mentionedMe && !cur.is_own ? 'You were mentioned' : 'Mentioned'}
+            </span>
+            {mentions.map((m: any) => {
+              const isMe = myId != null && m.user_id === myId
+              return (
+                <span
+                  key={m.user_id}
+                  className={`status-mention-chip25 status-mention-chip50${isMe ? ' status-mention-me50' : ''}`}
+                >
+                  <AtSign className="w-3.5 h-3.5" aria-hidden="true" />
+                  {isMe ? 'You' : (m.display_name || m.username || 'Someone')}
+                </span>
+              )
+            })}
+          </div>
+        )}
         {cur.is_own ? (
-          <p className="status-own-foot">
-            <Eye className="w-4 h-4" aria-hidden="true" />
-            {(cur.view_count ?? 0) === 0
-              ? 'No views yet — views appear here and in My status.'
-              : `${cur.view_count} ${cur.view_count === 1 ? 'person has' : 'people have'} seen this.`}
-            {reactionSummary(cur.reaction_counts) && (
-              <span className="status-own-reactions25"> · {reactionSummary(cur.reaction_counts)}</span>
+          <div className="status-own-detail50">
+            <button
+              type="button"
+              className="status-own-foot status-own-toggle50"
+              aria-expanded={ownDetailOpen}
+              aria-label={ownDetailOpen ? 'Hide audience and viewers' : 'Show audience and who viewed'}
+              onClick={() => { setOwnDetailOpen((v) => !v); setPaused(true) }}
+            >
+              <Eye className="w-4 h-4" aria-hidden="true" />
+              {(cur.view_count ?? 0) === 0
+                ? 'No views yet'
+                : `${cur.view_count} ${cur.view_count === 1 ? 'person has' : 'people have'} seen this`}
+              {reactionSummary(cur.reaction_counts) && (
+                <span className="status-own-reactions25"> · {reactionSummary(cur.reaction_counts)}</span>
+              )}
+              <span className="status-own-toggle-label50">
+                Audience &amp; viewers
+                <ChevronDown className={`w-4 h-4 status-chevron${ownDetailOpen ? ' status-chevron-open' : ''}`} aria-hidden="true" />
+              </span>
+            </button>
+            {ownDetailOpen && (
+              <div className="status-own-panel50">
+                <p className="status-own-panel-title50">
+                  <AudienceIcon className="w-4 h-4" aria-hidden="true" /> {audienceLabel}
+                </p>
+                {cur.privacy === 'contacts' && (
+                  <p className="status-own-panel-note50">People you chat with can see this.</p>
+                )}
+                {cur.privacy === 'nobody' && (
+                  <p className="status-own-panel-note50">Nobody else can see this.</p>
+                )}
+                {(cur.privacy === 'selected' || cur.privacy === 'close_friends') && (
+                  (cur.audience?.length || 0) > 0 ? (
+                    <ul className="status-own-people50" aria-label="Audience">
+                      {cur.audience.map((a: any) => (
+                        <li key={a.user_id}>
+                          <span className="status-avatar status-own-avatar50" aria-hidden="true">
+                            {a.avatar_url
+                              ? <img src={a.avatar_url} alt="" />
+                              : <span>{(a.display_name || a.username || '?').charAt(0).toUpperCase()}</span>}
+                          </span>
+                          <span>{a.display_name || a.username || 'Someone'}</span>
+                          {a.username && a.display_name && <span className="status-own-handle50">@{a.username}</span>}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="status-own-panel-note50">
+                      {(cur.allowed_user_ids?.length || 0) > 0
+                        ? `${cur.allowed_user_ids.length} ${cur.allowed_user_ids.length === 1 ? 'person' : 'people'} can see this. Reopen Status to load their names.`
+                        : 'No audience names loaded. Reopen Status to refresh.'}
+                    </p>
+                  )
+                )}
+                <p className="status-own-panel-title50">
+                  <Eye className="w-4 h-4" aria-hidden="true" /> Viewed by
+                </p>
+                {cur.viewers == null ? (
+                  <p className="status-own-panel-note50">Viewer names are not loaded yet — reopen Status to refresh.</p>
+                ) : cur.viewers.length === 0 ? (
+                  <p className="status-own-panel-note50">No views yet. Views appear here as people watch.</p>
+                ) : (
+                  <ul className="status-own-people50" aria-label="Viewers">
+                    {cur.viewers.map((v: any) => (
+                      <li key={v.viewer_id}>
+                        <span className="status-avatar status-own-avatar50" aria-hidden="true">
+                          {v.avatar_url
+                            ? <img src={v.avatar_url} alt="" />
+                            : <span>{(v.display_name || v.username || '?').charAt(0).toUpperCase()}</span>}
+                        </span>
+                        <span>{v.display_name || v.username || 'Someone'}</span>
+                        {v.viewed_at && <span className="status-own-handle50">{statusTimeLabel(v.viewed_at)}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {(cur.reactions?.length || 0) > 0 && (
+                  <p className="status-own-panel-note50">
+                    {cur.reactions.map((r: any) => `${r.emoji} ${r.display_name || r.username || 'Someone'}`).join(' · ')}
+                  </p>
+                )}
+              </div>
             )}
-          </p>
+          </div>
         ) : (
           <>
             <div className="status-reactions" role="group" aria-label="React to this status">

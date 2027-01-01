@@ -28,8 +28,13 @@ import {
  */
 
 export function SectionLabel({ children }: { children: React.ReactNode }) {
+  // Phase 50: readable section titles inside expanded rows — accent
+  // bar + 13px semibold, not 11px grey caps.
   return (
-    <h2 className="text-[11px] font-bold uppercase tracking-[0.08em] text-tertiary pt-1">{children}</h2>
+    <h2 className="flex items-center gap-2 text-[13px] font-bold tracking-[0.01em] text-foreground pt-2">
+      <span aria-hidden="true" className="inline-block w-1 h-4 rounded-full shrink-0" style={{ background: 'linear-gradient(180deg,#7c5cfc,#45b8d4)' }} />
+      {children}
+    </h2>
   )
 }
 
@@ -516,7 +521,7 @@ export function AppearanceSettings() {
   return (
     <div className="space-y-3">
       <p className="text-xs text-muted-foreground">
-        Theme, accent and wallpaper save to your account. Font size, spacing and bubble style are saved on this device only.
+        Theme, accent and wallpaper save to your account. Spacing and bubble style are saved on this device only. Message font size lives in Chats → Font size.
         Light, Dark and System are all complete; new accounts start in Dark until you choose otherwise.
       </p>
       <MagicThemes />
@@ -541,16 +546,6 @@ export function AppearanceSettings() {
         </p>
         <WallpaperPicker />
       </div>
-      <SelectRow
-        k="chat_font_size"
-        label="Chat font size"
-        desc="Message text size on this device"
-        options={[
-          { id: 'small', label: 'Small' },
-          { id: 'medium', label: 'Medium' },
-          { id: 'large', label: 'Large' },
-        ]}
-      />
       <SelectRow
         k="message_density"
         label="Message spacing"

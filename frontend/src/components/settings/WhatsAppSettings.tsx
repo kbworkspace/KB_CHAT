@@ -19,6 +19,8 @@ import { displayAbout } from '../../utils/aboutText'
 import { settingsSearchMatches } from '../../utils/settingsSearch'
 import { useEscapeKey, useFocusTrap } from '../../hooks/useDismiss'
 import { useSettingsStore } from '../../store/settings'
+import { BrandLogo } from '../BrandLogo'
+import './phase50-settings.css'
 import {
   Search,
   Pencil,
@@ -33,7 +35,9 @@ import {
   Palette,
   Megaphone,
   Bell,
-  RefreshCw,
+  HardDrive,
+  BadgeCheck,
+  QrCode,
   ShieldCheck,
   Accessibility,
   Globe,
@@ -64,7 +68,6 @@ import {
   AppearanceSettings,
   NotificationSettings,
   PrivacyQuickSettings,
-  ChatSettings,
   AppLockSettings,
   SelectRow,
   ToggleRow,
@@ -947,6 +950,36 @@ export function WhatsAppSettings({
     accounts: 'profile photo avatar picture name about email verified sessions logout log out sign out delete account account deletion remove account account centre center',
   }
 
+  /* Phase 50: group subtitles + a coloured tile tone per row, and a
+     jump helper for cross-links/chips that clears any search filter
+     first so the target row is actually on screen. */
+  const GROUP_SUB: Record<string, string> = {
+    'Account': 'Devices, security and your profile',
+    'Privacy and safety': 'Who can see you, locks and blocked people',
+    'Notifications': 'Tones, quiet hours and what alerts you',
+    'Appearance and accessibility': 'Theme, wallpaper, text and motion',
+    'Chats and media': 'Lists, broadcasts and chat behaviour',
+    'Storage and data': 'Space used, downloads and cache',
+    'Help and about': 'Feedback, invites, updates and install',
+  }
+  const ROW_TONE: Record<string, string> = {
+    linked: 'blue', account: 'violet', accounts: 'indigo', moderation: 'rose',
+    privacy: 'green', parental: 'teal', notifications: 'amber',
+    appearance: 'pink', accessibility: 'cyan', language: 'blue',
+    chats: 'violet', lists: 'teal', broadcasts: 'amber', invite: 'green',
+    storage: 'slate', help: 'cyan', updates: 'indigo', install: 'blue',
+  }
+  const jumpToRow = (id: string) => {
+    setQuery('')
+    setOpenRow(id)
+    requestAnimationFrame(() => {
+      document.getElementById(`settings-row-${id}`)?.scrollIntoView({
+        block: 'start',
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      })
+    })
+  }
+
   const rows: Row[] = [
     {
       id: 'linked',
@@ -1024,10 +1057,13 @@ export function WhatsAppSettings({
               </div>
               <div className="py-1">
                 <SectionLabel>Two-step verification</SectionLabel>
-                <div className="mt-1">
-                  <AppLockSettings />
-                </div>
-                <p className="text-xs text-muted-foreground mt-1">Your app PIN is Kronizen&apos;s second factor — it gates the app and locked chats.</p>
+                <p className="text-xs text-muted-foreground mt-1">Your app PIN is Kronizen&apos;s second factor — it gates the app and locked chats. It lives in one place, under Privacy → App lock.</p>
+                <button
+                  onClick={() => jumpToRow('privacy')}
+                  className="mt-2 w-full min-h-[44px] py-2 rounded-xl bg-background border border-[var(--k-border)] text-sm font-medium hover:bg-muted transition-colors"
+                >
+                  Open Privacy → App lock
+                </button>
               </div>
               <div className="py-1">
                 <SectionLabel>Security notifications</SectionLabel>
@@ -1181,7 +1217,6 @@ export function WhatsAppSettings({
             <SectionLabel>Chat settings</SectionLabel>
             <div className="mt-1 space-y-2">
               <ToggleRow k="enter_to_send" label="Enter is send" desc="Enter key will send your message" />
-              <ToggleRow k="media_auto_download" label="Media visibility" desc="Show newly downloaded media inline" />
               <SelectRow
                 k="chat_font_size"
                 label="Font size"
@@ -1257,7 +1292,7 @@ export function WhatsAppSettings({
     },
     {
       id: 'storage',
-      icon: RefreshCw,
+      icon: HardDrive,
       title: 'Storage and data',
       subtitle: 'Network usage, auto-download',
       body: (
@@ -1340,7 +1375,7 @@ export function WhatsAppSettings({
         <div className="space-y-2">
           <p className="text-xs text-muted-foreground">There are no separate parental controls — family safety lives in Privacy → App lock.</p>
           <button
-            onClick={() => setOpenRow('privacy')}
+            onClick={() => jumpToRow('privacy')}
             className="w-full py-2 rounded-xl btn-primary text-sm font-medium"
           >
             Open Privacy → App lock
@@ -1358,7 +1393,7 @@ export function WhatsAppSettings({
           <SelectRow
             k="chat_font_size"
             label="Increase text size"
-            desc="Large message text is easier to read"
+            desc="Large message text is easier to read — same setting as Chats → Font size"
             options={[
               { id: 'small', label: 'Small' },
               { id: 'medium', label: 'Medium' },
@@ -1418,7 +1453,7 @@ export function WhatsAppSettings({
       id: 'language',
       icon: Globe,
       title: 'App language',
-      subtitle: undefined,
+      subtitle: 'English now — more languages coming',
       body: <LanguagePicker />,
     },
     {
@@ -1473,7 +1508,7 @@ export function WhatsAppSettings({
       id: 'invite',
       icon: Users,
       title: 'Invite a friend',
-      subtitle: undefined,
+      subtitle: 'Share Kronizen with people you know',
       body: <InviteSection />,
     },
     ...((user as any)?.is_admin
@@ -1503,7 +1538,7 @@ export function WhatsAppSettings({
       id: 'updates',
       icon: Smartphone,
       title: 'App updates',
-      subtitle: undefined,
+      subtitle: 'Version info and reload for the latest',
       body: (
         <div className="space-y-1.5">
           {buildInfoState === 'error' ? (
@@ -1596,7 +1631,7 @@ export function WhatsAppSettings({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, sessions, blocked, storage, buildInfo, buildInfoState, showPrivacy, currentPwd, newPwd, pwdMsg, feedbackMsg, sessionsState, storageState, blockedState, actionMsg])
 
-  const scrollClass = layout === 'page' ? 'settings13 settings13-page min-h-screen bg-background' : 'settings13 h-full flex flex-col bg-card'
+  const scrollClass = layout === 'page' ? 'settings13 settings50 settings13-page min-h-screen bg-background' : 'settings13 settings50 h-full flex flex-col bg-card'
   const grouped = GROUP_ORDER
     .map((group) => ({ group, rows: filtered.filter((r) => (ROW_GROUP[r.id] || 'Help and about') === group) }))
     .filter((g) => g.rows.length > 0)
@@ -1621,11 +1656,11 @@ export function WhatsAppSettings({
         <div className={layout === 'page' ? 'flex-1' : 'settings-scroll flex-1 overflow-y-auto min-h-0'}>
           <div className="settings13-content">
             <div className="settings13-search">
-              <Search className="w-4 h-4" aria-hidden="true" />
+              <span className="settings50-search-icon" aria-hidden="true"><Search className="w-5 h-5" /></span>
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder={t('Search settings')}
+                placeholder={t('Search settings — password, theme, quiet hours…')}
                 aria-label={t('Search settings')}
               />
               {query && (
@@ -1634,6 +1669,14 @@ export function WhatsAppSettings({
                 </button>
               )}
             </div>
+            {!query.trim() && (
+              <div className="settings50-chips" aria-label="Quick jumps">
+                <button type="button" className="settings50-chip" onClick={() => jumpToRow('privacy')}><Lock className="w-4 h-4" aria-hidden="true" /> Privacy</button>
+                <button type="button" className="settings50-chip" onClick={() => jumpToRow('notifications')}><Bell className="w-4 h-4" aria-hidden="true" /> Notifications</button>
+                <button type="button" className="settings50-chip" onClick={() => jumpToRow('appearance')}><Palette className="w-4 h-4" aria-hidden="true" /> Appearance</button>
+                <button type="button" className="settings50-chip" onClick={() => jumpToRow('storage')}><HardDrive className="w-4 h-4" aria-hidden="true" /> Storage</button>
+              </div>
+            )}
             {query.trim() && (
               <p role="status" aria-live="polite" className="settings13-result-count">
                 {filtered.length} {filtered.length === 1 ? 'setting' : 'settings'} matching “{query.trim()}”
@@ -1643,8 +1686,11 @@ export function WhatsAppSettings({
               <p role="status" aria-live="polite" className="settings13-notice">{actionMsg || notice}</p>
             )}
 
-            {/* Compact profile summary card */}
+            {/* Phase 50 profile hero: big avatar, bird wash, real
+                meta chips (only facts we actually loaded) and the
+                two actions people come here for. */}
             <section className="settings13-profile" aria-label="Your profile">
+              <span className="settings50-bird-wash" aria-hidden="true"><BrandLogo size={190} /></span>
               <div className="settings13-profile-main">
                 {user?.avatar_url ? (
                   <img src={user.avatar_url} alt="" className="settings13-avatar" />
@@ -1659,13 +1705,29 @@ export function WhatsAppSettings({
                     @{user?.username || 'handle'} <Copy className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                   {user?.about && !editing && <p className="settings13-about">{displayAbout(user.about)}</p>}
+                  <div className="settings50-hero-chips">
+                    {(user as any)?.email_verified && (
+                      <span className="settings50-hero-chip"><BadgeCheck className="w-3.5 h-3.5" aria-hidden="true" /> Email verified</span>
+                    )}
+                    {sessionsState === 'ready' && sessions.length > 0 && (
+                      <span className="settings50-hero-chip"><MonitorSmartphone className="w-3.5 h-3.5" aria-hidden="true" /> {sessions.length} signed-in {sessions.length === 1 ? 'device' : 'devices'}</span>
+                    )}
+                    {storageState === 'ready' && storage && (
+                      <span className="settings50-hero-chip"><HardDrive className="w-3.5 h-3.5" aria-hidden="true" /> {((Number(storage.total) || 0) / 1024 / 1024).toFixed(1)} MB media</span>
+                    )}
+                  </div>
                 </div>
-                {!editing && (
-                  <button type="button" onClick={startEdit} className="settings13-edit-btn">
-                    <Pencil className="w-4 h-4" aria-hidden="true" /> {t('Edit')}
-                  </button>
-                )}
               </div>
+              {!editing && (
+                <div className="settings50-hero-actions">
+                  <button type="button" onClick={startEdit} className="settings50-hero-primary">
+                    <Pencil className="w-4 h-4" aria-hidden="true" /> {t('Edit profile')}
+                  </button>
+                  <button type="button" onClick={() => setShowQr(true)} className="settings50-hero-secondary">
+                    <QrCode className="w-4 h-4" aria-hidden="true" /> Share profile
+                  </button>
+                </div>
+              )}
               {editing && (
                 <div className="settings13-edit">
                   <div>
@@ -1720,7 +1782,13 @@ export function WhatsAppSettings({
 
             {grouped.map(({ group, rows: groupRows }) => (
               <section key={group} className="settings13-group" aria-label={group}>
-                <h2 className="settings13-group-title">{t(group)}</h2>
+                <div className="settings13-group-head">
+                  <div>
+                    <h2 className="settings13-group-title">{t(group)}</h2>
+                    <p className="settings13-group-sub">{GROUP_SUB[group]}</p>
+                  </div>
+                  <span className="settings13-group-count" aria-label={`${groupRows.length} settings`}>{groupRows.length}</span>
+                </div>
                 <div className="settings13-card">
                   {groupRows.map((r) => {
                     const Icon = r.icon
@@ -1747,12 +1815,12 @@ export function WhatsAppSettings({
                           }}
                           className="settings13-row"
                         >
-                          <span className="settings13-row-icon" aria-hidden="true"><Icon className="w-5 h-5" /></span>
+                          <span className="settings13-row-icon" data-tone={ROW_TONE[r.id] || 'violet'} aria-hidden="true"><Icon className="w-[22px] h-[22px]" /></span>
                           <span className="settings13-row-text">
                             <span className="settings13-row-title">{t(r.title)}</span>
                             {r.subtitle && <span className="settings13-row-sub">{r.subtitle}</span>}
                           </span>
-                          <ChevronRight className={`settings13-chevron ${isOpen ? 'open' : ''}`} aria-hidden="true" />
+                          <span className="settings50-chevron-wrap" aria-hidden="true"><ChevronRight className={`settings13-chevron ${isOpen ? 'open' : ''}`} /></span>
                         </button>
                         {isOpen && r.body && (
                           <div id={`settings-detail-${r.id}`} className="settings13-detail">
@@ -1770,6 +1838,20 @@ export function WhatsAppSettings({
                 <p>No settings match “{query}”.</p>
                 <button type="button" onClick={() => setQuery('')}>Clear search</button>
               </div>
+            )}
+            {!query.trim() && (
+              <>
+                <button type="button" onClick={() => setConfirm('logout')} className="settings50-logout">
+                  <LogOut className="w-5 h-5" aria-hidden="true" /> Log out
+                </button>
+                <footer className="settings50-footer">
+                  <BrandLogo size={44} />
+                  <p className="settings50-footer-name">Kronizen</p>
+                  <p className="settings50-footer-tag">
+                    Connect. Chat. Share.{buildInfo.version ? ` · Version ${buildInfo.version}` : ''}
+                  </p>
+                </footer>
+              </>
             )}
           </div>
         </div>

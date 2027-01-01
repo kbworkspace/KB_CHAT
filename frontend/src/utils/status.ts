@@ -27,6 +27,12 @@ export interface StatusLike {
   link_url?: string | null
   font_style?: string | null
   mentions?: { user_id: number; display_name?: string | null; username?: string | null }[]
+  mentioned_me?: boolean
+  /** Owner-only audience snapshot detail; empty for non-owners. */
+  audience?: { user_id: number; display_name?: string | null; username?: string | null; avatar_url?: string | null }[]
+  /** Owner-only; null for non-owners (size must not leak). */
+  audience_count?: number | null
+  allowed_user_ids?: number[]
   my_reaction?: string | null
   reaction_counts?: Record<string, number>
   reaction_count?: number
@@ -295,3 +301,97 @@ export const PLANE_THANKS = [
   { emoji: '😊', label: 'Smile' },
   { emoji: '👏', label: 'Applause' },
 ] as const
+
+/* ── Phase 50: audience badge + mention helpers ─────────────────── */
+export const STATUS_MENTION_LIMIT = 10
+
+/** Viewer badge label. Count is shown only to the owner (the backend
+ * sends audience_count=null to everyone else, so a selected viewer
+ * cannot learn how many other people were picked). */
+export function audienceBadgeLabel(
+  privacy?: string | null,
+  isOwn?: boolean,
+  audienceCount?: number | null,
+): string {
+  if (privacy === 'nobody') return isOwn ? 'Only me' : 'Only you'
+  if (privacy === 'close_friends') {
+    return isOwn && audienceCount != null && audienceCount > 0
+      ? `Close Friends · ${audienceCount}`
+      : 'Close Friends'
+  }
+  if (privacy === 'selected') {
+    return isOwn && audienceCount != null && audienceCount > 0
+      ? `Selected people · ${audienceCount}`
+      : 'Selected people'
+  }
+  return 'My contacts'
+}
+
+export interface PeopleLike {
+  id?: number
+  user_id?: number
+  display_name?: string | null
+  username?: string | null
+}
+
+export function personName(p?: PeopleLike | null): string {
+  return p?.display_name || p?.username || 'Someone'
+}
+
+/** "Asha, Bala and 2 more" from ids + a contacts list. */
+export function peopleNamesSummary(
+  ids: number[],
+  people: PeopleLike[],
+  maxNames = 3,
+): string {
+  if (!ids?.length) return ''
+  const byId = new Map(people.map((p) => [p.id ?? p.user_id, p]))
+  // Unknown ids (contacts not loaded yet) are counted, never guessed.
+  const names = ids.filter((id) => byId.has(id)).map((id) => personName(byId.get(id)))
+  if (!names.length) return ''
+  const shown = names.slice(0, maxNames)
+  const rest = ids.length - shown.length
+  return rest > 0 ? `${shown.join(', ')} and ${rest} more` : shown.join(', ')
+}
+
+/** Mentioned ids that cannot see the status under the chosen audience
+ * (so they will not be notified). Contacts = everyone picked from the
+ * contacts list can see it; close-friends unknown (null) = no warning
+ * until the list loads. */
+export function mentionsOutsideAudience(
+  mentionIds: number[],
+  privacy: string,
+  selectedIds: number[],
+  closeFriendIds: number[] | null,
+): number[] {
+  if (!mentionIds?.length) return []
+  if (privacy === 'nobody') return [...mentionIds]
+  if (privacy === 'selected') return mentionIds.filter((id) => !selectedIds.includes(id))
+  if (privacy === 'close_friends') {
+    if (closeFriendIds === null) return []
+    return mentionIds.filter((id) => !closeFriendIds.includes(id))
+  }
+  return []
+}
+
+/** Clear composer summary: who will actually see this. */
+export function audienceSummary(
+  privacy: string,
+  selectedIds: number[],
+  closeFriendIds: number[] | null,
+  people: PeopleLike[],
+): string {
+  if (privacy === 'nobody') return 'Only me — nobody else can see it'
+  if (privacy === 'selected') {
+    if (!selectedIds.length) return 'Selected people — pick at least one person'
+    const names = peopleNamesSummary(selectedIds, people)
+    return `Selected people · ${selectedIds.length} ${selectedIds.length === 1 ? 'person' : 'people'}${names ? `: ${names}` : ''}`
+  }
+  if (privacy === 'close_friends') {
+    if (closeFriendIds === null) return 'Close Friends — loading your list…'
+    if (!closeFriendIds.length) return 'Close Friends — your list is empty'
+    const names = peopleNamesSummary(closeFriendIds, people)
+    return `Close Friends · ${closeFriendIds.length} ${closeFriendIds.length === 1 ? 'person' : 'people'}${names ? `: ${names}` : ''}`
+  }
+  return 'My contacts — people you chat with can see it'
+}

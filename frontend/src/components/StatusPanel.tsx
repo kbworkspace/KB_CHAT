@@ -7,6 +7,7 @@ import {
   STATUS_FONTS, statusFontClass, reactionSummary,
   statusKindBadge, groupHasFeather, featherDismissKey, isFeatherDismissed,
   planeSenderLabel, canSendPlane, PLANE_THANKS,
+  STATUS_MENTION_LIMIT, mentionsOutsideAudience, audienceSummary, peopleNamesSummary,
   type StatusGroup, type StatusLike, type FeatherToday, type PaperPlaneLike,
 } from '../utils/status'
 import {
@@ -394,7 +395,7 @@ export function StatusPanel({ onClose, onViewer }: { onClose: () => void; onView
                           <span className="status-person-meta">
                             {statusTimeLabel(s.created_at)}
                             {s.expires_at ? ` · ${timeLeftLabel(s.expires_at)}` : ''}
-                            {' · '}{privacyLabel(s.privacy, s.viewers ? undefined : undefined)}
+                            {' · '}{privacyLabel(s.privacy, (s as any).audience_count ?? (s as any).allowed_user_ids?.length)}
                             {statusKindBadge(s) ? ` · ${statusKindBadge(s)}` : ''}
                           </span>
                         </span>
@@ -651,7 +652,12 @@ function StatusComposer({ onCreated, onClose, seed }: {
   // the load effect forever (contacts.length stays 0 in both cases).
   const [contactsLoaded, setContactsLoaded] = useState(false)
   const [contactsError, setContactsError] = useState(false)
-  const [contactQuery, setContactQuery] = useState('')
+  // Phase 50: each picker keeps its own search text (a shared query
+  // made the mention/selected/Close Friends pickers filter each other).
+  const [selectedQuery, setSelectedQuery] = useState('')
+  const [mentionQuery, setMentionQuery] = useState('')
+  const [cfQuery, setCfQuery] = useState('')
+  const [mentionCapMsg, setMentionCapMsg] = useState<string | null>(null)
   // Phase 25 composer extras.
   const [linkUrl, setLinkUrl] = useState('')
   const [fontStyle, setFontStyle] = useState<string>('classic')
@@ -708,6 +714,16 @@ function StatusComposer({ onCreated, onClose, seed }: {
     setSelectedIds((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
   const toggleIn = (setter: React.Dispatch<React.SetStateAction<number[]>>) => (id: number) =>
     setter((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
+  const toggleMention = (id: number) => {
+    if (mentionIds.includes(id)) {
+      setMentionIds((s) => s.filter((x) => x !== id)); setMentionCapMsg(null); return
+    }
+    if (mentionIds.length >= STATUS_MENTION_LIMIT) {
+      setMentionCapMsg(`You can mention up to ${STATUS_MENTION_LIMIT} people. Remove someone to add another.`)
+      return
+    }
+    setMentionIds((s) => [...s, id]); setMentionCapMsg(null)
+  }
 
   const saveCloseFriends = async () => {
     if (cfSaving || closeFriendIds === null) return
@@ -723,17 +739,27 @@ function StatusComposer({ onCreated, onClose, seed }: {
     } finally { setCfSaving(false) }
   }
 
+  const filterContacts = (query: string) => contacts.filter((c) => {
+    const q = query.trim().toLowerCase()
+    if (!q) return true
+    return `${c.display_name || ''} ${c.username || ''}`.toLowerCase().includes(q)
+  })
+
   const renderPeoplePicker = (
     pickedIds: number[],
     onToggle: (id: number) => void,
     searchLabel: string,
-  ) => (
+    query: string,
+    setQuery: (v: string) => void,
+  ) => {
+    const visible = filterContacts(query)
+    return (
     <div className="status-contacts">
       <label className="status-contact-search">
         <Search className="w-4 h-4" aria-hidden="true" />
         <input
-          value={contactQuery}
-          onChange={(e) => setContactQuery(e.target.value)}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
           placeholder="Search people"
           aria-label={searchLabel}
         />
@@ -749,11 +775,11 @@ function StatusComposer({ onCreated, onClose, seed }: {
         <p className="status-contacts-note" aria-busy="true">Loading people…</p>
       ) : contacts.length === 0 ? (
         <p className="status-contacts-note">No contacts yet — chat with someone first.</p>
-      ) : visibleContacts.length === 0 ? (
-        <p className="status-contacts-note">Nobody matches “{contactQuery}”.</p>
+      ) : visible.length === 0 ? (
+        <p className="status-contacts-note">Nobody matches “{query}”.</p>
       ) : (
         <ul className="status-contact-list">
-          {visibleContacts.map((c: any) => {
+          {visible.map((c: any) => {
             const picked = pickedIds.includes(c.id)
             return (
               <li key={c.id}>
@@ -774,14 +800,14 @@ function StatusComposer({ onCreated, onClose, seed }: {
         </ul>
       )}
     </div>
-  )
+    )
+  }
 
-  const visibleContacts = contacts.filter((c) => {
-    const q = contactQuery.trim().toLowerCase()
-    if (!q) return true
-    return `${c.display_name || ''} ${c.username || ''}`.toLowerCase().includes(q)
-  })
-
+  const outsideMentionIds = mentionsOutsideAudience(mentionIds, privacy, selectedIds, closeFriendIds)
+  const contactName = (id: number) => {
+    const c = contacts.find((x) => x.id === id)
+    return c?.display_name || c?.username || 'Someone'
+  }
   const linkInvalid = linkUrl.trim().length > 0 && !/^https?:\/\//i.test(linkUrl.trim())
   const canPublish =
     !saving &&
@@ -806,7 +832,7 @@ function StatusComposer({ onCreated, onClose, seed }: {
               ? 'Add people to Close Friends first'
               : privacy === 'selected' && selectedIds.length === 0
                 ? 'Pick at least one person'
-                : `Visible to ${privacyLabel(privacy, selectedIds.length).toLowerCase()} · 24 hours`
+                : `${audienceSummary(privacy, selectedIds, closeFriendIds, contacts)} · 24 hours`
 
   // Phase 48: switching type drops a file picked for another type (a
   // photo must never publish as a video), and the input is reset so the
@@ -1034,13 +1060,38 @@ function StatusComposer({ onCreated, onClose, seed }: {
           onClick={() => setMentionOpen((v) => !v)}
         >
           <AtSign className="w-4 h-4" aria-hidden="true" />
-          Mention people{mentionIds.length > 0 ? ` · ${mentionIds.length}` : ''}
+          Mention people{mentionIds.length > 0 ? ` · ${mentionIds.length}/${STATUS_MENTION_LIMIT}` : ''}
         </button>
+        {mentionIds.length > 0 && (
+          <div className="status-picked-chips50" aria-label="Mentioned people">
+            {mentionIds.map((id) => (
+              <span key={id} className={`status-picked-chip50${outsideMentionIds.includes(id) ? ' status-picked-chip-warn50' : ''}`}>
+                <AtSign className="w-3.5 h-3.5" aria-hidden="true" /> {contactName(id)}
+                <button
+                  type="button"
+                  aria-label={`Remove mention of ${contactName(id)}`}
+                  onClick={() => toggleMention(id)}
+                >
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+        {mentionCapMsg && <p className="status-mention-warn50" role="alert">{mentionCapMsg}</p>}
+        {outsideMentionIds.length > 0 && (
+          <p className="status-mention-warn50" role="alert">
+            {peopleNamesSummary(outsideMentionIds, contacts)} cannot see this status with the
+            current audience, so they will not get a mention notification. Add them to the
+            audience below, change the audience, or remove the mention.
+          </p>
+        )}
         {mentionOpen && (
           <>
-            {renderPeoplePicker(mentionIds, toggleIn(setMentionIds), 'Search people to mention')}
+            {renderPeoplePicker(mentionIds, toggleMention, 'Search people to mention', mentionQuery, setMentionQuery)}
             <p className="status-contacts-note" role="status">
-              Mentioned people are notified and shown on your status.
+              Mentioned people who can see this status are notified and shown on it.
+              Up to {STATUS_MENTION_LIMIT} people.
             </p>
           </>
         )}
@@ -1048,7 +1099,13 @@ function StatusComposer({ onCreated, onClose, seed }: {
 
       <fieldset className="status-audience">
         <legend className="status-audience-legend">Who can see this?</legend>
-        {AUDIENCES.map(({ id, label, hint, icon: Icon }) => (
+        {AUDIENCES.map(({ id, label, hint, icon: Icon }) => {
+          const dynamicHint = id === 'close_friends'
+            ? audienceSummary('close_friends', selectedIds, closeFriendIds, contacts)
+            : id === 'selected'
+              ? audienceSummary('selected', selectedIds, closeFriendIds, contacts)
+              : hint
+          return (
           <label key={id} className={`status-audience-option${privacy === id ? ' status-audience-selected' : ''}`}>
             <input
               type="radio"
@@ -1061,18 +1118,33 @@ function StatusComposer({ onCreated, onClose, seed }: {
             <Icon className="w-5 h-5" aria-hidden="true" />
             <span className="status-audience-text">
               <span className="status-audience-label">{label}</span>
-              <span className="status-audience-hint">{hint}</span>
+              <span className="status-audience-hint">{dynamicHint}</span>
             </span>
             {privacy === id && <Check className="w-5 h-5 status-audience-check" aria-hidden="true" />}
           </label>
-        ))}
+          )
+        })}
         {privacy === 'selected' && (
           <>
-            {renderPeoplePicker(selectedIds, toggleSelected, 'Search people who can see this status')}
+            {renderPeoplePicker(selectedIds, toggleSelected, 'Search people who can see this status', selectedQuery, setSelectedQuery)}
+            {selectedIds.length > 0 && (
+              <div className="status-picked-chips50" aria-label="Selected people">
+                {selectedIds.map((id) => (
+                  <span key={id} className="status-picked-chip50">
+                    {contactName(id)}
+                    <button
+                      type="button"
+                      aria-label={`Remove ${contactName(id)} from audience`}
+                      onClick={() => toggleSelected(id)}
+                    >
+                      <X className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
             <p className="status-contacts-note" role="status">
-              {selectedIds.length === 0
-                ? 'Pick at least one person.'
-                : `${selectedIds.length} ${selectedIds.length === 1 ? 'person' : 'people'} selected.`}
+              {audienceSummary('selected', selectedIds, closeFriendIds, contacts)}
             </p>
           </>
         )}
@@ -1085,7 +1157,7 @@ function StatusComposer({ onCreated, onClose, seed }: {
                   : 'Loading your Close Friends…'
                 : closeFriendIds.length === 0
                   ? 'Your Close Friends list is empty.'
-                  : `${closeFriendIds.length} ${closeFriendIds.length === 1 ? 'person' : 'people'} on your Close Friends list.`}
+                  : audienceSummary('close_friends', selectedIds, closeFriendIds, contacts)}
             </p>
             {closeFriendIds === null && cfLoadError && (
               <button
@@ -1107,7 +1179,7 @@ function StatusComposer({ onCreated, onClose, seed }: {
             </button>
             {cfEditing && (
               <>
-                {renderPeoplePicker(cfDraft, toggleIn(setCfDraft), 'Search people for Close Friends')}
+                {renderPeoplePicker(cfDraft, toggleIn(setCfDraft), 'Search people for Close Friends', cfQuery, setCfQuery)}
                 <button
                   type="button"
                   className="status-publish-btn"

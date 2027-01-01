@@ -9152,3 +9152,64 @@ img:where(.settings13-avatar,.calls-avatar-img){aspect-ratio:1/1;flex-shrink:0}
     font-size: max(16px, 1em);
   }
 }
+
+/* ═══ Phase 50 — Status audience badge, owner detail, mentions ═══ */
+.status-audience-badge50 {
+  display: inline-flex; align-items: center; gap: 4px; margin-left: 7px;
+  min-height: 22px; padding: 1px 9px; border-radius: 9999px; vertical-align: middle;
+  font-size: 11.5px; font-weight: 700; color: #fff;
+  background: rgba(255,255,255,0.16); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.28);
+  white-space: nowrap;
+}
+.status-audience-badge-close_friends { background: rgba(74,222,128,0.28); box-shadow: inset 0 0 0 1px rgba(134,239,172,0.65); }
+.status-audience-badge-selected { background: rgba(var(--accent-rgb,124,92,252),0.38); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.4); }
+.status-audience-badge-nobody { background: rgba(251,191,36,0.3); box-shadow: inset 0 0 0 1px rgba(253,224,71,0.55); }
+.status-viewer-mentions50 {
+  display: flex; flex-wrap: wrap; gap: 7px; align-items: center; justify-content: center;
+  width: min(560px, 100%); padding: 2px 4px 0;
+}
+.status-viewer-mentions-label50 { font-size: 12.5px; font-weight: 700; color: rgba(255,255,255,0.78); }
+.status-mention-chip50 { min-height: 36px; padding: 0 13px; font-size: 13.5px; }
+.status-mention-me50 {
+  background: rgba(var(--accent-rgb,124,92,252),0.55); color: #fff;
+  box-shadow: inset 0 0 0 1.5px rgba(255,255,255,0.85), 0 6px 20px rgba(0,0,0,0.35);
+}
+.status-own-detail50 { display: flex; flex-direction: column; align-items: center; gap: 8px; width: min(560px, 100%); }
+.status-own-toggle50 { border: 0; cursor: pointer; flex-wrap: wrap; justify-content: center; text-align: center; }
+.status-own-toggle50:hover { background: rgba(255,255,255,0.14); }
+.status-own-toggle-label50 { display: inline-flex; align-items: center; gap: 3px; font-weight: 700; color: #fff; }
+.status-own-panel50 {
+  width: 100%; max-height: 38vh; overflow-y: auto; padding: 13px 15px; border-radius: 20px;
+  background: rgba(255,255,255,0.08); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.14);
+  display: flex; flex-direction: column; gap: 7px; text-align: left;
+}
+.status-own-panel-title50 { display: flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 750; color: #fff; }
+.status-own-panel-note50 { font-size: 13px; color: rgba(255,255,255,0.78); }
+.status-own-people50 { list-style: none; display: flex; flex-direction: column; gap: 5px; }
+.status-own-people50 li { display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 600; min-height: 36px; }
+.status-own-avatar50 { width: 32px; height: 32px; font-size: 13px; flex: 0 0 auto; }
+.status-own-handle50 { font-size: 12.5px; font-weight: 500; color: rgba(255,255,255,0.62); }
+.status-picked-chips50 { display: flex; flex-wrap: wrap; gap: 7px; }
+.status-picked-chip50 {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 6px 0 13px;
+  border-radius: 9999px; font-size: 13.5px; font-weight: 650;
+  color: var(--text-primary,#f5f5f7); background: rgba(var(--accent-rgb,124,92,252),0.18);
+  border: 1px solid rgba(var(--accent-rgb,124,92,252),0.5);
+}
+.status-picked-chip50 button {
+  width: 28px; height: 28px; border-radius: 9999px; display: inline-flex;
+  align-items: center; justify-content: center; background: rgba(255,255,255,0.12);
+}
+.status-picked-chip-warn50 { background: rgba(251,191,36,0.16); border-color: rgba(251,191,36,0.6); }
+.status-mention-warn50 {
+  font-size: 13px; line-height: 1.45; padding: 9px 12px; border-radius: 14px;
+  border: 1px solid rgba(251,191,36,0.45); background: rgba(251,191,36,0.1);
+  color: var(--text-primary,#f5f5f7); width: 100%;
+}
+@media (forced-colors: active) {
+  .status-audience-badge50, .status-mention-me50, .status-picked-chip50,
+  .status-mention-warn50, .status-own-panel50 {
+    background: Canvas !important; color: CanvasText !important;
+    border: 1px solid CanvasText !important; box-shadow: none !important;
+  }
+}
