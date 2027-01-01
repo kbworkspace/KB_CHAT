@@ -14,7 +14,7 @@ describe('Phase 48 StatusPanel contacts picker', () => {
     expect(panel).toContain('const [contactsLoaded, setContactsLoaded] = useState(false)')
     expect(panel).toContain('const [contactsError, setContactsError] = useState(false)')
     expect(panel).toContain('contactsLoaded || contactsLoading || contactsError) return')
-    expect(panel).toContain('setContacts(r.data || []); setContactsLoaded(true)')
+    expect(panel).toContain('setContacts(normalizePeople(r.data)); setContactsLoaded(true)')
     expect(panel).toContain('.catch(() => setContactsError(true))')
     expect(panel).toContain('People could not be loaded.')
     expect(panel).toContain('onClick={loadContacts}')

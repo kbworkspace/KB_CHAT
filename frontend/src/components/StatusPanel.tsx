@@ -8,6 +8,7 @@ import {
   statusKindBadge, groupHasFeather, featherDismissKey, isFeatherDismissed,
   planeSenderLabel, canSendPlane, PLANE_THANKS,
   STATUS_MENTION_LIMIT, mentionsOutsideAudience, audienceSummary, peopleNamesSummary,
+  normalizePeople, normalizeIds, personName,
   type StatusGroup, type StatusLike, type FeatherToday, type PaperPlaneLike,
 } from '../utils/status'
 import {
@@ -681,7 +682,7 @@ function StatusComposer({ onCreated, onClose, seed }: {
     statusApi.closeFriends()
       .then((r: any) => {
         if (r?.success === false) throw new Error(r.message || 'load failed')
-        const ids = Array.isArray(r?.data?.friend_ids) ? r.data.friend_ids : []
+        const ids = normalizeIds(r?.data?.friend_ids)
         setCloseFriendIds(ids); setCfDraft(ids)
       })
       .catch(() => setCfLoadError(true))
@@ -698,7 +699,7 @@ function StatusComposer({ onCreated, onClose, seed }: {
     extendedApi.contacts()
       .then((r: any) => {
         if (r?.success === false) throw new Error(r.message || 'load failed')
-        setContacts(r.data || []); setContactsLoaded(true)
+        setContacts(normalizePeople(r.data)); setContactsLoaded(true)
       })
       .catch(() => setContactsError(true))
       .finally(() => setContactsLoading(false))
@@ -731,7 +732,7 @@ function StatusComposer({ onCreated, onClose, seed }: {
     try {
       const r: any = await statusApi.saveCloseFriends(cfDraft)
       if (r?.success === false) throw new Error(r.message || 'save failed')
-      setCloseFriendIds(r?.data?.friend_ids || cfDraft)
+      setCloseFriendIds(normalizeIds(r?.data?.friend_ids ?? cfDraft))
       setCfEditing(false)
       toast('Close Friends saved', 'success')
     } catch {
@@ -739,10 +740,10 @@ function StatusComposer({ onCreated, onClose, seed }: {
     } finally { setCfSaving(false) }
   }
 
-  const filterContacts = (query: string) => contacts.filter((c) => {
+  const filterContacts = (query: string) => (Array.isArray(contacts) ? contacts : []).filter((c) => {
     const q = query.trim().toLowerCase()
     if (!q) return true
-    return `${c.display_name || ''} ${c.username || ''}`.toLowerCase().includes(q)
+    return `${c?.display_name || ''} ${c?.username || ''}`.toLowerCase().includes(q)
   })
 
   const renderPeoplePicker = (
@@ -785,10 +786,10 @@ function StatusComposer({ onCreated, onClose, seed }: {
               <li key={c.id}>
                 <label className={`status-contact${picked ? ' status-contact-picked' : ''}`}>
                   <input type="checkbox" checked={picked} onChange={() => onToggle(c.id)} className="sr-only" />
-                  <Avatar url={c.avatar_url} name={c.display_name || c.username} size={36} />
+                  <Avatar url={c.avatar_url} name={personName(c)} size={36} />
                   <span className="status-contact-text">
-                    <span className="status-contact-name">{c.display_name || c.username}</span>
-                    <span className="status-contact-handle">@{c.username}</span>
+                    <span className="status-contact-name">{personName(c)}</span>
+                    {c.username && <span className="status-contact-handle">@{c.username}</span>}
                   </span>
                   <span className="status-contact-check" aria-hidden="true">
                     {picked && <Check className="w-4 h-4" />}
@@ -804,10 +805,7 @@ function StatusComposer({ onCreated, onClose, seed }: {
   }
 
   const outsideMentionIds = mentionsOutsideAudience(mentionIds, privacy, selectedIds, closeFriendIds)
-  const contactName = (id: number) => {
-    const c = contacts.find((x) => x.id === id)
-    return c?.display_name || c?.username || 'Someone'
-  }
+  const contactName = (id: number) => personName(contacts.find((x) => x?.id === id))
   const linkInvalid = linkUrl.trim().length > 0 && !/^https?:\/\//i.test(linkUrl.trim())
   const canPublish =
     !saving &&
@@ -1388,7 +1386,7 @@ function PaperPlaneSection() {
     extendedApi.contacts()
       .then((r: any) => {
         if (r?.success === false) throw new Error(r.message || 'load failed')
-        setContacts(r.data || []); setContactsLoaded(true)
+        setContacts(normalizePeople(r.data)); setContactsLoaded(true)
       })
       .catch(() => setContactsError(true))
   }
@@ -1481,8 +1479,8 @@ function PaperPlaneSection() {
                     checked={recipientId === c.id}
                     onChange={() => setRecipientId(c.id)}
                   />
-                  <Avatar url={c.avatar_url} name={c.display_name || c.username} size={32} />
-                  <span>{c.display_name || c.username}</span>
+                  <Avatar url={c.avatar_url} name={personName(c)} size={32} />
+                  <span>{personName(c)}</span>
                   {recipientId === c.id && <Check className="w-4 h-4" aria-hidden="true" />}
                 </label>
               ))}

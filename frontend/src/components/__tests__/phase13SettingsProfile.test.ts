@@ -26,7 +26,7 @@ describe('Phase 13 settings home', () => {
     expect(block).toContain('.settings13-row { width: 100%; min-height: 56px;')
     expect(settings).toContain('settings13-row-icon')
     expect(settings).toContain('settings13-chevron')
-    expect(settings).toContain('aria-expanded={isOpen}')
+    expect(settings).toContain("aria-expanded={mode === 'page' ? isOpen : undefined}") // Phase 50.1: rows expand on their category page
   })
 
   it('search truly finds settings by title, group and keywords', () => {

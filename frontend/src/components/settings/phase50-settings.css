@@ -1,6 +1,7 @@
 /* Phase 50 — Settings premium redesign, round 2 (VISIBLE).
    Krishna saw no change in Phase 49, so this round is deliberately
-   unmissable: a big profile hero with the origami-bird wash, a
+   unmissable; Phase 50.1 shrank the profile hero to a compact row
+   at his request (no email/device/media chips). Prominent search, a
    prominent search pill with quick-jump chips, grouped cards whose
    every row carries a coloured icon tile, 68px rows, group subtitles
    and a brand footer. Scoped to .settings50 (the settings root only);
@@ -66,78 +67,70 @@ html[data-theme="light"] .settings13.settings50 .settings13-card {
 }
 .settings13.settings50 .settings50-chip:active { transform: scale(.97); }
 
-/* ── Profile hero ────────────────────────────────────────────── */
+/* ── Compact profile row (50.1: hero shrunk at Krishna's ask) ── */
 .settings13.settings50 .settings13-profile {
   position: relative; overflow: hidden; isolation: isolate;
-  margin-top: 18px; padding: 22px; border-radius: 28px;
+  margin-top: 14px; padding: 14px 16px; border-radius: 20px;
   background:
     radial-gradient(120% 160% at 100% 0%, rgba(69,184,212,.28), transparent 55%),
     radial-gradient(120% 160% at 0% 0%, rgba(124,92,252,.34), transparent 60%),
     var(--bg-elevated, rgba(255,255,255,.05));
   border: 1px solid var(--k-border, rgba(255,255,255,.12));
-  box-shadow: 0 16px 40px rgba(0,0,0,.22);
+  box-shadow: 0 8px 24px rgba(0,0,0,.16);
 }
 html[data-theme="light"] .settings13.settings50 .settings13-profile {
   background:
     radial-gradient(120% 160% at 100% 0%, rgba(69,184,212,.20), transparent 55%),
     radial-gradient(120% 160% at 0% 0%, rgba(124,92,252,.22), transparent 60%),
     var(--bg-elevated, #fff);
-  box-shadow: 0 16px 36px rgba(30,27,75,.14);
+  box-shadow: 0 8px 22px rgba(30,27,75,.10);
 }
 .settings13.settings50 .settings50-bird-wash {
-  position: absolute; right: -34px; top: -30px; z-index: -1;
-  opacity: .30; transform: rotate(8deg); pointer-events: none;
+  position: absolute; right: -18px; top: -20px; z-index: -1;
+  opacity: .18; transform: rotate(8deg); pointer-events: none;
 }
-html[data-theme="light"] .settings13.settings50 .settings50-bird-wash { opacity: .22; }
-.settings13.settings50 .settings13-profile-main { gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+html[data-theme="light"] .settings13.settings50 .settings50-bird-wash { opacity: .14; }
+.settings13.settings50 .settings13-profile-main { gap: 12px; align-items: center; flex-wrap: nowrap; }
 .settings13.settings50 .settings13-avatar {
-  width: 84px; height: 84px;
-  box-shadow: 0 0 0 3px var(--bg-elevated, #171722),
-              0 0 0 5.5px rgba(124,92,252,.65),
-              0 10px 24px rgba(0,0,0,.30);
+  width: 52px; height: 52px; flex: 0 0 auto;
+  box-shadow: 0 0 0 2px var(--bg-elevated, #171722),
+              0 0 0 3.5px rgba(124,92,252,.55),
+              0 6px 16px rgba(0,0,0,.24);
 }
-.settings13.settings50 .settings13-avatar-fallback { font-size: 32px; }
+.settings13.settings50 .settings13-avatar-fallback { font-size: 20px; }
 .settings13.settings50 .settings13-profile-name {
-  font-size: 24px; font-weight: 850; letter-spacing: -.02em; line-height: 1.15;
+  font-size: 17px; font-weight: 800; letter-spacing: -.01em; line-height: 1.2;
 }
 .settings13.settings50 .settings13-handle {
-  min-height: 44px; margin: 2px 0 0; padding: 0 12px 0 0;
-  font-size: 14.5px; font-weight: 650; color: var(--accent-tertiary, #c4b5fd);
+  min-height: 32px; margin: 0; padding: 0 10px 0 0;
+  font-size: 13.5px; font-weight: 650; color: var(--accent-tertiary, #c4b5fd);
 }
-.settings13.settings50 .settings13-about { font-size: 14px; line-height: 1.45; }
-.settings13.settings50 .settings50-hero-chips {
-  display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px;
-}
-.settings13.settings50 .settings50-hero-chip {
-  display: inline-flex; align-items: center; gap: 5px;
-  padding: 5px 10px; border-radius: 999px;
-  font-size: 12px; font-weight: 700;
-  background: var(--material-control, rgba(255,255,255,.07));
-  border: 1px solid var(--k-border, rgba(255,255,255,.12));
-  color: var(--text-secondary, #a7a7b8);
+.settings13.settings50 .settings13-about {
+  font-size: 13px; line-height: 1.35; margin-top: 1px;
+  display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden;
 }
 .settings13.settings50 .settings50-hero-actions {
-  display: flex; gap: 10px; margin-top: 18px;
+  display: flex; gap: 8px; margin-top: 12px;
 }
 .settings13.settings50 .settings50-hero-primary {
-  flex: 1; min-height: 50px; border-radius: 16px;
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  font-size: 15px; font-weight: 750; color: #fff;
+  flex: 1; min-height: 44px; border-radius: 13px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  font-size: 14px; font-weight: 750; color: #fff;
   background: linear-gradient(135deg, #7c5cfc, #5b3ec4);
-  box-shadow: 0 10px 24px rgba(124,92,252,.38);
+  box-shadow: 0 6px 16px rgba(124,92,252,.30);
 }
 .settings13.settings50 .settings50-hero-primary:active { transform: scale(.98); }
 .settings13.settings50 .settings50-hero-secondary {
-  flex: 1; min-height: 50px; border-radius: 16px;
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  font-size: 15px; font-weight: 700;
+  flex: 1; min-height: 44px; border-radius: 13px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  font-size: 14px; font-weight: 700;
   background: var(--material-control, rgba(255,255,255,.07));
   border: 1px solid var(--k-border, rgba(255,255,255,.14));
   color: var(--text-primary, #fff);
 }
 .settings13.settings50 .settings50-hero-secondary:active { transform: scale(.98); }
 .settings13.settings50 .settings13-edit {
-  margin-top: 18px; padding-top: 16px;
+  margin-top: 12px; padding-top: 12px;
   border-top: 1px solid var(--k-border, rgba(255,255,255,.10));
 }
 
@@ -218,11 +211,11 @@ html[data-theme="light"] .settings13.settings50 .settings13-detail {
 /* ── Narrow / motion / transparency / contrast / forced ──────── */
 @media (max-width: 430px) {
   .settings13.settings50 .settings13-content { padding-inline: 12px; }
-  .settings13.settings50 .settings13-profile { padding: 18px; border-radius: 24px; }
-  .settings13.settings50 .settings13-avatar { width: 72px; height: 72px; }
-  .settings13.settings50 .settings13-profile-name { font-size: 21px; }
+  .settings13.settings50 .settings13-profile { padding: 12px 14px; border-radius: 18px; }
+  .settings13.settings50 .settings13-avatar { width: 48px; height: 48px; }
+  .settings13.settings50 .settings13-profile-name { font-size: 16px; }
   .settings13.settings50 .settings13-detail { margin-inline: 8px; padding: 14px 12px 16px; }
-  .settings13.settings50 .settings50-bird-wash { right: -52px; opacity: .22; }
+  .settings13.settings50 .settings50-bird-wash { right: -30px; opacity: .14; }
 }
 @media (max-width: 359px) {
   .settings13.settings50 .settings50-hero-actions { flex-direction: column; }
@@ -242,8 +235,7 @@ html[data-theme="light"] .settings13.settings50 .settings13-detail {
 @media (prefers-contrast: more) {
   .settings13.settings50 .settings13-group-sub,
   .settings13.settings50 .settings50-footer-tag { color: var(--text-primary, #fff); }
-  .settings13.settings50 .settings50-chip,
-  .settings13.settings50 .settings50-hero-chip { border-color: rgba(255,255,255,.42); }
+  .settings13.settings50 .settings50-chip { border-color: rgba(255,255,255,.42); }
 }
 @media (forced-colors: active) {
   .settings13.settings50 .settings13-profile,
@@ -259,4 +251,23 @@ html[data-theme="light"] .settings13.settings50 .settings13-detail {
     box-shadow: none;
   }
   .settings13.settings50 .settings50-bird-wash { display: none; }
+}
+
+/* ── Phase 50.1: category pages (home = list only) ───────────── */
+.settings13.settings50 .settings501-categories { margin-top: 22px; }
+.settings13.settings50 .settings501-category { width: 100%; text-align: left; }
+.settings13.settings50 .settings501-page { margin-top: 6px; }
+.settings13.settings50 .settings501-page-title {
+  margin: 0 6px; font-size: 21px; font-weight: 850; letter-spacing: -.02em;
+  color: var(--text-primary, #fff); outline: none;
+}
+.settings13.settings50 .settings501-page-sub { margin: 3px 6px 14px; }
+.settings13.settings50 .settings501-account-detail { margin: 12px; }
+@media (prefers-reduced-motion: reduce) {
+  .settings13.settings50 .settings501-category:active { transform: none; }
+}
+@media (forced-colors: active) {
+  .settings13.settings50 .settings501-account-detail {
+    background: Canvas; color: CanvasText; border: 1px solid CanvasText;
+  }
 }

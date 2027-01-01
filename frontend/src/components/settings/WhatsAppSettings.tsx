@@ -36,7 +36,6 @@ import {
   Megaphone,
   Bell,
   HardDrive,
-  BadgeCheck,
   QrCode,
   ShieldCheck,
   Accessibility,
@@ -696,6 +695,12 @@ export function WhatsAppSettings({
   const [buildInfoState, setBuildInfoState] = useState<'loading'|'ready'|'error'>('loading')
   const [openRow, setOpenRow] = useState<string | null>(null)
   const [query, setQuery] = useState('')
+  // Phase 50.1: Settings home is a category LIST only; every category
+  // (and Account Center) is its own page. null = home.
+  const [activePage, setActivePage] = useState<string | null>(null)
+  const lastPageRef = useRef<string | null>(null)
+  const settingsScrollRef = useRef<HTMLDivElement>(null)
+  const pageHeadingRef = useRef<HTMLHeadingElement>(null)
   const [editing, setEditing] = useState(false)
   const [editName, setEditName] = useState('')
   const [editAbout, setEditAbout] = useState('')
@@ -715,7 +720,7 @@ export function WhatsAppSettings({
   }
   useEscapeKey(closeShare, showQr)
   useFocusTrap(qrDialogRef, showQr)
-  // Phase 17 account deletion (Accounts Centre). ConfirmDialog has no
+  // Phase 17 account deletion (Account Center). ConfirmDialog has no
   // field support, so this is a ConfirmDialog-style alertdialog with
   // the same scrim/card/actions, Cancel focused first.
   const [showDeleteAccount, setShowDeleteAccount] = useState(false)
@@ -960,7 +965,7 @@ export function WhatsAppSettings({
     'Appearance and accessibility': 'Theme, wallpaper, text and motion',
     'Chats and media': 'Lists, broadcasts and chat behaviour',
     'Storage and data': 'Space used, downloads and cache',
-    'Help and about': 'Feedback, invites, updates and install',
+    'Help and about': 'Feedback, updates and install',
   }
   const ROW_TONE: Record<string, string> = {
     linked: 'blue', account: 'violet', accounts: 'indigo', moderation: 'rose',
@@ -969,15 +974,54 @@ export function WhatsAppSettings({
     chats: 'violet', lists: 'teal', broadcasts: 'amber', invite: 'green',
     storage: 'slate', help: 'cyan', updates: 'indigo', install: 'blue',
   }
+  const pageForRow = (id: string) =>
+    id === 'accounts' ? 'Account Center' : ROW_GROUP[id] || 'Help and about'
+  const pageSlug = (page: string) => page.toLowerCase().replace(/[^a-z]+/g, '-')
+  const scrollSettingsTop = () => {
+    try { settingsScrollRef.current?.scrollTo({ top: 0 }) } catch { /* older webview */ }
+    if (layout === 'page') { try { window.scrollTo({ top: 0 }) } catch { /* noop */ } }
+  }
+  const openPage = (page: string) => {
+    lastPageRef.current = page
+    setActivePage(page)
+    setOpenRow(page === 'Account Center' ? 'accounts' : null)
+    requestAnimationFrame(() => {
+      scrollSettingsTop()
+      pageHeadingRef.current?.focus({ preventScroll: true })
+    })
+  }
+  const goSettingsHome = () => {
+    const page = lastPageRef.current
+    setActivePage(null)
+    setOpenRow(null)
+    requestAnimationFrame(() => {
+      scrollSettingsTop()
+      if (page) {
+        document.getElementById(`settings-category-${pageSlug(page)}`)
+          ?.focus({ preventScroll: true })
+      }
+    })
+  }
+  // Escape on a category page returns to the Settings list (dialogs
+  // opened inside the page register later on the escape stack, so
+  // they still close first). Home keeps the panel's own Escape.
+  useEscapeKey(goSettingsHome, activePage !== null)
   const jumpToRow = (id: string) => {
     setQuery('')
+    const page = pageForRow(id)
+    lastPageRef.current = page
+    setActivePage(page)
     setOpenRow(id)
-    requestAnimationFrame(() => {
-      document.getElementById(`settings-row-${id}`)?.scrollIntoView({
+    // Search/chips jump to the row's PAGE with the row open, then
+    // scroll + focus it (double rAF: page must render first).
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const el = document.getElementById(`settings-row-${id}`)
+      el?.scrollIntoView({
         block: 'start',
         behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
       })
-    })
+      el?.focus({ preventScroll: true })
+    }))
   }
 
   const rows: Row[] = [
@@ -1081,7 +1125,7 @@ export function WhatsAppSettings({
                 </div>
               </div>
               <InfoRow title="Change phone number" sub="Kronizen identities are usernames, not phone numbers — there's no number to change." />
-              <InfoRow title="Ad preferences in Accounts Centre" sub="Kronizen shows no ads — there's nothing to prefer." />
+              <InfoRow title="Ad preferences in Account Center" sub="Kronizen shows no ads — there's nothing to prefer." />
             </div>
           </div>
           <button type="button" onClick={() => setConfirm('logout')} className="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 rounded-xl font-medium text-[var(--error)] hover:bg-destructive/10 transition-colors text-sm">
@@ -1566,7 +1610,7 @@ export function WhatsAppSettings({
     {
       id: 'accounts',
       icon: InfinityIcon,
-      title: 'Accounts Centre',
+      title: 'Account Center',
       subtitle: 'Control your experience across Kronizen and more',
       body: (
         <div className="space-y-3">
@@ -1632,18 +1676,75 @@ export function WhatsAppSettings({
   }, [query, sessions, blocked, storage, buildInfo, buildInfoState, showPrivacy, currentPwd, newPwd, pwdMsg, feedbackMsg, sessionsState, storageState, blockedState, actionMsg])
 
   const scrollClass = layout === 'page' ? 'settings13 settings50 settings13-page min-h-screen bg-background' : 'settings13 settings50 h-full flex flex-col bg-card'
-  const grouped = GROUP_ORDER
-    .map((group) => ({ group, rows: filtered.filter((r) => (ROW_GROUP[r.id] || 'Help and about') === group) }))
+  // Phase 50.1: one page per category; Account Center is its own page
+  // (not a row inside Account). Search results group by destination page.
+  const PAGE_ORDER = ['Account Center', ...GROUP_ORDER]
+  const grouped = PAGE_ORDER
+    .map((group) => ({ group, rows: filtered.filter((r) => pageForRow(r.id) === group) }))
     .filter((g) => g.rows.length > 0)
+  const PAGE_META: Record<string, { icon: any; tone: string; sub: string }> = {
+    'Account Center': { icon: InfinityIcon, tone: 'indigo', sub: 'Profile, email, sessions and delete account' },
+    'Account': { icon: KeyRound, tone: 'violet', sub: GROUP_SUB['Account'] },
+    'Privacy and safety': { icon: Lock, tone: 'green', sub: GROUP_SUB['Privacy and safety'] },
+    'Notifications': { icon: Bell, tone: 'amber', sub: GROUP_SUB['Notifications'] },
+    'Appearance and accessibility': { icon: Palette, tone: 'pink', sub: GROUP_SUB['Appearance and accessibility'] },
+    'Chats and media': { icon: MessageSquare, tone: 'teal', sub: GROUP_SUB['Chats and media'] },
+    'Storage and data': { icon: HardDrive, tone: 'slate', sub: GROUP_SUB['Storage and data'] },
+    'Help and about': { icon: HelpCircle, tone: 'cyan', sub: GROUP_SUB['Help and about'] },
+  }
+  const pageRows = activePage
+    ? rows.filter((r) => pageForRow(r.id) === activePage)
+    : []
+  const renderSettingsRow = (r: Row, mode: 'page' | 'search') => {
+    const Icon = r.icon
+    const isOpen = mode === 'page' && openRow === r.id
+    return (
+      <div key={r.id} className="settings13-row-wrap">
+        <button
+          type="button"
+          id={mode === 'page' ? `settings-row-${r.id}` : undefined}
+          aria-expanded={mode === 'page' ? isOpen : undefined}
+          aria-controls={mode === 'page' ? `settings-detail-${r.id}` : undefined}
+          onClick={() => {
+            if (mode === 'search') { jumpToRow(r.id); return }
+            setOpenRow(isOpen ? null : r.id)
+            if (!isOpen) {
+              requestAnimationFrame(() => {
+                document.getElementById(`settings-row-${r.id}`)?.scrollIntoView({
+                  block: 'start',
+                  behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+                })
+              })
+            }
+          }}
+          className="settings13-row"
+        >
+          <span className="settings13-row-icon" data-tone={ROW_TONE[r.id] || 'violet'} aria-hidden="true"><Icon className="w-[22px] h-[22px]" /></span>
+          <span className="settings13-row-text">
+            <span className="settings13-row-title">{t(r.title)}</span>
+            {r.subtitle && <span className="settings13-row-sub">{r.subtitle}</span>}
+          </span>
+          <span className="settings50-chevron-wrap" aria-hidden="true"><ChevronRight className={`settings13-chevron ${isOpen ? 'open' : ''}`} /></span>
+        </button>
+        {isOpen && r.body && (
+          <div id={`settings-detail-${r.id}`} className="settings13-detail">
+            {r.body}
+          </div>
+        )}
+      </div>
+    )
+  }
 
   return (
     <div className={scrollClass}>
       <div className={layout === 'page' ? 'settings-page-scroll max-w-3xl mx-auto flex flex-col min-h-screen' : 'flex flex-col h-full min-h-0'}>
         <PanelHeader
           className="settings-topbar sticky top-0 z-20 shrink-0"
-          title={t('Settings')}
-          leading={<BackButton label="Back to chats" onClick={onBack} />}
-          actions={<>
+          title={activePage ? t(activePage) : t('Settings')}
+          leading={activePage
+            ? <BackButton label="Back to settings" onClick={goSettingsHome} />
+            : <BackButton label="Back to chats" onClick={onBack} />}
+          actions={activePage ? undefined : <>
             <button type="button" ref={shareBtnRef} onClick={() => setShowQr(true)} className="panel-nav-btn" aria-label="Share profile link" title="Share profile link">
               <Link2 className="panel-nav-icon" aria-hidden="true" />
             </button>
@@ -1653,8 +1754,9 @@ export function WhatsAppSettings({
           </>}
         />
 
-        <div className={layout === 'page' ? 'flex-1' : 'settings-scroll flex-1 overflow-y-auto min-h-0'}>
+        <div ref={settingsScrollRef} className={layout === 'page' ? 'flex-1' : 'settings-scroll flex-1 overflow-y-auto min-h-0'}>
           <div className="settings13-content">
+            {!activePage && (<>
             <div className="settings13-search">
               <span className="settings50-search-icon" aria-hidden="true"><Search className="w-5 h-5" /></span>
               <input
@@ -1682,15 +1784,18 @@ export function WhatsAppSettings({
                 {filtered.length} {filtered.length === 1 ? 'setting' : 'settings'} matching “{query.trim()}”
               </p>
             )}
+            </>)}
             {(notice || actionMsg) && (
               <p role="status" aria-live="polite" className="settings13-notice">{actionMsg || notice}</p>
             )}
 
-            {/* Phase 50 profile hero: big avatar, bird wash, real
-                meta chips (only facts we actually loaded) and the
-                two actions people come here for. */}
+            {/* Phase 50.1 compact profile row (Settings home only):
+                Krishna said the hero was too big and the email/device/
+                media chips were unnecessary — small avatar, name,
+                handle, about, Edit/Share only. */}
+            {!activePage && !query.trim() && (
             <section className="settings13-profile" aria-label="Your profile">
-              <span className="settings50-bird-wash" aria-hidden="true"><BrandLogo size={190} /></span>
+              <span className="settings50-bird-wash" aria-hidden="true"><BrandLogo size={96} /></span>
               <div className="settings13-profile-main">
                 {user?.avatar_url ? (
                   <img src={user.avatar_url} alt="" className="settings13-avatar" />
@@ -1705,17 +1810,6 @@ export function WhatsAppSettings({
                     @{user?.username || 'handle'} <Copy className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                   {user?.about && !editing && <p className="settings13-about">{displayAbout(user.about)}</p>}
-                  <div className="settings50-hero-chips">
-                    {(user as any)?.email_verified && (
-                      <span className="settings50-hero-chip"><BadgeCheck className="w-3.5 h-3.5" aria-hidden="true" /> Email verified</span>
-                    )}
-                    {sessionsState === 'ready' && sessions.length > 0 && (
-                      <span className="settings50-hero-chip"><MonitorSmartphone className="w-3.5 h-3.5" aria-hidden="true" /> {sessions.length} signed-in {sessions.length === 1 ? 'device' : 'devices'}</span>
-                    )}
-                    {storageState === 'ready' && storage && (
-                      <span className="settings50-hero-chip"><HardDrive className="w-3.5 h-3.5" aria-hidden="true" /> {((Number(storage.total) || 0) / 1024 / 1024).toFixed(1)} MB media</span>
-                    )}
-                  </div>
                 </div>
               </div>
               {!editing && (
@@ -1779,67 +1873,76 @@ export function WhatsAppSettings({
                 </div>
               )}
             </section>
+            )}
 
-            {grouped.map(({ group, rows: groupRows }) => (
-              <section key={group} className="settings13-group" aria-label={group}>
-                <div className="settings13-group-head">
-                  <div>
-                    <h2 className="settings13-group-title">{t(group)}</h2>
-                    <p className="settings13-group-sub">{GROUP_SUB[group]}</p>
-                  </div>
-                  <span className="settings13-group-count" aria-label={`${groupRows.length} settings`}>{groupRows.length}</span>
-                </div>
+            {!activePage && !query.trim() && (
+              <nav className="settings501-categories" aria-label="Settings categories">
                 <div className="settings13-card">
-                  {groupRows.map((r) => {
-                    const Icon = r.icon
-                    const isOpen = openRow === r.id
+                  {PAGE_ORDER.map((page) => {
+                    const meta = PAGE_META[page]
+                    const Icon = meta.icon
+                    const count = rows.filter((r) => pageForRow(r.id) === page).length
                     return (
-                      <div key={r.id} className="settings13-row-wrap">
+                      <div key={page} className="settings13-row-wrap">
                         <button
                           type="button"
-                          id={`settings-row-${r.id}`}
-                          aria-expanded={isOpen}
-                          aria-controls={`settings-detail-${r.id}`}
-                          onClick={() => {
-                            setOpenRow(isOpen ? null : r.id)
-                            if (!isOpen) {
-                              // Phone: the detail expands below the fold;
-                              // bring the row top into view (calmly).
-                              requestAnimationFrame(() => {
-                                document.getElementById(`settings-row-${r.id}`)?.scrollIntoView({
-                                  block: 'start',
-                                  behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-                                })
-                              })
-                            }
-                          }}
-                          className="settings13-row"
+                          id={`settings-category-${pageSlug(page)}`}
+                          onClick={() => openPage(page)}
+                          className="settings13-row settings501-category"
+                          aria-label={`${page}, ${count} ${count === 1 ? 'setting' : 'settings'}`}
                         >
-                          <span className="settings13-row-icon" data-tone={ROW_TONE[r.id] || 'violet'} aria-hidden="true"><Icon className="w-[22px] h-[22px]" /></span>
+                          <span className="settings13-row-icon" data-tone={meta.tone} aria-hidden="true"><Icon className="w-[22px] h-[22px]" /></span>
                           <span className="settings13-row-text">
-                            <span className="settings13-row-title">{t(r.title)}</span>
-                            {r.subtitle && <span className="settings13-row-sub">{r.subtitle}</span>}
+                            <span className="settings13-row-title">{t(page)}</span>
+                            <span className="settings13-row-sub">{meta.sub}</span>
                           </span>
-                          <span className="settings50-chevron-wrap" aria-hidden="true"><ChevronRight className={`settings13-chevron ${isOpen ? 'open' : ''}`} /></span>
+                          <span className="settings13-group-count" aria-hidden="true">{count}</span>
+                          <span className="settings50-chevron-wrap" aria-hidden="true"><ChevronRight className="settings13-chevron" /></span>
                         </button>
-                        {isOpen && r.body && (
-                          <div id={`settings-detail-${r.id}`} className="settings13-detail">
-                            {r.body}
-                          </div>
-                        )}
                       </div>
                     )
                   })}
                 </div>
+              </nav>
+            )}
+
+            {activePage && (
+              <section className="settings501-page" aria-label={activePage}>
+                <h2 ref={pageHeadingRef} tabIndex={-1} className="settings501-page-title">{t(activePage)}</h2>
+                <p className="settings13-group-sub settings501-page-sub">{PAGE_META[activePage]?.sub}</p>
+                <div className="settings13-card">
+                  {activePage === 'Account Center'
+                    ? pageRows.map((r) => (
+                        <div key={r.id} id={`settings-row-${r.id}`} className="settings13-detail settings501-account-detail">
+                          {r.body}
+                        </div>
+                      ))
+                    : pageRows.map((r) => renderSettingsRow(r, 'page'))}
+                </div>
+              </section>
+            )}
+
+            {!activePage && query.trim() && grouped.map(({ group, rows: groupRows }) => (
+              <section key={group} className="settings13-group" aria-label={group}>
+                <div className="settings13-group-head">
+                  <div>
+                    <h2 className="settings13-group-title">{t(group)}</h2>
+                    <p className="settings13-group-sub">{PAGE_META[group]?.sub}</p>
+                  </div>
+                  <span className="settings13-group-count" aria-label={`${groupRows.length} settings`}>{groupRows.length}</span>
+                </div>
+                <div className="settings13-card">
+                  {groupRows.map((r) => renderSettingsRow(r, 'search'))}
+                </div>
               </section>
             ))}
-            {filtered.length === 0 && (
+            {!activePage && query.trim() && filtered.length === 0 && (
               <div className="settings13-empty">
                 <p>No settings match “{query}”.</p>
                 <button type="button" onClick={() => setQuery('')}>Clear search</button>
               </div>
             )}
-            {!query.trim() && (
+            {!activePage && !query.trim() && (
               <>
                 <button type="button" onClick={() => setConfirm('logout')} className="settings50-logout">
                   <LogOut className="w-5 h-5" aria-hidden="true" /> Log out

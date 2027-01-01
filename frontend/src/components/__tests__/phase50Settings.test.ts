@@ -1,7 +1,7 @@
 /**
  * Phase 50 — Settings premium redesign round 2 (VISIBLE).
  * Phase 49 was too subtle for Krishna to see, so this pins the
- * unmissable pieces: profile hero with bird wash, prominent search
+ * unmissable pieces: compact profile row with bird wash (50.1), prominent search
  * with quick-jump chips, coloured icon tiles on 68px rows, group
  * subtitles, brand footer + visible log out — plus the dead/fake
  * audit fixes (unused import, duplicated controls de-duplicated).
@@ -16,26 +16,26 @@ const settings = read('src/components/settings/WhatsAppSettings.tsx')
 const shared = read('src/components/settings/shared.tsx')
 const css = read('src/components/settings/phase50-settings.css')
 
-describe('Phase 50 profile hero', () => {
-  it('big hero: bird wash, avatar, handle, edit + share actions', () => {
+describe('Phase 50.1 compact profile row', () => {
+  it('small row: bird wash, avatar, handle, edit + share actions', () => {
     expect(settings).toContain("import './phase50-settings.css'")
     expect(settings).toContain('settings50-bird-wash')
-    expect(settings).toContain('<BrandLogo size={190} />')
+    expect(settings).toContain('<BrandLogo size={96} />')
     expect(settings).toContain('settings50-hero-primary')
     expect(settings).toContain("{t('Edit profile')}")
     expect(settings).toContain('settings50-hero-secondary')
     expect(settings).toContain('Share profile')
-    expect(css).toContain('.settings13.settings50 .settings13-avatar {\n  width: 84px; height: 84px;')
-    expect(css).toContain('font-size: 24px; font-weight: 850')
-    expect(css).toContain('border-radius: 28px')
+    expect(css).toContain('width: 52px; height: 52px;')
+    expect(css).toContain('font-size: 17px; font-weight: 800')
+    expect(css).toContain('border-radius: 20px')
+    expect(css).not.toContain('width: 84px')
   })
 
-  it('hero chips only show facts that were actually loaded', () => {
-    expect(settings).toContain("(user as any)?.email_verified &&")
-    expect(settings).toContain("sessionsState === 'ready' && sessions.length > 0")
-    expect(settings).toContain("storageState === 'ready' && storage &&")
-    expect(settings).toContain('signed-in')
-    expect(settings).toContain('MB media')
+  it('no email/device/media chips (Krishna: unnecessary)', () => {
+    expect(settings).not.toContain('settings50-hero-chip')
+    expect(settings).not.toContain('Email verified</span>')
+    expect(settings).not.toContain('MB media')
+    expect(css).not.toContain('settings50-hero-chip')
   })
 })
 
@@ -59,7 +59,7 @@ describe('Phase 50 search, groups and rows', () => {
       'Theme, wallpaper, text and motion',
       'Lists, broadcasts and chat behaviour',
       'Space used, downloads and cache',
-      'Feedback, invites, updates and install',
+      'Feedback, updates and install',
     ]) expect(settings).toContain(sub)
     expect(settings).toContain('settings13-group-count')
     expect(settings).not.toContain('subtitle: undefined')

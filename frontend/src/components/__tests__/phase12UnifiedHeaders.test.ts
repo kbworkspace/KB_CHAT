@@ -88,7 +88,7 @@ describe('Phase 12 section headers', () => {
 
   it('Settings Back only + compact profile hero; Profile cover removed', () => {
     expect(settings).toContain('<BackButton label="Back to chats"')
-    expect(settings).toContain("title={t('Settings')}") // Phase 43 English chrome
+    expect(settings).toContain("title={activePage ? t(activePage) : t('Settings')}") // Phase 43 English chrome; 50.1 category page title
     expect(settings).toContain('settings13-avatar')
     expect(settings).not.toContain('w-36 h-36')
     expect(profile).toContain('title="Profile"')

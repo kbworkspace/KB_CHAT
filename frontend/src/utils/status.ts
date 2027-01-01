@@ -335,7 +335,59 @@ export interface PeopleLike {
 }
 
 export function personName(p?: PeopleLike | null): string {
-  return p?.display_name || p?.username || 'Someone'
+  const name = p?.display_name || p?.username
+  return typeof name === 'string' && name.trim() ? name : 'Someone'
+}
+
+/** Phase 50.1: normalize an untrusted people payload (contacts /
+ * Close Friends friends) into safe rows. A malformed payload must
+ * degrade to an empty/short list, never crash the composer render
+ * (Krishna's blank screen when tapping an audience). Accepts a bare
+ * array or a {contacts|items|friends: [...]} wrapper; drops null /
+ * id-less rows; coerces names to strings. */
+export interface SafePerson {
+  id: number
+  display_name: string | null
+  username: string | null
+  avatar_url: string | null
+}
+export function normalizePeople(data: unknown): SafePerson[] {
+  const rows: unknown[] = Array.isArray(data)
+    ? data
+    : Array.isArray((data as any)?.contacts)
+      ? (data as any).contacts
+      : Array.isArray((data as any)?.items)
+        ? (data as any).items
+        : Array.isArray((data as any)?.friends)
+          ? (data as any).friends
+          : []
+  const out: SafePerson[] = []
+  const seen = new Set<number>()
+  for (const row of rows) {
+    if (!row || typeof row !== 'object') continue
+    const r = row as Record<string, unknown>
+    const id = Number(r.id ?? r.user_id)
+    if (!Number.isFinite(id) || id <= 0 || seen.has(id)) continue
+    seen.add(id)
+    out.push({
+      id,
+      display_name: typeof r.display_name === 'string' && r.display_name.trim() ? r.display_name : null,
+      username: typeof r.username === 'string' && r.username.trim() ? r.username : null,
+      avatar_url: typeof r.avatar_url === 'string' && r.avatar_url ? r.avatar_url : null,
+    })
+  }
+  return out
+}
+
+/** Phase 50.1: normalize an id list (Close Friends / selected). */
+export function normalizeIds(data: unknown): number[] {
+  if (!Array.isArray(data)) return []
+  const out: number[] = []
+  for (const v of data) {
+    const id = Number(v)
+    if (Number.isFinite(id) && id > 0 && !out.includes(id)) out.push(id)
+  }
+  return out
 }
 
 /** "Asha, Bala and 2 more" from ids + a contacts list. */
@@ -344,13 +396,14 @@ export function peopleNamesSummary(
   people: PeopleLike[],
   maxNames = 3,
 ): string {
-  if (!ids?.length) return ''
-  const byId = new Map(people.map((p) => [p.id ?? p.user_id, p]))
+  const safeIds = normalizeIds(ids)
+  if (!safeIds.length) return ''
+  const byId = new Map(normalizePeople(people).map((p) => [p.id, p]))
   // Unknown ids (contacts not loaded yet) are counted, never guessed.
-  const names = ids.filter((id) => byId.has(id)).map((id) => personName(byId.get(id)))
+  const names = safeIds.filter((id) => byId.has(id)).map((id) => personName(byId.get(id)))
   if (!names.length) return ''
   const shown = names.slice(0, maxNames)
-  const rest = ids.length - shown.length
+  const rest = safeIds.length - shown.length
   return rest > 0 ? `${shown.join(', ')} and ${rest} more` : shown.join(', ')
 }
 
@@ -364,12 +417,17 @@ export function mentionsOutsideAudience(
   selectedIds: number[],
   closeFriendIds: number[] | null,
 ): number[] {
-  if (!mentionIds?.length) return []
-  if (privacy === 'nobody') return [...mentionIds]
-  if (privacy === 'selected') return mentionIds.filter((id) => !selectedIds.includes(id))
+  const mentions = normalizeIds(mentionIds)
+  if (!mentions.length) return []
+  if (privacy === 'nobody') return mentions
+  if (privacy === 'selected') {
+    const picked = normalizeIds(selectedIds)
+    return mentions.filter((id) => !picked.includes(id))
+  }
   if (privacy === 'close_friends') {
-    if (closeFriendIds === null) return []
-    return mentionIds.filter((id) => !closeFriendIds.includes(id))
+    if (!Array.isArray(closeFriendIds)) return []
+    const friends = normalizeIds(closeFriendIds)
+    return mentions.filter((id) => !friends.includes(id))
   }
   return []
 }
@@ -383,15 +441,17 @@ export function audienceSummary(
 ): string {
   if (privacy === 'nobody') return 'Only me — nobody else can see it'
   if (privacy === 'selected') {
-    if (!selectedIds.length) return 'Selected people — pick at least one person'
-    const names = peopleNamesSummary(selectedIds, people)
-    return `Selected people · ${selectedIds.length} ${selectedIds.length === 1 ? 'person' : 'people'}${names ? `: ${names}` : ''}`
+    const picked = normalizeIds(selectedIds)
+    if (!picked.length) return 'Selected people — pick at least one person'
+    const names = peopleNamesSummary(picked, people)
+    return `Selected people · ${picked.length} ${picked.length === 1 ? 'person' : 'people'}${names ? `: ${names}` : ''}`
   }
   if (privacy === 'close_friends') {
-    if (closeFriendIds === null) return 'Close Friends — loading your list…'
-    if (!closeFriendIds.length) return 'Close Friends — your list is empty'
-    const names = peopleNamesSummary(closeFriendIds, people)
-    return `Close Friends · ${closeFriendIds.length} ${closeFriendIds.length === 1 ? 'person' : 'people'}${names ? `: ${names}` : ''}`
+    if (!Array.isArray(closeFriendIds)) return 'Close Friends — loading your list…'
+    const friends = normalizeIds(closeFriendIds)
+    if (!friends.length) return 'Close Friends — your list is empty'
+    const names = peopleNamesSummary(friends, people)
+    return `Close Friends · ${friends.length} ${friends.length === 1 ? 'person' : 'people'}${names ? `: ${names}` : ''}`
   }
   return 'My contacts — people you chat with can see it'
 }
