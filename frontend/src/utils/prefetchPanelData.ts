@@ -60,14 +60,17 @@ async function prefetchCalls(userId: number): Promise<void> {
 async function prefetchCommunities(userId: number): Promise<void> {
   // Dynamic import keeps the normalizer out of the main bundle; it is
   // the same module CommunitiesPanel renders from.
-  const { normalizeCommunityExList } = await import('./communityEx')
+  const { parseCommunityExList } = await import('./communityEx')
   const r: any = await communityApi.list()
   if (!r?.success) return
-  const lists = normalizeCommunityExList(r.data)
+  // Phase 52: malformed success payload must not poison the cache
+  // with a fake empty list; keep whatever good rows are cached.
+  const lists = parseCommunityExList(r.data)
+  if (!lists) return
   let discover = getPanelCache<any>('communities', userId)?.discover ?? []
   try {
     const d: any = await communityApi.discover()
-    if (d?.success) discover = normalizeCommunityExList(d.data)
+    if (d?.success) discover = parseCommunityExList(d.data) ?? discover
   } catch { /* Discover tab loads on open instead */ }
   setPanelCache('communities', userId, { lists, discover })
 }

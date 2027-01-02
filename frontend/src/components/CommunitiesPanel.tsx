@@ -42,7 +42,7 @@ import {
 import { PanelHeader, BackButton, CloseButton, DialogHeader } from './PanelHeader'
 import { useAuthStore } from '../store/auth'
 import { getPanelCache, setPanelCache } from '../utils/panelCache'
-import { normalizeCommunityEx as normalizeEx, normalizeCommunityExList, type CommunityEx } from '../utils/communityEx'
+import { normalizeCommunityEx as normalizeEx, parseCommunityExList, type CommunityEx } from '../utils/communityEx'
 import { useFocusTrap } from '../hooks/useDismiss'
 import { ConfirmDialog } from './ConfirmDialog'
 import { formatTime, plural } from '../utils/format'
@@ -354,8 +354,10 @@ export function CommunitiesPanel({
       .list()
       .then((r: any) => {
         if (seq !== loadSeq.current) return
-        if (r?.success) {
-          const rows = normalizeCommunityExList(r.data)
+        // Phase 52: malformed success payload is an error, never a
+        // fake "No communities yet" that poisons the cache.
+        const rows = r?.success ? parseCommunityExList(r.data) : null
+        if (rows) {
           setPanelCache<CommunitiesCache>('communities', user?.id ?? null, {
             lists: rows,
             discover: getPanelCache<CommunitiesCache>('communities', user?.id ?? null)?.discover ?? [],
@@ -388,8 +390,8 @@ export function CommunitiesPanel({
     discoverApi(q.trim(), category, sort)
       .then((r: any) => {
         if (seq !== discoverSeq.current) return
-        if (r?.success) {
-          const rows = normalizeCommunityExList(r.data)
+        const rows = r?.success ? parseCommunityExList(r.data) : null
+        if (rows) {
           const prevCache = getPanelCache<CommunitiesCache>('communities', user?.id ?? null)
           if (prevCache) setPanelCache<CommunitiesCache>('communities', user?.id ?? null, { ...prevCache, discover: rows })
           setDiscoverLists(rows)
@@ -497,15 +499,26 @@ export function CommunitiesPanel({
     ;(communityApi as any)
       .members(id, q)
       .then((r: any) => {
-        if (r?.success && r.data) {
+        // Phase 52: members/pending must both be real arrays; a
+        // malformed payload is an error and the previous roster
+        // (members + join requests) stays on screen.
+        const validRow = (m: any) => m && typeof m === 'object' && m.user_id != null
+        if (
+          r?.success && r.data && typeof r.data === 'object' &&
+          Array.isArray(r.data.members) && Array.isArray(r.data.pending)
+        ) {
+          const members = r.data.members.filter(validRow)
           setRoster((prev) => ({
             ...prev,
             [id]: {
-              members: Array.isArray(r.data.members) ? r.data.members : [],
-              pending: Array.isArray(r.data.pending) ? r.data.pending : [],
-              total: typeof r.data.total === 'number' ? r.data.total : 0,
+              members,
+              pending: r.data.pending.filter(validRow),
+              total: typeof r.data.total === 'number' && Number.isFinite(r.data.total)
+                ? r.data.total
+                : members.length,
             },
           }))
+          setRosterError(false)
         } else setRosterError(true)
       })
       .catch(() => setRosterError(true))
@@ -605,6 +618,17 @@ export function CommunitiesPanel({
     }
   }
 
+  const applyInviteState = (id: number, state: {
+    invite_code: string | null
+    invite_expires_at: string | null
+    invite_max_uses: number | null
+    invite_uses: number | null
+  }) => {
+    const merge = (l: CommunityEx[]) => l.map((x) => (x.id === id ? { ...x, ...state } : x))
+    setLists(merge)
+    setDiscoverLists(merge)
+  }
+
   const manageInvite = async (c: CommunityEx, mode: 'create' | 'revoke') => {
     if (inviteBusy) return
     setInviteBusy(true)
@@ -615,11 +639,37 @@ export function CommunitiesPanel({
             max_uses: inviteMaxUses ? Number(inviteMaxUses) : null,
           })
         : await (communityApi as any).revokeInvite(c.id)
-      if (!r?.success) throw new Error(r?.message || 'Failed')
-      /* Refresh the community so invite fields are server truth. */
-      const fresh = await (communityApi as any).detail(c.id).catch(() => null)
-      const saved = normalizeEx(fresh?.data)
-      if (saved) applySaved(saved)
+      /* Phase 52: the invite endpoints return the new invite state
+         ({code, expires_at, max_uses, uses}) — that is server truth.
+         Never depend on a follow-up detail fetch: if it failed, the
+         old, now-dead link stayed on screen as ready to copy/share. */
+      const state = r?.data
+      const valid = r?.success === true && state && typeof state === 'object' &&
+        (mode === 'create'
+          ? typeof state.code === 'string' && state.code.length > 0
+          : state.code === null)
+      if (!valid) {
+        /* The server may already have regenerated/revoked, so the
+           link on screen cannot be trusted. Hide it (fail closed)
+           and say plainly that it was not confirmed. */
+        applyInviteState(c.id, {
+          invite_code: null, invite_expires_at: null,
+          invite_max_uses: null, invite_uses: null,
+        })
+        setNotice({
+          kind: 'alert',
+          text: mode === 'create'
+            ? 'The invite link may have changed, but the new link could not be loaded. The old link is hidden — create a new link to share.'
+            : 'Could not confirm the invite link was revoked. The link is hidden here — try revoking again before sharing anything.',
+        })
+        return
+      }
+      applyInviteState(c.id, {
+        invite_code: state.code,
+        invite_expires_at: typeof state.expires_at === 'string' ? state.expires_at : null,
+        invite_max_uses: typeof state.max_uses === 'number' ? state.max_uses : null,
+        invite_uses: typeof state.uses === 'number' ? state.uses : null,
+      })
       setNotice({
         kind: 'status',
         text: mode === 'create'
@@ -801,10 +851,15 @@ export function CommunitiesPanel({
     communityApi
       .announcements(id)
       .then((r: any) => {
-        if (r?.success) {
-          setThreads((t) => ({ ...t, [id]: Array.isArray(r.data) ? r.data : [] }))
+        // Phase 52: malformed success payload is an error, never a
+        // fake "No announcements yet"; shown announcements stay.
+        if (r?.success && Array.isArray(r.data)) {
+          const rows = r.data.filter((a: any) => a && typeof a === 'object')
+          setThreads((t) => ({ ...t, [id]: rows }))
           setThreadError((t) => ({ ...t, [id]: false }))
-        } else if (!silent) setThreadError((t) => ({ ...t, [id]: true }))
+        } else if (r?.success || !silent) {
+          setThreadError((t) => ({ ...t, [id]: true }))
+        }
       })
       .catch(() => { if (!silent) setThreadError((t) => ({ ...t, [id]: true })) })
       .finally(() => setThreadLoading((t) => ({ ...t, [id]: false })))
@@ -1027,6 +1082,20 @@ export function CommunitiesPanel({
         setForm({ ...form, busy: false, error: r?.message || 'Could not save this community.' })
         return
       }
+      /* Phase 52 privacy: success only after the server confirms the
+         exact visibility asked for. If it still reports the old
+         visibility, keep the form open with an honest error instead
+         of saying "Community updated." while it stays public. */
+      if (visibilityChanged && saved.is_public !== form.isPublic) {
+        setForm({
+          ...form,
+          busy: false,
+          error: form.isPublic
+            ? 'This community is still private — visibility did not change. Try saving again.'
+            : 'This community is still public and discoverable — visibility did not change. Try saving again.',
+        })
+        return
+      }
       setLists((l) =>
         form.mode === 'create'
           ? [saved, ...l.filter((x) => x.id !== saved.id)]
@@ -1064,7 +1133,8 @@ export function CommunitiesPanel({
     try {
       if (confirmState.kind === 'delete') {
         const r = await communityApi.remove(openData.id)
-        if (r && r.success === false) throw new Error(r.message || 'Failed')
+        // Phase 52: null/malformed response is not a deletion.
+        if (r?.success !== true) throw new Error(r?.message || 'Failed')
         setLists((l) => l.filter((x) => x.id !== openData.id))
         setConfirmState(null)
         setNotice({ kind: 'status', text: `Deleted “${openData.name}”. Its groups were not changed.` })
@@ -1462,7 +1532,7 @@ export function CommunitiesPanel({
               type="button"
               aria-pressed={!form.isPublic}
               className={!form.isPublic ? 'communities-segment communities-segment-active' : 'communities-segment'}
-              onClick={() => setForm({ ...form, isPublic: false, initialIsPublic: false, error: null })}
+              onClick={() => setForm({ ...form, isPublic: false, error: null })}
             >
               Private
             </button>
@@ -1587,7 +1657,8 @@ export function CommunitiesPanel({
     try {
       if (pending.kind === 'block') {
         const r = await (blockApi as any).block(pending.userId)
-        if (r && r.success === false) throw new Error(r.message || 'Failed')
+        // Phase 52: null/malformed response is not a block.
+        if (r?.success !== true) throw new Error(r?.message || 'Failed')
         setNotice({ kind: 'status', text: `Blocked ${pending.userName}. They can no longer message you directly.` })
       } else if (pending.kind === 'discoverLeave') {
         await leaveCommunity(pending.community)
@@ -1998,6 +2069,12 @@ export function CommunitiesPanel({
                   {annItems.length > 0 && <span>{annItems.length}</span>}
                 </div>
                 <div className="communities-annchat">
+                  {threadError[c.id] && annItems.length > 0 && (
+                    <p className="communities-notice communities-notice-alert" role="alert">
+                      <span>Couldn’t refresh announcements. Showing the last loaded ones.</span>
+                      <button type="button" onClick={() => loadThread(c.id)}>Try again</button>
+                    </p>
+                  )}
                   {hasAccess && pinnedCurrent && (
                     <button
                       type="button"
@@ -2476,6 +2553,12 @@ export function CommunitiesPanel({
                     Everyone in this community — owner, joined members and linked-group
                     members, each counted once. Online follows each person’s privacy setting.
                   </p>
+                  {rosterError && rosterData && (
+                    <p className="communities-notice communities-notice-alert" role="alert">
+                      <span>Couldn’t refresh the member list. Showing the last loaded members and join requests.</span>
+                      <button type="button" onClick={() => loadRoster(c.id, memberQuery)}>Try again</button>
+                    </p>
+                  )}
                   {manage && (rosterData?.pending?.length ?? 0) > 0 && (
                     <section aria-labelledby="community-pending-title">
                       <div className="communities-section-head">
@@ -2957,6 +3040,12 @@ export function CommunitiesPanel({
           </button>
         </div>
       </div>
+      {discoverError && discoverLists.length > 0 && (
+        <p className="communities-notice communities-notice-alert" role="alert">
+          <span>Couldn’t refresh Discover. Showing the last loaded list.</span>
+          <button type="button" onClick={() => loadDiscover(query, discoverCategory, discoverSort)}>Try again</button>
+        </p>
+      )}
       {discoverLoading && discoverLists.length === 0 ? (
         <div className="communities-skeleton" role="status" aria-label="Loading public communities">
           {[0, 1, 2].map((i) => (

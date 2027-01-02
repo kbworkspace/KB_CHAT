@@ -9276,3 +9276,38 @@ img:where(.settings13-avatar,.calls-avatar-img){aspect-ratio:1/1;flex-shrink:0}
     border: 1px solid CanvasText !important; box-shadow: none !important;
   }
 }
+
+/* Phase 52 Communities: pressed touch feedback (phone), like Calls
+   Phase 51. Communities-scoped only — Chat home and other sections
+   untouched. Every Communities control reacts on touch-down
+   (:active, brighter tone, no tap highlight, manipulation = no
+   double-tap-zoom delay); danger stays red, primary stays accent. */
+.communities-panel button, .communities-panel a.communities-ann-file {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 60ms ease-out, filter 60ms ease-out, background-color 60ms ease-out;
+}
+.communities-panel button:active:not(:disabled),
+.communities-panel a.communities-ann-file:active {
+  transform: scale(0.97);
+  filter: brightness(1.2) saturate(1.1);
+}
+.communities-panel .communities-card:active:not(:disabled),
+.communities-panel .communities-group-main:active:not(:disabled),
+.communities-panel .communities-pinned-banner:active:not(:disabled) {
+  transform: scale(0.99);
+  filter: brightness(1.12);
+  background: var(--material-control-hover, rgba(255,255,255,0.11));
+}
+.communities-panel .communities-danger-btn:active:not(:disabled),
+.communities-panel .confirm-danger:active:not(:disabled) { background: #d92d20; }
+.communities-panel .communities-segment:active:not(:disabled),
+.communities-panel .communities-tab:active:not(:disabled),
+.communities-panel .communities-chip:active:not(:disabled) {
+  background: var(--material-control-hover, rgba(255,255,255,0.11));
+}
+@media (prefers-reduced-motion: reduce) {
+  .communities-panel button:active:not(:disabled),
+  .communities-panel a.communities-ann-file:active,
+  .communities-panel .communities-card:active:not(:disabled) { transform: none; }
+}

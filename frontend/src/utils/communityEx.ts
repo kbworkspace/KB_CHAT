@@ -45,8 +45,13 @@ export function normalizeCommunityEx(raw: any): CommunityEx | null {
   }
 }
 
-export function normalizeCommunityExList(raw: unknown): CommunityEx[] {
-  if (!Array.isArray(raw)) return []
+/**
+ * Phase 52: a malformed (non-array) success payload is NOT an empty
+ * list. Callers that render/cache must use this parser and treat
+ * null as an honest load error, keeping any good cached rows.
+ */
+export function parseCommunityExList(raw: unknown): CommunityEx[] | null {
+  if (!Array.isArray(raw)) return null
   const seen = new Set<number>()
   const out: CommunityEx[] = []
   for (const row of raw) {
@@ -56,4 +61,8 @@ export function normalizeCommunityExList(raw: unknown): CommunityEx[] {
     out.push(c)
   }
   return out
+}
+
+export function normalizeCommunityExList(raw: unknown): CommunityEx[] {
+  return parseCommunityExList(raw) ?? []
 }
