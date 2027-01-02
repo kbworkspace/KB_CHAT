@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useAuthStore } from '../store/auth'
 import { callsApi } from '../services/api'
@@ -20,17 +20,18 @@ export default function CallLinkPage() {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  useEffect(() => {
+  const loadPreview = useCallback(() => {
     if (!token) {
       setError('This call link is broken.')
-      return
+      return () => {}
     }
     let live = true
+    setError(null)
     callsApi
       .previewLink(token)
       .then((r: any) => {
         if (!live) return
-        if (r?.success && r.data) setPreview(r.data)
+        if (r?.success && r.data && typeof r.data === 'object' && r.data.state) setPreview(r.data)
         else setError('This call link does not exist.')
       })
       .catch((e: any) => {
@@ -40,6 +41,7 @@ export default function CallLinkPage() {
       live = false
     }
   }, [token])
+  useEffect(loadPreview, [loadPreview])
 
   const isOwn = !!user && !!preview?.host && preview.host.username === user.username
   const hostName = preview?.host?.display_name || preview?.host?.username || 'them'
@@ -109,10 +111,21 @@ export default function CallLinkPage() {
         ) : error && !preview ? (
           <>
             <h1 className="text-2xl font-bold mb-2">Can’t open call link</h1>
-            <p className="text-muted-foreground mb-6">{error}</p>
-            <Link to="/chat" className="text-primary hover:underline font-medium">
-              Back to Kronizen
-            </Link>
+            <p className="text-muted-foreground mb-6" role="alert">{error}</p>
+            <div className="flex flex-col items-center gap-3">
+              {token && (
+                <button
+                  type="button"
+                  onClick={loadPreview}
+                  className="min-h-[44px] px-6 rounded-full bg-primary text-primary-foreground font-semibold"
+                >
+                  Try again
+                </button>
+              )}
+              <Link to="/chat" className="text-primary hover:underline font-medium min-h-[44px] inline-flex items-center">
+                Back to Kronizen
+              </Link>
+            </div>
           </>
         ) : preview ? (
           <>
@@ -151,7 +164,7 @@ export default function CallLinkPage() {
         ) : (
           <>
             <h1 className="text-2xl font-bold mb-2">Opening call link…</h1>
-            <p className="text-muted-foreground">One moment.</p>
+            <p className="text-muted-foreground" role="status" aria-live="polite">One moment.</p>
           </>
         )}
       </div>

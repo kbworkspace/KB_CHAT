@@ -170,32 +170,30 @@ async def start_call(
             },
         },
     )
-    # Callee has no live socket: high-priority push so the phone still rings.
+    # Phase 51: always send the high-priority call push, not only when
+    # the callee has no live socket. A backgrounded phone can hold a
+    # socket yet never ring; the push is what wakes it like a real call.
+    # Foreground web suppresses its own duplicate (document.hidden gate)
+    # and the category/DND gate inside notify_user_tokens still applies.
     try:
         from app.utils.fcm import notify_user_tokens
 
-        online = False
-        try:
-            online = manager.is_online(callee_id)
-        except Exception:
-            pass
-        if not online:
-            kind = "video" if call.call_type == "video" else "voice"
-            await notify_user_tokens(
-                db,
-                callee_id,
-                f"Incoming {kind} call",
-                current_user.display_name or current_user.username,
-                data={
-                    "type": "call",
-                    "call_id": call.id,
-                    "call_type": call.call_type,
-                    "conversation_id": conversation_id or "",
-                    "caller_id": current_user.id,
-                },
-                high_priority=True,
-                category="call",
-            )
+        kind = "video" if call.call_type == "video" else "voice"
+        await notify_user_tokens(
+            db,
+            callee_id,
+            f"Incoming {kind} call",
+            current_user.display_name or current_user.username,
+            data={
+                "type": "call",
+                "call_id": call.id,
+                "call_type": call.call_type,
+                "conversation_id": conversation_id or "",
+                "caller_id": current_user.id,
+            },
+            high_priority=True,
+            category="call",
+        )
     except Exception as e:
         print(f"[calls] incoming-call push failed: {e}")
     return success_response(

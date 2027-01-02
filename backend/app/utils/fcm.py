@@ -91,6 +91,22 @@ async def send_to_token(
     if high_priority:
         message["android"] = {"priority": "high"}
         message["webpush"]["headers"] = {"Urgency": "high"}
+    if (data or {}).get("type") == "call":
+        # Phase 51: ring like a real call on Android — dedicated calls
+        # channel (created by the APK), default ring sound, and a TTL
+        # matching the 45s ring window so a stale call never rings late.
+        message["android"] = {
+            "priority": "high",
+            "ttl": "45s",
+            "collapse_key": f"call-{(data or {}).get('call_id', '')}",
+            "notification": {
+                "channel_id": "calls",
+                "sound": "default",
+                "default_vibrate_timings": True,
+                "visibility": "public",
+            },
+        }
+        message["webpush"]["headers"] = {"Urgency": "high", "TTL": "45"}
     url = f"https://fcm.googleapis.com/v1/projects/{project_id}/messages:send"
     try:
         async with httpx.AsyncClient(timeout=15) as client:

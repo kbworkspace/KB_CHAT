@@ -14,6 +14,7 @@ import {
 import { PanelHeader, CloseButton } from './PanelHeader'
 import { swipeTabHandlers } from '../utils/motion'
 import { LongPressable } from './LongPressable'
+import { useFocusTrap } from '../hooks/useDismiss'
 
 export type CallBackTarget = {
   peerId: number
@@ -75,8 +76,8 @@ export function CallsPanel({ onClose, onCallBack, onMessage }: {
         // response may paint; a stale response must not shrink Call again
         // or leave a loading announcement over finished content.
         if (sequence !== loadSequenceRef.current) return
-        if (r.success) {
-          const next = Array.isArray(r.data) ? r.data : []
+        if (r.success && Array.isArray(r.data)) {
+          const next = r.data
           setPanelCache<CallHistoryItem[]>('calls', meId, next)
           setRawCalls(next)
           setHasLoaded(true)
@@ -280,20 +281,28 @@ export function CallsPanel({ onClose, onCallBack, onMessage }: {
         <button
           ref={callLinkButtonRef}
           type="button"
-          className="calls-action-chip"
+          className="calls-action-card"
           aria-expanded={showCallLink}
           onClick={() => setShowCallLink(true)}
         >
-          <Link2 className="w-4 h-4" aria-hidden="true" /> Create call link
+          <span className="calls-action-tile" aria-hidden="true"><Link2 className="w-5 h-5" /></span>
+          <span className="calls-action-text">
+            <span className="calls-action-title">Create call link</span>
+            <span className="calls-action-sub">Share a link, they ring you</span>
+          </span>
         </button>
         <button
           ref={deviceCheckButtonRef}
           type="button"
-          className="calls-action-chip"
+          className="calls-action-card"
           aria-expanded={showDeviceCheck}
           onClick={() => setShowDeviceCheck(true)}
         >
-          <Video className="w-4 h-4" aria-hidden="true" /> Test camera &amp; mic
+          <span className="calls-action-tile" aria-hidden="true"><Video className="w-5 h-5" /></span>
+          <span className="calls-action-text">
+            <span className="calls-action-title">Test camera &amp; mic</span>
+            <span className="calls-action-sub">Check before you call</span>
+          </span>
         </button>
       </div>
 
@@ -486,14 +495,16 @@ function useDialogEscape(onClose: () => void) {
   }, [])
 }
 
-function DialogShell({ titleId, title, onClose, children }: {
+function DialogShell({ titleId, title, onClose, onEscape, children }: {
   titleId: string
   title: string
   onClose: () => void
+  onEscape?: () => void
   children: React.ReactNode
 }) {
-  useDialogEscape(onClose)
+  useDialogEscape(onEscape ?? onClose)
   const dialogRef = useRef<HTMLDivElement>(null)
+  useFocusTrap(dialogRef, true, 'container')
   useEffect(() => { dialogRef.current?.focus() }, [])
   return (
     <div className="calls-dialog-backdrop" onClick={onClose}>
@@ -540,12 +551,14 @@ function CallLinkDialog({ onClose }: { onClose: () => void }) {
   const [links, setLinks] = useState<CallLink[]>([])
   const [linksError, setLinksError] = useState(false)
   const [confirmRevokeId, setConfirmRevokeId] = useState<number | null>(null)
+  const [revokingId, setRevokingId] = useState<number | null>(null)
+  const keepLinkRef = useRef<HTMLButtonElement | null>(null)
   const [qr, setQr] = useState<{ size: number; path: string } | null>(null)
 
   const loadLinks = useCallback(() => {
     callsApi.listLinks()
       .then((r: any) => {
-        if (r?.success) { setLinks(Array.isArray(r.data) ? r.data : []); setLinksError(false) }
+        if (r?.success && Array.isArray(r.data)) { setLinks(r.data); setLinksError(false) }
         else setLinksError(true)
       })
       // Keep any links already shown (revoke stays reachable); the
@@ -553,6 +566,9 @@ function CallLinkDialog({ onClose }: { onClose: () => void }) {
       .catch(() => setLinksError(true))
   }, [])
   useEffect(loadLinks, [loadLinks])
+  useEffect(() => {
+    if (confirmRevokeId != null) requestAnimationFrame(() => keepLinkRef.current?.focus())
+  }, [confirmRevokeId])
 
   const createdUrl = created ? callLinkUrl(created.token, window.location.origin) : ''
   useEffect(() => {
@@ -602,7 +618,10 @@ function CallLinkDialog({ onClose }: { onClose: () => void }) {
   }
 
   const revoke = async (link: CallLink) => {
-    if (link.id == null) return
+    if (link.id == null || revokingId != null) return
+    setRevokingId(link.id)
+    setError(null)
+    setNotice(null)
     try {
       const r: any = await callsApi.revokeLink(link.id)
       if (!r?.success) throw new Error('revoke failed')
@@ -611,12 +630,19 @@ function CallLinkDialog({ onClose }: { onClose: () => void }) {
       setNotice('Call link revoked — it will not ring you again.')
       loadLinks()
     } catch {
-      setError('Could not revoke that link. Try again.')
+      setError('Could not revoke that link — it still works. Try again.')
+    } finally {
+      setRevokingId(null)
     }
   }
 
   return (
-    <DialogShell titleId="call-link-title" title="Call link" onClose={onClose}>
+    <DialogShell
+      titleId="call-link-title"
+      title="Call link"
+      onClose={onClose}
+      onEscape={() => { if (confirmRevokeId != null) setConfirmRevokeId(null); else onClose() }}
+    >
       <p className="calls-dialog-note">
         Share this link and anyone with a Kronizen account can ring you from it.
         They see your name first and only call when they tap — opening the link
@@ -721,20 +747,23 @@ function CallLinkDialog({ onClose }: { onClose: () => void }) {
                   confirmRevokeId === link.id ? (
                     <>
                       <button
+                        ref={keepLinkRef}
                         type="button"
                         className="calls-revoke-btn"
-                        aria-label="Confirm revoke this call link"
-                        onClick={() => void revoke(link)}
+                        style={{ background: 'transparent', color: 'inherit' }}
+                        disabled={revokingId != null}
+                        onClick={() => setConfirmRevokeId(null)}
                       >
-                        Revoke it
+                        Keep link
                       </button>
                       <button
                         type="button"
                         className="calls-revoke-btn"
-                        style={{ background: 'transparent', color: 'inherit' }}
-                        onClick={() => setConfirmRevokeId(null)}
+                        aria-label="Confirm revoke this call link — people holding it will no longer be able to ring you"
+                        disabled={revokingId != null}
+                        onClick={() => void revoke(link)}
                       >
-                        Keep
+                        {revokingId === link.id ? 'Revoking…' : 'Revoke it'}
                       </button>
                     </>
                   ) : (
@@ -767,6 +796,8 @@ function DeviceCheckDialog({ onClose }: { onClose: () => void }) {
   const streamRef = useRef<MediaStream | null>(null)
   const audioCtxRef = useRef<AudioContext | null>(null)
   const rafRef = useRef<number>(0)
+  const aliveRef = useRef(true)
+  const [speakerNote, setSpeakerNote] = useState<string | null>(null)
 
   const stop = useCallback(() => {
     cancelAnimationFrame(rafRef.current)
@@ -776,7 +807,7 @@ function DeviceCheckDialog({ onClose }: { onClose: () => void }) {
     streamRef.current = null
     setMicLevel(0)
   }, [])
-  useEffect(() => stop, [stop])
+  useEffect(() => { aliveRef.current = true; return () => { aliveRef.current = false; stop() } }, [stop])
 
   const start = async () => {
     if (phase === 'starting' || phase === 'live') return
@@ -803,6 +834,12 @@ function DeviceCheckDialog({ onClose }: { onClose: () => void }) {
         )
         return
       }
+    }
+    if (!aliveRef.current) {
+      // Dialog closed while permission was pending: never leave the
+      // camera/mic running behind a closed test.
+      stream.getTracks().forEach((t) => t.stop())
+      return
     }
     streamRef.current = stream
     setHasCamera(stream.getVideoTracks().length > 0)
@@ -838,9 +875,10 @@ function DeviceCheckDialog({ onClose }: { onClose: () => void }) {
   }
 
   const testSpeaker = () => {
+    setSpeakerNote(null)
     try {
       const Ctx = window.AudioContext || (window as any).webkitAudioContext
-      if (!Ctx) return
+      if (!Ctx) { setSpeakerNote('Test sound is not available in this browser.'); return }
       const ctx = new Ctx()
       const osc = ctx.createOscillator()
       const gain = ctx.createGain()
@@ -853,7 +891,10 @@ function DeviceCheckDialog({ onClose }: { onClose: () => void }) {
       osc.start()
       osc.stop(ctx.currentTime + 0.75)
       osc.onended = () => { void ctx.close().catch(() => {}) }
-    } catch {}
+      setSpeakerNote('Playing a test sound — you should hear a short tone.')
+    } catch {
+      setSpeakerNote('Could not play the test sound on this device.')
+    }
   }
 
   return (
@@ -884,6 +925,7 @@ function DeviceCheckDialog({ onClose }: { onClose: () => void }) {
         <div className="calls-mic-meter-fill" style={{ width: `${micLevel}%` }} />
       </div>
       {error && <p role="alert" className="calls-dialog-note">{error}</p>}
+      {speakerNote && <p role="status" className="calls-dialog-note">{speakerNote}</p>}
       <div className="calls-dialog-actions">
         {phase !== 'live' && (
           <button

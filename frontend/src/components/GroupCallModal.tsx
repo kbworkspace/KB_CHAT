@@ -64,6 +64,9 @@ export function GroupCallModal() {
   const lastCapSentRef = useRef(0)
   const [, setTick] = useState(0)
   const [confirmEndAll, setConfirmEndAll] = useState(false)
+  const [endAllBusy, setEndAllBusy] = useState(false)
+  const [endAllError, setEndAllError] = useState<string | null>(null)
+  const keepCallRef = useRef<HTMLButtonElement | null>(null)
   // Phase 18: ephemeral in-call chat + invite a group member.
   const [chatOpen, setChatOpen] = useState(false)
   const [chatMsgs, setChatMsgs] = useState<CallChatMessage[]>([])
@@ -84,6 +87,19 @@ export function GroupCallModal() {
   const [mediaError, setMediaError] = useState<string | null>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
   useFocusTrap(dialogRef, !!joined, 'container')
+  useEffect(() => {
+    if (confirmEndAll) requestAnimationFrame(() => keepCallRef.current?.focus())
+  }, [confirmEndAll])
+  useEffect(() => {
+    if (!confirmEndAll) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault(); e.stopPropagation()
+      setConfirmEndAll(false); setEndAllError(null)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [confirmEndAll])
 
   const session = joined?.session ?? null
   const sessionId = session?.id ?? null
@@ -840,17 +856,30 @@ export function GroupCallModal() {
               <p id="end-all-title" className="call-confirm-title">End call for everyone?</p>
               <p id="end-all-text" className="call-confirm-text">This disconnects all {total} people. Leaving only removes you.</p>
             </div>
+            {endAllError && <p role="alert" className="call-confirm-text">{endAllError}</p>}
             <div className="call-confirm-actions">
-              <button type="button" className="call-confirm-cancel" onClick={() => setConfirmEndAll(false)}>Keep call</button>
+              <button ref={keepCallRef} type="button" className="call-confirm-cancel" disabled={endAllBusy} onClick={() => { setConfirmEndAll(false); setEndAllError(null) }}>Keep call</button>
               <button
                 type="button"
                 className="call-confirm-danger"
+                disabled={endAllBusy}
                 onClick={async () => {
-                  try { await groupCallsApi.end(session.id) } catch {}
-                  doLeave(false)
+                  if (endAllBusy) return
+                  setEndAllBusy(true)
+                  setEndAllError(null)
+                  try {
+                    const r: any = await groupCallsApi.end(session.id)
+                    if (!r?.success) throw new Error(r?.message || 'end failed')
+                    doLeave(false)
+                  } catch {
+                    // Honest failure: the call was NOT ended for everyone,
+                    // so stay in it instead of silently just leaving.
+                    setEndAllError('Could not end the call for everyone — it is still running. Try again, or Leave to remove only yourself.')
+                    setEndAllBusy(false)
+                  }
                 }}
               >
-                End for everyone
+                {endAllBusy ? 'Ending…' : 'End for everyone'}
               </button>
             </div>
           </div>

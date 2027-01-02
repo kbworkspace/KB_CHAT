@@ -422,8 +422,19 @@ export function CallModal({ open, type, peerName, peerAvatar, isIncoming, callId
     if (ringCtlRef.current) return
     const ctl = startRinging(wantRing ? 'ring' : 'ringback')
     ringCtlRef.current = ctl
+    // Phase 51: incoming call vibrates like a real phone call while it
+    // rings (app open). Stops the moment the ring stops.
+    let vibrateTimer: ReturnType<typeof setInterval> | null = null
+    if (wantRing) {
+      try { navigator.vibrate?.([400, 200, 400]) } catch {}
+      vibrateTimer = setInterval(() => {
+        try { navigator.vibrate?.([400, 200, 400]) } catch {}
+      }, 3000)
+    }
     return () => {
       ctl?.stop()
+      if (vibrateTimer) clearInterval(vibrateTimer)
+      try { navigator.vibrate?.(0) } catch {}
       if (ringCtlRef.current === ctl) ringCtlRef.current = null
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -8573,7 +8573,70 @@ html[data-theme="light"] .channels-post-menu .channels-menu-danger { color: #b42
   margin: 0 16px; padding: 9px 14px; border-radius: 14px; font-size: 13px;
   background: rgba(255,204,2,0.16); color: #ffe58a; border: 1px solid rgba(255,204,2,0.4);
 }
-.calls-actions-row { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 12px; }
+/* Phase 51 Calls: instant touch reaction + color tone.
+   Every call control reacts on touch-down (:active, no transition delay,
+   no tap highlight, manipulation = no double-tap-zoom delay) so tapping
+   Call feels immediate. Pressed tones are deeper/higher-contrast than
+   rest tones; accept stays green, end/leave stays red, in both themes. */
+.calls-panel button, .call-screen-v2 button, .calls-dialog button {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.calls-icon-btn:active, .calls-new-btn:active, .calls-retry-btn:active,
+.calls-segment:active, .calls-recent:active, .calls-choice:active,
+.calls-dialog-btn:active, .calls-revoke-btn:active, .calls-search-clear:active {
+  transform: scale(0.94);
+  filter: brightness(1.25) saturate(1.15);
+}
+.calls-icon-btn, .calls-new-btn, .calls-retry-btn, .calls-segment,
+.calls-recent, .calls-choice, .calls-dialog-btn, .calls-revoke-btn {
+  transition: transform 60ms ease-out, filter 60ms ease-out, background-color 60ms ease-out;
+}
+.call-control:active:not(:disabled) { transform: scale(0.93); filter: brightness(1.3); }
+.call-control { transition: transform 60ms ease-out, filter 60ms ease-out, background-color 60ms ease-out; }
+.call-control-accept:active:not(:disabled) { background: #22c55e; }
+.call-control-danger:active:not(:disabled) { background: #ef4444; }
+.calls-row:active, .calls-person:active { background: var(--material-control-hover, rgba(255,255,255,0.11)); }
+@media (prefers-reduced-motion: reduce) {
+  .calls-icon-btn:active, .calls-new-btn:active, .calls-retry-btn:active,
+  .calls-segment:active, .calls-recent:active, .calls-choice:active,
+  .calls-dialog-btn:active, .calls-revoke-btn:active,
+  .call-control:active:not(:disabled) { transform: none; }
+}
+
+/* Phase 51 Calls: premium action cards (visible upgrade from chips) */
+.calls-actions-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 2px 16px 14px; }
+.calls-action-card {
+  min-height: 76px; padding: 14px; border-radius: 20px; cursor: pointer; text-align: left;
+  display: flex; align-items: center; gap: 12px; min-width: 0;
+  background: var(--material-card, rgba(29,29,38,0.88)); color: var(--text-primary, #f5f5f7);
+  border: 1px solid var(--hairline, rgba(255,255,255,0.09));
+  box-shadow: 0 8px 24px rgba(0,0,0,0.18);
+}
+.calls-action-card:hover { background: var(--material-control-hover, rgba(255,255,255,0.11)); }
+.calls-action-card:active { transform: scale(0.98); }
+.calls-action-card:focus-visible { outline: 2px solid var(--focus-ring, #d8ccff); outline-offset: 2px; }
+.calls-action-tile {
+  width: 44px; height: 44px; flex: 0 0 auto; border-radius: 14px;
+  display: flex; align-items: center; justify-content: center; color: #fff;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--accent-primary, #7c5cfc) 72%, #23232f), color-mix(in srgb, var(--accent-secondary, #5b8cff) 58%, #23232f));
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,0.16);
+}
+.calls-action-text { display: block; min-width: 0; }
+.calls-action-title { display: block; font-size: 14.5px; font-weight: 700; line-height: 1.25; }
+.calls-action-sub { display: block; font-size: 12px; line-height: 1.35; margin-top: 2px; color: var(--text-secondary, #b8b8c7); }
+@media (max-width: 420px) {
+  .calls-actions-row { padding-inline: 12px; gap: 8px; }
+  .calls-action-card { padding: 12px 10px; gap: 9px; border-radius: 18px; }
+  .calls-action-tile { width: 40px; height: 40px; border-radius: 12px; }
+  .calls-action-title { font-size: 13.5px; }
+}
+@media (prefers-reduced-motion: reduce) { .calls-action-card:active { transform: none; } }
+@media (forced-colors: active) {
+  .calls-action-card { background: Canvas !important; color: CanvasText !important; border: 1px solid CanvasText !important; }
+  .calls-action-tile { background: Highlight !important; color: HighlightText !important; }
+  .calls-action-sub { color: CanvasText !important; }
+}
 .calls-action-chip {
   min-height: 44px; padding: 0 16px; border-radius: 999px; cursor: pointer;
   display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600;

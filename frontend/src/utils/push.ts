@@ -123,11 +123,21 @@ async function runWebPush(opts?: { desktop?: boolean }): Promise<void> {
         if (!document.hidden || Notification.permission !== 'granted') return
         const title = payload?.notification?.title || 'Kronizen'
         const body = payload?.notification?.body || 'New message'
+        const isCall = payload?.data?.type === 'call'
         const n = new Notification(title, {
           body,
           icon: '/kronizen-logo.svg',
           data: payload?.data,
-        })
+          // Phase 51: an incoming call stays until acted on and
+          // vibrates like a real phone call; messages stay quiet.
+          ...(isCall
+            ? {
+                tag: `call-${payload?.data?.call_id || ''}`,
+                requireInteraction: true,
+                vibrate: [400, 200, 400, 200, 400],
+              }
+            : {}),
+        } as NotificationOptions)
         n.onclick = () => {
           try {
             window.focus()
@@ -182,6 +192,20 @@ export async function initNativePush(opts?: { requestPermission?: boolean }): Pr
       perm = await PushNotifications.requestPermissions().catch(() => perm)
     }
     if (perm?.receive !== 'granted') return
+    // Phase 51: dedicated high-importance calls channel so an incoming
+    // Kronizen call rings/vibrates like a real phone call (Android 8+).
+    // Needs google-services.json in the APK + notification permission;
+    // without them this simply never receives a push (see summary).
+    try {
+      await (PushNotifications as any).createChannel?.({
+        id: 'calls',
+        name: 'Calls',
+        description: 'Incoming Kronizen voice and video calls',
+        importance: 5,
+        visibility: 1,
+        vibration: true,
+      })
+    } catch {}
     await PushNotifications.register().catch(() => {})
     await PushNotifications.addListener('registration', async (t: any) => {
       try {

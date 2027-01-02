@@ -8,12 +8,19 @@ importScripts(
 );
 
 (function () {
-  function show(title, body, url) {
+  function show(title, body, url, data) {
+    var isCall = data && data.type === 'call';
     return self.registration.showNotification(title || 'Kronizen', {
-      body: body || 'New message',
+      body: body || (isCall ? 'Incoming call' : 'New message'),
       icon: '/kronizen-logo.svg',
       badge: '/kronizen-logo.svg',
       data: { url: url || '/chat' },
+      // Phase 51: incoming call stays on screen and vibrates like a
+      // real phone call until tapped/dismissed.
+      tag: isCall ? 'call-' + (data.call_id || '') : undefined,
+      requireInteraction: !!isCall,
+      vibrate: isCall ? [400, 200, 400, 200, 400] : undefined,
+      renotify: !!isCall,
     });
   }
 
@@ -48,7 +55,7 @@ importScripts(
           var n = (payload && payload.notification) || {};
           var d = (payload && payload.data) || {};
           var link = d.conversation_id ? '/chat?conv=' + d.conversation_id : '/chat';
-          return show(n.title, n.body, link);
+          return show(n.title, n.body, link, d);
         });
       } catch (e) {}
     })
